@@ -5,14 +5,24 @@
     tr:{
       navPlans:'Plan & Abonelik',
       briefBtn:'✦ AI Günlük Brifing Al',briefWorking:'AI brifingi hazırlanıyor…',briefTag:'YAPAY ZEKÂ GÜNLÜK BRİFİNG',
-      finAiTitle:'✦ Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin veya mevcut gelir-giderlerinizi denetleyin.',
+      ovPlanTitle:'✦ AI Haftalık Yönetim Aksiyon Planı',ovPlanSub:'Mevcut ciro, kâr marjı ve giderlerinize göre bu hafta uygulanabilecek en yüksek etkili 3 adım.',ovPlanBtn:'✦ Haftalık Plan Oluştur',
+      finAiTitle:'✦ Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin, giderleri denetleyin veya nakit akışı eşiklerinizi hesaplayın.',
       finPlaceholder:'Örn: Bugün Meta reklamlarına 4.500 TL harcadım',
-      finAdd:'✦ AI ile Ekle',finAudit:'✦ AI Gider & Marj Denetimi',finWorking:'Yapay zekâ inceliyor…',
+      finAdd:'✦ AI ile Ekle',finAudit:'✦ AI Gider & Marj Denetimi',finCashflow:'✦ Nakit Akışı & Başabaş',finWorking:'Yapay zekâ inceliyor…',
       finAdded:'İşlem yapay zekâ tarafından eklendi:',finScore:'Finansal Sağlık Puanı',finRisks:'Dikkat Edilmesi Gerekenler',finSavings:'Tasarruf Fırsatları',
-      custCol:'AI Aksiyon',custBtn:'✦ AI Teklif',custTitle:'✦ Yapay Zekâ Müşteri Stratejisi',
-      custSub:'Herhangi bir müşterinin yanındaki "AI Teklif" butonuna basarak hazır WhatsApp / e-posta mesajı üretin.',
-      custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',
+      finCashHealth:'Nakit Sağlığı',finSafeAds:'Güvenli Reklam Bütçesi',finReserve:'Koruma & Rezerv Adımları',
+      simTitle:'✦ AI Ürün Fiyatlandırma & Başabaş ROAS Simülatörü',simSub:'Birim satış fiyatı, ürün maliyeti ve kargo/reklam yükünü girin; yapay zekâ ideal fiyatı ve minimum ROAS eşiğini önersin.',
+      simPrice:'Satış fiyatı',simCogs:'Ürün maliyeti',simAds:'Kargo + Reklam / adet',simBtn:'✦ Fiyat & ROAS Hesapla',
+      simMargin:'Birim Kâr Marjı',simRoas:'Başabaş ROAS',simRec:'Önerilen Fiyat',simBundle:'Paket / Bundle Önerisi',
+      custCol:'AI Aksiyon',custBtn:'✦ AI Teklif',custTitle:'✦ Yapay Zekâ Müşteri Stratejisi & Kampanya Üretici',
+      custSub:'Tek tek müşteriler için "AI Teklif"e basın veya segment bazlı hazır SMS + E-posta kampanyası üretin.',
+      custSegVip:'★ VIP & Sadık Müşteri',custSegRepeat:'↻ 2. Sipariş Kampanyası',custSegWinback:'✦ Kayıp Müşteriyi Geri Kazan',
+      custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',custSubject:'E-posta Konusu',custSms:'Kısa SMS / WhatsApp',custEmail:'E-posta Metni',
       insForecastBtn:'📈 AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
+      insAdTitle:'🎯 AI Reklam Bütçesi & Kanal ROAS Koçu',insAdSub:'Mevcut kâr marjınıza göre Meta, Google ve E-posta bütçe dağılımını optimize edin.',insAdBtn:'✦ Kanal Dağılımı Üret',insTargetRoas:'Hedef ROAS',
+      insRiskTitle:'🛡️ AI Anomali & Kâr Risk Radarı',insRiskSub:'Kâr erimesi, tek kanala bağımlılık ve gider yoğunlaşma sinyallerini erkenden yakalayın.',insRiskBtn:'✦ Risk Taraması Başlat',
+      insSignals:'Risk Sinyalleri',insProtections:'Alınacak Önlemler',
+      repTitle:'✦ AI Yönetici Rapor Özeti',repSub:'PDF veya Excel raporunuzu paylaşmadan önce yönetici veya ortaklar için tek tıkla net özet metin üretin.',repBtn:'✦ AI Yönetici Özeti Yaz',
       plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
       plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
       activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify Faturalandırma',viaStripe:'Web Ödeme (Stripe)',viaFree:'Ücretsiz Standart',
@@ -23,19 +33,35 @@
       refundDesc:'Son 14 gün içinde alınan web aboneliklerinde otomatik iade başlatılır ve hesabınız Standart (Ücretsiz) sürüme düşürülür. Daha eski ödemeler destek incelemesine iletilir.',
       refundPlaceholder:'İsterseniz kısa bir neden yazabilirsiniz (isteğe bağlı)…',
       refundConfirm:'İadeyi Başlat / İptal Et',cancelDowngradeConfirm:'Dönem sonunda Standart (Ücretsiz) sürüme düşürmek istediğinize emin misiniz? Ödenmiş süreniz bitene kadar mevcut özellikleriniz açık kalır.',
-      working:'İşleniyor…',err:'İşlem şu anda tamamlanamadı. Lütfen tekrar deneyin.',loginReq:'Bu işlem için önce oturum açın.'
+      working:'İşleniyor…',err:'İşlem şu anda tamamlanamadı. Lütfen tekrar deneyin.',loginReq:'Bu işlem için önce oturum açın.',
+      planCards:[
+        {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
+        {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
+        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Segmentasyonu & Kampanya Üretici','30 Günlük Tahmin & AI Rapor Özeti']},
+        {key:'scale',name:'Scale',price:'$99 / ay',features:['5 mağazaya kadar çoklu şirket & mağaza','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','AI Haftalık Yönetim Aksiyon Planı','Öncelikli canlı destek & özel onboarding']}
+      ]
     },
     en:{
       navPlans:'Plan & Billing',
       briefBtn:'✦ Get AI Daily Brief',briefWorking:'Preparing AI brief…',briefTag:'AI DAILY EXECUTIVE BRIEF',
-      finAiTitle:'✦ AI Finance Coach',finAiSub:'Add transactions in plain language or audit your current income and expenses.',
+      ovPlanTitle:'✦ AI Weekly Founder Action Plan',ovPlanSub:'Top 3 highest-impact tasks for this week based on your revenue, expenses, and margin.',ovPlanBtn:'✦ Generate Weekly Plan',
+      finAiTitle:'✦ AI Finance Coach',finAiSub:'Add transactions in plain language, audit expenses, or check break-even cashflow thresholds.',
       finPlaceholder:'e.g. Spent $150 on Meta ads today',
-      finAdd:'✦ Add with AI',finAudit:'✦ AI Margin & Expense Audit',finWorking:'AI is analyzing…',
+      finAdd:'✦ Add with AI',finAudit:'✦ AI Margin & Expense Audit',finCashflow:'✦ Cashflow & Break-Even',finWorking:'AI is analyzing…',
       finAdded:'Added by AI:',finScore:'Financial Health Score',finRisks:'Watch-outs',finSavings:'Savings Opportunities',
-      custCol:'AI Action',custBtn:'✦ AI Offer',custTitle:'✦ AI Customer Retention',
-      custSub:'Click "AI Offer" next to any customer to generate a tailored outreach message.',
-      custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',
+      finCashHealth:'Cashflow Status',finSafeAds:'Safe Ad Budget Cap',finReserve:'Reserve & Protection Steps',
+      simTitle:'✦ AI Pricing & Break-Even ROAS Simulator',simSub:'Enter unit price, product cost, and shipping/ad cost per order to compute minimum ROAS and pricing strategy.',
+      simPrice:'Selling price',simCogs:'Product cost',simAds:'Shipping + Ads / order',simBtn:'✦ Simulate Pricing & ROAS',
+      simMargin:'Unit Margin',simRoas:'Break-Even ROAS',simRec:'Suggested Price',simBundle:'Bundle Idea',
+      custCol:'AI Action',custBtn:'✦ AI Offer',custTitle:'✦ AI Customer Strategy & Campaign Studio',
+      custSub:'Click "AI Offer" for a single customer or generate ready-to-send SMS + Email campaigns per segment.',
+      custSegVip:'★ VIP & Loyal Tier',custSegRepeat:'↻ 2nd-Order Nudge',custSegWinback:'✦ Win-Back Inactive',
+      custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',custSubject:'Email Subject',custSms:'SMS / WhatsApp Copy',custEmail:'Email Body',
       insForecastBtn:'📈 AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
+      insAdTitle:'🎯 AI Ad Budget & Channel ROAS Coach',insAdSub:'Allocate Meta, Google Shopping, and Retention spend based on real margins.',insAdBtn:'✦ Build Channel Split',insTargetRoas:'Target ROAS',
+      insRiskTitle:'🛡️ AI Anomaly & Margin Risk Radar',insRiskSub:'Spot margin erosion, channel concentration, and expense spikes early.',insRiskBtn:'✦ Run Risk Scan',
+      insSignals:'Warning Signals',insProtections:'Mitigation Steps',
+      repTitle:'✦ AI Executive Report Summary',repSub:'Generate a clean narrative summary to attach with your PDF or Excel report.',repBtn:'✦ Write AI Executive Summary',
       plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
       plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
       activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify Billing',viaStripe:'Web Billing (Stripe)',viaFree:'Free Standard',
@@ -46,19 +72,35 @@
       refundDesc:'Eligible web payments within 14 days are refunded automatically via Stripe and downgraded to Free Standard. Older requests go to our support queue.',
       refundPlaceholder:'Optional reason…',
       refundConfirm:'Submit Refund / Downgrade',cancelDowngradeConfirm:'Schedule downgrade to Free Standard at the end of the current paid period?',
-      working:'Working…',err:'Could not complete the request right now. Please try again.',loginReq:'Please sign in first.'
+      working:'Working…',err:'Could not complete the request right now. Please try again.',loginReq:'Please sign in first.',
+      planCards:[
+        {key:'free',name:'Standard',price:'$0',features:['Sample workspace','Basic income & expense tracking','OPS Assistant']},
+        {key:'starter',name:'Starter',price:'$19 / mo',features:['1 store connection','Live AI brief','10 store analyses / month']},
+        {key:'growth',name:'Growth',price:'$49 / mo',features:['2 store connections · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Customer Segmentation & Campaigns','30-day AI Forecast & Report Summary']},
+        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 5 stores with multi-company switching','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','AI Weekly Founder Action Plan','Priority support & onboarding help']}
+      ]
     },
     de:{
       navPlans:'Tarif & Abrechnung',
       briefBtn:'✦ KI-Tagesbriefing',briefWorking:'KI-Briefing wird erstellt…',briefTag:'KI-TAGESBERICHT',
-      finAiTitle:'✦ KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen in normaler Sprache oder prüfen Sie Ihre Margen.',
+      ovPlanTitle:'✦ KI-Wochenaktionsplan',ovPlanSub:'Die 3 wichtigsten Aufgaben dieser Woche basierend auf Umsatz, Kosten und Marge.',ovPlanBtn:'✦ Wochenplan erstellen',
+      finAiTitle:'✦ KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen sprachlich, prüfen Sie Ausgaben oder berechnen Sie Break-Even-Schwellen.',
       finPlaceholder:'z. B. Heute 120 € für Meta-Werbung ausgegeben',
-      finAdd:'✦ Mit KI erfassen',finAudit:'✦ KI-Ausgabenprüfung',finWorking:'KI analysiert…',
+      finAdd:'✦ Mit KI erfassen',finAudit:'✦ KI-Ausgabenprüfung',finCashflow:'✦ Cashflow & Break-Even',finWorking:'KI analysiert…',
       finAdded:'Von KI erfasst:',finScore:'Finanz-Score',finRisks:'Risiken',finSavings:'Einsparpotenzial',
-      custCol:'KI-Aktion',custBtn:'✦ KI-Angebot',custTitle:'✦ KI-Kundenbindung',
-      custSub:'Klicken Sie auf „KI-Angebot“, um eine passende Nachricht zu erstellen.',
-      custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',
+      finCashHealth:'Cashflow-Status',finSafeAds:'Sicheres Werbebudget',finReserve:'Reserven & Schutzschritte',
+      simTitle:'✦ KI-Preis- & Break-Even-ROAS-Simulator',simSub:'Geben Sie Preis, Warenkosten und Versand/Werbung pro Bestellung ein.',
+      simPrice:'Verkaufspreis',simCogs:'Produktkosten',simAds:'Versand + Ads / Bestellung',simBtn:'✦ Preis & ROAS berechnen',
+      simMargin:'Stückmarge',simRoas:'Break-Even ROAS',simRec:'Preisempfehlung',simBundle:'Bundle-Idee',
+      custCol:'KI-Aktion',custBtn:'✦ KI-Angebot',custTitle:'✦ KI-Kundenstrategie & Kampagnenstudio',
+      custSub:'Erstellen Sie Einzelangebote oder komplette SMS- & E-Mail-Kampagnen je Kundensegment.',
+      custSegVip:'★ VIP & Stammkunden',custSegRepeat:'↻ 2.-Bestellung-Impuls',custSegWinback:'✦ Rückgewinnung',
+      custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',custSubject:'Betreff',custSms:'SMS / WhatsApp',custEmail:'E-Mail-Text',
       insForecastBtn:'📈 KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
+      insAdTitle:'🎯 KI-Werbebudget- & ROAS-Coach',insAdSub:'Optimieren Sie Meta, Google & E-Mail anhand Ihrer Marge.',insAdBtn:'✦ Budgetverteilung erstellen',insTargetRoas:'Ziel-ROAS',
+      insRiskTitle:'🛡️ KI-Anomalie- & Risikoradar',insRiskSub:'Erkennen Sie Margenverluste und Kostenrisiken frühzeitig.',insRiskBtn:'✦ Risikoscan starten',
+      insSignals:'Warnsignale',insProtections:'Schutzmaßnahmen',
+      repTitle:'✦ KI-Management-Zusammenfassung',repSub:'Erstellen Sie einen kompakten Executive-Text für Ihren PDF-/Excel-Bericht.',repBtn:'✦ KI-Zusammenfassung erstellen',
       plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
       plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
       activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify-Abrechnung',viaStripe:'Web-Abrechnung (Stripe)',viaFree:'Kostenlos Standard',
@@ -69,7 +111,13 @@
       refundDesc:'Berechtigte Web-Zahlungen innerhalb von 14 Tagen werden automatisch erstattet und auf Standard umgestellt.',
       refundPlaceholder:'Optionaler Grund…',
       refundConfirm:'Erstattung / Herabstufung senden',cancelDowngradeConfirm:'Am Ende des bezahlten Zeitraums auf Standard (Kostenlos) wechseln?',
-      working:'Wird bearbeitet…',err:'Anfrage konnte nicht abgeschlossen werden.',loginReq:'Bitte melden Sie sich zuerst an.'
+      working:'Wird bearbeitet…',err:'Anfrage konnte nicht abgeschlossen werden.',loginReq:'Bitte melden Sie sich zuerst an.',
+      planCards:[
+        {key:'free',name:'Standard',price:'$0',features:['Beispiel-Arbeitsbereich','Basis-Einnahmen & Ausgaben','OPS-Assistent']},
+        {key:'starter',name:'Starter',price:'$19 / Monat',features:['1 Shop-Verbindung','Live KI-Briefing','10 Analysen / Monat']},
+        {key:'growth',name:'Growth',price:'$49 / Monat',features:['2 Shops · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Segmentierung & Kampagnentexte','30-Tage-Prognose & Berichts-Summary']},
+        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 5 Shops mit Unternehmenswechsel','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','KI-Wochenaktionsplan','Bevorzugter Support & Onboarding']}
+      ]
     }
   };
   const getLang=()=>localStorage.getItem('ops-language')||'tr';
@@ -81,10 +129,15 @@
   style.textContent=`
     .ops-ai-bar{background:linear-gradient(180deg,#fffdf8 0%,#f7f1e3 100%);border:1px solid #e5d8bd;border-radius:14px;padding:18px;margin-bottom:18px}
     .ops-ai-bar-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+    .ops-ai-actions-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .ops-ai-input-row{display:flex;gap:8px;flex-wrap:wrap}
-    .ops-ai-input-row input{flex:1;min-width:220px;border:1px solid #d9ceb9;border-radius:9px;padding:10px 12px;background:#fff}
+    .ops-ai-input-row input,.ops-ai-sim-grid input{flex:1;min-width:160px;border:1px solid #d9ceb9;border-radius:9px;padding:10px 12px;background:#fff}
+    .ops-ai-sim-grid{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end}
+    .ops-ai-sim-grid label{display:block;font-size:12px;font-weight:600;color:#5c5344}
+    .ops-ai-sim-grid label span{display:block;margin-bottom:5px}
     .ops-ai-card{background:#fff;border:1px solid #e6dfd2;border-radius:12px;padding:16px;margin-top:14px;line-height:1.55}
     .ops-ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+    .ops-ai-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
     .ops-ai-box{background:#faf8f4;border:1px solid #ece5d8;border-radius:10px;padding:12px}
     .ops-ai-msg-box{background:#171611;color:#f5efe4;border-radius:12px;padding:16px;margin-top:12px;white-space:pre-wrap;line-height:1.6}
     .ops-plans-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
@@ -93,13 +146,13 @@
     .ops-plan-card.active{background:#171611;color:#fff;border-color:#171611}
     .ops-plan-card.active .muted{color:#c9bca4}
     .ops-plan-price{font-size:28px;font-weight:700;margin:10px 0}
-    .ops-plan-list{padding-left:18px;line-height:1.8;font-size:13px;margin:10px 0 18px}
+    .ops-plan-list{padding-left:18px;line-height:1.75;font-size:13px;margin:10px 0 18px}
     .ops-refund-box{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:22px;margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
     .ops-status-msg{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5}
     .ops-status-msg.ok{background:#e8f5eb;color:#245932;border:1px solid #c5e3cc}
     .ops-status-msg.err{background:#fdf3f2;color:#8c2d2d;border:1px solid #ecc6c1}
-    @media(max-width:1050px){.ops-plans-grid{grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:650px){.ops-ai-grid,.ops-plans-grid{grid-template-columns:1fr}}
+    @media(max-width:1050px){.ops-plans-grid{grid-template-columns:repeat(2,1fr)}.ops-ai-sim-grid,.ops-ai-grid-3{grid-template-columns:1fr 1fr}}
+    @media(max-width:650px){.ops-ai-grid,.ops-ai-grid-3,.ops-ai-sim-grid,.ops-plans-grid{grid-template-columns:1fr}}
   `;
   document.head.append(style);
 
@@ -140,40 +193,85 @@
     };
   }
 
-  // 1. Overview: AI Daily Executive Brief
-  function setupOverviewAI(){
-    const card=document.querySelector('#overview .insight');
-    if(!card||card.querySelector('#ops-ov-brief-btn'))return;
-    const btn=document.createElement('button');
-    btn.type='button';
-    btn.id='ops-ov-brief-btn';
-    btn.className='secondary';
-    btn.style.cssText='margin-top:20px;margin-left:8px;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22)';
-    const insightsBtn=card.querySelector('button');
-    if(insightsBtn)insightsBtn.after(btn);
-    else card.append(btn);
+  function listCard(title,items){
+    const arr=Array.isArray(items)?items:[];
+    return `<div class="ops-ai-box"><strong>${esc(title)}</strong><ul style="margin:8px 0 0;padding-left:18px;line-height:1.6">${arr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  }
 
-    const relabel=()=>{btn.textContent=w().briefBtn;};
-    relabel();
-    document.addEventListener('ops-language-change',relabel);
-
+  function bindCopy(btn,text){
+    if(!btn)return;
     btn.onclick=async ()=>{
-      btn.disabled=true;btn.textContent=w().briefWorking;
-      try{
-        const res=await postAI('overview_brief',currentLedgerContext());
-        const h2=card.querySelector('h2'),idea=card.querySelector('.idea');
-        if(h2&&res.title)h2.textContent=res.title;
-        if(idea){
-          idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(res.summary||'')}${res.priority?`<div style="margin-top:8px;color:#f4dfaa">→ ${esc(res.priority)}</div>`:''}`;
-        }
-      }catch(e){
-        const idea=card.querySelector('.idea');
-        if(idea)idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(e.message)}`;
-      }finally{btn.disabled=false;relabel();}
+      try{await navigator.clipboard.writeText(text||'');btn.textContent=w().custCopied;}catch{}
     };
   }
 
-  // 2. Finance: Natural-language AI entry + Margin/Expense Audit
+  // 1. Overview: AI Daily Executive Brief + Weekly Founder Action Plan
+  function setupOverviewAI(){
+    const card=document.querySelector('#overview .insight');
+    if(card&&!card.querySelector('#ops-ov-brief-btn')){
+      const btn=document.createElement('button');
+      btn.type='button';btn.id='ops-ov-brief-btn';btn.className='secondary';
+      btn.style.cssText='margin-top:20px;margin-left:8px;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22)';
+      const insightsBtn=card.querySelector('button');
+      if(insightsBtn)insightsBtn.after(btn); else card.append(btn);
+      const relabel=()=>{btn.textContent=w().briefBtn;};
+      relabel();
+      document.addEventListener('ops-language-change',relabel);
+      btn.onclick=async ()=>{
+        btn.disabled=true;btn.textContent=w().briefWorking;
+        try{
+          const res=await postAI('overview_brief',currentLedgerContext());
+          const h2=card.querySelector('h2'),idea=card.querySelector('.idea');
+          if(h2&&res.title)h2.textContent=res.title;
+          if(idea)idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(res.summary||'')}${res.priority?`<div style="margin-top:8px;color:#f4dfaa">→ ${esc(res.priority)}</div>`:''}`;
+        }catch(e){
+          const idea=card.querySelector('.idea');
+          if(idea)idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(e.message)}`;
+        }finally{btn.disabled=false;relabel();}
+      };
+    }
+
+    const ovSec=document.getElementById('overview');
+    if(!ovSec||ovSec.querySelector('#ops-ov-plan-box'))return;
+    const planBox=document.createElement('div');
+    planBox.id='ops-ov-plan-box';
+    planBox.className='ops-ai-bar';
+    planBox.style.marginTop='18px';
+    ovSec.append(planBox);
+
+    function renderOvPlan(){
+      const l=w();
+      planBox.innerHTML=`
+        <div class="ops-ai-bar-head" style="margin-bottom:0">
+          <div><strong style="font-size:15px">${esc(l.ovPlanTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.ovPlanSub)}</div></div>
+          <button type="button" class="primary" id="ops-ov-plan-btn">${esc(l.ovPlanBtn)}</button>
+        </div>
+        <div id="ops-ov-plan-out"></div>
+      `;
+      planBox.querySelector('#ops-ov-plan-btn').onclick=async ()=>{
+        const btn=planBox.querySelector('#ops-ov-plan-btn'),out=planBox.querySelector('#ops-ov-plan-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('action_plan',currentLedgerContext());
+          const tasks=Array.isArray(res.tasks)?res.tasks:[];
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <strong>${esc(res.focus_theme||'')}</strong>
+                ${res.metric_target?`<span class="tag">${esc(res.metric_target)}</span>`:''}
+              </div>
+              <div class="ops-ai-grid-3">${tasks.map(t=>`<div class="ops-ai-box"><strong>${esc(t.title||'')}</strong><div class="muted" style="font-size:12px;margin-top:4px">${esc(t.impact||'')}</div>${t.effort?`<span class="pill" style="display:inline-block;margin-top:8px">${esc(t.effort)}</span>`:''}</div>`).join('')}</div>
+            </div>
+          `;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.ovPlanBtn;}
+      };
+    }
+    renderOvPlan();
+    document.addEventListener('ops-language-change',renderOvPlan);
+  }
+
+  // 2. Finance: Natural-language AI entry + Margin/Cashflow Audit + Unit Pricing & ROAS Simulator
   function setupFinanceAI(){
     const finSec=document.getElementById('finance');
     if(!finSec||finSec.querySelector('#ops-fin-ai'))return;
@@ -181,16 +279,22 @@
     if(!panel)return;
 
     const bar=document.createElement('div');
-    bar.id='ops-fin-ai';
-    bar.className='ops-ai-bar';
+    bar.id='ops-fin-ai';bar.className='ops-ai-bar';
     panel.before(bar);
 
-    function renderFinBar(){
+    const sim=document.createElement('div');
+    sim.id='ops-fin-sim';sim.className='ops-ai-bar';sim.style.marginTop='18px';
+    panel.after(sim);
+
+    function renderFinTools(){
       const l=w();
       bar.innerHTML=`
         <div class="ops-ai-bar-head">
           <div><strong style="font-size:15px">${esc(l.finAiTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.finAiSub)}</div></div>
-          <button type="button" class="secondary" id="ops-fin-audit-btn">${esc(l.finAudit)}</button>
+          <div class="ops-ai-actions-row">
+            <button type="button" class="secondary" id="ops-fin-audit-btn">${esc(l.finAudit)}</button>
+            <button type="button" class="secondary" id="ops-fin-cash-btn">${esc(l.finCashflow)}</button>
+          </div>
         </div>
         <form class="ops-ai-input-row" id="ops-fin-ai-form">
           <input type="text" id="ops-fin-ai-input" required maxlength="220" placeholder="${esc(l.finPlaceholder)}">
@@ -199,13 +303,23 @@
         <div id="ops-fin-ai-out"></div>
       `;
 
+      sim.innerHTML=`
+        <div class="ops-ai-bar-head">
+          <div><strong style="font-size:15px">${esc(l.simTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.simSub)}</div></div>
+        </div>
+        <form class="ops-ai-sim-grid" id="ops-sim-form">
+          <label><span>${esc(l.simPrice)}</span><input type="number" id="ops-sim-price" min="1" step="any" value="1250" required></label>
+          <label><span>${esc(l.simCogs)}</span><input type="number" id="ops-sim-cogs" min="0" step="any" value="420" required></label>
+          <label><span>${esc(l.simAds)}</span><input type="number" id="ops-sim-ads" min="0" step="any" value="280" required></label>
+          <button type="submit" class="primary" id="ops-sim-btn">${esc(l.simBtn)}</button>
+        </form>
+        <div id="ops-sim-out"></div>
+      `;
+
       bar.querySelector('#ops-fin-ai-form').onsubmit=async e=>{
         e.preventDefault();
-        const inp=bar.querySelector('#ops-fin-ai-input');
-        const btn=bar.querySelector('#ops-fin-add-btn');
-        const out=bar.querySelector('#ops-fin-ai-out');
-        const textVal=inp.value.trim();
-        if(!textVal)return;
+        const inp=bar.querySelector('#ops-fin-ai-input'),btn=bar.querySelector('#ops-fin-add-btn'),out=bar.querySelector('#ops-fin-ai-out');
+        const textVal=inp.value.trim();if(!textVal)return;
         btn.disabled=true;btn.textContent=l.finWorking;out.textContent='';
         try{
           const res=await postAI('parse_entry',{text:textVal,default_currency:window.opsFx?.currency?.()||'TRY'});
@@ -221,43 +335,84 @@
           if(typeof window.opsAddLedgerItem==='function')window.opsAddLedgerItem(entry);
           inp.value='';
           out.innerHTML=`<div class="ops-status-msg ok">${esc(l.finAdded)} <strong>${esc(entry.description)}</strong> (${entry.type==='income'?'+':'−'} ${esc(entry.amount)} ${esc(entry.currency)})</div>`;
-        }catch(err){
-          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
-        }finally{btn.disabled=false;btn.textContent=l.finAdd;}
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.finAdd;}
       };
 
       bar.querySelector('#ops-fin-audit-btn').onclick=async ()=>{
-        const btn=bar.querySelector('#ops-fin-audit-btn');
-        const out=bar.querySelector('#ops-fin-ai-out');
+        const btn=bar.querySelector('#ops-fin-audit-btn'),out=bar.querySelector('#ops-fin-ai-out');
         btn.disabled=true;btn.textContent=l.finWorking;
         try{
           const res=await postAI('finance_audit',currentLedgerContext());
-          const risks=Array.isArray(res.risks)?res.risks:[];
-          const savings=Array.isArray(res.savings)?res.savings:[];
           out.innerHTML=`
             <div class="ops-ai-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
                 <strong>${esc(res.headline||'')}</strong>
                 <span class="tag">${esc(l.finScore)}: ${esc(res.score??'—')}/100</span>
               </div>
-              <div class="ops-ai-grid">
-                <div class="ops-ai-box"><strong>${esc(l.finRisks)}</strong><ul style="margin:8px 0 0;padding-left:18px">${risks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
-                <div class="ops-ai-box"><strong>${esc(l.finSavings)}</strong><ul style="margin:8px 0 0;padding-left:18px">${savings.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
-              </div>
+              <div class="ops-ai-grid">${listCard(l.finRisks,res.risks)}${listCard(l.finSavings,res.savings)}</div>
               ${res.action?`<p style="margin:12px 0 0"><strong>→ ${esc(res.action)}</strong></p>`:''}
             </div>
           `;
-        }catch(err){
-          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
-        }finally{btn.disabled=false;btn.textContent=l.finAudit;}
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.finAudit;}
+      };
+
+      bar.querySelector('#ops-fin-cash-btn').onclick=async ()=>{
+        const btn=bar.querySelector('#ops-fin-cash-btn'),out=bar.querySelector('#ops-fin-ai-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('cashflow_guard',currentLedgerContext());
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <strong>${esc(res.headline||'')}</strong>
+                <span class="pill">${esc(l.finCashHealth)}: ${esc(res.health_label||'—')}</span>
+              </div>
+              <p class="muted" style="margin:8px 0">${esc(res.break_even_note||'')}</p>
+              <div class="ops-ai-grid">
+                <div class="ops-ai-box"><strong>${esc(l.finSafeAds)}</strong><div style="font-size:18px;font-weight:700;margin-top:8px">${esc(res.safe_ad_spend||'—')}</div></div>
+                ${listCard(l.finReserve,res.reserve_actions)}
+              </div>
+            </div>
+          `;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.finCashflow;}
+      };
+
+      sim.querySelector('#ops-sim-form').onsubmit=async e=>{
+        e.preventDefault();
+        const btn=sim.querySelector('#ops-sim-btn'),out=sim.querySelector('#ops-sim-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('pricing_optimizer',{
+            ...currentLedgerContext(),
+            unit_price:Number(sim.querySelector('#ops-sim-price').value),
+            cogs:Number(sim.querySelector('#ops-sim-cogs').value),
+            shipping_and_ads:Number(sim.querySelector('#ops-sim-ads').value)
+          });
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <strong>${esc(res.headline||'')}</strong>
+              <div class="ops-ai-grid-3">
+                <div class="ops-ai-box"><strong>${esc(l.simMargin)}</strong><div style="font-size:20px;font-weight:700;margin-top:6px">${esc(res.unit_margin_pct||'—')}</div></div>
+                <div class="ops-ai-box"><strong>${esc(l.simRoas)}</strong><div style="font-size:20px;font-weight:700;margin-top:6px">${esc(res.break_even_roas||'—')}</div></div>
+                <div class="ops-ai-box"><strong>${esc(l.simRec)}</strong><div style="font-size:20px;font-weight:700;margin-top:6px">${esc(res.recommended_price||'—')}</div></div>
+              </div>
+              ${res.bundle_idea?`<p style="margin:12px 0 0"><strong>${esc(l.simBundle)}:</strong> ${esc(res.bundle_idea)}</p>`:''}
+              ${Array.isArray(res.tips)&&res.tips.length?`<ul style="margin:8px 0 0;padding-left:18px;line-height:1.6">${res.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+            </div>
+          `;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.simBtn;}
       };
     }
 
-    renderFinBar();
-    document.addEventListener('ops-language-change',renderFinBar);
+    renderFinTools();
+    document.addEventListener('ops-language-change',renderFinTools);
   }
 
-  // 3. Customers: Per-customer AI Retention & Outreach
+  // 3. Customers: Per-customer AI Retention + Segment Campaign Studio
   function setupCustomersAI(){
     const custSec=document.getElementById('customers');
     if(!custSec||custSec.querySelector('#ops-cust-ai-box'))return;
@@ -267,10 +422,7 @@
 
     const headRow=table.querySelector('thead tr');
     if(headRow){
-      const th=document.createElement('th');
-      th.id='ops-cust-ai-th';
-      th.textContent=w().custCol;
-      headRow.append(th);
+      const th=document.createElement('th');th.id='ops-cust-ai-th';th.textContent=w().custCol;headRow.append(th);
     }
     table.querySelectorAll('tbody tr').forEach(tr=>{
       const td=document.createElement('td');
@@ -287,14 +439,11 @@
           status:cells[3]?.textContent?.trim()||''
         });
       };
-      td.append(b);
-      tr.append(td);
+      td.append(b);tr.append(td);
     });
 
     const outCard=document.createElement('div');
-    outCard.id='ops-cust-ai-box';
-    outCard.className='ops-ai-bar';
-    outCard.style.marginTop='18px';
+    outCard.id='ops-cust-ai-box';outCard.className='ops-ai-bar';outCard.style.marginTop='18px';
     panel.after(outCard);
 
     function renderIdle(){
@@ -302,12 +451,22 @@
       const th=document.getElementById('ops-cust-ai-th');
       if(th)th.textContent=l.custCol;
       custSec.querySelectorAll('.ops-cust-ai-trigger').forEach(b=>b.textContent=l.custBtn);
-      outCard.innerHTML=`<strong>${esc(l.custTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.custSub)}</div><div id="ops-cust-ai-result"></div>`;
+      outCard.innerHTML=`
+        <div class="ops-ai-bar-head">
+          <div><strong>${esc(l.custTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.custSub)}</div></div>
+          <div class="ops-ai-actions-row">
+            <button type="button" class="secondary" data-seg="VIP">${esc(l.custSegVip)}</button>
+            <button type="button" class="secondary" data-seg="Repeat">${esc(l.custSegRepeat)}</button>
+            <button type="button" class="secondary" data-seg="WinBack">${esc(l.custSegWinback)}</button>
+          </div>
+        </div>
+        <div id="ops-cust-ai-result"></div>
+      `;
+      outCard.querySelectorAll('[data-seg]').forEach(btn=>btn.onclick=()=>runSegmentCampaign(btn.dataset.seg,btn));
     }
 
     async function runCustomerAI(row){
-      const l=w();
-      const box=document.getElementById('ops-cust-ai-result');
+      const l=w(),box=document.getElementById('ops-cust-ai-result');
       if(!box)return;
       box.innerHTML=`<p class="muted" style="margin-top:10px">${esc(l.finWorking)}</p>`;
       try{
@@ -319,33 +478,62 @@
               <span class="pill">${esc(l.custRisk)}: ${esc(res.churn_risk||'—')}</span>
             </div>
             <p class="muted" style="margin:8px 0">${esc(res.next_action||'')}</p>
-            <div class="ops-ai-msg-box" id="ops-cust-msg-text">${esc(res.message||'')}</div>
+            <div class="ops-ai-msg-box">${esc(res.message||'')}</div>
             <button type="button" class="secondary" id="ops-cust-copy" style="margin-top:10px">${esc(l.custCopy)}</button>
           </div>
         `;
-        document.getElementById('ops-cust-copy').onclick=async ()=>{
-          try{await navigator.clipboard.writeText(res.message||'');document.getElementById('ops-cust-copy').textContent=l.custCopied;}catch{}
-        };
-      }catch(err){
-        box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
-      }
+        bindCopy(document.getElementById('ops-cust-copy'),res.message);
+      }catch(err){box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+    }
+
+    async function runSegmentCampaign(segmentKey,btn){
+      const l=w(),box=document.getElementById('ops-cust-ai-result');
+      if(!box)return;
+      const orig=btn.textContent;btn.disabled=true;btn.textContent=l.finWorking;
+      try{
+        const rows=Array.from(table.querySelectorAll('tbody tr')).map(tr=>{
+          const c=tr.querySelectorAll('td');
+          return {name:c[0]?.textContent?.trim(),orders:c[1]?.textContent?.trim(),spent:c[2]?.textContent?.trim(),status:c[3]?.textContent?.trim()};
+        });
+        const res=await postAI('cohort_campaign',{segment:segmentKey,customers:rows,...currentLedgerContext()});
+        const combined=`${l.custSubject}: ${res.subject||''}\n\n${res.email_copy||''}\n\nSMS: ${res.sms_copy||''}`;
+        box.innerHTML=`
+          <div class="ops-ai-card">
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <strong>${esc(res.segment_name||segmentKey)}</strong>
+              <span class="tag">${esc(res.offer_hook||'')}</span>
+            </div>
+            <p style="margin:10px 0 4px"><strong>${esc(l.custSubject)}:</strong> ${esc(res.subject||'')}</p>
+            <div class="ops-ai-grid">
+              <div class="ops-ai-box"><strong>${esc(l.custSms)}</strong><p style="margin:8px 0 0;white-space:pre-wrap">${esc(res.sms_copy||'')}</p></div>
+              <div class="ops-ai-box"><strong>${esc(l.custEmail)}</strong><p style="margin:8px 0 0;white-space:pre-wrap">${esc(res.email_copy||'')}</p></div>
+            </div>
+            <button type="button" class="secondary" id="ops-seg-copy" style="margin-top:12px">${esc(l.custCopy)}</button>
+          </div>
+        `;
+        bindCopy(document.getElementById('ops-seg-copy'),combined);
+      }catch(err){box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+      finally{btn.disabled=false;btn.textContent=orig;}
     }
 
     renderIdle();
     document.addEventListener('ops-language-change',renderIdle);
   }
 
-  // 4. Insights: 30-day AI Forecast Card
-  function setupInsightsForecast(){
+  // 4. Insights: 30-Day Forecast + Ad & ROAS Coach + Risk Radar
+  function setupInsightsAI(){
     const insSec=document.getElementById('insights');
     if(!insSec||insSec.querySelector('#ops-ins-forecast'))return;
-    const box=document.createElement('div');
-    box.id='ops-ins-forecast';
-    box.className='ops-ai-bar';
-    box.style.marginTop='18px';
-    insSec.append(box);
 
-    function renderBox(){
+    const box=document.createElement('div');
+    box.id='ops-ins-forecast';box.className='ops-ai-bar';box.style.marginTop='18px';
+    const adBox=document.createElement('div');
+    adBox.id='ops-ins-ad';adBox.className='ops-ai-bar';adBox.style.marginTop='18px';
+    const riskBox=document.createElement('div');
+    riskBox.id='ops-ins-risk';riskBox.className='ops-ai-bar';riskBox.style.marginTop='18px';
+    insSec.append(box,adBox,riskBox);
+
+    function renderAll(){
       const l=w();
       box.innerHTML=`
         <div class="ops-ai-bar-head" style="margin-bottom:0">
@@ -355,42 +543,129 @@
         <div id="ops-forecast-out"></div>
       `;
       box.querySelector('#ops-forecast-btn').onclick=async ()=>{
-        const btn=box.querySelector('#ops-forecast-btn');
-        const out=box.querySelector('#ops-forecast-out');
+        const btn=box.querySelector('#ops-forecast-btn'),out=box.querySelector('#ops-forecast-out');
         btn.disabled=true;btn.textContent=l.finWorking;
         try{
           const res=await postAI('forecast',currentLedgerContext());
           const levers=Array.isArray(res.levers)?res.levers:[];
+          out.innerHTML=`<div class="ops-ai-card"><strong>${esc(res.headline||'')}</strong><p class="muted" style="margin:8px 0">${esc(res.projected_note||'')}</p><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7">${levers.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.insForecastBtn;}
+      };
+
+      adBox.innerHTML=`
+        <div class="ops-ai-bar-head" style="margin-bottom:0">
+          <div><strong style="font-size:15px">${esc(l.insAdTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.insAdSub)}</div></div>
+          <button type="button" class="secondary" id="ops-ad-btn">${esc(l.insAdBtn)}</button>
+        </div>
+        <div id="ops-ad-out"></div>
+      `;
+      adBox.querySelector('#ops-ad-btn').onclick=async ()=>{
+        const btn=adBox.querySelector('#ops-ad-btn'),out=adBox.querySelector('#ops-ad-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('ad_roas_coach',currentLedgerContext());
+          const split=Array.isArray(res.split)?res.split:[];
+          const angles=Array.isArray(res.creative_angles)?res.creative_angles:[];
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <strong>${esc(res.headline||'')}</strong>
+                ${res.target_roas?`<span class="tag">${esc(l.insTargetRoas)}: ${esc(res.target_roas)}</span>`:''}
+              </div>
+              <div class="ops-ai-grid-3">${split.map(s=>`<div class="ops-ai-box"><strong>${esc(s.channel||'')}</strong><div style="font-size:20px;font-weight:700;margin:6px 0">${esc(s.share||'')}</div><div class="muted" style="font-size:12px">${esc(s.goal||'')}</div></div>`).join('')}</div>
+              ${angles.length?`<ul style="margin:12px 0 0;padding-left:18px;line-height:1.6">${angles.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:''}
+            </div>
+          `;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.insAdBtn;}
+      };
+
+      riskBox.innerHTML=`
+        <div class="ops-ai-bar-head" style="margin-bottom:0">
+          <div><strong style="font-size:15px">${esc(l.insRiskTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.insRiskSub)}</div></div>
+          <button type="button" class="secondary" id="ops-risk-btn">${esc(l.insRiskBtn)}</button>
+        </div>
+        <div id="ops-risk-out"></div>
+      `;
+      riskBox.querySelector('#ops-risk-btn').onclick=async ()=>{
+        const btn=riskBox.querySelector('#ops-risk-btn'),out=riskBox.querySelector('#ops-risk-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('risk_radar',currentLedgerContext());
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <strong>${esc(res.headline||'')}</strong>
+                <span class="pill">${esc(res.risk_level||'—')}</span>
+              </div>
+              <div class="ops-ai-grid">${listCard(l.insSignals,res.signals)}${listCard(l.insProtections,res.protections)}</div>
+            </div>
+          `;
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=l.insRiskBtn;}
+      };
+    }
+
+    renderAll();
+    document.addEventListener('ops-language-change',renderAll);
+  }
+
+  // 5. Reports: AI Executive Summary generator (stays attached even when report.js re-renders)
+  function setupReportsAI(){
+    const repSec=document.getElementById('reports');
+    if(!repSec)return;
+    function ensureBar(){
+      if(repSec.querySelector('#ops-rep-ai'))return;
+      const panel=repSec.querySelector('.report-panel');
+      if(!panel)return;
+      const l=w();
+      const bar=document.createElement('div');
+      bar.id='ops-rep-ai';bar.className='ops-ai-bar';
+      bar.innerHTML=`
+        <div class="ops-ai-bar-head" style="margin-bottom:0">
+          <div><strong style="font-size:15px">${esc(l.repTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.repSub)}</div></div>
+          <button type="button" class="primary" id="ops-rep-btn">${esc(l.repBtn)}</button>
+        </div>
+        <div id="ops-rep-out"></div>
+      `;
+      panel.before(bar);
+      bar.querySelector('#ops-rep-btn').onclick=async ()=>{
+        const curL=w(),btn=bar.querySelector('#ops-rep-btn'),out=bar.querySelector('#ops-rep-out');
+        btn.disabled=true;btn.textContent=curL.finWorking;
+        try{
+          const res=await postAI('report_narrative',currentLedgerContext());
+          const highlights=Array.isArray(res.highlights)?res.highlights:[];
+          const textToCopy=`${res.headline||''}\n\n${res.executive_summary||''}\n\n${highlights.map(h=>'- '+h).join('\n')}`;
           out.innerHTML=`
             <div class="ops-ai-card">
               <strong>${esc(res.headline||'')}</strong>
-              <p class="muted" style="margin:8px 0">${esc(res.projected_note||'')}</p>
-              <ul style="margin:8px 0 0;padding-left:18px;line-height:1.7">${levers.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+              <p style="margin:8px 0">${esc(res.executive_summary||'')}</p>
+              ${highlights.length?`<ul style="margin:8px 0;padding-left:18px;line-height:1.6">${highlights.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:''}
+              <button type="button" class="secondary" id="ops-rep-copy" style="margin-top:8px">${esc(curL.custCopy)}</button>
             </div>
           `;
-        }catch(err){
-          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
-        }finally{btn.disabled=false;btn.textContent=l.insForecastBtn;}
+          bindCopy(document.getElementById('ops-rep-copy'),textToCopy);
+        }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
+        finally{btn.disabled=false;btn.textContent=curL.repBtn;}
       };
     }
-    renderBox();
-    document.addEventListener('ops-language-change',renderBox);
+    ensureBar();
+    new MutationObserver(()=>ensureBar()).observe(repSec,{childList:true});
   }
 
-  // 5. New Sidebar Section: Plans, Downgrade & 14-Day Refund
+  // 6. Plans, Downgrade & 14-Day Refund Tab
   function setupPlansAndRefunds(){
     const nav=document.querySelector('aside .nav');
     const content=document.querySelector('.content');
     if(!nav||!content||document.getElementById('plans'))return;
 
     const navBtn=document.createElement('button');
-    navBtn.dataset.page='plans';
-    navBtn.innerHTML='<i>✦</i> <span></span>';
+    navBtn.dataset.page='plans';navBtn.innerHTML='<i>✦</i> <span></span>';
     nav.append(navBtn);
 
     const section=document.createElement('section');
-    section.id='plans';
-    section.className='section';
+    section.id='plans';section.className='section';
     content.append(section);
 
     let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:''};
@@ -413,8 +688,7 @@
       const el=document.getElementById('ops-plan-status');
       if(!el)return;
       el.className='ops-status-msg '+(isOk?'ok':'err');
-      el.textContent=msg;
-      el.hidden=!msg;
+      el.textContent=msg;el.hidden=!msg;
     }
 
     function renderPlans(){
@@ -423,13 +697,7 @@
       const cur=billingState.plan||'free';
       const isShopify=billingState.billing_provider==='shopify'||Boolean(billingState.shopify_pricing_url&&cur!=='free'&&billingState.billing_provider!=='stripe');
       const viaLabel=isShopify?l.viaShopify:(billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
-
-      const cards=[
-        {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
-        {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
-        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı','AI kârlılık & müşteri içgörüsü','Aylık 50 analiz']},
-        {key:'scale',name:'Scale',price:'$99 / ay',features:['3 mağaza bağlantısı','Gelişmiş tahminleme','Sınırsız öncelikli analiz']}
-      ];
+      const cards=l.planCards;
 
       section.innerHTML=`
         <div class="heading">
@@ -448,19 +716,11 @@
           ${cards.map(c=>{
             const isCur=cur===c.key;
             let btnHtml='';
-            if(isCur){
-              btnHtml=`<button type="button" class="secondary" disabled>${esc(l.currentPlan)}</button>`;
-            }else if(isShopify&&billingState.shopify_pricing_url){
-              btnHtml=`<a class="primary" style="text-align:center" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`;
-            }else if(c.key==='free'){
-              btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
-            }else{
-              btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
-            }
-            return `<article class="ops-plan-card ${isCur?'active':''}">
-              <div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>
-              ${btnHtml}
-            </article>`;
+            if(isCur)btnHtml=`<button type="button" class="secondary" disabled>${esc(l.currentPlan)}</button>`;
+            else if(isShopify&&billingState.shopify_pricing_url)btnHtml=`<a class="primary" style="text-align:center" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`;
+            else if(c.key==='free')btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
+            else btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
+            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
           }).join('')}
         </div>
         <div class="ops-refund-box">
@@ -477,10 +737,8 @@
       if(portalBtn){
         portalBtn.onclick=async ()=>{
           portalBtn.disabled=true;
-          try{
-            const d=await callBackend('/payments/portal',{});
-            if(d.url)window.location.assign(d.url);
-          }catch(e){setPlanStatus(e.message,false);}
+          try{const d=await callBackend('/payments/portal',{});if(d.url)window.location.assign(d.url);}
+          catch(e){setPlanStatus(e.message,false);}
           finally{portalBtn.disabled=false;}
         };
       }
@@ -504,8 +762,7 @@
             }else{
               const res=await callBackend('/payments/change-plan',{plan:target});
               if(res.token){sessionStorage.setItem(sessionKey,res.token);localStorage.setItem(localKey,res.token);}
-              billingState.plan=target;
-              renderPlans();
+              billingState.plan=target;renderPlans();
               setPlanStatus(res.message||'Plan güncellendi.',true);
             }
           }catch(e){setPlanStatus(e.message,false);}
@@ -521,12 +778,8 @@
           refundBtn.disabled=true;refundBtn.textContent=l.working;
           try{
             const res=await callBackend('/payments/refund',{reason});
-            if(res.shopify_pricing_url&&res.billing_provider==='shopify'){
-              setPlanStatus(res.message,false);
-            }else{
-              if(res.refunded){billingState.plan='free';renderPlans();}
-              setPlanStatus(res.message,true);
-            }
+            if(res.shopify_pricing_url&&res.billing_provider==='shopify'){setPlanStatus(res.message,false);}
+            else{if(res.refunded){billingState.plan='free';renderPlans();}setPlanStatus(res.message,true);}
           }catch(e){setPlanStatus(e.message,false);}
           finally{refundBtn.disabled=false;refundBtn.textContent=l.refundBtn;}
         };
@@ -543,6 +796,7 @@
   setupOverviewAI();
   setupFinanceAI();
   setupCustomersAI();
-  setupInsightsForecast();
+  setupInsightsAI();
+  setupReportsAI();
   setupPlansAndRefunds();
 })();

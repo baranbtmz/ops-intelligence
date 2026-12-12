@@ -518,6 +518,42 @@ def test_login_returns_is_admin_flag(monkeypatch):
     assert res_user.json()["user"]["is_admin"] is False
 
 
+def test_expanded_plans_and_new_workspace_ai_modes(monkeypatch):
+    # Starter stays unchanged; Growth & Scale carry richer capabilities
+    assert main.PLANS["starter"]["price"] == 19
+    assert main.PLANS["starter"]["max_stores"] == 1
+    assert main.PLANS["starter"]["max_orders"] == 1000
+    assert main.PLANS["growth"]["max_stores"] == 2
+    assert main.PLANS["growth"]["forecast"] is True
+    assert main.PLANS["scale"]["max_stores"] == 5
+    assert main.PLANS["scale"]["priority_support"] is True
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    called_modes = []
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            called_modes.append(kwargs["messages"][0]["content"])
+            msg = type("Msg", (), {"content": '{"headline": "Ok", "unit_margin_pct": "44%"}'})()
+            choice = type("Choice", (), {"message": msg})()
+            return type("Resp", (), {"choices": [choice]})()
+
+    class _FakeOpenAI:
+        def __init__(self, **kwargs):
+            self.chat = type("Chat", (), {"completions": _FakeCompletions()})()
+
+    import openai
+    monkeypatch.setattr(openai, "OpenAI", _FakeOpenAI)
+
+    client = TestClient(main.app)
+    for mode in ("action_plan", "pricing_optimizer", "cashflow_guard", "cohort_campaign", "ad_roas_coach", "risk_radar", "report_narrative"):
+        res = client.post("/api/ai/workspace", json={"mode": mode, "payload": {"revenue": "10000"}, "language": "tr"})
+        assert res.status_code == 200
+        assert res.json()["mode"] == mode
+        assert res.json()["result"]["headline"] == "Ok"
+    assert len(called_modes) == 7
+
+
 def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
     store = {"platform": "shopify", "domain": "legacy.myshopify.com", "access_token": "shpat_legacy_valid", "status": "connected"}
     monkeypatch.setattr(main, "get_supabase", lambda: _db_with_user({"email": "owner@example.com", "plan": "growth", "stores": [store]}))

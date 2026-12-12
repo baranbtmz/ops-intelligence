@@ -1490,8 +1490,8 @@ PLANS = {
     "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
     "starter": {"name": "Starter",  "price": 19, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
     "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
-    "growth":  {"name": "Growth", "price": 49, "max_stores": 2, "max_orders": 5000, "ai": True, "pdf": True, "meta": True},
-    "scale":   {"name": "Scale", "price": 99, "max_stores": 3, "max_orders": 10000, "ai": True, "pdf": True, "meta": True},
+    "growth":  {"name": "Growth", "price": 49, "max_stores": 2, "max_orders": 5000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True},
+    "scale":   {"name": "Scale", "price": 99, "max_stores": 5, "max_orders": 50000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "ad_roas_ai": True, "risk_radar": True, "multi_store": True, "priority_support": True},
 }
 
 
@@ -1951,8 +1951,8 @@ async def shopify_app_home(request: Request):
         <div class="plan-grid">
           <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
           <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
-          <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
-          <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">2 stores, 50 analyses, AI Finance Coach, Pricing & ROAS Simulator, Segmentation & 30-day forecasts. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">Up to 5 stores, 500 analyses, AI Ad & ROAS Coach, Risk Radar, Weekly Action Plan & Priority Support. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
         </div>
         <p class="small muted" style="margin-top:16px">Plan changes and cancellations are handled directly inside Shopify.</p>
       </section>
@@ -3643,6 +3643,35 @@ async def workspace_ai_action(req: WorkspaceAIRequest):
             f"Write a sharp founder daily executive brief in {lang_name} from these numbers. "
             "Return JSON ONLY: {title: str, summary: str, priority: str}."
         ),
+        "action_plan": (
+            f"Create a prioritized 7-day ecommerce founder execution plan in {lang_name} based on the workspace numbers. "
+            "Return JSON ONLY: {focus_theme: str, metric_target: str, tasks: [{title: str, impact: str, effort: str}]} (3 concrete tasks)."
+        ),
+        "pricing_optimizer": (
+            f"Act as a unit-economics and ecommerce pricing strategist responding in {lang_name}. "
+            "Use the provided unit price, COGS, shipping/ad cost, or overall workspace margin. "
+            "Return JSON ONLY: {headline: str, unit_margin_pct: str, break_even_roas: str, recommended_price: str, bundle_idea: str, tips: [str, str]}."
+        ),
+        "cashflow_guard": (
+            f"Assess cash flow safety, expense pressure, break-even threshold, and safe monthly ad budget in {lang_name}. "
+            "Return JSON ONLY: {headline: str, health_label: str, break_even_note: str, safe_ad_spend: str, reserve_actions: [str, str, str]}."
+        ),
+        "cohort_campaign": (
+            f"Design a targeted retention campaign (email + short SMS/WhatsApp) for the requested ecommerce customer segment in {lang_name}. "
+            "Return JSON ONLY: {segment_name: str, offer_hook: str, subject: str, sms_copy: str, email_copy: str}."
+        ),
+        "ad_roas_coach": (
+            f"Recommend paid media & retention budget allocation, break-even ROAS targets, and creative test angles in {lang_name}. "
+            "Return JSON ONLY: {headline: str, target_roas: str, split: [{channel: str, share: str, goal: str}], creative_angles: [str, str]}."
+        ),
+        "risk_radar": (
+            f"Scan the ecommerce figures for hidden margin erosion, dependency, or operational risks and mitigation steps in {lang_name}. "
+            "Return JSON ONLY: {risk_level: str, headline: str, signals: [str, str, str], protections: [str, str, str]}."
+        ),
+        "report_narrative": (
+            f"Write a clean executive narrative summary ready for a founder/partner PDF report in {lang_name}. "
+            "Return JSON ONLY: {headline: str, executive_summary: str, highlights: [str, str, str]}."
+        ),
     }
     system_prompt = prompts.get(mode)
     if not system_prompt:
@@ -3659,7 +3688,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)[:4000]},
             ],
-            max_tokens=450,
+            max_tokens=650,
             temperature=0.35,
         )
         raw = (resp.choices[0].message.content or "{}").strip()
