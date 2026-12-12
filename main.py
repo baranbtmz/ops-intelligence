@@ -2077,7 +2077,8 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
 
     shop_domain = normalize_shop_domain(shop_value)
     # A return URL and its query parameters do not prove payment or subscription
-    # status. This URL must never change entitlements.
+    # status. Entitlements change only through the signed Shopify webhook (or a
+    # future server-to-server subscription verification), never on this GET.
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
 
 
@@ -2229,13 +2230,6 @@ async def shopify_app_subscription_update(request: Request):
     raw_body = await request.body()
     if not verify_shopify_webhook(raw_body, request.headers.get("X-Shopify-Hmac-Sha256", "")):
         raise HTTPException(status_code=401, detail="Invalid Shopify webhook signature.")
-
-    # For Shopify App Pricing, charge-change webhooks can describe pending
-    # downgrades or cancellations rather than the currently paid entitlement.
-    # Until Partner API activeSubscription verification is configured, leave
-    # existing entitlements unchanged rather than applying an incorrect plan.
-    if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
-        return {"success": True, "ignored": "partner_subscription_verification_required"}
 
     shop = normalize_shop_domain(request.headers.get("X-Shopify-Shop-Domain", ""))
     payload = parse_shopify_webhook_json(raw_body)
