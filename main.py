@@ -725,8 +725,8 @@ def render_shopify_session_bootstrap(shop: str) -> HTMLResponse:
     <meta name="shopify-api-key" content="{SHOPIFY_API_KEY}">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
-    <title>Opening OPS</title><style>body{{font:16px system-ui;background:#f6f5f0;color:#18251f;display:grid;place-items:center;min-height:90vh}}main{{max-width:520px;padding:32px}}button,a{{padding:12px 18px;display:inline-block}}</style></head>
-    <body><main><h1>Opening your operations workspace</h1><p id="status" role="status">Verifying your Shopify session…</p>
+    <title>OPS Intelligence</title><style>body{{margin:0;font:15px system-ui,-apple-system,sans-serif;background:#fbfaf7;color:#171510;display:grid;place-items:center;min-height:90vh;padding:20px}}main{{max-width:460px;width:100%;padding:30px;background:#fff;border:1px solid #e4ddd2;border-radius:18px;box-shadow:0 24px 60px rgba(68,53,27,.08)}}h1{{margin:10px 0 8px;font-size:24px;letter-spacing:-.02em}}p{{color:#746d60;line-height:1.55;margin:0 0 18px}}.ops-logo{{display:block;width:112px;height:38px;background:#fff url(https://opsintelligence.org/ops-logo.png) center center / 175% auto no-repeat;border-radius:6px;border:1px solid #ece4d6}}button,a{{padding:11px 18px;display:inline-flex;align-items:center;border-radius:99px;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;margin-right:8px}}button{{border:0;background:#171611;color:#fff}}a{{border:1px solid #dcd3c4;background:#fff;color:#171510}}</style></head>
+    <body><main><span class="ops-logo" role="img" aria-label="OPS Intelligence"></span><h1>Opening your operations workspace</h1><p id="status" role="status">Verifying your Shopify session…</p>
     <button onclick="connect()">Retry connection</button><a href="https://admin.shopify.com" target="_top">Open from Shopify Admin</a></main>
     <script>async function connect(){{try{{
       if(!window.shopify?.idToken) throw new Error('Open this app from Shopify Admin to continue.');
@@ -1755,84 +1755,102 @@ async def shopify_app_home(request: Request):
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>OPS Intelligence</title>
+  <link rel="icon" type="image/png" href="https://opsintelligence.org/ops-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <style>
-    :root{{--ink:#11120d;--ink2:#27251d;--muted:#827969;--line:#e4d9c8;--soft:#f7f2e9;--soft2:#fffaf3;--gold:#d69b2d;--gold2:#f1bf4f;--green:#1a7a4a;--danger:#c0392b;--shadow:0 24px 70px rgba(24,22,15,.075)}}
+    :root{{--ink:#171510;--ink2:#171611;--muted:#746d60;--muted2:#918779;--line:#e4ddd2;--cream:#fbfaf7;--sand:#f4f1eb;--soft:#f8f7f4;--gold:#c9963a;--gold2:#e8b84b;--green:#2f6b3e;--shadow:0 24px 60px rgba(68,53,27,.08)}}
     *{{box-sizing:border-box}}
-    body{{margin:0;background:radial-gradient(circle at 86% 0%,rgba(214,155,45,.12),transparent 30%),linear-gradient(180deg,#fffdf9 0%,#f7f2e9 100%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}}
-    body::before{{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(24,22,15,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(24,22,15,.022) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(180deg,rgba(0,0,0,.52),transparent 76%)}}
-    .shell{{max-width:1320px;margin:0 auto;padding:26px 30px 48px;position:relative}}
-    .appbar{{position:sticky;top:18px;z-index:20;min-height:72px;background:rgba(255,255,255,.76);border:1px solid rgba(228,217,200,.9);border-radius:24px;padding:12px 16px 12px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 18px 52px rgba(24,22,15,.075);backdrop-filter:blur(18px)}}
-    .brand{{display:flex;align-items:center;gap:14px;font-weight:850;font-size:21px;letter-spacing:-.035em;min-width:0}}
-    .brand>div:last-child{{min-width:0}}
-    .mark{{width:42px;height:42px;border-radius:15px;background:linear-gradient(135deg,#11120d,#2a2418);color:#fff;display:grid;place-items:center;font-size:19px;font-weight:900;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 34px rgba(24,22,15,.14)}}
-    .muted{{color:var(--muted)}} .small{{font-size:12px;line-height:1.55}}
+    body{{margin:0;background:var(--cream);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}}
+    .shell{{max-width:1280px;margin:0 auto;padding:24px 28px 54px}}
+    .appbar{{background:#ffffffec;border:1px solid #eee8dd;border-radius:18px;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 10px 30px rgba(68,53,27,.05)}}
+    .brand{{display:flex;align-items:center;gap:14px;min-width:0}}
+    .brand-logo-wrap{{display:flex;flex-direction:column;align-items:center}}
+    .ops-logo-mark{{display:block;width:112px;height:38px;background:#fff url(https://opsintelligence.org/ops-logo.png) center center / 175% auto no-repeat;border-radius:6px;border:1px solid #ece4d6}}
+    .brand-sub{{font-size:8px;letter-spacing:2px;font-weight:700;color:#6f685d;margin-top:2px}}
+    .brand-meta{{font-size:13px;color:var(--muted);border-left:1px solid var(--line);padding-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+    .brand-meta strong{{display:block;color:var(--ink);font-size:14px}}
+    .muted{{color:var(--muted)}} .small{{font-size:13px;line-height:1.55}}
     .actions{{display:flex;align-items:center;gap:10px;flex-wrap:wrap}}
-    button,a.btn{{appearance:none;border:0;border-radius:15px;background:#11120d;color:#fff;padding:13px 17px;min-height:44px;font-weight:850;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 12px 30px rgba(24,22,15,.14);transition:transform .2s ease,box-shadow .2s ease,background .2s ease}}
-    button:hover,a.btn:hover{{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(24,22,15,.18)}}
-    button.secondary,a.secondary{{background:rgba(255,255,255,.72);color:#25221c;border:1px solid rgba(216,210,199,.96);box-shadow:0 10px 28px rgba(24,22,15,.045)}}
-    .command{{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(228,217,200,.9);border-radius:22px;background:rgba(255,255,255,.72);backdrop-filter:blur(16px);box-shadow:0 18px 48px rgba(24,22,15,.055)}}
-    .command-copy{{display:flex;align-items:center;gap:11px;min-width:0;font-size:13px;font-weight:850;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-    .command-copy span{{color:var(--muted);font-weight:750}}
-    .pulse{{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 7px rgba(214,155,45,.12);animation:pulse 2.4s ease-in-out infinite;flex:0 0 10px}}
+    button,a.btn{{appearance:none;border:0;border-radius:99px;background:#11100d;color:#fff;padding:12px 20px;min-height:42px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s ease,box-shadow .2s ease,background .2s ease}}
+    button:hover,a.btn:hover{{transform:translateY(-2px);box-shadow:0 10px 22px rgba(17,16,13,.14)}}
+    button.secondary,a.secondary{{background:#fff;color:var(--ink);border:1px solid #dcd3c4;box-shadow:none}}
+    button.secondary:hover{{background:#f8f6f1;box-shadow:0 6px 16px rgba(68,53,27,.08)}}
+    button.gold{{background:var(--gold2);color:var(--ink)}}
+    button.gold:hover{{background:#d9a93d}}
+    .command{{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 18px;border:1px solid #e6d6b8;border-radius:14px;background:#f6efe2;color:#5d4b29}}
+    .command-copy{{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+    .command-copy span{{color:#7c6742;font-weight:500}}
+    .pulse{{width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 5px rgba(201,150,58,.18);flex:0 0 9px}}
     .command-actions{{display:flex;align-items:center;gap:8px;flex-shrink:0}}
-    .command-actions button{{min-height:38px;padding:9px 12px;border-radius:13px;font-size:12px}}
-    @keyframes pulse{{0%,100%{{box-shadow:0 0 0 6px rgba(214,155,45,.12)}}50%{{box-shadow:0 0 0 11px rgba(214,155,45,.055)}}}}
-    .hero{{margin-top:24px;background:linear-gradient(135deg,#11120d 0%,#292315 60%,#5b431c 100%);border:1px solid rgba(214,155,45,.28);border-radius:34px;padding:40px;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(320px,.82fr);gap:28px;box-shadow:0 34px 90px rgba(24,22,15,.18);overflow:hidden;position:relative;color:#fff}}
-    .hero::after{{content:"";position:absolute;right:-110px;bottom:-150px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(214,155,45,.34),transparent 68%);pointer-events:none}}
-    h1{{font-size:clamp(42px,5vw,72px);line-height:.98;letter-spacing:-.065em;margin:0 0 18px;max-width:820px;position:relative;z-index:1}}
-    .kicker{{font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:#f1c563;font-weight:900;margin-bottom:14px;position:relative;z-index:1}}
-    .hero p{{margin:0;color:rgba(255,255,255,.68);font-size:16px;line-height:1.75;max-width:72ch;position:relative;z-index:1}}
-    .hero-micro{{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;position:relative;z-index:1}}
-    .micro{{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);border-radius:999px;padding:10px 12px;color:rgba(255,255,255,.72);font-size:12px;font-weight:850}}
-    .banner{{background:rgba(255,255,255,.9);border:1px solid rgba(255,255,255,.2);border-radius:28px;padding:22px;display:grid;align-content:space-between;gap:22px;position:relative;z-index:1;color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.12)}}
-    .banner strong{{display:block;font-size:28px;line-height:1;letter-spacing:-.055em;margin-bottom:10px}} .banner span{{font-size:13px;color:var(--muted);line-height:1.55}}
-    .live-stack{{display:grid;gap:9px}}
-    .live-row{{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 12px;border:1px solid rgba(228,217,200,.9);border-radius:16px;background:#fffaf6}}
-    .dot{{width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 6px rgba(214,155,45,.11)}}
-    .live-row:nth-child(2) .dot{{background:var(--green);box-shadow:0 0 0 6px rgba(26,122,74,.09)}}
-    .live-row:nth-child(3) .dot{{background:var(--ink);box-shadow:0 0 0 6px rgba(17,18,13,.07)}}
-    .live-row b{{font-size:13px;letter-spacing:-.01em}} .live-row em{{font-style:normal;color:var(--muted);font-size:10px;font-weight:900;letter-spacing:.1em;text-transform:uppercase}}
-    .grid{{display:grid;grid-template-columns:1.02fr .98fr;gap:18px;margin-top:18px}}
-    .card{{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,252,246,.92));border:1px solid rgba(228,217,200,.9);border-radius:28px;padding:26px;box-shadow:var(--shadow);position:relative;overflow:hidden}}
-    .card::after{{content:"";position:absolute;right:-70px;top:-92px;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(214,155,45,.09),transparent 68%);pointer-events:none}}
-    .card-head{{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px;position:relative;z-index:1}}
-    h2{{font-size:26px;line-height:1.1;letter-spacing:-.045em;margin:0}} h3{{font-size:16px;margin:0 0 4px;letter-spacing:-.02em}}
-    .pill{{display:inline-flex;border-radius:999px;background:rgba(26,122,74,.09);border:1px solid rgba(26,122,74,.18);color:var(--green);padding:8px 10px;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}}
-    .stats{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}}
-    .stat{{padding:20px;border:1px solid rgba(228,217,200,.9);border-radius:24px;background:rgba(255,255,255,.88);box-shadow:0 16px 46px rgba(24,22,15,.045);position:relative;overflow:hidden}}
-    .stat::after{{content:"";position:absolute;right:-34px;bottom:-44px;width:110px;height:110px;border-radius:50%;background:var(--gold);opacity:.08}}
-    .label{{font-size:11px;color:var(--muted);margin-bottom:10px;font-weight:900;text-transform:uppercase;letter-spacing:.12em}} .value{{font-size:34px;font-weight:900;letter-spacing:-.055em;line-height:1}}
-    .row{{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid rgba(238,233,223,.95);font-size:14px;position:relative;z-index:1}}
+    .command-actions button{{min-height:36px;padding:8px 14px;font-size:13px}}
+    .hero{{margin-top:20px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:38px 40px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:36px;align-items:center;box-shadow:var(--shadow);position:relative;overflow:hidden}}
+    .orb{{position:absolute;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fbe5aa,#d5a44c 48%,#a57221);box-shadow:inset -12px -14px 24px #825b1d33,0 20px 45px #b5802d22;pointer-events:none}}
+    .orb.one{{width:130px;height:130px;right:-35px;top:-45px;opacity:.55}}
+    .orb.two{{width:64px;height:64px;left:-20px;bottom:-24px;opacity:.45}}
+    .kicker{{font-size:12px;text-transform:uppercase;letter-spacing:1.8px;color:#9a702a;font-weight:700;margin-bottom:14px;position:relative;z-index:1}}
+    h1{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(42px,4.6vw,64px);line-height:.98;letter-spacing:-.035em;margin:0 0 16px;color:var(--ink);position:relative;z-index:1}}
+    h1 em{{color:var(--gold);font-style:italic;font-weight:400}}
+    .hero p{{margin:0;color:var(--muted);font-size:16px;line-height:1.65;max-width:56ch;position:relative;z-index:1}}
+    .hero-micro{{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px;position:relative;z-index:1}}
+    .micro{{border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:8px 13px;color:#5c5447;font-size:12px;font-weight:600}}
+    .banner{{background:#f9f8f5;border:1px solid var(--line);border-radius:16px;overflow:hidden;position:relative;z-index:1;box-shadow:0 20px 50px rgba(68,53,27,.09)}}
+    .windowtop{{padding:12px 16px;border-bottom:1px solid #eee9e0;background:#fff;font-size:12px;color:#a09585;display:flex;justify-content:space-between;align-items:center}}
+    .banner-body{{padding:20px;display:grid;gap:14px}}
+    .banner strong{{display:block;font-size:20px;letter-spacing:-.02em;margin-bottom:4px;color:var(--ink)}}
+    .banner span{{font-size:13px;color:var(--muted);line-height:1.5}}
+    .live-stack{{display:grid;gap:8px}}
+    .live-row{{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid #ece7de;border-radius:10px;background:#fff}}
+    .dot{{width:8px;height:8px;border-radius:50%;background:var(--gold)}}
+    .live-row:nth-child(2) .dot{{background:var(--green)}}
+    .live-row:nth-child(3) .dot{{background:var(--ink)}}
+    .live-row b{{font-size:13px;font-weight:600}} .live-row em{{font-style:normal;color:#9a702a;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}}
+    .stats{{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}}
+    .stat{{padding:20px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 8px 24px rgba(68,53,27,.04)}}
+    .label{{font-size:11px;color:#8a8071;margin-bottom:8px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px}}
+    .value{{font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1.1;color:var(--ink)}}
+    .grid{{display:grid;grid-template-columns:1.04fr .96fr;gap:18px;margin-top:18px}}
+    .card{{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 10px 30px rgba(68,53,27,.05)}}
+    .card-head{{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}}
+    h2{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:30px;line-height:1.08;letter-spacing:-.025em;margin:0 0 4px;color:var(--ink)}}
+    h3{{font-size:16px;font-weight:600;margin:0 0 4px;color:var(--ink)}}
+    .pill{{display:inline-flex;border-radius:99px;background:#f5eedf;border:1px solid #e7d6b6;color:#916b2b;padding:6px 11px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}}
+    .row{{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee8df;font-size:14px}}
     .row:last-child{{border-bottom:0}} .scope{{max-width:58%;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
-    .usage{{height:9px;border-radius:999px;background:#eee8dc;overflow:hidden;margin:10px 0 6px;position:relative;z-index:1}} .usage span{{display:block;height:100%;width:{usage_pct}%;background:linear-gradient(90deg,var(--gold),var(--gold2));box-shadow:0 0 0 1px rgba(214,155,45,.12)}}
-    .plan-grid{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px;position:relative;z-index:1}}
-    .plan{{border:1px solid #e1dbd1;border-radius:20px;padding:17px;background:#fffaf6;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}} .plan:hover{{transform:translateY(-2px);border-color:rgba(214,155,45,.32);box-shadow:0 18px 42px rgba(24,22,15,.06)}} .plan.active{{background:#11120d;color:#fff;border-color:#11120d;box-shadow:0 20px 54px rgba(24,22,15,.16)}}
-    .plan-name{{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:900}} .plan.active .plan-name{{color:rgba(255,255,255,.55)}}
-    .price{{font-size:34px;font-weight:900;margin:10px 0 5px;letter-spacing:-.055em;line-height:1}} .plan-copy{{font-size:12px;line-height:1.5;color:var(--muted)}} .plan.active .plan-copy{{color:rgba(255,255,255,.62)}}
-    #result{{background:linear-gradient(135deg,#11120d,#292315);color:#f8f1df;border:1px solid rgba(214,155,45,.18);border-radius:22px;padding:18px;font-size:13px;line-height:1.62;min-height:132px;margin-top:18px;position:relative;z-index:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}}
-    .result-k{{font-size:10px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#f1c563;margin-bottom:9px}}
-    .result-title{{font-size:20px;font-weight:900;line-height:1.15;letter-spacing:-.035em;color:#fff;margin-bottom:8px}}
-    .result-copy{{color:rgba(255,255,255,.68);line-height:1.6}}
-    .result-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:16px 0}}
-    .result-stat{{border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:12px;background:rgba(255,255,255,.06)}}
-    .result-stat span{{display:block;font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.42);margin-bottom:7px}}
-    .result-stat b{{display:block;font-size:20px;line-height:1;font-weight:900;letter-spacing:-.04em;color:#fff}}
-    .result-note{{border:1px solid rgba(214,155,45,.24);border-radius:16px;padding:12px 13px;background:rgba(214,155,45,.09);color:rgba(255,255,255,.76)}}
+    .usage{{height:8px;border-radius:99px;background:#eee8dc;overflow:hidden;margin:10px 0 6px}} .usage span{{display:block;height:100%;width:{usage_pct}%;background:linear-gradient(90deg,var(--gold),var(--gold2))}}
+    .plan-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}}
+    .plan{{border:1px solid #e3dbce;border-radius:14px;padding:18px;background:var(--soft);display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s ease,box-shadow .2s ease}} .plan:hover{{transform:translateY(-2px);box-shadow:0 12px 28px rgba(68,53,27,.08)}} .plan.active{{background:var(--ink2);color:#fff;border-color:var(--ink2)}}
+    .plan-name{{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);font-weight:700}} .plan.active .plan-name{{color:var(--gold2)}}
+    .price{{font-size:30px;font-weight:700;margin:8px 0 4px;letter-spacing:-.03em;line-height:1}} .plan-copy{{font-size:13px;line-height:1.5;color:var(--muted);margin-top:6px}} .plan.active .plan-copy{{color:#c7bbaa}}
+    .plan.active button{{background:var(--gold2);color:var(--ink);border-color:var(--gold2)}}
+    #result{{background:var(--ink2);color:#f8f1df;border:1px solid #2e291e;border-radius:14px;padding:18px;font-size:13px;line-height:1.6;min-height:126px;margin-top:18px}}
+    .result-k{{font-size:10px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold2);margin-bottom:8px}}
+    .result-title{{font-size:19px;font-weight:700;line-height:1.2;color:#fff;margin-bottom:6px}}
+    .result-copy{{color:#d2c8b6;line-height:1.6}}
+    .result-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0}}
+    .result-stat{{border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:11px;background:rgba(255,255,255,.06)}}
+    .result-stat span{{display:block;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#bfb5a3;margin-bottom:6px}}
+    .result-stat b{{display:block;font-size:18px;line-height:1;font-weight:700;color:#fff}}
+    .result-note{{border:1px solid rgba(232,184,75,.28);border-radius:10px;padding:11px 12px;background:rgba(232,184,75,.1);color:#f3e7ca}}
     .result-loading{{display:grid;gap:10px}}
-    .skeleton{{height:18px;border-radius:999px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.2),rgba(255,255,255,.08));background-size:220% 100%;animation:shimmer 1.2s ease-in-out infinite}}
+    .skeleton{{height:16px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.2),rgba(255,255,255,.08));background-size:220% 100%;animation:shimmer 1.2s ease-in-out infinite}}
     .skeleton:nth-child(2){{width:74%}}.skeleton:nth-child(3){{width:54%}}
     @keyframes shimmer{{from{{background-position:120% 0}}to{{background-position:-120% 0}}}}
     .ops-list{{display:grid;gap:12px}}
-    .ops-item{{display:grid;grid-template-columns:46px 1fr auto;gap:14px;align-items:center;border:1px solid rgba(229,223,212,.96);border-radius:20px;padding:16px;background:#fff;position:relative;z-index:1}}
-    .ico{{width:46px;height:46px;border-radius:16px;background:#f3ecd9;color:#a87314;display:grid;place-items:center;font-weight:900;box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}}
-    @media(max-width:980px){{.hero,.grid{{grid-template-columns:1fr}}.stats,.plan-grid,.result-grid{{grid-template-columns:1fr 1fr}}.actions{{justify-content:flex-start}}}}
-    @media(max-width:620px){{.shell{{padding:14px}}.appbar,.command{{position:relative;top:auto;height:auto;align-items:flex-start;flex-direction:column;border-radius:20px}}.command-copy{{white-space:normal}}.hero{{padding:24px;border-radius:26px}}h1{{font-size:42px}}.stats,.plan-grid,.result-grid{{grid-template-columns:1fr}}.scope{{max-width:100%;white-space:normal;text-align:left}}.row{{flex-direction:column}}.ops-item{{grid-template-columns:46px 1fr}}.ops-item>button,.ops-item>.pill{{grid-column:1/-1;width:100%}}}}
+    .ops-item{{display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft)}}
+    .ico{{width:44px;height:44px;border-radius:12px;background:#eee5d4;color:#9a702a;display:grid;place-items:center;font-family:'Instrument Serif',Georgia,serif;font-size:24px}}
+    @media(max-width:980px){{.hero,.grid{{grid-template-columns:1fr}}.stats,.plan-grid,.result-grid{{grid-template-columns:1fr 1fr}}.actions{{justify-content:flex-start}}.brand-meta{{display:none}}}}
+    @media(max-width:620px){{.shell{{padding:14px}}.appbar,.command{{flex-direction:column;align-items:flex-start}}.command-copy{{white-space:normal}}.hero{{padding:24px}}h1{{font-size:38px}}.stats,.plan-grid,.result-grid{{grid-template-columns:1fr}}.scope{{max-width:100%;white-space:normal;text-align:left}}.row{{flex-direction:column}}.ops-item{{grid-template-columns:44px 1fr}}.ops-item>button,.ops-item>.pill{{grid-column:1/-1;width:100%}}}}
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="appbar">
-      <div class="brand"><div class="mark">O</div><div>OPS Intelligence<div class="small muted">Embedded Shopify app for {shop}</div></div></div>
+      <div class="brand">
+        <div class="brand-logo-wrap"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><span class="brand-sub">INTELLIGENCE</span></div>
+        <div class="brand-meta"><strong>Shopify Control Room</strong>Embedded app for {shop}</div>
+      </div>
       <div class="actions">
         <button class="secondary" onclick="reinstallPermissions()">Reinstall permissions</button>
         <button onclick="openOpsDashboard()">Go to OPS Intelligence →</button>
@@ -1843,32 +1861,37 @@ async def shopify_app_home(request: Request):
       <div class="command-copy"><span class="pulse"></span>OPS is connected to {shop}<span> · {safe_scope or "Shopify scopes active"} · {used}/{max_analyses} analyses used</span></div>
       <div class="command-actions">
         <button class="secondary" onclick="runAnalysis()">Run check</button>
-        <button onclick="openOpsDashboard()">Open OPS</button>
+        <button class="gold" onclick="openOpsDashboard()">Open OPS</button>
       </div>
     </div>
 
     <section class="hero">
+      <div class="orb one"></div>
+      <div class="orb two"></div>
       <div>
-        <div class="kicker">Operations intelligence</div>
-        <h1>Your Shopify operating layer is live.</h1>
-        <p>OPS keeps this embedded app focused: confirm the store connection, run a live sync check, manage Shopify billing, then open the full workspace when you need the deeper founder brief.</p>
+        <div class="kicker">E-commerce operations intelligence</div>
+        <h1>Grow with clarity.<br><em>Your Shopify control is live.</em></h1>
+        <p>Confirm your store permissions, run a live Shopify sync check, manage billing inside Shopify, and open your full OPS workspace on opsintelligence.org.</p>
         <div class="hero-micro">
           <div class="micro">Read-only Shopify access</div>
-          <div class="micro">Live data labeled</div>
-          <div class="micro">Founder-ready workspace</div>
+          <div class="micro">Shopify App Pricing</div>
+          <div class="micro">OPS Intelligence workspace</div>
         </div>
       </div>
       <div class="banner">
-        <div>
-          <strong>3 live checks</strong>
-          <span>OPS verifies connection, sync coverage, and plan access before sending the merchant into the full dashboard.</span>
+        <div class="windowtop"><span>● &nbsp; ● &nbsp; ●</span><span>OPS Intelligence &nbsp;/&nbsp; Shopify</span></div>
+        <div class="banner-body">
+          <div>
+            <strong>3 live checks</strong>
+            <span>Connection, live order & product sync, and Shopify billing readiness verified inside admin.</span>
+          </div>
+          <div class="live-stack">
+            <div class="live-row"><span class="dot"></span><b>Store connected</b><em>Live</em></div>
+            <div class="live-row"><span class="dot"></span><b>Orders & products</b><em>Sync</em></div>
+            <div class="live-row"><span class="dot"></span><b>OPS workspace</b><em>Ready</em></div>
+          </div>
+          <button class="secondary" onclick="runAnalysis()">Run quick check</button>
         </div>
-        <div class="live-stack">
-          <div class="live-row"><span class="dot"></span><b>Store connected</b><em>Live</em></div>
-          <div class="live-row"><span class="dot"></span><b>Orders & products</b><em>Sync</em></div>
-          <div class="live-row"><span class="dot"></span><b>Founder brief</b><em>Ready</em></div>
-        </div>
-        <button class="secondary" onclick="runAnalysis()">Run quick check</button>
       </div>
     </section>
 
@@ -1888,18 +1911,18 @@ async def shopify_app_home(request: Request):
         <div class="usage"><span></span></div>
         <div class="row"><span>Permissions</span><span class="muted scope" title="{safe_scope}">{safe_scope}</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
-          <button onclick="runAnalysis()">Analyze Shopify data</button>
+          <button class="gold" onclick="runAnalysis()">Analyze Shopify data</button>
           <button class="secondary" onclick="openOpsDashboard()">Open full OPS dashboard</button>
         </div>
         <div id="result">
           <div class="result-k">Ready for live sync</div>
           <div class="result-title">Run a quick Shopify check from inside admin.</div>
-          <div class="result-copy">OPS will fetch live orders and products, then return a compact health summary here. Open the full workspace for product rows, forecasts, churn, pricing, ledger and team tools.</div>
+          <div class="result-copy">OPS fetches live orders and products and returns a compact health summary here. Open opsintelligence.org for your full workspace.</div>
         </div>
       </section>
       <section class="card">
         <div class="card-head"><div><h2>Plans & Shopify Billing</h2><div class="small muted">All upgrades, downgrades, and cancellations stay inside Shopify Billing.</div></div><span class="pill">Billing</span></div>
-        <div class="plan-grid" style="grid-template-columns:repeat(2,1fr)">
+        <div class="plan-grid">
           <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
           <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
           <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
@@ -1910,11 +1933,11 @@ async def shopify_app_home(request: Request):
     </div>
 
     <section class="card" style="margin-top:18px">
-      <div class="card-head"><div><h2>Merchant workflow</h2><div class="small muted">A compact Shopify-native entry point. The full operating system stays one click away.</div></div><span class="pill">Control room</span></div>
+      <div class="card-head"><div><h2>Merchant workflow</h2><div class="small muted">A compact Shopify-native entry point. Your OPS workspace stays one click away.</div></div><span class="pill">Control room</span></div>
       <div class="ops-list">
-        <div class="ops-item"><div class="ico">1</div><div><h3>Confirm connection</h3><div class="small muted">The app shows whether Shopify permissions are active and which store is connected.</div></div><span class="pill">Inside Shopify</span></div>
-        <div class="ops-item"><div class="ico">2</div><div><h3>Run quick check</h3><div class="small muted">A lightweight summary can run from Shopify admin for confidence.</div></div><button class="secondary" onclick="runAnalysis()">Analyze</button></div>
-        <div class="ops-item"><div class="ico">3</div><div><h3>Open full OPS workspace</h3><div class="small muted">Full product rows, forecasts, pricing, churn, ledger and team tools live on opsintelligence.org.</div></div><button onclick="openOpsDashboard()">Go to OPS Intelligence →</button></div>
+        <div class="ops-item"><div class="ico">01</div><div><h3>Confirm connection</h3><div class="small muted">Verify that Shopify permissions are active and which store is connected.</div></div><span class="pill">Inside Shopify</span></div>
+        <div class="ops-item"><div class="ico">02</div><div><h3>Run quick check</h3><div class="small muted">Fetch a live summary from Shopify admin before reviewing deeper insights.</div></div><button class="secondary" onclick="runAnalysis()">Analyze</button></div>
+        <div class="ops-item"><div class="ico">03</div><div><h3>Open full OPS workspace</h3><div class="small muted">Income & expense view, customers, Shopify insights and reports live on opsintelligence.org.</div></div><button onclick="openOpsDashboard()">Go to OPS Intelligence →</button></div>
       </div>
     </section>
   </div>
