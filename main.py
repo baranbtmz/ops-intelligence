@@ -247,6 +247,7 @@ class RegisterRequest(BaseModel):
     name: str
     email: str
     password: str
+    referral_code: Optional[str] = ""
 
 class LoginRequest(BaseModel):
     email: str
@@ -1536,6 +1537,75 @@ def analysis_limit_for_plan(plan: dict) -> int:
     return max(1, int(plan.get("max_orders", 0) // 100))
 
 
+def referral_code_for_email(email: str) -> str:
+    clean = (email or "").lower().strip()
+    return "OPS-" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:6].upper()
+
+
+def grant_bonus_analyses(email: str, delta: int) -> int:
+    clean = (email or "").lower().strip()
+    if not clean or delta <= 0:
+        return 0
+    try:
+        db = get_supabase()
+        res = db.table("users").select("bonus_analyses").eq("email", clean).execute()
+        cur = int((res.data[0] or {}).get("bonus_analyses") or 0) if res.data else 0
+        nxt = cur + int(delta)
+        db.table("users").update({"bonus_analyses": nxt}).eq("email", clean).execute()
+        return nxt
+    except Exception:
+        return 0
+
+
+async def send_subscription_welcome_email(to_email: str, name: str, plan_key: str, ref_code: str = "") -> bool:
+    clean_email = (to_email or "").lower().strip()
+    if not clean_email or "@" not in clean_email or clean_email.endswith("@ops.local"):
+        return False
+    code = ref_code or referral_code_for_email(clean_email)
+    plan_title = (plan_key or "Starter").strip().capitalize()
+    first_name = (name or "Değerli Kurucumuz").strip().split()[0]
+    share_url = f"{FRONTEND_PUBLIC_URL}/app.html?auth=register&ref={quote(code)}"
+    perks = {
+        "starter": ["1 Shopify mağazası canlı bağlantısı", "Günlük AI yönetici özeti", "Aylık 10 canlı mağaza analizi"],
+        "growth": ["2 Shopify mağazası · Aylık 50 canlı analiz", "AI Finans Koçu, Nakit Akışı & Fiyat Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
+        "scale": ["5 mağazaya kadar çoklu şirket & mağaza", "Yüksek hacim (500 analiz/ay)", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "AI Anomali & Kâr Risk Radarı + Öncelikli Destek"],
+    }.get((plan_key or "").lower(), ["Canlı çalışma alanı ve AI araçları", "PDF & Excel raporları"])
+    perks_html = "".join(f"<li style='margin:6px 0;color:#2c2a25'>{p}</li>" for p in perks)
+    html = f"""<!doctype html>
+<html>
+<body style="margin:0;padding:28px 16px;background:#fbfaf7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#171510">
+  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e4ddd2;border-radius:18px;overflow:hidden;box-shadow:0 18px 45px rgba(68,53,27,.08)">
+    <div style="padding:24px 28px 18px;border-bottom:1px solid #f0ebe1;background:#fff">
+      <img src="https://opsintelligence.org/ops-logo-dark.png" alt="OPS Intelligence" width="112" style="display:block;height:auto;border:0">
+    </div>
+    <div style="padding:28px">
+      <div style="font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#9a702a;font-weight:700;margin-bottom:8px">OPS INTELLIGENCE · HOŞ GELDİNİZ</div>
+      <h1 style="margin:0 0 10px;font-size:24px;line-height:1.25;color:#171510">Aramıza hoş geldiniz, {first_name}!</h1>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#5c5447">
+        <strong>{plan_title}</strong> aboneliğiniz başarıyla etkinleştirildi. Çalışma alanınızdaki tüm yapay zekâ ve operasyon araçları artık kullanımınıza açık.
+      </p>
+      <div style="background:#faf7f0;border:1px solid #e7dcc5;border-radius:12px;padding:16px 18px;margin-bottom:20px">
+        <strong style="display:block;font-size:13px;color:#171510;margin-bottom:8px">{plan_title} Planınızda Açılan Özellikler:</strong>
+        <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.55">{perks_html}</ul>
+      </div>
+      <div style="background:#171611;color:#fff;border-radius:12px;padding:18px;margin-bottom:22px">
+        <div style="font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:#e8b84b;font-weight:700;margin-bottom:6px">ARKADAŞINI DAVET ET · ÖDÜL KAZAN</div>
+        <p style="margin:0 0 10px;font-size:13.5px;line-height:1.55;color:#dfd7c8">
+          Kişisel davet kodunuzla (<strong style="color:#fff">{code}</strong>) katılan her arkadaşınız ilk ayında <strong>%20 indirim</strong> kazanır, siz de hesabınıza <strong>+15 ek mağaza analizi</strong> alırsınız.
+        </p>
+        <div style="font-size:12px;color:#d6c295;word-break:break-all">{share_url}</div>
+      </div>
+      <a href="{FRONTEND_PUBLIC_URL}/app.html" style="display:inline-block;padding:13px 24px;border-radius:10px;background:#e8b84b;color:#171510;font-weight:700;font-size:14px;text-decoration:none">Çalışma Alanını Aç →</a>
+    </div>
+    <div style="padding:16px 28px;background:#f8f6f1;border-top:1px solid #eee8dd;font-size:12px;color:#8a8071">
+      Sorularınız için <a href="mailto:info@opsintelligence.org" style="color:#8a6121">info@opsintelligence.org</a> adresinden bize ulaşabilirsiniz.
+    </div>
+  </div>
+</body>
+</html>"""
+    return await send_email(clean_email, f"OPS Intelligence {plan_title} Planınıza Hoş Geldiniz!", html)
+
+
 # ─────────────────────────────────────────────
 # AUTH ENDPOINTLERİ
 # ─────────────────────────────────────────────
@@ -1555,6 +1625,17 @@ async def register(req: RegisterRequest):
     if len(req.password.encode("utf-8")) > 72:
         raise HTTPException(status_code=400, detail="Password must be at most 72 UTF-8 bytes.")
 
+    own_ref_code = referral_code_for_email(email)
+    incoming_ref = (req.referral_code or "").strip().upper()
+    referred_by_email = ""
+    if incoming_ref:
+        try:
+            ref_lookup = db.table("users").select("email,referral_code").eq("referral_code", incoming_ref).execute()
+            if ref_lookup.data and (ref_lookup.data[0].get("email") or "").lower().strip() != email:
+                referred_by_email = (ref_lookup.data[0].get("email") or "").lower().strip()
+        except Exception:
+            referred_by_email = ""
+
     # Kullanıcı oluştur
     user = {
         "email": email,
@@ -1565,7 +1646,23 @@ async def register(req: RegisterRequest):
         "analyses_this_month": 0,
         "is_active": True,
     }
-    result = db.table("users").insert(user).execute()
+    try:
+        db.table("users").insert({**user, "referral_code": own_ref_code, "referred_by": referred_by_email}).execute()
+    except Exception:
+        db.table("users").insert(user).execute()
+
+    if referred_by_email:
+        try:
+            db.table("referrals").insert({
+                "referrer_email": referred_by_email,
+                "referral_code": incoming_ref,
+                "referred_email": email,
+                "reward_granted": False,
+                "bonus_analyses": 15,
+                "discount_percent": 20,
+            }).execute()
+        except Exception:
+            pass
 
     token = create_token(email, "free")
     return {
@@ -1575,6 +1672,8 @@ async def register(req: RegisterRequest):
             "email": email,
             "name": req.name,
             "plan": "free",
+            "referral_code": own_ref_code,
+            "referred_by": referred_by_email,
             "is_admin": email in get_admin_emails(),
         },
     }
@@ -1668,9 +1767,14 @@ async def reset_password(req: ResetPasswordRequest):
 @app.get("/auth/me")
 async def me(payload: dict = Depends(verify_token)):
     db = get_supabase()
-    result = db.table("users").select("email,name,plan,analyses_this_month,stores").eq(
-        "email", payload["sub"]
-    ).execute()
+    try:
+        result = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq(
+            "email", payload["sub"]
+        ).execute()
+    except Exception:
+        result = db.table("users").select("email,name,plan,analyses_this_month,stores").eq(
+            "email", payload["sub"]
+        ).execute()
 
     if not result.data:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -1684,10 +1788,15 @@ async def me(payload: dict = Depends(verify_token)):
         if isinstance(store, dict)
     ]
     user["is_admin"] = payload["sub"].lower().strip() in get_admin_emails()
+    if not user.get("referral_code"):
+        user["referral_code"] = referral_code_for_email(payload["sub"])
+    bonus = int(user.get("bonus_analyses") or 0)
+    user["bonus_analyses"] = bonus
     plan = PLANS.get(user["plan"], PLANS["free"])
     return {
         "user": user,
         "plan": plan,
+        "analysis_limit": analysis_limit_for_plan(plan) + bonus,
         "billing": billing_state,
     }
 
@@ -2319,12 +2428,19 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
     connected = find_shopify_store_by_domain(shop_domain)
     if connected and connected.get("store", {}).get("access_token"):
         try:
-            await run_in_threadpool(
+            synced_plan = await run_in_threadpool(
                 sync_shopify_active_subscription,
                 connected["user"]["email"],
                 shop_domain,
                 connected["store"]["access_token"],
             )
+            if synced_plan in PAID_PLANS:
+                await send_subscription_welcome_email(
+                    connected["user"]["email"],
+                    connected["user"].get("name", ""),
+                    synced_plan,
+                    connected["user"].get("referral_code", ""),
+                )
         except Exception as exc:
             logger.warning("Shopify subscription sync on return failed: %s", type(exc).__name__)
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
@@ -2536,7 +2652,10 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
     db = get_supabase()
     email = payload["sub"]
 
-    user_data = db.table("users").select("plan,analyses_this_month,stores").eq("email", email).execute()
+    try:
+        user_data = db.table("users").select("plan,analyses_this_month,stores,bonus_analyses").eq("email", email).execute()
+    except Exception:
+        user_data = db.table("users").select("plan,analyses_this_month,stores").eq("email", email).execute()
     if not user_data.data:
         raise HTTPException(status_code=404, detail="User not found.")
 
@@ -2544,7 +2663,8 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
     plan_key = user_data.data[0].get("plan") or payload.get("plan", "free")
     plan = PLANS.get(plan_key, PLANS["free"])
     used = user_data.data[0].get("analyses_this_month") or 0
-    limit = analysis_limit_for_plan(plan)
+    bonus = int(user_data.data[0].get("bonus_analyses") or 0)
+    limit = analysis_limit_for_plan(plan) + bonus
 
     if not req.use_mock and used >= limit:
         raise HTTPException(status_code=429, detail=f"Monthly analysis limit reached ({used}/{limit}). Current plan: {plan_key}.")
@@ -3143,15 +3263,27 @@ async def create_checkout(req: CheckoutRequest, payload: dict = Depends(verify_t
         raise HTTPException(status_code=400, detail="Invalid plan.")
 
     try:
-        session = stripe.checkout.Session.create(
-            line_items=[{"price": price_id, "quantity": 1}],
-            mode="subscription",
-            success_url=req.success_url,
-            cancel_url=req.cancel_url,
-            customer_email=payload["sub"],
-            metadata={"user_email": payload["sub"], "plan": req.plan},
-            subscription_data={"metadata": {"user_email": payload["sub"], "plan": req.plan}},
-        )
+        session_kwargs: Dict[str, Any] = {
+            "line_items": [{"price": price_id, "quantity": 1}],
+            "mode": "subscription",
+            "success_url": req.success_url,
+            "cancel_url": req.cancel_url,
+            "customer_email": payload["sub"],
+            "metadata": {"user_email": payload["sub"], "plan": req.plan},
+            "subscription_data": {"metadata": {"user_email": payload["sub"], "plan": req.plan}},
+        }
+        try:
+            db = get_supabase()
+            ref_res = db.table("referrals").select("id,referrer_email,discount_percent,reward_granted").eq("referred_email", payload["sub"]).eq("reward_granted", False).execute()
+            if ref_res.data:
+                pct = int(ref_res.data[0].get("discount_percent") or 20)
+                coupon = stripe.Coupon.create(percent_off=pct, duration="once", name=f"OPS Davet İndirimi (%{pct})")
+                coupon_id = getattr(coupon, "id", None) or (coupon.get("id") if isinstance(coupon, dict) else None)
+                if coupon_id:
+                    session_kwargs["discounts"] = [{"coupon": coupon_id}]
+        except Exception:
+            pass
+        session = stripe.checkout.Session.create(**session_kwargs)
         return {"success": True, "checkout_url": session.url}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -3186,6 +3318,20 @@ async def stripe_webhook(request: Request):
             db = get_supabase()
             db.table("users").update({"plan": plan}).eq("email", email).execute()
             print(f"✅ Plan updated: {email} -> {plan}")
+            try:
+                u_res = db.table("users").select("name,referral_code").eq("email", email).execute()
+                u_row = u_res.data[0] if u_res.data else {}
+                await send_subscription_welcome_email(email, u_row.get("name", ""), plan, u_row.get("referral_code", ""))
+            except Exception:
+                pass
+            try:
+                ref_rows = db.table("referrals").select("id,referrer_email,bonus_analyses,reward_granted").eq("referred_email", email.lower().strip()).eq("reward_granted", False).execute()
+                if ref_rows.data:
+                    ref_row = ref_rows.data[0]
+                    grant_bonus_analyses(ref_row.get("referrer_email", ""), int(ref_row.get("bonus_analyses") or 15))
+                    db.table("referrals").update({"reward_granted": True}).eq("id", ref_row["id"]).execute()
+            except Exception:
+                pass
 
     if event["type"] in ("customer.subscription.updated", "customer.subscription.deleted"):
         subscription = event["data"]["object"]
@@ -3355,9 +3501,10 @@ async def request_or_process_refund(req: RefundRequest, payload: dict = Depends(
 
     import stripe
     stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
-    refunded = False
+    eligible_charge_id = ""
     refund_amount = 0.0
     refund_currency = "USD"
+    eligible_14_day = False
 
     if stripe.api_key:
         try:
@@ -3376,48 +3523,54 @@ async def request_or_process_refund(req: RefundRequest, payload: dict = Depends(
                     None,
                 )
                 if recent_charge:
-                    stripe.Refund.create(charge=recent_charge.id, reason="requested_by_customer")
-                    refunded = True
+                    eligible_14_day = True
+                    eligible_charge_id = str(getattr(recent_charge, "id", "") or "")
                     refund_amount = round(float(getattr(recent_charge, "amount", 0)) / 100.0, 2)
                     refund_currency = str(getattr(recent_charge, "currency", "usd") or "usd").upper()
-                    for st in ("active", "trialing"):
-                        subs = stripe.Subscription.list(customer=cust_id, status=st, limit=20)
-                        for sub in (getattr(subs, "data", []) or []):
-                            stripe.Subscription.cancel(sub.id)
-                    db = get_supabase()
-                    db.table("users").update({"plan": "free"}).eq("email", email).execute()
         except Exception as exc:
-            logger.warning("Automatic Stripe refund check failed for %s: %s", email, type(exc).__name__)
+            logger.warning("Stripe refund eligibility lookup skipped for %s: %s", email, type(exc).__name__)
+
+    request_id = None
+    try:
+        db = get_supabase()
+        ins = db.table("refund_requests").insert({
+            "user_email": email,
+            "charge_id": eligible_charge_id,
+            "amount": refund_amount,
+            "currency": refund_currency,
+            "reason": reason,
+            "status": "pending",
+        }).execute()
+        if ins.data:
+            request_id = ins.data[0].get("id")
+    except Exception:
+        pass
 
     admin_targets = sorted(get_admin_emails())
     summary_text = (
-        f"OPS Intelligence İade Bildirimi\n"
+        f"OPS Intelligence İade Talebi (Yönetici Onayı Bekliyor)\n"
         f"Hesap: {email}\n"
-        f"Durum: {'Otomatik Stripe iadesi işlendi' if refunded else 'İnceleme talebi alındı'}\n"
+        f"14 Gün Uygunluğu: {'Evet' if eligible_14_day else 'Manuel inceleme gerekli'}\n"
         f"Tutar: {refund_amount} {refund_currency}\n"
-        f"Not: {reason or '-'}"
+        f"Neden: {reason or '-'}\n\n"
+        f"Onaylamak için Yönetici Panelini açın: {FRONTEND_PUBLIC_URL}/admin.html"
     )
     for target in admin_targets[:3]:
         try:
-            await send_email(target, f"OPS İade Talebi — {email}", f"<pre>{summary_text}</pre>")
+            await send_email(target, f"OPS İade Onayı Bekliyor — {email}", f"<pre>{summary_text}</pre>")
         except Exception:
             pass
-
-    if refunded:
-        return {
-            "success": True,
-            "refunded": True,
-            "plan": "free",
-            "amount": refund_amount,
-            "currency": refund_currency,
-            "message": f"14 gün garanti kapsamında {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alındı ve paketiniz Standart sürüme düşürüldü.",
-        }
 
     return {
         "success": True,
         "refunded": False,
         "queued": True,
-        "message": "İade talebiniz destek ekibimize iletildi. En kısa sürede e-posta adresinize dönüş yapılacaktır.",
+        "pending_approval": True,
+        "eligible_14_day": eligible_14_day,
+        "request_id": request_id,
+        "amount": refund_amount,
+        "currency": refund_currency,
+        "message": "İade talebiniz alındı ve yönetici onayına gönderildi. Onayladığınızda Stripe iadesi ve abonelik iptali gerçekleştirilecektir.",
     }
 
 async def cancel_subscription_for_user(payload: dict) -> dict:
@@ -3905,6 +4058,19 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         c["plan_price_usd"] = int(PLANS.get(p, {}).get("price", 0))
     avg_tenure = round(sum(tenure_values) / len(tenure_values), 1) if tenure_values else 0
 
+    refund_requests: List[Dict[str, Any]] = []
+    feedback_list: List[Dict[str, Any]] = []
+    try:
+        r_res = db.table("refund_requests").select("*").order("created_at", desc=True).limit(100).execute()
+        refund_requests = r_res.data or []
+    except Exception:
+        refund_requests = []
+    try:
+        f_res = db.table("feedback_submissions").select("*").order("created_at", desc=True).limit(100).execute()
+        feedback_list = f_res.data or []
+    except Exception:
+        feedback_list = []
+
     return {
         "admin": admin_payload["sub"],
         "summary": {
@@ -3919,11 +4085,282 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "canceling_count": canceling_count,
             "avg_tenure_days": avg_tenure,
             "plan_breakdown": plan_breakdown,
+            "pending_refunds": len([r for r in refund_requests if r.get("status") == "pending"]),
             "current_app_version": APP_RELEASE_VERSION,
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
         "customers": customers,
+        "refund_requests": refund_requests,
+        "feedback_submissions": feedback_list,
     }
+
+
+class AdminRefundDecisionRequest(BaseModel):
+    request_id: Optional[int] = None
+    email: str
+    action: str = "approve"
+    note: Optional[str] = ""
+
+
+@app.post("/admin/customers/refund-approve")
+async def admin_decide_refund(req: AdminRefundDecisionRequest, admin_payload: dict = Depends(require_admin)):
+    target_email = (req.email or "").lower().strip()
+    action = (req.action or "approve").lower().strip()
+    if not target_email or action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Valid customer email and action (approve/reject) are required.")
+
+    db = get_supabase()
+    refunded = False
+    refund_amount = 0.0
+    refund_currency = "USD"
+
+    if action == "approve":
+        import stripe
+        stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+        if stripe.api_key:
+            try:
+                customers = stripe.Customer.list(email=target_email, limit=1)
+                if customers.data:
+                    cust_id = customers.data[0].id
+                    charges = stripe.Charge.list(customer=cust_id, limit=5)
+                    target_charge = next(
+                        (
+                            c for c in (getattr(charges, "data", []) or [])
+                            if getattr(c, "paid", False) and not getattr(c, "refunded", False) and getattr(c, "amount", 0) > 0
+                        ),
+                        None,
+                    )
+                    if target_charge:
+                        stripe.Refund.create(charge=target_charge.id, reason="requested_by_customer")
+                        refunded = True
+                        refund_amount = round(float(getattr(target_charge, "amount", 0)) / 100.0, 2)
+                        refund_currency = str(getattr(target_charge, "currency", "usd") or "usd").upper()
+                    for st in ("active", "trialing"):
+                        subs = stripe.Subscription.list(customer=cust_id, status=st, limit=20)
+                        for sub in (getattr(subs, "data", []) or []):
+                            stripe.Subscription.cancel(sub.id)
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"Stripe iadesi işlenemedi: {type(exc).__name__}")
+        db.table("users").update({"plan": "free"}).eq("email", target_email).execute()
+
+    new_status = "approved" if action == "approve" else "rejected"
+    try:
+        upd = {"status": new_status, "reviewed_by": admin_payload["sub"], "reviewed_at": datetime.utcnow().isoformat() + "Z"}
+        if req.request_id is not None:
+            db.table("refund_requests").update(upd).eq("id", req.request_id).execute()
+        else:
+            db.table("refund_requests").update(upd).eq("user_email", target_email).eq("status", "pending").execute()
+    except Exception:
+        pass
+
+    try:
+        if action == "approve":
+            await send_email(
+                target_email,
+                "OPS Intelligence İade Talebiniz Onaylandı",
+                f"<p>İade talebiniz onaylandı. {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alınmıştır ve hesabınız Standart sürüme güncellenmiştir.</p>",
+            )
+        else:
+            await send_email(
+                target_email,
+                "OPS Intelligence İade Talebiniz Hakkında",
+                f"<p>İade talebiniz incelendi: {req.note or 'Mevcut abonelik koşulları nedeniyle onaylanamadı.'}</p>",
+            )
+    except Exception:
+        pass
+
+    return {
+        "success": True,
+        "status": new_status,
+        "refunded": refunded,
+        "amount": refund_amount,
+        "currency": refund_currency,
+        "email": target_email,
+    }
+
+
+@app.get("/referrals/me")
+async def get_my_referrals(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    code = referral_code_for_email(email)
+    bonus = 0
+    referred_by = ""
+    try:
+        u_res = db.table("users").select("referral_code,bonus_analyses,referred_by").eq("email", email).execute()
+        if u_res.data:
+            row = u_res.data[0]
+            if row.get("referral_code"):
+                code = row["referral_code"]
+            else:
+                db.table("users").update({"referral_code": code}).eq("email", email).execute()
+            bonus = int(row.get("bonus_analyses") or 0)
+            referred_by = row.get("referred_by") or ""
+    except Exception:
+        pass
+
+    refs = []
+    try:
+        r_res = db.table("referrals").select("referred_email,reward_granted,bonus_analyses,created_at").eq("referrer_email", email).order("created_at", desc=True).execute()
+        refs = r_res.data or []
+    except Exception:
+        refs = []
+
+    return {
+        "referral_code": code,
+        "share_url": f"{FRONTEND_PUBLIC_URL}/app.html?auth=register&ref={quote(code)}",
+        "total_referrals": len(refs),
+        "rewarded_referrals": len([r for r in refs if r.get("reward_granted")]),
+        "bonus_analyses": bonus,
+        "referred_by": referred_by,
+        "discount_percent": 20,
+        "bonus_per_referral": 15,
+    }
+
+
+class ClaimReferralRequest(BaseModel):
+    code: str
+
+
+@app.post("/referrals/claim")
+async def claim_referral_code(req: ClaimReferralRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    incoming = (req.code or "").strip().upper()
+    if not incoming:
+        raise HTTPException(status_code=400, detail="Davet kodu gereklidir.")
+    db = get_supabase()
+    try:
+        ref_res = db.table("users").select("email,referral_code").eq("referral_code", incoming).execute()
+        if not ref_res.data:
+            raise HTTPException(status_code=404, detail="Geçerli bir davet kodu bulunamadı.")
+        referrer_email = (ref_res.data[0].get("email") or "").lower().strip()
+        if referrer_email == email:
+            raise HTTPException(status_code=400, detail="Kendi davet kodunuzu kullanamazsınız.")
+        existing = db.table("referrals").select("id").eq("referred_email", email).execute()
+        if existing.data:
+            return {"success": True, "already_claimed": True, "message": "Hesabınızda zaten tanımlı bir davet indirimi bulunuyor (%20 ilk ay indirimi)."}
+        db.table("referrals").insert({
+            "referrer_email": referrer_email,
+            "referral_code": incoming,
+            "referred_email": email,
+            "reward_granted": False,
+            "bonus_analyses": 15,
+            "discount_percent": 20,
+        }).execute()
+        db.table("users").update({"referred_by": referrer_email}).eq("email", email).execute()
+        return {"success": True, "discount_percent": 20, "message": "%20 ilk ay davet indirimi hesabınıza tanımlandı! İlk ödemede otomatik uygulanacaktır."}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Davet kodu şu anda uygulanamadı.")
+
+
+class FeedbackSubmitRequest(BaseModel):
+    kind: str = "feedback"
+    category: str = "feature"
+    task_id: Optional[str] = ""
+    rating: Optional[int] = None
+    title: Optional[str] = ""
+    message: Optional[str] = ""
+
+
+TASK_REWARDS = {
+    "mt_ai_workflow": 5,
+    "mt_integration_vote": 5,
+    "mt_bug_ux_report": 10,
+    "mt_layout_template": 5,
+}
+
+
+@app.get("/feedback/summary")
+async def feedback_summary(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    completed_tasks: List[str] = []
+    votes: Dict[str, int] = {}
+    my_votes: List[str] = []
+    bonus = 0
+    try:
+        u_res = db.table("users").select("bonus_analyses").eq("email", email).execute()
+        if u_res.data:
+            bonus = int((u_res.data[0] or {}).get("bonus_analyses") or 0)
+    except Exception:
+        pass
+    try:
+        f_res = db.table("feedback_submissions").select("user_email,kind,task_id").execute()
+        for row in (f_res.data or []):
+            k = row.get("kind")
+            tid = row.get("task_id") or ""
+            if k == "task" and tid and row.get("user_email") == email:
+                completed_tasks.append(tid)
+            elif k == "vote" and tid:
+                votes[tid] = votes.get(tid, 0) + 1
+                if row.get("user_email") == email:
+                    my_votes.append(tid)
+    except Exception:
+        pass
+    return {"completed_tasks": sorted(set(completed_tasks)), "votes": votes, "my_votes": sorted(set(my_votes)), "bonus_analyses": bonus}
+
+
+@app.post("/feedback")
+async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    kind = (req.kind or "feedback").strip().lower()
+    task_id = (req.task_id or "").strip()[:80]
+    title = (req.title or "").strip()[:160]
+    message = (req.message or "").strip()[:1500]
+    if kind not in ("feedback", "task", "vote"):
+        raise HTTPException(status_code=400, detail="Unsupported feedback kind.")
+    if kind in ("feedback", "task") and len(message) < 5:
+        raise HTTPException(status_code=400, detail="Lütfen en az 5 karakterlik bir açıklama yazın.")
+
+    db = get_supabase()
+    user_name = ""
+    current_bonus = 0
+    try:
+        u_res = db.table("users").select("name,bonus_analyses").eq("email", email).execute()
+        if u_res.data:
+            user_name = u_res.data[0].get("name") or ""
+            current_bonus = int(u_res.data[0].get("bonus_analyses") or 0)
+    except Exception:
+        pass
+
+    bonus_awarded = 0
+    try:
+        if kind == "task" and task_id in TASK_REWARDS:
+            dup = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "task").eq("task_id", task_id).execute()
+            if not dup.data:
+                bonus_awarded = TASK_REWARDS[task_id]
+        elif kind == "vote" and task_id:
+            dup_v = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "vote").eq("task_id", task_id).execute()
+            if dup_v.data:
+                return {"success": True, "already_voted": True, "bonus_awarded": 0}
+        db.table("feedback_submissions").insert({
+            "user_email": email,
+            "user_name": user_name,
+            "kind": kind,
+            "category": (req.category or "feature")[:40],
+            "task_id": task_id,
+            "rating": req.rating,
+            "title": title,
+            "message": message,
+            "bonus_awarded": bonus_awarded,
+        }).execute()
+    except Exception:
+        pass
+
+    new_bonus = grant_bonus_analyses(email, bonus_awarded) if bonus_awarded > 0 else current_bonus
+    if kind in ("feedback", "task"):
+        for target in sorted(get_admin_emails())[:2]:
+            try:
+                await send_email(
+                    target,
+                    f"OPS Yeni Katkı / Geri Bildirim ({kind}) — {email}",
+                    f"<p><b>Gönderen:</b> {email}<br><b>Tür:</b> {kind} ({task_id or req.category})<br><b>Başlık:</b> {title}<br><b>Mesaj:</b> {message}<br><b>Ödül:</b> +{bonus_awarded} analiz</p>",
+                )
+            except Exception:
+                pass
+    return {"success": True, "bonus_awarded": bonus_awarded, "bonus_analyses": new_bonus}
 
 
 class AdminManageCustomerRequest(BaseModel):

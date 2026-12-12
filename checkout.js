@@ -53,7 +53,8 @@
         return;
       }
       const password=form.elements.password.value;
-      const payload=mode==='register'?{name:form.elements.name.value.trim(),email,password}:{email,password};
+      const pendingRef=(new URLSearchParams(location.search).get('ref')||localStorage.getItem('ops_pending_ref')||'').trim().toUpperCase();
+      const payload=mode==='register'?{name:form.elements.name.value.trim(),email,password,referral_code:pendingRef}:{email,password};
       const auth=await call('/auth/'+(mode==='register'?'register':'login'),payload);
       if(!auth.token)throw new Error(lang().error);
       form.elements.password.value='';

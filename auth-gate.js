@@ -98,6 +98,8 @@
     localStorage.setItem(localKey,hashToken);
   }
   const requestedAuth=url.searchParams.get('auth')||'';
+  const incomingRef=(url.searchParams.get('ref')||'').trim().toUpperCase();
+  if(incomingRef)localStorage.setItem('ops_pending_ref',incomingRef);
   let resetToken=url.searchParams.get('reset_token')||'';
   if(requestedAuth==='reset'&&resetToken){
     history.replaceState(null,'',url.pathname+'?auth=reset');
@@ -340,6 +342,7 @@
           <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
           <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
           <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+          <label><span>Davet kodu (varsa %20 indirim)</span><input type="text" name="referral_code" maxlength="32" placeholder="OPS-XXXXXX" value=""></label>
           <p class="ops-auth-msg" id="ops-msg-register" role="alert"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="registerBtn"></button>
         </form>
@@ -671,14 +674,22 @@
     finally{busy=false;btn.disabled=false;renderText();}
   };
 
+  const regRefInput=document.querySelector('#ops-form-register input[name="referral_code"]');
+  if(regRefInput){
+    const storedRef=localStorage.getItem('ops_pending_ref')||'';
+    if(storedRef)regRefInput.value=storedRef;
+  }
+
   document.getElementById('ops-form-register').onsubmit=async e=>{
     e.preventDefault();if(busy)return;
     const f=e.target,name=f.name.value.trim(),email=f.email.value.trim(),password=f.password.value;
+    const referral_code=(f.referral_code?.value||localStorage.getItem('ops_pending_ref')||'').trim().toUpperCase();
     if(password.length<6){setMsg('ops-msg-register',lang().shortPass,false);return;}
     setMsg('ops-msg-register','');busy=true;
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.textContent=lang().wait;
     try{
-      const d=await apiPost('/auth/register',{name,email,password});
+      const d=await apiPost('/auth/register',{name,email,password,referral_code});
+      localStorage.removeItem('ops_pending_ref');
       if(!d.token)throw Error(lang().genericErr);
       token=d.token;sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);
       f.password.value='';

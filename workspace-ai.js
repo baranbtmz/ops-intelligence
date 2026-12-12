@@ -33,16 +33,19 @@
       downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
       selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',
       portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
-      refundTitle:'İade veya Standart Sürüme Düşürme',
-      refundDesc:'Son 14 gün içinde alınan web aboneliklerinde otomatik iade başlatılır ve hesabınız Standart (Ücretsiz) sürüme düşürülür. Daha eski ödemeler destek incelemesine iletilir.',
+      refundTitle:'İade Talebi veya Standart Sürüme Düşürme',
+      refundDesc:'14 gün garanti kapsamındaki web ödemeleriniz için iade talebi oluşturabilirsiniz. Talebiniz yönetici onayına düşer ve onaylandığında Stripe iadeniz işlenip hesabınız Standart sürüme düşürülür.',
       refundPlaceholder:'İsterseniz kısa bir neden yazabilirsiniz (isteğe bağlı)…',
-      refundConfirm:'İadeyi Başlat / İptal Et',cancelDowngradeConfirm:'Dönem sonunda Standart (Ücretsiz) sürüme düşürmek istediğinize emin misiniz? Ödenmiş süreniz bitene kadar mevcut özellikleriniz açık kalır.',
+      refundConfirm:'İade Talebi Gönder',cancelDowngradeConfirm:'Dönem sonunda Standart (Ücretsiz) sürüme düşürmek istediğinize emin misiniz? Ödenmiş süreniz bitene kadar mevcut özellikleriniz açık kalır.',
+      refTitle:'🎁 Arkadaşını Davet Et · İndirim & Ek Analiz Kazan',
+      refSub:'Davet bağlantınızla katılan arkadaşınız ilk ayında %20 indirim kazanır; aboneliği başladığında size +15 ek mağaza analizi tanımlanır.',
+      refCopy:'Davet Bağlantısını Kopyala',refCopied:'Bağlantı Kopyalandı ✓',refClaimLabel:'Bir davet kodunuz mu var?',refClaimBtn:'Kodu Uygula',refBonusLabel:'Kazanılan Bonus Analiz',
       working:'İşleniyor…',err:'İşlem şu anda tamamlanamadı. Lütfen tekrar deneyin.',loginReq:'Bu işlem için önce oturum açın.',
       planCards:[
         {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
         {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
-        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Segmentasyonu & Kampanya Üretici','30 Günlük Tahmin & AI Rapor Özeti']},
-        {key:'scale',name:'Scale',price:'$99 / ay',features:['5 mağazaya kadar çoklu şirket & mağaza','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','AI Haftalık Yönetim Aksiyon Planı','Öncelikli canlı destek & özel onboarding']}
+        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Kampanya Stüdyosu (HTML Taslak + Mail)','30 Günlük Tahmin, AI Rapor Özeti & Davet Bonusu']},
+        {key:'scale',name:'Scale',price:'$99 / ay',features:['5 mağazaya kadar çoklu şirket & mağaza','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','Kişiselleştirilebilir Çalışma Alanı + Katkı Ödülleri','Öncelikli canlı destek & özel onboarding']}
       ]
     },
     en:{
@@ -76,16 +79,19 @@
       downgradeStandard:'Downgrade to Standard (Free)',
       selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',
       portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
-      refundTitle:'Refund or Downgrade to Standard',
-      refundDesc:'Eligible web payments within 14 days are refunded automatically via Stripe and downgraded to Free Standard. Older requests go to our support queue.',
+      refundTitle:'Refund Request or Downgrade to Standard',
+      refundDesc:'You can submit a 14-day refund request for web subscriptions. Requests go to founder approval; once approved, your Stripe refund is processed and your account moves to Free Standard.',
       refundPlaceholder:'Optional reason…',
-      refundConfirm:'Submit Refund / Downgrade',cancelDowngradeConfirm:'Schedule downgrade to Free Standard at the end of the current paid period?',
+      refundConfirm:'Submit Refund Request',cancelDowngradeConfirm:'Schedule downgrade to Free Standard at the end of the current paid period?',
+      refTitle:'🎁 Refer a Friend · Give 20% Off, Get +15 Bonus Analyses',
+      refSub:'Share your link: friends get 20% off their first month and you receive +15 extra store analyses when they subscribe.',
+      refCopy:'Copy Referral Link',refCopied:'Link Copied ✓',refClaimLabel:'Have an invite code?',refClaimBtn:'Apply Code',refBonusLabel:'Bonus Analyses Earned',
       working:'Working…',err:'Could not complete the request right now. Please try again.',loginReq:'Please sign in first.',
       planCards:[
         {key:'free',name:'Standard',price:'$0',features:['Sample workspace','Basic income & expense tracking','OPS Assistant']},
         {key:'starter',name:'Starter',price:'$19 / mo',features:['1 store connection','Live AI brief','10 store analyses / month']},
-        {key:'growth',name:'Growth',price:'$49 / mo',features:['2 store connections · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Customer Segmentation & Campaigns','30-day AI Forecast & Report Summary']},
-        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 5 stores with multi-company switching','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','AI Weekly Founder Action Plan','Priority support & onboarding help']}
+        {key:'growth',name:'Growth',price:'$49 / mo',features:['2 store connections · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Campaign Studio (HTML Drafts + Email App)','30-day AI Forecast, Report Summary & Referrals']},
+        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 5 stores with multi-company switching','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','Customizable Workspace + Co-Build Rewards','Priority support & onboarding help']}
       ]
     },
     de:{
@@ -119,16 +125,19 @@
       downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
       selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',
       portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
-      refundTitle:'Erstattung oder Herabstufung',
-      refundDesc:'Berechtigte Web-Zahlungen innerhalb von 14 Tagen werden automatisch erstattet und auf Standard umgestellt.',
+      refundTitle:'Erstattungsanfrage oder Herabstufung',
+      refundDesc:'Sie können innerhalb von 14 Tagen eine Erstattungsanfrage für Web-Zahlungen einreichen. Nach Freigabe erfolgt die Stripe-Erstattung und die Umstellung auf Standard.',
       refundPlaceholder:'Optionaler Grund…',
-      refundConfirm:'Erstattung / Herabstufung senden',cancelDowngradeConfirm:'Am Ende des bezahlten Zeitraums auf Standard (Kostenlos) wechseln?',
+      refundConfirm:'Erstattungsanfrage senden',cancelDowngradeConfirm:'Am Ende des bezahlten Zeitraums auf Standard (Kostenlos) wechseln?',
+      refTitle:'🎁 Freunde werben · 20 % Rabatt & +15 Bonus-Analysen',
+      refSub:'Freunde erhalten 20 % Rabatt auf den ersten Monat und Sie bekommen +15 zusätzliche Shop-Analysen.',
+      refCopy:'Einladungslink kopieren',refCopied:'Link kopiert ✓',refClaimLabel:'Einladungscode vorhanden?',refClaimBtn:'Code anwenden',refBonusLabel:'Bonus-Analysen',
       working:'Wird bearbeitet…',err:'Anfrage konnte nicht abgeschlossen werden.',loginReq:'Bitte melden Sie sich zuerst an.',
       planCards:[
         {key:'free',name:'Standard',price:'$0',features:['Beispiel-Arbeitsbereich','Basis-Einnahmen & Ausgaben','OPS-Assistent']},
         {key:'starter',name:'Starter',price:'$19 / Monat',features:['1 Shop-Verbindung','Live KI-Briefing','10 Analysen / Monat']},
-        {key:'growth',name:'Growth',price:'$49 / Monat',features:['2 Shops · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Segmentierung & Kampagnentexte','30-Tage-Prognose & Berichts-Summary']},
-        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 5 Shops mit Unternehmenswechsel','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','KI-Wochenaktionsplan','Bevorzugter Support & Onboarding']}
+        {key:'growth',name:'Growth',price:'$49 / Monat',features:['2 Shops · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Kampagnenstudio (HTML & E-Mail)','30-Tage-Prognose, Summary & Empfehlungsbonus']},
+        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 5 Shops mit Unternehmenswechsel','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','Anpassbarer Arbeitsbereich + Mitentwickler-Boni','Bevorzugter Support & Onboarding']}
       ]
     }
   };
@@ -821,19 +830,23 @@
     section.id='plans';section.className='section';
     content.append(section);
 
-    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:'',isLockedToShopify:false,canUseStripe:true};
+    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:'',isLockedToShopify:false,canUseStripe:true,referral_code:'',share_url:'',bonus_analyses:0,total_referrals:0};
 
     async function loadBillingState(){
       if(!getToken()){renderPlans();return;}
       try{
-        const d=await callBackend('/auth/me');
+        const [d,ref]=await Promise.all([callBackend('/auth/me'),callBackend('/referrals/me').catch(()=>({}))]);
         const b=d.billing||{};
         billingState={
           plan:(b.plan||d.user?.plan||'free').toLowerCase(),
           billing_provider:b.billing_provider||'none',
           shopify_pricing_url:b.shopify_pricing_url||b.manage_url||'',
           isLockedToShopify:Boolean(b.is_locked_to_shopify||b.has_shopify_store||b.shopify_billing_active),
-          canUseStripe:b.can_use_stripe_checkout!==undefined?Boolean(b.can_use_stripe_checkout):!(b.is_locked_to_shopify||b.has_shopify_store)
+          canUseStripe:b.can_use_stripe_checkout!==undefined?Boolean(b.can_use_stripe_checkout):!(b.is_locked_to_shopify||b.has_shopify_store),
+          referral_code:ref.referral_code||d.user?.referral_code||'',
+          share_url:ref.share_url||(d.user?.referral_code?`https://opsintelligence.org/app.html?auth=register&ref=${d.user.referral_code}`:''),
+          bonus_analyses:Number(ref.bonus_analyses??d.user?.bonus_analyses??0),
+          total_referrals:Number(ref.total_referrals||0)
         };
       }catch{}
       renderPlans();
@@ -879,6 +892,21 @@
             return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
           }).join('')}
         </div>
+        <div class="ops-refund-box" style="background:linear-gradient(135deg,#171611 0%,#282217 100%);color:#fff;border-color:#3a3122">
+          <div style="max-width:660px">
+            <h3 style="margin:0 0 6px;color:#fff">${esc(l.refTitle)}</h3>
+            <p style="margin:0;color:#d6cbb8;line-height:1.55">${esc(l.refSub)}</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+              <code style="background:rgba(255,255,255,.1);padding:8px 12px;border-radius:8px;color:#e8b84b;font-weight:700">${esc(billingState.referral_code||'OPS-DAVET')}</code>
+              <span class="pill" style="background:rgba(232,184,75,.16);color:#f3db9d;border-color:rgba(232,184,75,.35)">${esc(l.refBonusLabel)}: +${esc(billingState.bonus_analyses)}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <input type="text" id="ops-ref-claim-inp" maxlength="32" placeholder="${esc(l.refClaimLabel)} (OPS-XXXXXX)" style="max-width:250px;background:#fff;color:#171510">
+              <button type="button" class="secondary" id="ops-ref-claim-btn">${esc(l.refClaimBtn)}</button>
+            </div>
+          </div>
+          <button type="button" class="primary" id="ops-ref-copy-btn">${esc(l.refCopy)}</button>
+        </div>
         <div class="ops-refund-box">
           <div style="max-width:650px">
             <h3 style="margin:0 0 6px">${esc(l.refundTitle)}</h3>
@@ -888,6 +916,27 @@
           <button type="button" class="secondary" id="ops-refund-btn" style="color:#8c2d2d;border-color:#e8c4bf">${esc(l.refundBtn)}</button>
         </div>
       `;
+
+      const refCopyBtn=document.getElementById('ops-ref-copy-btn');
+      if(refCopyBtn){
+        refCopyBtn.onclick=async ()=>{
+          const urlToCopy=billingState.share_url||`https://opsintelligence.org/app.html?auth=register&ref=${billingState.referral_code||''}`;
+          try{await navigator.clipboard.writeText(urlToCopy);refCopyBtn.textContent=l.refCopied;}catch{}
+        };
+      }
+      const refClaimBtn=document.getElementById('ops-ref-claim-btn');
+      if(refClaimBtn){
+        refClaimBtn.onclick=async ()=>{
+          const code=(document.getElementById('ops-ref-claim-inp')?.value||'').trim().toUpperCase();
+          if(!code)return;
+          refClaimBtn.disabled=true;
+          try{
+            const res=await callBackend('/referrals/claim',{code});
+            setPlanStatus(res.message||'Davet kodu uygulandı.',true);
+          }catch(e){setPlanStatus(e.message,false);}
+          finally{refClaimBtn.disabled=false;}
+        };
+      }
 
       const portalBtn=document.getElementById('ops-portal-btn');
       if(portalBtn){

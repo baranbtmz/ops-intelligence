@@ -171,6 +171,8 @@
         <button class="tab-btn active" data-tab="customers">Müşteriler & Abonelikler</button>
         <button class="tab-btn" data-tab="stores">Bağlı Mağazalar & API Sürümleri</button>
         <button class="tab-btn" data-tab="revenue">Gelir Dökümü & İptal Riski</button>
+        <button class="tab-btn" data-tab="refunds">İade Onayları (<span id="badge-refunds">0</span>)</button>
+        <button class="tab-btn" data-tab="feedback">Geri Bildirim & Katkılar</button>
       </div>
 
       <div id="tab-customers">
@@ -245,6 +247,55 @@
           </div>
         </div>
       </div>
+
+      <div id="tab-refunds" hidden>
+        <div class="card">
+          <div class="box-head" style="padding:14px 16px 6px">
+            <h2>Kurucu Onayı Bekleyen & Geçmiş İade Talepleri</h2>
+            <span class="muted">İadeler otomatik yapılmaz; onayladığınızda Stripe iadesi ve abonelik iptali uygulanır.</span>
+          </div>
+          <div id="refund-action-msg" style="padding:0 16px 8px"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Müşteri E-posta</th>
+                  <th>14-Gün Tutar</th>
+                  <th>Neden</th>
+                  <th>Durum</th>
+                  <th>Tarih</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="refund-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-feedback" hidden>
+        <div class="card">
+          <div class="box-head" style="padding:14px 16px 6px">
+            <h2>Topluluk Katkıları, Mikro Görevler & Geri Bildirimler</h2>
+            <span class="muted" id="feedback-count">0 kayıt</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Gönderen</th>
+                  <th>Tür / Görev</th>
+                  <th>Kategori / Puan</th>
+                  <th>Başlık & Mesaj</th>
+                  <th>Ödül</th>
+                  <th>Tarih</th>
+                </tr>
+              </thead>
+              <tbody id="feedback-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -281,7 +332,7 @@
     const sessionKey = 'ops_account_session', localKey = 'ops_token';
     const PLAN_PRICES = { free: 0, starter: 19, growth: 49, scale: 99, pro: 79 };
     let token = sessionStorage.getItem(sessionKey) || localStorage.getItem(localKey) || '';
-    let customers = [], latestSummary = {}, selectedCustomer = null;
+    let customers = [], refundRequests = [], feedbackSubmissions = [], latestSummary = {}, selectedCustomer = null;
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fmtDate = iso => {
@@ -336,6 +387,11 @@
       const s = data.summary || {};
       latestSummary = s;
       customers = Array.isArray(data.customers) ? data.customers : [];
+      refundRequests = Array.isArray(data.refund_requests) ? data.refund_requests : [];
+      feedbackSubmissions = Array.isArray(data.feedback_submissions) ? data.feedback_submissions : [];
+      const pendingCount = s.pending_refunds ?? refundRequests.filter(r => r.status === 'pending').length;
+      const badgeEl = document.getElementById('badge-refunds');
+      if (badgeEl) badgeEl.textContent = String(pendingCount);
       const m = computeLocalMetrics(customers, s);
       const total = s.total_customers ?? customers.length;
       const paid = s.paid_customers ?? 0;
@@ -373,6 +429,8 @@
       renderCustomersTable();
       renderStoresTable();
       renderRevenueTab(m);
+      renderRefundsTab();
+      renderFeedbackTab();
     }
 
     function renderCustomersTable() {
@@ -468,6 +526,88 @@
       document.getElementById('rev-risks').innerHTML = risks.length
         ? risks.map(r => `<div style="padding:10px 12px;border:1px solid #eed6d2;background:#fdf7f6;border-radius:10px;margin-bottom:8px"><strong>${esc(r.name || r.email)}</strong> (${esc((r.plan||'').toUpperCase())})<div class="muted">${esc(r.email)} · ${esc(r.billing_status || 'iptal bekliyor')} ${r.current_period_end ? '· Bitiş: ' + fmtDate(r.current_period_end) : ''}</div></div>`).join('')
         : '<div class="muted">Şu anda iptal veya ödeme riski görünen abone yok.</div>';
+    }
+
+    function renderRefundsTab() {
+      const tbody = document.getElementById('refund-rows');
+      if (!tbody) return;
+      if (!refundRequests.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Henüz iade talebi bulunmuyor.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = refundRequests.map(r => {
+        const amt = (r.amount !== null && r.amount !== undefined)
+          ? `${Number(r.amount).toFixed(2)} ${esc((r.currency || 'USD').toUpperCase())}`
+          : '14 gün dışı / inceleme';
+        const stCls = r.status === 'approved' ? 'shopify' : r.status === 'rejected' ? 'danger' : 'stripe';
+        const stLabel = r.status === 'approved' ? 'Onaylandı (İade Edildi)' : r.status === 'rejected' ? 'Reddedildi' : 'Kurucu Onayı Bekliyor';
+        const actions = r.status === 'pending'
+          ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
+               <button type="button" class="btn gold" style="padding:5px 10px;font-size:12px" data-ref-act="approve" data-ref-id="${esc(r.id)}" data-ref-email="${esc(r.user_email)}">✓ Onayla & Stripe İadesi Yap</button>
+               <button type="button" class="btn danger" style="padding:5px 10px;font-size:12px" data-ref-act="reject" data-ref-id="${esc(r.id)}" data-ref-email="${esc(r.user_email)}">✕ Reddet</button>
+             </div>`
+          : `<span class="muted">${r.reviewed_by ? esc(r.reviewed_by) + ' · ' : ''}${fmtDate(r.reviewed_at)}</span>`;
+        return `<tr>
+          <td><strong>${esc(r.user_email || '—')}</strong><div class="muted">${esc(r.charge_id || 'Manuel inceleme')}</div></td>
+          <td><strong>${amt}</strong></td>
+          <td>${esc(r.reason || '—')}</td>
+          <td><span class="pill ${stCls}">${stLabel}</span></td>
+          <td>${fmtDate(r.created_at)}</td>
+          <td>${actions}</td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('[data-ref-act]').forEach(btn => {
+        btn.onclick = () => handleRefundAction(Number(btn.dataset.refId) || null, btn.dataset.refEmail, btn.dataset.refAct, btn);
+      });
+    }
+
+    async function handleRefundAction(requestId, email, action, btn) {
+      const msgEl = document.getElementById('refund-action-msg');
+      const label = action === 'approve' ? 'onaylamak ve Stripe iadesi başlatmak' : 'reddetmek';
+      if (!confirm(`${email} kullanıcısının iade talebini ${label} istediğinize emin misiniz?`)) return;
+      if (btn) btn.disabled = true;
+      if (msgEl) msgEl.innerHTML = '';
+      try {
+        const res = await fetch(API + '/admin/customers/refund-approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ request_id: requestId, email, action })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(res.status === 404 ? 'Backend güncellemesi için GitHub Desktop üzerinden Push origin yapın.' : (d.detail || 'İşlem başarısız.'));
+        if (msgEl) {
+          msgEl.innerHTML = `<div class="msg ok" style="display:block">${action === 'approve' ? 'Stripe iadesi onaylandı ve işleme alındı ✓' : 'İade talebi reddedildi.'}</div>`;
+        }
+        await loadAdminData();
+      } catch (err) {
+        if (msgEl) msgEl.innerHTML = `<div class="msg" style="display:block">${esc(err.message)}</div>`;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function renderFeedbackTab() {
+      const tbody = document.getElementById('feedback-rows');
+      const cntEl = document.getElementById('feedback-count');
+      if (cntEl) cntEl.textContent = `${feedbackSubmissions.length} kayıt`;
+      if (!tbody) return;
+      if (!feedbackSubmissions.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Henüz kullanıcı katkısı veya geri bildirim yok.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = feedbackSubmissions.map(f => {
+        const kindLabel = f.kind === 'task' ? 'Mikro Görev' : f.kind === 'vote' ? 'Özellik Oyu' : 'Geri Bildirim';
+        const ratingStr = f.rating ? '★'.repeat(Number(f.rating)) + ` (${f.rating}/5)` : '—';
+        const rewardStr = Number(f.bonus_awarded || 0) > 0 ? `<span class="pill shopify">+${f.bonus_awarded} analiz</span>` : '<span class="muted">—</span>';
+        return `<tr>
+          <td><strong>${esc(f.user_name || '—')}</strong><div class="muted">${esc(f.user_email || '')}</div></td>
+          <td><strong>${esc(kindLabel)}</strong><div class="muted">${esc(f.task_id || '')}</div></td>
+          <td>${esc(f.category || '—')}<div class="muted">${esc(ratingStr)}</div></td>
+          <td><strong>${esc(f.title || '—')}</strong><div class="muted" style="max-width:340px;white-space:normal">${esc(f.message || '')}</div></td>
+          <td>${rewardStr}</td>
+          <td>${fmtDate(f.created_at)}</td>
+        </tr>`;
+      }).join('');
     }
 
     function openDrawer(c) {
@@ -594,9 +734,10 @@
       btn.onclick = () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
         const t = btn.dataset.tab;
-        document.getElementById('tab-customers').hidden = t !== 'customers';
-        document.getElementById('tab-stores').hidden = t !== 'stores';
-        document.getElementById('tab-revenue').hidden = t !== 'revenue';
+        ['customers', 'stores', 'revenue', 'refunds', 'feedback'].forEach(name => {
+          const el = document.getElementById('tab-' + name);
+          if (el) el.hidden = t !== name;
+        });
       };
     });
 

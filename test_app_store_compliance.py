@@ -639,13 +639,19 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     monkeypatch.setenv("STRIPE_PRICE_GROWTH", "price_growth")
     monkeypatch.setenv("ADMIN_EMAILS", "")
 
-    state = {"plan": "scale"}
+    state = {"plan": "scale", "refund_rows": []}
 
     class _FakeTable:
-        def __init__(self):
+        def __init__(self, name="users"):
+            self._name = name
             self._updates = None
+            self._insert = None
 
         def select(self, *_a):
+            return self
+
+        def insert(self, payload):
+            self._insert = payload
             return self
 
         def update(self, u):
@@ -655,15 +661,36 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
         def eq(self, *_a):
             return self
 
+        def neq(self, *_a):
+            return self
+
+        def in_(self, *_a):
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def limit(self, *_a):
+            return self
+
         def execute(self):
+            if self._name == "refund_requests":
+                if self._insert is not None:
+                    row = {"id": len(state["refund_rows"]) + 1, **self._insert}
+                    state["refund_rows"].append(row)
+                    return SimpleNamespace(data=[row])
+                if self._updates is not None and state["refund_rows"]:
+                    state["refund_rows"][0].update(self._updates)
+                    return SimpleNamespace(data=[state["refund_rows"][0]])
+                return SimpleNamespace(data=list(state["refund_rows"]))
             if self._updates and "plan" in self._updates:
                 state["plan"] = self._updates["plan"]
                 return SimpleNamespace(data=[{"email": "saas@example.com", "plan": state["plan"]}])
             return SimpleNamespace(data=[{"email": "saas@example.com", "plan": state["plan"], "stores": []}])
 
     class _FakeDB:
-        def table(self, _name):
-            return _FakeTable()
+        def table(self, name):
+            return _FakeTable(name)
 
     monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
     monkeypatch.setattr(stripe.Customer, "list", Mock(return_value=SimpleNamespace(data=[SimpleNamespace(id="cus_1")])))
@@ -705,15 +732,32 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     assert r_free.json()["cancel_at_period_end"] is True
     assert state["plan"] == "starter"
 
-    # Refund within 14 days issues Stripe refund, cancels subscription, and sets plan to free
+    # Refund within 14 days queues a founder-approval request instead of auto-refunding Stripe
     r_ref = client.post("/payments/refund", json={"reason": "Testing refund"}, headers={"Authorization": f"Bearer {tok}"})
     assert r_ref.status_code == 200
-    assert r_ref.json()["refunded"] is True
+    ref_body = r_ref.json()
+    assert ref_body["queued"] is True
+    assert ref_body["pending_approval"] is True
+    assert ref_body["refunded"] is False
+    assert state["plan"] == "starter"
+    refund_mock.assert_not_called()
+    cancel_mock.assert_not_called()
+
+    # Founder approval executes actual Stripe refund, cancels subscription, and sets plan to free
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@example.com")
+    admin_tok = main.create_token("founder@example.com", "scale")
+    r_app = client.post(
+        "/admin/customers/refund-approve",
+        json={"request_id": state["refund_rows"][0]["id"], "email": "saas@example.com", "action": "approve"},
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    assert r_app.status_code == 200
+    assert r_app.json()["refunded"] is True
     assert state["plan"] == "free"
     refund_mock.assert_called_once()
     cancel_mock.assert_called_once_with("sub_1")
 
-    # Even if a Stripe subscriber later connected a Shopify store (without Shopify Billing active), Stripe refund still works
+    # Even if a Stripe subscriber later connected a Shopify store (without Shopify Billing active), queue still works
     monkeypatch.setattr(main, "get_user_billing_state", lambda _email: {
         "plan": "starter",
         "billing_provider": "stripe",
@@ -727,7 +771,9 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     ])
     r_hybrid = client.post("/payments/refund", json={"reason": "Hybrid refund"}, headers={"Authorization": f"Bearer {tok}"})
     assert r_hybrid.status_code == 200
-    assert r_hybrid.json()["refunded"] is True
+    assert r_hybrid.json()["queued"] is True
+    assert r_hybrid.json()["pending_approval"] is True
+    assert r_hybrid.json()["refunded"] is False
 
 
 def test_workspace_ai_parse_entry_returns_structured_json(monkeypatch):
@@ -752,3 +798,180 @@ def test_workspace_ai_parse_entry_returns_structured_json(monkeypatch):
     assert res.status_code == 200
     assert res.json()["result"]["amount"] == 4500
     assert res.json()["result"]["type"] == "expense"
+
+
+def test_welcome_email_and_referral_reward_on_checkout(monkeypatch):
+    import stripe
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
+    sent_emails = []
+    monkeypatch.setattr(main, "send_email", lambda to, subj, html: sent_emails.append((to, subj, html)) or True)
+
+    users = {
+        "referrer@example.com": {"email": "referrer@example.com", "name": "Ref User", "plan": "growth", "referral_code": "OPS-REF1", "bonus_analyses": 0},
+        "friend@example.com": {"email": "friend@example.com", "name": "Friend User", "plan": "free", "referred_by": "OPS-REF1", "bonus_analyses": 0},
+    }
+    referrals = [
+        {"id": 1, "referrer_email": "referrer@example.com", "referred_email": "friend@example.com", "referral_code": "OPS-REF1", "reward_granted": False},
+    ]
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._updates = None
+            self._inserts = None
+
+        def select(self, *_a):
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def insert(self, payload):
+            self._inserts = payload
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def execute(self):
+            if self._name == "users":
+                em = self._filters.get("email")
+                row = users.get(em)
+                if not row:
+                    return SimpleNamespace(data=[])
+                if self._updates:
+                    row.update(self._updates)
+                return SimpleNamespace(data=[dict(row)])
+            if self._name == "referrals":
+                if self._updates:
+                    for r in referrals:
+                        if all(r.get(k) == v for k, v in self._filters.items()):
+                            r.update(self._updates)
+                    return SimpleNamespace(data=referrals)
+                rows = [dict(r) for r in referrals if all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=rows)
+            return SimpleNamespace(data=[])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    event = {
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "customer_email": "friend@example.com",
+                "metadata": {"email": "friend@example.com", "plan": "starter"},
+            }
+        },
+    }
+    monkeypatch.setattr(stripe.Webhook, "construct_event", lambda *_a, **_kw: event)
+
+    client = TestClient(main.app)
+    r = client.post("/payments/webhook", content=b"{}", headers={"stripe-signature": "sig"})
+    assert r.status_code == 200
+    assert users["friend@example.com"]["plan"] == "starter"
+    assert users["referrer@example.com"]["bonus_analyses"] == 15
+    assert referrals[0]["reward_granted"] is True
+    assert len(sent_emails) >= 1
+    assert any("ops-logo-dark.png" in html for _to, _subj, html in sent_emails)
+
+
+def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch):
+    from types import SimpleNamespace
+
+    users = {
+        "builder@example.com": {"email": "builder@example.com", "name": "Builder", "plan": "starter", "bonus_analyses": 0, "referral_code": "OPS-BLDR"},
+    }
+    fb_rows = []
+    ref_rows = []
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._updates = None
+            self._inserts = None
+
+        def select(self, *_a):
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def execute(self):
+            if self._name == "users":
+                em = self._filters.get("email")
+                row = users.get(em)
+                if not row:
+                    return SimpleNamespace(data=[])
+                if self._updates:
+                    row.update(self._updates)
+                return SimpleNamespace(data=[dict(row)])
+            if self._name == "feedback_submissions":
+                if self._inserts is not None:
+                    row = {"id": len(fb_rows) + 1, **self._inserts}
+                    fb_rows.append(row)
+                    return SimpleNamespace(data=[row])
+                rows = [dict(r) for r in fb_rows if all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=rows)
+            if self._name == "referrals":
+                rows = [dict(r) for r in ref_rows if all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=rows)
+            return SimpleNamespace(data=[])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    tok = main.create_token("builder@example.com", "starter")
+    client = TestClient(main.app)
+
+    r1 = client.post(
+        "/feedback",
+        json={"kind": "task", "category": "microtask", "task_id": "mt_ai_workflow", "title": "mt_ai_workflow", "message": "More daily margin alerts please."},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["bonus_awarded"] == 5
+    assert r1.json()["bonus_analyses"] == 5
+
+    # Repeating same task_id must not double-award
+    r2 = client.post(
+        "/feedback",
+        json={"kind": "task", "category": "microtask", "task_id": "mt_ai_workflow", "title": "mt_ai_workflow", "message": "Duplicate attempt."},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["bonus_awarded"] == 0
+    assert r2.json()["bonus_analyses"] == 5
+
+    r_ref = client.get("/referrals/me", headers={"Authorization": f"Bearer {tok}"})
+    assert r_ref.status_code == 200
+    assert r_ref.json()["referral_code"] == "OPS-BLDR"
+    assert r_ref.json()["bonus_analyses"] == 5
