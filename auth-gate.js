@@ -164,15 +164,16 @@
     .ops-top-btn:hover { background: #f8f5ef; }
     .ops-top-btn.danger { color: #8c2d2d; border-color: #ebd3cf; background: #fdf7f6; }
     .ops-top-btn.danger:hover { background: #faecea; }
-    .ops-side-acct { margin: 18px 8px 0; padding: 12px; border-radius: 11px; background: #222019; border: 1px solid #3c3629; font-size: 12px; color: #ded8cb; }
+    aside { overflow-x: hidden !important; }
+    .ops-side-acct { margin: 16px 0 0; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; padding: 11px; border-radius: 11px; background: #222019; border: 1px solid #3c3629; font-size: 12px; color: #ded8cb; }
     .ops-side-acct-label { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: #b8a98c; margin-bottom: 6px; font-weight: 700; }
-    .ops-side-acct-name { font-weight: 700; color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ops-side-acct-sub { font-size: 11px; color: #c5b696; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-    .ops-side-acct-list { display: grid; gap: 5px; margin-top: 10px; }
-    .ops-side-acct-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #171611; border: 1px solid #352f23; border-radius: 7px; padding: 6px 8px; }
+    .ops-side-acct-name { font-weight: 700; color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .ops-side-acct-sub { font-size: 11px; color: #c5b696; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; margin-top: 2px; }
+    .ops-side-acct-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 10px; width: 100%; min-width: 0; }
+    .ops-side-acct-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; background: #171611; border: 1px solid #352f23; border-radius: 7px; padding: 6px 8px; }
     .ops-side-acct-item.active { border-color: #d3a64c; background: #2d261a; }
-    .ops-side-acct-pick { background: none; border: 0; color: #ded8cb; font-size: 11px; font-weight: 600; text-align: left; padding: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-    .ops-side-acct-del { background: none; border: 0; color: #9a8d76; font-size: 13px; line-height: 1; padding: 0 3px; cursor: pointer; }
+    .ops-side-acct-pick { background: none; border: 0; color: #ded8cb; font-size: 11px; font-weight: 600; text-align: left; padding: 0; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    .ops-side-acct-del { flex: 0 0 auto; background: none; border: 0; color: #9a8d76; font-size: 13px; line-height: 1; padding: 0 3px; cursor: pointer; }
     .ops-side-acct-del:hover { color: #f08a82; }
     .ops-side-acct-actions { display: grid; gap: 6px; margin-top: 10px; }
     .ops-side-acct-actions button { width: 100%; border-radius: 7px; padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -384,7 +385,15 @@
       outSide.className='ops-side-logout';
       outSide.textContent=w.logoutBtn;
       outSide.onclick=()=>signOut(true);
-      actions.append(addSide,outSide);
+      actions.append(addSide);
+      if(currentUser&&currentUser.is_admin){
+        const admSide=document.createElement('a');
+        admSide.href='admin.html';
+        admSide.textContent=w.adminLink;
+        admSide.style.cssText='display:block;text-align:center;text-decoration:none;border-radius:7px;padding:8px 10px;font-size:12px;font-weight:700;background:#d3a64c;color:#171510;';
+        actions.append(admSide);
+      }
+      actions.append(outSide);
       sideAcctBox.append(actions);
     }
   }

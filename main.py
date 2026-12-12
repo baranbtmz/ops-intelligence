@@ -2314,6 +2314,36 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
 
 
+@app.post("/shopify/connect/start")
+async def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depends(verify_token)):
+    if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
+        raise HTTPException(
+            status_code=500,
+            detail="Shopify OAuth configuration is missing. Set SHOPIFY_API_KEY and SHOPIFY_API_SECRET in Railway.",
+        )
+
+    shop = normalize_shop_domain(req.shop)
+    db = get_supabase()
+    user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
+    if not user_result.data:
+        raise HTTPException(status_code=404, detail="User not found.")
+    stores = user_result.data[0].get("stores") or []
+    if not isinstance(stores, list):
+        stores = []
+    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop)
+
+    state = create_shopify_state(payload["sub"], shop)
+    redirect_uri = f"{BACKEND_PUBLIC_URL}/shopify/callback"
+    params = {
+        "client_id": SHOPIFY_API_KEY,
+        "scope": SHOPIFY_SCOPES,
+        "redirect_uri": redirect_uri,
+        "state": state,
+    }
+    install_url = f"https://{shop}/admin/oauth/authorize?{urlencode(params, doseq=True)}"
+    return {"success": True, "install_url": install_url, "shop": shop, "scopes": SHOPIFY_SCOPES}
+
+
 @app.get("/shopify/callback")
 async def shopify_callback(request: Request):
     params = dict(request.query_params)
