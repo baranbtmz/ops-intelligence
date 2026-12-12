@@ -226,7 +226,7 @@
     @keyframes opsBarGrow { from { transform: scaleY(.12); opacity: .4; } to { transform: scaleY(1); opacity: 1; } }
     @media(prefers-reduced-motion: reduce) { .ops-auth-orb, .ops-auth-showcase, .ops-auth-card, .ops-auth-pulse, .ops-auth-spark-path, .ops-auth-bar, .ops-auth-form.active { animation: none !important; transition: none !important; stroke-dashoffset: 0 !important; } }
     header.top { padding: 0 28px !important; gap: 16px; }
-    header.top .topright { display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: nowrap !important; }
+    header.top .topright { display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: wrap; }
     header.top .topright .demo { display: none !important; }
     header.top .topright > .avatar { display: none !important; }
     header.top .fx-select, header.top select[data-language] { height: 36px; border: 1px solid #e4ddd2 !important; background: #fff !important; border-radius: 10px !important; padding: 0 10px !important; font-size: 13px !important; color: #292720 !important; }
@@ -264,8 +264,8 @@
     .ops-nav-admin { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid rgba(232, 184, 75, .36); background: rgba(232, 184, 75, .11); color: #f2cf80 !important; padding: 11px 14px; border-radius: 9px; font-size: 13.5px; font-weight: 700; text-decoration: none; margin-top: 6px; box-sizing: border-box; transition: background .2s ease, color .2s ease; }
     .ops-nav-admin:hover { background: #e8b84b !important; color: #171510 !important; }
     @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-showcase { display: none; } }
-    @media(max-width: 700px) { header.top { padding: 10px 16px !important; } header.top .topright { gap: 6px !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } }
-    @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } }
+    @media(max-width: 700px) { header.top { padding: 10px 14px !important; } header.top .topright { gap: 6px !important; flex-wrap: wrap !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } .ops-auth-gate { padding: 16px 14px 36px; } .ops-auth-top { flex-wrap: wrap; gap: 10px; margin-bottom: 14px; } .ops-auth-logo { width: 88px; height: 32px; } .ops-auth-back { font-size: 13px; padding: 5px 9px; } }
+    @media(max-width: 520px) { .ops-auth-card { padding: 20px 16px; border-radius: 16px; } .ops-auth-orb { display: none; } }
   `;
   document.head.append(style);
 
