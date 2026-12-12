@@ -1401,9 +1401,17 @@ def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
         os.environ.get("SHOPIFY_PARTNER_APP_ID", ""),
         "gid://shopify/Shop/83279642866",
     )
-    if confirmed_plan(subscription, {"growth": "growth"}) != "growth":
-        return False
+    plan = confirmed_plan(subscription, {"growth": "growth"})
     store = dict(stores[0])
+    if plan == "free":
+        # Only undo the test entitlement created by this sandbox check.
+        if connected["user"].get("plan") != "growth" or store.get("billing_plan") != "growth" or store.get("billing_provider") != "shopify":
+            return False
+        store["billing_status"] = "inactive"
+        get_supabase().table("users").update({"plan": "free", "stores": [store]}).eq("email", test_email).execute()
+        return True
+    if plan != "growth":
+        return False
     if connected["user"].get("plan") == "growth" and store.get("billing_plan") == "growth" and store.get("billing_status") == "active":
         return True
     store.update({"billing_provider": "shopify", "billing_plan": "growth", "billing_status": "active"})
