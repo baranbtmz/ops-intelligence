@@ -243,6 +243,13 @@ class LoginRequest(BaseModel):
     email: str
     password: str
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
 class AnalysisRequest(BaseModel):
     use_mock: bool = False
     platform: str = "shopify"
@@ -408,6 +415,32 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) 
         raise HTTPException(status_code=401, detail="Session expired.")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token.")
+
+
+def password_fingerprint(password_hash: str) -> str:
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:12]
+
+
+def create_password_reset_token(email: str, password_hash: str) -> str:
+    payload = {
+        "sub": email,
+        "purpose": "password_reset",
+        "pwd_fp": password_fingerprint(password_hash),
+        "exp": datetime.utcnow() + timedelta(minutes=20),
+    }
+    return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+def verify_password_reset_token(token: str) -> dict:
+    try:
+        payload = jwt.decode(token, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=400, detail="Password reset link expired. Please request a new one.")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=400, detail="Invalid password reset link.")
+    if payload.get("purpose") != "password_reset" or not payload.get("sub") or not payload.get("pwd_fp"):
+        raise HTTPException(status_code=400, detail="Invalid password reset link.")
+    return payload
 
 
 def strip_shopify_url(value: str) -> str:
@@ -1553,6 +1586,58 @@ def login(req: LoginRequest):
             "billing": billing_state,
         },
     }
+
+
+@app.post("/auth/forgot-password")
+async def forgot_password(req: ForgotPasswordRequest):
+    email = (req.email or "").lower().strip()
+    generic_message = "If an account exists for that email, a password reset link has been sent."
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    db = get_supabase()
+    result = db.table("users").select("email,name,password_hash,is_active").eq("email", email).execute()
+    if result.data:
+        user = result.data[0]
+        if user.get("is_active", True) and user.get("password_hash"):
+            reset_token = create_password_reset_token(email, user["password_hash"])
+            reset_url = f"{FRONTEND_PUBLIC_URL}/app.html?auth=reset&reset_token={quote(reset_token)}"
+            first_name = (user.get("name") or "there").split()[0]
+            html = (
+                f"<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px\">"
+                f"<h2 style=\"margin:0 0 12px\">Reset your OPS Intelligence password</h2>"
+                f"<p>Hi {first_name},</p>"
+                f"<p>Click the button below to choose a new password. This link expires in 20 minutes.</p>"
+                f"<p style=\"margin:24px 0\"><a href=\"{reset_url}\" style=\"display:inline-block;padding:12px 22px;background:#11120d;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:bold\">Reset Password</a></p>"
+                f"<p style=\"font-size:12px;color:#666\">If you did not request this, you can safely ignore this email.</p>"
+                f"</div>"
+            )
+            await send_email(email, "Reset your OPS Intelligence password", html)
+
+    return {"success": True, "message": generic_message}
+
+
+@app.post("/auth/reset-password")
+async def reset_password(req: ResetPasswordRequest):
+    if len(req.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    if len(req.new_password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 UTF-8 bytes.")
+
+    payload = verify_password_reset_token(req.token)
+    email = payload["sub"]
+    db = get_supabase()
+    result = db.table("users").select("email,password_hash,is_active").eq("email", email).execute()
+    if not result.data:
+        raise HTTPException(status_code=400, detail="Invalid password reset link.")
+    user = result.data[0]
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=403, detail="This account is disabled.")
+    if password_fingerprint(user.get("password_hash", "")) != payload.get("pwd_fp"):
+        raise HTTPException(status_code=400, detail="This password reset link has already been used.")
+
+    db.table("users").update({"password_hash": hash_password(req.new_password)}).eq("email", email).execute()
+    return {"success": True, "message": "Your password has been updated. You can now sign in."}
 
 
 @app.get("/auth/me")

@@ -609,8 +609,8 @@ window.addEventListener('DOMContentLoaded', () => {
         <button class="lang-btn" onclick="setLang('de')" id="lb-de">DE</button>
         <button class="lang-btn" onclick="setLang('tr')" id="lb-tr">TR</button>
       </div>
-    <a class='nav-login' data-i18n='nav_login' href='/app'>Log in</a>
-    <a class='nav-cta' data-i18n='nav_cta' href='/app'>Get started free →</a>
+    <a class='nav-login' data-i18n='nav_login' href='/app?auth=login'>Log in</a>
+    <a class='nav-cta' data-i18n='nav_cta' href='/app?auth=register'>Get started free →</a>
   </div>
 </nav>
 
@@ -624,7 +624,7 @@ window.addEventListener('DOMContentLoaded', () => {
     <h1 class="hero-title" data-i18n="hero_title">Stop guessing. <em>Start growing.</em></h1>
     <p class="hero-sub" data-i18n="hero_sub">OPS acts like an AI operations analyst: it detects hidden risks, explains why they matter, and gives you the next action to protect margin.</p>
     <div class="hero-actions">
-      <a class='btn-black' data-i18n='hero_btn1' href='/app'>Get started free →</a>
+      <a class='btn-black' data-i18n='hero_btn1' href='/app?auth=register'>Get started free →</a>
       <a href="#how" class="btn-ghost" data-i18n="hero_btn2">How it works?</a>
     </div>
     <div class="hero-proof">
@@ -1054,10 +1054,10 @@ window.addEventListener('DOMContentLoaded', () => {
       </div>
 
       <div class="pricing-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
-        <div class="pcard rev"><div class="pname">Free</div><div class="pamount">$0</div><div class="pperiod">/ month, forever</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 1 store connection</li><li>✓ 100 orders / month</li><li>✓ Basic operating signals</li><li class="off">× AI Analysis Report</li><li class="off">× PDF Export</li><li class="off">× Meta Ads + ROAS</li><li class="off">× SWOT Analysis</li></ul><a class='pbtn' data-i18n='free_btn' href='/app'>Get started free</a></div>
-        <div class="pcard rev"><div class="pname">Starter</div><div class="pamount">$19</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 1 store connection</li><li>✓ 1,000 orders / month</li><li>✓ AI Analysis Report (GPT-6 Astra)</li><li>✓ PDF Export</li><li>✓ Meta Ads + ROAS Analysis</li><li>✓ SWOT Analysis</li><li>✓ Competitor Benchmarking</li><li>✓ Email support</li><li class="off">× Churn Prediction</li><li class="off">× Price Elasticity</li><li class="off">× 30-Day Forecast</li></ul><a class='pbtn' data-i18n='starter_btn' href='/app'>Get Starter</a></div>
-        <div class="pcard feat rev"><div class="popular" data-i18n="most_popular">Most popular</div><div class="pname">Growth</div><div class="pamount">$49</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 2 store connections from one account</li><li>✓ 5,000 orders / month</li><li>✓ Everything in Starter</li><li>✓ 🔮 Churn Prediction (RFM AI)</li><li>✓ 💰 Price Elasticity Analysis</li><li>✓ 📅 30-Day Revenue Forecast</li><li>✓ Full Competitor Benchmarking</li></ul><a class='pbtn white' href='/app'>Get Growth</a></div>
-        <div class="pcard rev"><div class="pname">Scale</div><div class="pamount">$99</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 3 store connections from one account</li><li>✓ 10,000 orders / month</li><li>✓ Everything in Growth</li><li>✓ 🔮 Churn Prediction (RFM AI)</li><li>✓ 💰 Price Elasticity Analysis</li><li>✓ 📅 30-Day Revenue Forecast</li><li>✓ Full Competitor Benchmarking</li><li>✓ Priority support</li></ul><a class='pbtn' href='/app'>Get Scale →</a></div>
+        <div class="pcard rev"><div class="pname">Free</div><div class="pamount">$0</div><div class="pperiod">/ month, forever</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 1 store connection</li><li>✓ 100 orders / month</li><li>✓ Basic operating signals</li><li class="off">× AI Analysis Report</li><li class="off">× PDF Export</li><li class="off">× Meta Ads + ROAS</li><li class="off">× SWOT Analysis</li></ul><a class='pbtn' data-i18n='free_btn' href='/app?auth=register'>Get started free</a></div>
+        <div class="pcard rev"><div class="pname">Starter</div><div class="pamount">$19</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 1 store connection</li><li>✓ 1,000 orders / month</li><li>✓ AI Analysis Report (GPT-6 Astra)</li><li>✓ PDF Export</li><li>✓ Meta Ads + ROAS Analysis</li><li>✓ SWOT Analysis</li><li>✓ Competitor Benchmarking</li><li>✓ Email support</li><li class="off">× Churn Prediction</li><li class="off">× Price Elasticity</li><li class="off">× 30-Day Forecast</li></ul><a class='pbtn' data-i18n='starter_btn' href='/app?auth=register&plan=starter'>Get Starter</a></div>
+        <div class="pcard feat rev"><div class="popular" data-i18n="most_popular">Most popular</div><div class="pname">Growth</div><div class="pamount">$49</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 2 store connections from one account</li><li>✓ 5,000 orders / month</li><li>✓ Everything in Starter</li><li>✓ 🔮 Churn Prediction (RFM AI)</li><li>✓ 💰 Price Elasticity Analysis</li><li>✓ 📅 30-Day Revenue Forecast</li><li>✓ Full Competitor Benchmarking</li></ul><a class='pbtn white' href='/app?auth=register&plan=growth'>Get Growth</a></div>
+        <div class="pcard rev"><div class="pname">Scale</div><div class="pamount">$99</div><div class="pperiod">/ month</div><div class="pdiv"></div><ul class="pfeats"><li>✓ 3 store connections from one account</li><li>✓ 10,000 orders / month</li><li>✓ Everything in Growth</li><li>✓ 🔮 Churn Prediction (RFM AI)</li><li>✓ 💰 Price Elasticity Analysis</li><li>✓ 📅 30-Day Revenue Forecast</li><li>✓ Full Competitor Benchmarking</li><li>✓ Priority support</li></ul><a class='pbtn' href='/app?auth=register&plan=scale'>Get Scale →</a></div>
       </div>
     </div>
   </div>
@@ -1074,7 +1074,7 @@ window.addEventListener('DOMContentLoaded', () => {
     <h2 class="cta-h rev" data-i18n="cta_h">Discover your store's blind spots <em>today.</em></h2>
     <p class="cta-p rev" data-i18n="cta_p">Start with the free plan. No credit card required.</p>
     <div class="cta-actions rev">
-      <a class='btn-gold' data-i18n='cta_btn1' href='/app'>Get started free →</a>
+      <a class='btn-gold' data-i18n='cta_btn1' href='/app?auth=register'>Get started free →</a>
       <button class="btn-ow" onclick="document.getElementById('pricing').scrollIntoView({behavior:'smooth'})">View Plans</button>
     </div>
   </div>
@@ -1087,7 +1087,7 @@ window.addEventListener('DOMContentLoaded', () => {
       <li><a onclick="showPg('about');showAboutTab('story')" data-i18n="nav_about">About</a></li>
       <li><a onclick="showPg('about');showAboutTab('privacy')">Privacy</a></li>
       <li><a onclick="showPg('about');showAboutTab('terms')">Terms</a></li>
-      <li><a href='/app'>Login</a></li>
+      <li><a href='/app?auth=login'>Login</a></li>
     </ul>
     <p class="footer-copy" data-i18n="footer_copy">© 2025 OPS Intelligence LLC. All rights reserved.</p>
   </footer>
@@ -1213,7 +1213,7 @@ window.addEventListener('DOMContentLoaded', () => {
       <li><a onclick="showPg('home')">Home</a></li>
       <li><a onclick="showAboutTab('privacy')">Privacy</a></li>
       <li><a onclick="showAboutTab('terms')">Terms</a></li>
-      <li><a href='/app'>Login</a></li>
+      <li><a href='/app?auth=login'>Login</a></li>
     </ul>
     <p class="footer-copy" data-i18n="footer_copy">© 2025 OPS Intelligence LLC. All rights reserved.</p>
   </footer>

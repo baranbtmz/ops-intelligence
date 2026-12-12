@@ -210,3 +210,103 @@ def test_manual_shopify_connect_and_manual_token_analysis_are_disabled(monkeypat
         assert analyze_res.status_code == 400
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_forgot_and_reset_password_flow_single_use(monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+    import re
+
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    monkeypatch.setattr(main, "FRONTEND_PUBLIC_URL", "https://opsintelligence.org")
+    monkeypatch.setattr(main, "get_user_billing_state", lambda email: {"plan": "free", "billing_source": "free"})
+
+    users = {
+        "owner@example.com": {
+            "email": "owner@example.com",
+            "name": "Owner User",
+            "plan": "free",
+            "analyses_this_month": 0,
+            "is_active": True,
+            "password_hash": main.hash_password("oldpassword1"),
+        }
+    }
+
+    class _FakeTable:
+        def __init__(self):
+            self._email = None
+            self._updates = None
+
+        def select(self, *_args):
+            return self
+
+        def update(self, updates):
+            self._updates = updates
+            return self
+
+        def eq(self, _col, val):
+            self._email = val
+            return self
+
+        def execute(self):
+            class _Resp:
+                def __init__(self, data):
+                    self.data = data
+
+            row = users.get(self._email)
+            if self._updates is not None:
+                if row:
+                    row.update(self._updates)
+                    return _Resp([dict(row)])
+                return _Resp([])
+            return _Resp([dict(row)] if row else [])
+
+    class _FakeDB:
+        def table(self, name):
+            assert name == "users"
+            return _FakeTable()
+
+    sent_emails = []
+
+    async def _fake_send_email(to_email, subject, html):
+        sent_emails.append((to_email, subject, html))
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    monkeypatch.setattr(main, "send_email", _fake_send_email)
+
+    client = TestClient(main.app)
+
+    # Unknown email returns generic 200 without sending email
+    unknown_res = client.post("/auth/forgot-password", json={"email": "nobody@example.com"})
+    assert unknown_res.status_code == 200
+    assert sent_emails == []
+
+    # Known email triggers reset link email
+    forgot_res = client.post("/auth/forgot-password", json={"email": "owner@example.com"})
+    assert forgot_res.status_code == 200
+    assert len(sent_emails) == 1
+    match = re.search(r'href="([^"]+)"', sent_emails[0][2])
+    assert match is not None
+    reset_url = match.group(1)
+    assert reset_url.startswith("https://opsintelligence.org/app.html?")
+    qs = parse_qs(urlparse(reset_url).query)
+    assert qs.get("auth") == ["reset"]
+    reset_token = qs["reset_token"][0]
+
+    # Password reset token must not work as an API Bearer session token
+    me_res = client.get("/auth/me", headers={"Authorization": f"Bearer {reset_token}"})
+    assert me_res.status_code == 401
+
+    # Complete password reset
+    reset_res = client.post("/auth/reset-password", json={"token": reset_token, "new_password": "newpassword2"})
+    assert reset_res.status_code == 200
+
+    # Reusing the same reset token is rejected
+    reuse_res = client.post("/auth/reset-password", json={"token": reset_token, "new_password": "thirdpassword3"})
+    assert reuse_res.status_code == 400
+
+    # Old password fails, new password logs in cleanly
+    old_login = client.post("/auth/login", json={"email": "owner@example.com", "password": "oldpassword1"})
+    assert old_login.status_code == 401
+    new_login = client.post("/auth/login", json={"email": "owner@example.com", "password": "newpassword2"})
+    assert new_login.status_code == 200
+    assert new_login.json()["token"]

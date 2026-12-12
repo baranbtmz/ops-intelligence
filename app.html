@@ -233,6 +233,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 }
 .auth-btn:hover{background:var(--ink2);transform:translateY(-1px);box-shadow:0 8px 28px rgba(24,22,15,.18)}
 .auth-error{color:var(--danger);font-size:13px;text-align:center;margin-top:10px;min-height:18px}
+.auth-success{color:var(--success);font-size:13px;text-align:center;margin-top:10px;min-height:18px}
+.auth-inline-row{display:flex;justify-content:flex-end;margin:-6px 0 12px}
+.auth-link{border:0;background:transparent;padding:0;font-size:12px;font-weight:650;color:#9c742d;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.auth-link:hover{color:var(--ink)}
+.auth-session-banner{display:none;margin-bottom:16px;padding:12px 14px;border-radius:12px;background:var(--cream2);border:1px solid var(--border);font-size:12px;color:var(--ink2);position:relative;z-index:1}
+.auth-session-banner.show{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.auth-session-actions{display:flex;gap:8px;align-items:center}
 
 /* ════════════════════════════════════════
    APP LAYOUT
@@ -2044,14 +2051,23 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
             <button type="button" data-lang-button="en" onclick="setLanguage('en')">EN</button>
             <button type="button" data-lang-button="tr" onclick="setLanguage('tr')">TR</button>
           </div>
+          <div class="auth-session-banner" id="auth-session-banner">
+            <span id="auth-session-copy">Signed in</span>
+            <div class="auth-session-actions">
+              <button type="button" class="btn btn-ink btn-sm" id="auth-continue-btn" onclick="continueExistingSession()">Continue →</button>
+              <button type="button" class="auth-link" id="auth-switch-btn" onclick="logout(false)">Switch account</button>
+            </div>
+          </div>
           <div class="auth-tabs">
             <button type="button" class="auth-tab active" onclick="switchTab('login')">Log In</button>
             <button type="button" class="auth-tab" onclick="switchTab('register')">Sign Up</button>
+            <button type="button" class="auth-tab" onclick="switchTab('forgot')">Forgot Password</button>
           </div>
           <div class="auth-form active" id="form-login">
             <form id="login-form" onsubmit="event.preventDefault();login()" style="display:contents">
             <div class="field"><label for="login-email">Email</label><input type="email" id="login-email" placeholder="hello@yourstore.com" autocomplete="email" onchange="onLoginInput()" oninput="onLoginInput()"></div>
             <div class="field"><label for="login-password">Password</label><input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" onchange="onLoginInput()" oninput="onLoginInput()"></div>
+            <div class="auth-inline-row"><button type="button" class="auth-link" id="forgot-link-btn" onclick="switchTab('forgot')">Forgot password?</button></div>
             <button class="auth-btn" id="login-btn" type="submit">Log In →</button>
             </form>
             <div class="auth-error" id="login-error"></div>
@@ -2062,6 +2078,24 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
             <div class="field"><label for="reg-password">Password</label><input type="password" id="reg-password" placeholder="At least 6 characters"></div>
             <button class="auth-btn" onclick="register()">Create Account →</button>
             <div class="auth-error" id="reg-error"></div>
+          </div>
+          <div class="auth-form" id="form-forgot">
+            <form id="forgot-form" onsubmit="event.preventDefault();requestPasswordReset()" style="display:contents">
+              <div class="field"><label for="forgot-email">Email</label><input type="email" id="forgot-email" placeholder="hello@yourstore.com" autocomplete="email"></div>
+              <button class="auth-btn" id="forgot-btn" type="submit">Send Reset Link →</button>
+            </form>
+            <div class="auth-error" id="forgot-error"></div>
+            <div class="auth-success" id="forgot-success"></div>
+          </div>
+          <div class="auth-form" id="form-reset">
+            <form id="reset-form" onsubmit="event.preventDefault();submitPasswordReset()" style="display:contents">
+              <div class="field"><label for="reset-password">New Password</label><input type="password" id="reset-password" placeholder="At least 6 characters" autocomplete="new-password"></div>
+              <div class="field"><label for="reset-password-confirm">Confirm Password</label><input type="password" id="reset-password-confirm" placeholder="Repeat password" autocomplete="new-password"></div>
+              <button class="auth-btn" id="reset-btn" type="submit">Update Password →</button>
+            </form>
+            <div class="auth-inline-row" style="margin-top:12px;margin-bottom:0"><button type="button" class="auth-link" id="reset-back-btn" onclick="switchTab('login')">Back to Log In</button></div>
+            <div class="auth-error" id="reset-error"></div>
+            <div class="auth-success" id="reset-success"></div>
           </div>
           <div class="auth-proof">
             <div class="auth-proof-item">
@@ -3160,7 +3194,7 @@ const I18N = {
     authTitle:'Your store. A clearer perspective.',
     authCopy:'OPS acts like an AI operations analyst for Shopify founders: it catches margin, inventory, fulfillment, and cancellation risk before it quietly compounds.',
     authBadges:['Shopify OAuth ready','WooCommerce REST','Live data labeling'],
-    login:'Log In', signup:'Sign Up', password:'Password', fullName:'Full Name', yourName:'Your name', createAccount:'Create Account →',
+    login:'Log In', signup:'Sign Up', forgotTab:'Forgot Password', forgotLink:'Forgot password?', forgotBtn:'Send Reset Link →', newPassword:'New Password', confirmPassword:'Confirm Password', resetBtn:'Update Password →', backToLogin:'Back to Log In', continueDash:'Continue →', switchAccount:'Switch account', signedInAs:'Signed in as', password:'Password', fullName:'Full Name', yourName:'Your name', createAccount:'Create Account →',
     authProof:['Connectors','Source-labeled reports','Founder-ready briefs'],
     navOverview:'Overview', navDashboard:'Dashboard', navAnalysis:'Analysis', navConnect:'Connect Store', navBuild:'Build Brief', navResults:'Results', navAsk:'Ask OPS', navTools:'Tools', navCompare:'Compare Periods', navTeam:'Team', navLedger:'Ledger', navAccount:'Account', navPlans:'Plans & Billing', logout:'Log out',
     homeSub:'Store performance, operating costs, and your next action in one place.', last30:'Latest analysis', buildBrief:'Build Brief',
@@ -3185,7 +3219,7 @@ const I18N = {
     authTitle:'Mağazana daha net bir bakış.',
     authCopy:'OPS, Shopify kurucuları için bir yapay zeka operasyon analisti gibi çalışır: marj, stok, teslimat ve iptal risklerini büyümeden yakalar.',
     authBadges:['Shopify OAuth hazır','WooCommerce REST','Canlı veri etiketleme'],
-    login:'Giriş Yap', signup:'Kayıt Ol', password:'Şifre', fullName:'Ad Soyad', yourName:'Adınız', createAccount:'Hesap Oluştur →',
+    login:'Giriş Yap', signup:'Kayıt Ol', forgotTab:'Şifremi Unuttum', forgotLink:'Şifremi unuttum?', forgotBtn:'Sıfırlama Bağlantısı Gönder →', newPassword:'Yeni Şifre', confirmPassword:'Şifreyi Tekrarla', resetBtn:'Şifreyi Güncelle →', backToLogin:'Girişe Dön', continueDash:'Panele Devam Et →', switchAccount:'Hesap değiştir', signedInAs:'Oturum açık:', password:'Şifre', fullName:'Ad Soyad', yourName:'Adınız', createAccount:'Hesap Oluştur →',
     authProof:['Bağlantılar','Kaynak etiketli raporlar','Kurucuya hazır özetler'],
     navOverview:'Genel Bakış', navDashboard:'Panel', navAnalysis:'Analiz', navConnect:'Mağaza Bağla', navBuild:'Özet Oluştur', navResults:'Sonuçlar', navAsk:'OPS’e Sor', navTools:'Araçlar', navCompare:'Dönem Karşılaştır', navTeam:'Ekip', navLedger:'Defter', navAccount:'Hesap', navPlans:'Planlar & Ödeme', logout:'Çıkış yap',
     homeSub:'Mağaza performansı, operasyon maliyetleri ve sonraki adımın tek yerde.', last30:'Son analiz', buildBrief:'Özet Oluştur',
@@ -3243,13 +3277,23 @@ function applyLanguage() {
   setText('.auth-trust-title', L.authTitle);
   setText('.auth-trust-copy', L.authCopy);
   setAllText('.auth-trust-badge', L.authBadges);
-  setAllText('.auth-tab', [L.login, L.signup]);
+  setAllText('.auth-tab', [L.login, L.signup, L.forgotTab]);
   setAllText('#form-login label', ['Email', L.password]);
+  setText('#forgot-link-btn', L.forgotLink);
   setAllText('#form-register label', [L.fullName, 'Email', L.password]);
+  setText('#form-forgot label', 'Email');
+  setAllText('#form-reset label', [L.newPassword, L.confirmPassword]);
   const regName=document.getElementById('reg-name'); if(regName) regName.placeholder=L.yourName;
   const regPass=document.getElementById('reg-password'); if(regPass) regPass.placeholder=currentLang==='tr'?'En az 6 karakter':'At least 6 characters';
+  const resetPass=document.getElementById('reset-password'); if(resetPass) resetPass.placeholder=currentLang==='tr'?'En az 6 karakter':'At least 6 characters';
+  const resetConfirm=document.getElementById('reset-password-confirm'); if(resetConfirm) resetConfirm.placeholder=currentLang==='tr'?'Şifrenizi tekrar girin':'Repeat your password';
   const loginBtn=document.getElementById('login-btn'); if(loginBtn) loginBtn.textContent=L.login+' →';
   const regBtn=document.querySelector('#form-register .auth-btn'); if(regBtn) regBtn.textContent=L.createAccount;
+  const forgotBtn=document.getElementById('forgot-btn'); if(forgotBtn) forgotBtn.textContent=L.forgotBtn;
+  const resetBtn=document.getElementById('reset-btn'); if(resetBtn) resetBtn.textContent=L.resetBtn;
+  const resetBackBtn=document.getElementById('reset-back-btn'); if(resetBackBtn) resetBackBtn.textContent=L.backToLogin;
+  const contBtn=document.getElementById('auth-continue-btn'); if(contBtn) contBtn.textContent=L.continueDash;
+  const switchBtn=document.getElementById('auth-switch-btn'); if(switchBtn) switchBtn.textContent=L.switchAccount;
   setAllText('.auth-proof-label', L.authProof);
   setText('.sb-tagline', currentLang==='tr'?'Zeka Platformu':'Intelligence Platform');
   setAllText('.sb-section', [L.navOverview, L.navAnalysis, L.navTools, L.navAccount]);
@@ -3350,6 +3394,9 @@ function recordLocalAnalysis(countTowardUsage) {
   updateUsageMeter();
 }
 
+let pendingPlanAfterAuth = null;
+let pendingResetToken = '';
+
 // ── INIT
 window.onload = () => {
   applyLanguage();
@@ -3363,7 +3410,29 @@ window.onload = () => {
     history.replaceState({}, document.title, window.location.pathname);
     setTimeout(() => showToast('✅ Plan updated. Syncing subscription access...'), 300);
   }
+  const requestedAuth = params.get('auth');
+  const resetToken = params.get('reset_token');
+  const requestedPlan = params.get('plan');
+  if(requestedPlan) pendingPlanAfterAuth = requestedPlan;
+
   token=localStorage.getItem('ops_token');
+  if(requestedAuth==='reset') {
+    pendingResetToken = resetToken || '';
+    if(resetToken) history.replaceState({}, document.title, window.location.pathname);
+    showPage('auth');
+    switchTab('reset');
+    if(!pendingResetToken) {
+      const errEl=document.getElementById('reset-error');
+      if(errEl) errEl.textContent=currentLang==='tr'?'Geçersiz veya eksik şifre sıfırlama bağlantısı.':'Invalid or missing password reset link.';
+    }
+    return;
+  }
+  if(requestedAuth==='login' || requestedAuth==='register' || requestedAuth==='forgot') {
+    showPage('auth');
+    switchTab(requestedAuth);
+    if(token) checkExistingSessionBanner();
+    return;
+  }
   if(token)fetchMe();else showPage('auth');
 };
 
@@ -3424,8 +3493,18 @@ function toggleSidebar() {
 
 // ── AUTH
 function switchTab(tab) {
-  document.querySelectorAll('.auth-tab').forEach((t,i)=>t.classList.toggle('active',(tab==='login'&&i===0)||(tab==='register'&&i===1)));
-  document.querySelectorAll('.auth-form').forEach((f,i)=>f.classList.toggle('active',(tab==='login'&&i===0)||(tab==='register'&&i===1)));
+  const tabsWrap=document.querySelector('.auth-tabs');
+  if(tabsWrap) tabsWrap.style.display=tab==='reset'?'none':'';
+  document.querySelectorAll('.auth-tab').forEach((t,i)=>t.classList.toggle('active',(tab==='login'&&i===0)||(tab==='register'&&i===1)||(tab==='forgot'&&i===2)));
+  const formMap={login:'form-login',register:'form-register',forgot:'form-forgot',reset:'form-reset'};
+  Object.entries(formMap).forEach(([key,id])=>{
+    const el=document.getElementById(id);
+    if(el) el.classList.toggle('active', key===tab);
+  });
+  ['login-error','reg-error','forgot-error','forgot-success','reset-error','reset-success'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el && !(tab==='reset' && id==='reset-error' && !pendingResetToken)) el.textContent='';
+  });
 }
 
 function onLoginInput() {
@@ -3516,9 +3595,92 @@ async function fetchMe() {
   }
 }
 
+async function checkExistingSessionBanner() {
+  const banner=document.getElementById('auth-session-banner');
+  const copy=document.getElementById('auth-session-copy');
+  if(!token || !banner) return;
+  try{
+    const d=await requestJSON('/auth/me',{headers:{'Authorization':`Bearer ${token}`}});
+    user=d.user;
+    if(d.billing) user.billing=d.billing;
+    const L=I18N[currentLang]||I18N.en;
+    if(copy) copy.textContent=`${L.signedInAs} ${user.email}`;
+    banner.style.display='flex';
+  }catch(e){
+    if([401,403,404].includes(e.status)){
+      token=null; user=null;
+      localStorage.removeItem('ops_token');
+    }
+    banner.style.display='none';
+  }
+}
+
+function continueExistingSession() {
+  if(!token || !user) { showPage('auth'); return; }
+  showApp();
+}
+
+async function requestPasswordReset() {
+  const email=document.getElementById('forgot-email').value.trim();
+  const err=document.getElementById('forgot-error');
+  const ok=document.getElementById('forgot-success');
+  const btn=document.getElementById('forgot-btn');
+  err.textContent=''; ok.textContent='';
+  if(!email || !email.includes('@')) {
+    err.textContent=currentLang==='tr'?'Lütfen geçerli bir e-posta adresi girin.':'Please enter a valid email address.';
+    return;
+  }
+  btn.disabled=true;
+  try{
+    const d=await requestJSON('/auth/forgot-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    ok.textContent=currentLang==='tr'?'Eğer bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi.':'If an account matches that email, a password reset link has been sent.';
+    if(d && d.reset_url && window.location.hostname==='localhost') {
+      ok.textContent += ` (${d.reset_url})`;
+    }
+  }catch(e){
+    err.textContent=e.message;
+  }finally{
+    btn.disabled=false;
+  }
+}
+
+async function submitPasswordReset() {
+  const p1=document.getElementById('reset-password').value;
+  const p2=document.getElementById('reset-password-confirm').value;
+  const err=document.getElementById('reset-error');
+  const ok=document.getElementById('reset-success');
+  const btn=document.getElementById('reset-btn');
+  err.textContent=''; ok.textContent='';
+  if(!pendingResetToken) {
+    err.textContent=currentLang==='tr'?'Geçersiz veya eksik şifre sıfırlama bağlantısı.':'Invalid or missing password reset link.';
+    return;
+  }
+  if(!p1 || p1.length<6) {
+    err.textContent=currentLang==='tr'?'Yeni şifre en az 6 karakter olmalıdır.':'New password must be at least 6 characters.';
+    return;
+  }
+  if(p1!==p2) {
+    err.textContent=currentLang==='tr'?'Şifreler eşleşmiyor.':'Passwords do not match.';
+    return;
+  }
+  btn.disabled=true;
+  try{
+    await requestJSON('/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:pendingResetToken,new_password:p1})});
+    pendingResetToken='';
+    ok.textContent=currentLang==='tr'?'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.':'Your password has been updated. You can now log in.';
+    setTimeout(()=>switchTab('login'), 1200);
+  }catch(e){
+    err.textContent=e.message;
+  }finally{
+    btn.disabled=false;
+  }
+}
+
 function logout() {
   token=null; user=null; lastResult=null;
   localStorage.removeItem('ops_token');
+  const banner=document.getElementById('auth-session-banner');
+  if(banner) banner.style.display='none';
   showPage('auth');
 }
 
@@ -3663,6 +3825,7 @@ function updateWorkspaceLabels(){
 }
 
 function showApp() {
+  if(!token || !user) { showPage('auth'); return; }
   setupOpsPressFeedback();
   showPage('app');
   if(user) {
@@ -3698,6 +3861,12 @@ function showApp() {
     applyLanguage();
     const launch=getLaunchParams();
     if(launch.get('section')==='connect'){nav('connect');}
+    else if(pendingPlanAfterAuth){
+      const targetPlan=pendingPlanAfterAuth;
+      pendingPlanAfterAuth=null;
+      nav('plans');
+      showToast(currentLang==='tr'?`Seçilen plan: ${targetPlan.toUpperCase()}`:`Selected plan: ${targetPlan.toUpperCase()}`);
+    }
   }
 }
 
