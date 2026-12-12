@@ -158,19 +158,41 @@
     .ops-auth-msg.ok { color: #2f6b3e; }
     .ops-auth-legal { margin-top: 18px; font-size: 12px; color: #8a8071; line-height: 1.5; }
     .ops-auth-legal a { color: #745524; text-decoration: underline; }
-    .ops-top-acct-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .ops-top-select { width: auto; max-width: 190px; border: 1px solid #e0d8cc; background: #fff; border-radius: 7px; padding: 7px 9px; font-size: 12px; font-weight: 600; color: #2c2a25; }
-    .ops-top-btn { border: 1px solid #e0d8cc; background: #fff; color: #3e382d; border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .ops-top-btn:hover { background: #f8f5ef; }
-    .ops-top-btn.danger { color: #8c2d2d; border-color: #ebd3cf; background: #fdf7f6; }
-    .ops-top-btn.danger:hover { background: #faecea; }
+    header.top { padding: 0 28px !important; gap: 16px; }
+    header.top .topright { display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: nowrap !important; }
+    header.top .topright .demo { display: none !important; }
+    header.top .topright > .avatar { display: none !important; }
+    header.top .fx-select, header.top select[data-language] { height: 36px; border: 1px solid #e4ddd2 !important; background: #fff !important; border-radius: 10px !important; padding: 0 10px !important; font-size: 13px !important; color: #292720 !important; }
+    .ops-acct-menu-wrap { position: relative; display: inline-flex; align-items: center; }
+    .ops-acct-trigger { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 3px 12px 3px 4px; border-radius: 99px; border: 1px solid #e4ddd2; background: #fff; color: #171510; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .2s, box-shadow .2s, background .2s; white-space: nowrap; }
+    .ops-acct-trigger:hover { border-color: #cbb994; background: #fcfaf6; box-shadow: 0 4px 12px rgba(68,53,27,.07); }
+    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: #ead7ac; color: #171510; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
+    .ops-acct-trigger-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ops-acct-chev { font-size: 10px; color: #8a8071; margin-left: 2px; }
+    .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 270px; background: #fff; border: 1px solid #e4ddd2; border-radius: 14px; box-shadow: 0 18px 48px rgba(23,21,16,.16); padding: 10px; z-index: 200; }
+    .ops-acct-popover[hidden] { display: none !important; }
+    .ops-pop-head { padding: 6px 8px 10px; border-bottom: 1px solid #f0ebe1; }
+    .ops-pop-name { font-weight: 700; font-size: 14px; color: #171510; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ops-pop-mail { font-size: 12px; color: #746d60; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .ops-pop-list { display: grid; gap: 3px; padding: 8px 0; border-bottom: 1px solid #f0ebe1; }
+    .ops-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 500; color: #292720; text-align: left; cursor: pointer; }
+    .ops-pop-item:hover { background: #f7f4ed; }
+    .ops-pop-item.active { background: #f6efe2; font-weight: 700; color: #171510; }
+    .ops-pop-item-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ops-pop-actions { display: grid; gap: 3px; padding-top: 8px; }
+    .ops-pop-btn { display: block; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 600; color: #292720; text-align: left; text-decoration: none; cursor: pointer; box-sizing: border-box; }
+    .ops-pop-btn:hover { background: #f7f4ed; }
+    .ops-pop-btn.admin { color: #8c621b; background: #fbf6eb; }
+    .ops-pop-btn.admin:hover { background: #f4ead2; }
+    .ops-pop-btn.danger { color: #9c2f2f; }
+    .ops-pop-btn.danger:hover { background: #fdf2f1; }
     aside { overflow-x: hidden !important; }
     .ops-side-actions { margin: 16px 0 0; display: grid; gap: 6px; width: 100%; }
     .ops-side-actions a, .ops-side-actions button { width: 100%; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
     .ops-side-admin { background: #e8b84b; color: #171510; border: 0; }
     .ops-side-logout { border: 1px solid #3f382c; background: transparent; color: #d8cfc0; }
     .ops-side-logout:hover { background: #2c261c; color: #fff; }
-    @media(max-width: 700px) { .ops-side-actions { display: none; } .ops-top-select { max-width: 130px; } }
+    @media(max-width: 700px) { header.top { padding: 10px 16px !important; } header.top .topright { gap: 6px !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } }
     @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } .ops-auth-tabs { grid-template-columns: 1fr; } }
   `;
   document.head.append(style);
@@ -235,8 +257,9 @@
   `;
   document.body.prepend(gate);
 
-  let topWrap=null,sideAcctBox=null;
+  let topWrap=null,sideAcctBox=null,popoverOpen=false;
   function openAddAccountModal(){
+    popoverOpen=false;
     const banner=document.getElementById('ops-auth-session');
     if(banner&&currentUser){banner.hidden=false;}
     setTab('login');
@@ -244,6 +267,7 @@
   }
 
   async function switchToAccount(email){
+    popoverOpen=false;
     const saved=loadSavedAccounts().find(x=>x.email===email);
     if(!saved)return;
     token=saved.token;
@@ -259,58 +283,90 @@
     if(topRight){
       if(!topWrap){
         topWrap=document.createElement('div');
-        topWrap.className='ops-top-acct-wrap';
-        const avatar=topRight.querySelector('.avatar');
-        if(avatar)topRight.insertBefore(topWrap,avatar);
-        else topRight.append(topWrap);
+        topWrap.className='ops-acct-menu-wrap';
+        topRight.append(topWrap);
+        document.addEventListener('click',e=>{
+          if(popoverOpen&&topWrap&&!topWrap.contains(e.target)){
+            popoverOpen=false;
+            const pop=topWrap.querySelector('.ops-acct-popover');
+            if(pop)pop.hidden=true;
+          }
+        });
       }
       topWrap.replaceChildren();
-      if(accounts.length){
-        const sel=document.createElement('select');
-        sel.className='ops-top-select';
-        sel.setAttribute('aria-label',w.switchCompanyLabel);
-        for(const acc of accounts){
-          const opt=document.createElement('option');
-          opt.value=acc.email;
-          const cleanStore=acc.store?acc.store.replace(/\.myshopify\.com$/,''):'';
-          opt.textContent=cleanStore?`${acc.name} (${cleanStore})`:(acc.name||acc.email);
-          if(currentUser&&currentUser.email===acc.email)opt.selected=true;
-          sel.append(opt);
-        }
-        const addOpt=document.createElement('option');
-        addOpt.value='__add__';
-        addOpt.textContent=w.addAccountBtn;
-        sel.append(addOpt);
-        sel.onchange=()=>{
-          if(sel.value==='__add__'){openAddAccountModal();}
-          else{switchToAccount(sel.value);}
-        };
-        topWrap.append(sel);
+
+      const activeSaved=currentUser?accounts.find(x=>x.email===currentUser.email):null;
+      const cleanActiveStore=(activeSaved&&activeSaved.store)?activeSaved.store.replace(/\.myshopify\.com$/,''):'';
+      const triggerLabel=cleanActiveStore||(currentUser&&(currentUser.name||currentUser.email))||'Hesap';
+      const initial=((currentUser&&(currentUser.name||currentUser.email))||'O').trim()[0].toUpperCase();
+
+      const trigger=document.createElement('button');
+      trigger.type='button';
+      trigger.className='ops-acct-trigger';
+      trigger.setAttribute('aria-expanded',String(popoverOpen));
+      trigger.innerHTML=`<span class="ops-acct-avatar">${escHtml(initial)}</span><span class="ops-acct-trigger-label">${escHtml(triggerLabel)}</span><span class="ops-acct-chev">▾</span>`;
+
+      const pop=document.createElement('div');
+      pop.className='ops-acct-popover';
+      pop.hidden=!popoverOpen;
+
+      if(currentUser){
+        const head=document.createElement('div');
+        head.className='ops-pop-head';
+        head.innerHTML=`<div class="ops-pop-name">${escHtml(currentUser.name||currentUser.email||'')}</div><div class="ops-pop-mail">${escHtml(currentUser.email||'')}</div>`;
+        pop.append(head);
       }
+
+      if(accounts.length){
+        const list=document.createElement('div');
+        list.className='ops-pop-list';
+        for(const acc of accounts){
+          const isAct=Boolean(currentUser&&currentUser.email===acc.email);
+          const item=document.createElement('button');
+          item.type='button';
+          item.className='ops-pop-item'+(isAct?' active':'');
+          const cStore=acc.store?acc.store.replace(/\.myshopify\.com$/,''):'';
+          const lbl=cStore?`${acc.name} (${cStore})`:(acc.name||acc.email);
+          item.innerHTML=`<span class="ops-pop-item-text">${escHtml(lbl)}</span><span>${isAct?'✓':''}</span>`;
+          item.onclick=()=>switchToAccount(acc.email);
+          list.append(item);
+        }
+        pop.append(list);
+      }
+
+      const acts=document.createElement('div');
+      acts.className='ops-pop-actions';
+
       const addBtn=document.createElement('button');
       addBtn.type='button';
-      addBtn.className='ops-top-btn';
+      addBtn.className='ops-pop-btn';
       addBtn.textContent=w.addAccountBtn;
       addBtn.onclick=openAddAccountModal;
-      topWrap.append(addBtn);
+      acts.append(addBtn);
 
       if(currentUser&&currentUser.is_admin){
         const adm=document.createElement('a');
         adm.href='admin.html';
-        adm.className='ops-top-btn';
-        adm.style.background='#171611';
-        adm.style.color='#e8b84b';
-        adm.style.borderColor='#171611';
+        adm.className='ops-pop-btn admin';
         adm.textContent=w.adminLink;
-        topWrap.append(adm);
+        acts.append(adm);
       }
 
       const outBtn=document.createElement('button');
       outBtn.type='button';
-      outBtn.className='ops-top-btn danger';
+      outBtn.className='ops-pop-btn danger';
       outBtn.textContent=w.logoutBtn;
-      outBtn.onclick=()=>signOut(true);
-      topWrap.append(outBtn);
+      outBtn.onclick=()=>{popoverOpen=false;signOut(true);};
+      acts.append(outBtn);
+
+      pop.append(acts);
+      trigger.onclick=e=>{
+        e.stopPropagation();
+        popoverOpen=!popoverOpen;
+        pop.hidden=!popoverOpen;
+        trigger.setAttribute('aria-expanded',String(popoverOpen));
+      };
+      topWrap.append(trigger,pop);
     }
 
     const sideBottom=document.querySelector('aside .side-bottom');
