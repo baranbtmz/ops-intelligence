@@ -208,9 +208,12 @@
 
   async function postAI(mode,payload){
     const language=getLang();
+    const tok=getToken();
+    const hdrs={'Content-Type':'application/json'};
+    if(tok)hdrs.Authorization='Bearer '+tok;
     const r=await fetch('/api/ai/workspace',{
       method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers:hdrs,
       body:JSON.stringify({mode,payload,language})
     });
     const d=await r.json().catch(()=>({}));
@@ -880,6 +883,7 @@
           <div><div class="muted">${esc(l.billingVia)}</div><strong>${esc(viaLabel)}</strong></div>
         </div>
         ${isShopify?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.shopifyLockNote)}</div>`:''}
+        ${billingState.scheduled_plan?`<div class="ops-status-msg" style="background:#edf7ed;border:1px solid #b9dec3;color:#1b5e20">Dönem sonu plan değişikliği planlandı: <b>${esc(cur.toUpperCase())}</b> → <b>${esc(String(billingState.scheduled_plan).toUpperCase())}</b> (${billingState.scheduled_effective_at?new Date(billingState.scheduled_effective_at).toLocaleDateString('tr-TR'):'sonraki fatura dönemi'}).</div>`:''}
         <div id="ops-plan-status" hidden></div>
         <div class="ops-plans-grid">
           ${cards.map(c=>{
@@ -969,7 +973,16 @@
               try{
                 const res=await callBackend('/payments/change-plan',{plan:target});
                 if(res.token){sessionStorage.setItem(sessionKey,res.token);localStorage.setItem(localKey,res.token);}
-                billingState.plan=target;renderPlans();
+                if(res.scheduled_downgrade){
+                  billingState.plan=res.plan||cur;
+                  billingState.scheduled_plan=res.scheduled_plan||target;
+                  billingState.scheduled_effective_at=res.effective_at||'';
+                }else{
+                  billingState.plan=res.plan||target;
+                  billingState.scheduled_plan='';
+                  billingState.scheduled_effective_at='';
+                }
+                renderPlans();
                 setPlanStatus(res.message||'Plan güncellendi.',true);
               }catch(changeErr){
                 if(String(changeErr.message||'').includes('Aktif abonelik bulunamadı')){

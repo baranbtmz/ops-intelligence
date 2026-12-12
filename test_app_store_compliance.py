@@ -696,7 +696,10 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     monkeypatch.setattr(stripe.Customer, "list", Mock(return_value=SimpleNamespace(data=[SimpleNamespace(id="cus_1")])))
     sub_obj = SimpleNamespace(
         id="sub_1",
-        items=SimpleNamespace(data=[SimpleNamespace(id="si_1")]),
+        current_period_start=int(main.time.time()) - 86400,
+        current_period_end=int(main.time.time()) + 29 * 86400,
+        schedule=None,
+        items=SimpleNamespace(data=[SimpleNamespace(id="si_1", price=SimpleNamespace(id="price_scale"))]),
     )
     monkeypatch.setattr(stripe.Subscription, "list", Mock(side_effect=[
         SimpleNamespace(data=[sub_obj], has_more=False),
@@ -709,9 +712,13 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     mod_mock = Mock()
     cancel_mock = Mock()
     refund_mock = Mock()
+    sched_create_mock = Mock(return_value=SimpleNamespace(id="sub_sched_1"))
+    sched_mod_mock = Mock()
     monkeypatch.setattr(stripe.Subscription, "modify", mod_mock)
     monkeypatch.setattr(stripe.Subscription, "cancel", cancel_mock)
     monkeypatch.setattr(stripe.Refund, "create", refund_mock)
+    monkeypatch.setattr(stripe.SubscriptionSchedule, "create", sched_create_mock)
+    monkeypatch.setattr(stripe.SubscriptionSchedule, "modify", sched_mod_mock)
     monkeypatch.setattr(stripe.Charge, "list", Mock(return_value=SimpleNamespace(data=[
         SimpleNamespace(id="ch_1", paid=True, refunded=False, amount=9900, currency="usd", created=int(main.time.time()) - 86400)
     ])))
@@ -719,18 +726,23 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     client = TestClient(main.app)
     tok = main.create_token("saas@example.com", "scale")
 
-    # Paid downgrade from scale -> starter updates price on existing subscription
+    # Paid downgrade from scale -> starter schedules change at period end without dropping plan early
     r_down = client.post("/payments/change-plan", json={"plan": "starter"}, headers={"Authorization": f"Bearer {tok}"})
     assert r_down.status_code == 200
-    assert r_down.json()["plan"] == "starter"
-    assert state["plan"] == "starter"
-    mod_mock.assert_called_once()
+    down_body = r_down.json()
+    assert down_body["scheduled_downgrade"] is True
+    assert down_body["plan"] == "scale"
+    assert down_body["scheduled_plan"] == "starter"
+    assert state["plan"] == "scale"
+    sched_create_mock.assert_called_once_with(from_subscription="sub_1")
+    sched_mod_mock.assert_called_once()
+    mod_mock.assert_not_called()
 
     # Downgrade to free schedules end-of-period cancellation without dropping plan early
     r_free = client.post("/payments/change-plan", json={"plan": "free"}, headers={"Authorization": f"Bearer {tok}"})
     assert r_free.status_code == 200
     assert r_free.json()["cancel_at_period_end"] is True
-    assert state["plan"] == "starter"
+    assert state["plan"] == "scale"
 
     # Refund within 14 days queues a founder-approval request instead of auto-refunding Stripe
     r_ref = client.post("/payments/refund", json={"reason": "Testing refund"}, headers={"Authorization": f"Bearer {tok}"})
@@ -739,7 +751,7 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     assert ref_body["queued"] is True
     assert ref_body["pending_approval"] is True
     assert ref_body["refunded"] is False
-    assert state["plan"] == "starter"
+    assert state["plan"] == "scale"
     refund_mock.assert_not_called()
     cancel_mock.assert_not_called()
 
@@ -975,3 +987,192 @@ def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch):
     assert r_ref.status_code == 200
     assert r_ref.json()["referral_code"] == "OPS-BLDR"
     assert r_ref.json()["bonus_analyses"] == 5
+
+
+def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    sent_alerts = []
+
+    async def _fake_mail(to, subj, html):
+        sent_alerts.append((to, subj, html))
+        return True
+
+    monkeypatch.setattr(main, "send_email", _fake_mail)
+
+    tables = {
+        "users": {
+            "author@example.com": {"email": "author@example.com", "name": "Author", "plan": "growth", "bonus_analyses": 0},
+            "peer1@example.com": {"email": "peer1@example.com", "name": "Peer One", "plan": "starter", "bonus_analyses": 0},
+            "peer2@example.com": {"email": "peer2@example.com", "name": "Peer Two", "plan": "starter", "bonus_analyses": 0},
+        },
+        "feedback_submissions": [
+            {
+                "id": 101,
+                "user_email": "author@example.com",
+                "user_name": "Author",
+                "kind": "task",
+                "task_id": "mt_ai_workflow",
+                "message": "Daily margin breakdown with shipping deduction.",
+                "peer_status": "pending",
+                "helpful_votes": 0,
+                "unhelpful_votes": 0,
+                "peer_reward_granted": False,
+                "peer_voters": [],
+            }
+        ],
+        "community_templates": [],
+        "workspace_ai_memory": [],
+        "automation_rules": [],
+        "community_questions": [],
+        "community_answers": [],
+    }
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._updates = None
+            self._inserts = None
+            self._delete = False
+
+        def select(self, *_a):
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def delete(self):
+            self._delete = True
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def execute(self):
+            if self._name == "users":
+                em = self._filters.get("email")
+                row = tables["users"].get(em)
+                if not row:
+                    return SimpleNamespace(data=[])
+                if self._updates:
+                    row.update(self._updates)
+                return SimpleNamespace(data=[dict(row)])
+
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            if self._updates is not None:
+                updated = []
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                        updated.append(dict(r))
+                return SimpleNamespace(data=updated)
+            rows = [dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())]
+            return SimpleNamespace(data=rows)
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+
+    captured_prompts = []
+
+    class _FakeChoice:
+        message = type("Msg", (), {"content": '{"headline":"OK","score":88,"risks":["a","b"],"savings":["c","d"],"action":"go"}'})()
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            captured_prompts.append(kwargs.get("messages", []))
+            return type("Resp", (), {"choices": [_FakeChoice()]})()
+
+    class _FakeOpenAI:
+        def __init__(self, **_kwargs):
+            self.chat = type("Chat", (), {"completions": _FakeCompletions()})()
+
+    import openai
+    monkeypatch.setattr(openai, "OpenAI", _FakeOpenAI)
+
+    client = TestClient(main.app)
+    tok_author = main.create_token("author@example.com", "growth")
+    tok_p1 = main.create_token("peer1@example.com", "starter")
+    tok_p2 = main.create_token("peer2@example.com", "starter")
+
+    # 1. Peer Review Queue + Auto-approval on 2 helpful votes
+    q = client.get("/cobuild/peer-queue", headers={"Authorization": f"Bearer {tok_p1}"})
+    assert q.status_code == 200 and len(q.json()["items"]) == 1
+    pr1 = client.post("/cobuild/peer-review", json={"submission_id": 101, "decision": "helpful"}, headers={"Authorization": f"Bearer {tok_p1}"})
+    assert pr1.status_code == 200 and pr1.json()["reviewer_bonus"] == 2
+    pr2 = client.post("/cobuild/peer-review", json={"submission_id": 101, "decision": "helpful"}, headers={"Authorization": f"Bearer {tok_p2}"})
+    assert pr2.status_code == 200 and pr2.json()["peer_status"] == "approved" and pr2.json()["author_bonus_granted"] == 5
+    assert tables["users"]["author@example.com"]["bonus_analyses"] == 5
+
+    # 2. UGC Templates Marketplace & +10 Clone Reward
+    t_pub = client.post(
+        "/cobuild/templates",
+        json={"kind": "layout", "title": "Emerald Focus", "description": "Clean layout", "payload_json": {"theme": "emerald"}},
+        headers={"Authorization": f"Bearer {tok_author}"},
+    )
+    assert t_pub.status_code == 200
+    tpl_id = t_pub.json()["template"]["id"]
+    t_clone = client.post(f"/cobuild/templates/{tpl_id}/clone", json={}, headers={"Authorization": f"Bearer {tok_p1}"})
+    assert t_clone.status_code == 200 and t_clone.json()["author_rewarded"] is True and t_clone.json()["clones_count"] == 1
+    assert tables["users"]["author@example.com"]["bonus_analyses"] == 15
+
+    # 3. Human-in-the-Loop AI Memory injected into /api/ai/workspace
+    mem = client.post(
+        "/cobuild/ai-memory",
+        json={"context_key": "finance_audit", "feedback_type": "edited", "user_correction": "Always deduct 18% VAT."},
+        headers={"Authorization": f"Bearer {tok_author}"},
+    )
+    assert mem.status_code == 200 and mem.json()["bonus_analyses"] == 16
+    ai_res = client.post(
+        "/api/ai/workspace",
+        json={"mode": "finance_audit", "payload": {"revenue": 1000}, "language": "en"},
+        headers={"Authorization": f"Bearer {tok_author}"},
+    )
+    assert ai_res.status_code == 200
+    assert "Always deduct 18% VAT." in captured_prompts[-1][0]["content"]
+
+    # 4. No-Code If-Then Automation Builder & Evaluator
+    ar = client.post(
+        "/cobuild/automations",
+        json={"name": "Margin Alert", "metric": "profit_margin", "operator": "<", "threshold": 20, "action_type": "email_alert"},
+        headers={"Authorization": f"Bearer {tok_author}"},
+    )
+    assert ar.status_code == 200
+    ev = client.post("/cobuild/automations/evaluate", json={"profit_margin": 14.5}, headers={"Authorization": f"Bearer {tok_author}"})
+    assert ev.status_code == 200 and len(ev.json()["triggered"]) == 1
+    assert len(sent_alerts) == 1
+
+    # 5. Peer Q&A Bounty Pool
+    q_post = client.post("/cobuild/qa/questions", json={"title": "How to calculate net ROAS?", "body": "Do you include returns?"}, headers={"Authorization": f"Bearer {tok_author}"})
+    assert q_post.status_code == 200
+    qid = q_post.json()["question"]["id"]
+    a_post = client.post(f"/cobuild/qa/questions/{qid}/answers", json={"body": "Yes, subtract refunds and shipping before ROAS."}, headers={"Authorization": f"Bearer {tok_p1}"})
+    assert a_post.status_code == 200
+    aid = a_post.json()["answer"]["id"]
+    acc = client.post(f"/cobuild/qa/answers/{aid}/accept", json={}, headers={"Authorization": f"Bearer {tok_author}"})
+    assert acc.status_code == 200 and acc.json()["status"] == "solved" and acc.json()["bounty_granted"] == 5
+    # peer1 had +2 from peer review +5 from Q&A bounty = 7
+    assert tables["users"]["peer1@example.com"]["bonus_analyses"] == 7

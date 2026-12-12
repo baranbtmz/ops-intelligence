@@ -3283,6 +3283,8 @@ async def create_checkout(req: CheckoutRequest, payload: dict = Depends(verify_t
                     session_kwargs["discounts"] = [{"coupon": coupon_id}]
         except Exception:
             pass
+        if "discounts" not in session_kwargs:
+            session_kwargs["allow_promotion_codes"] = True
         session = stripe.checkout.Session.create(**session_kwargs)
         return {"success": True, "checkout_url": session.url}
     except Exception as e:
@@ -3402,6 +3404,14 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
     if target_plan == "free":
         return await cancel_subscription_for_user(payload)
 
+    current_plan = normalize_plan_key(billing.get("plan") or "free")
+    if target_plan == current_plan:
+        return {"success": True, "plan": current_plan, "scheduled_downgrade": False, "message": "Zaten bu pakettesiniz."}
+
+    current_price = PLANS.get(current_plan, {}).get("price", 0)
+    target_price = PLANS.get(target_plan, {}).get("price", 0)
+    is_downgrade = current_price > 0 and target_price < current_price
+
     import stripe
     stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
     if not stripe.api_key:
@@ -3426,8 +3436,61 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
         items_data = getattr(items_obj, "data", None) or (items_obj.get("data") if isinstance(items_obj, dict) else [])
         if not items_data:
             raise HTTPException(status_code=400, detail="Abonelik kalemi güncellenemedi.")
-        item_id = getattr(items_data[0], "id", None) or items_data[0]["id"]
+        first_item = items_data[0]
+        item_id = getattr(first_item, "id", None) or first_item["id"]
         sub_id = getattr(sub, "id", None) or sub["id"]
+        sub_schedule = getattr(sub, "schedule", None) or (sub.get("schedule") if isinstance(sub, dict) else None)
+
+        if is_downgrade:
+            now_ts = int(time.time())
+            period_start = getattr(sub, "current_period_start", None) or (sub.get("current_period_start") if isinstance(sub, dict) else None) or now_ts
+            period_end = getattr(sub, "current_period_end", None) or (sub.get("current_period_end") if isinstance(sub, dict) else None) or (now_ts + 30 * 86400)
+            item_price_obj = getattr(first_item, "price", None) or (first_item.get("price") if isinstance(first_item, dict) else None)
+            current_price_id = (
+                getattr(item_price_obj, "id", None)
+                or (item_price_obj.get("id") if isinstance(item_price_obj, dict) else None)
+                or stripe_price_ids().get(current_plan)
+            )
+            sched_id = sub_schedule if isinstance(sub_schedule, str) else (getattr(sub_schedule, "id", None) or (sub_schedule.get("id") if isinstance(sub_schedule, dict) else None))
+            if not sched_id:
+                created_sched = stripe.SubscriptionSchedule.create(from_subscription=sub_id)
+                sched_id = getattr(created_sched, "id", None) or created_sched["id"]
+            stripe.SubscriptionSchedule.modify(
+                sched_id,
+                end_behavior="release",
+                phases=[
+                    {
+                        "items": [{"price": current_price_id, "quantity": 1}],
+                        "start_date": int(period_start),
+                        "end_date": int(period_end),
+                    },
+                    {
+                        "items": [{"price": price_id, "quantity": 1}],
+                        "metadata": {"user_email": email, "plan": target_plan},
+                    },
+                ],
+            )
+            effective_at = datetime.utcfromtimestamp(int(period_end)).isoformat() + "Z"
+            return {
+                "success": True,
+                "plan": current_plan,
+                "scheduled_plan": target_plan,
+                "scheduled_downgrade": True,
+                "effective_at": effective_at,
+                "message": (
+                    f"Mevcut {PLANS[current_plan]['name']} paketiniz dönem sonuna kadar aktif kalacaktır. "
+                    f"Sonraki fatura döneminde otomatik olarak {PLANS[target_plan]['name']} (${target_price}/ay) planına geçilecektir."
+                ),
+            }
+
+        if sub_schedule:
+            sched_id = sub_schedule if isinstance(sub_schedule, str) else (getattr(sub_schedule, "id", None) or (sub_schedule.get("id") if isinstance(sub_schedule, dict) else None))
+            if sched_id:
+                try:
+                    stripe.SubscriptionSchedule.release(sched_id)
+                except Exception:
+                    pass
+
         stripe.Subscription.modify(
             sub_id,
             items=[{"id": item_id, "price": price_id}],
@@ -3446,6 +3509,7 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
     return {
         "success": True,
         "plan": target_plan,
+        "scheduled_downgrade": False,
         "token": new_token,
         "message": f"Planınız {PLANS[target_plan]['name']} paketine güncellendi.",
     }
@@ -3761,7 +3825,7 @@ class WorkspaceAIRequest(BaseModel):
 
 
 @app.post("/api/ai/workspace")
-async def workspace_ai_action(req: WorkspaceAIRequest):
+async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
@@ -3771,6 +3835,23 @@ async def workspace_ai_action(req: WorkspaceAIRequest):
     lang_map = {"tr": "Türkçe", "en": "English", "de": "Deutsch"}
     lang_name = lang_map.get(lang_code, "Türkçe")
     data = make_json_safe(req.payload or {})
+
+    memory_notes: List[str] = []
+    auth_hdr = (request.headers.get("authorization") or "").strip()
+    if auth_hdr.lower().startswith("bearer "):
+        tok_raw = auth_hdr[7:].strip()
+        try:
+            decoded_u = jwt.decode(tok_raw, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            u_email = (decoded_u.get("sub") or "").lower().strip()
+            if u_email:
+                db = get_supabase()
+                mem_res = db.table("workspace_ai_memory").select("context_key,user_correction").eq("user_email", u_email).order("created_at", desc=True).limit(5).execute()
+                for mr in (mem_res.data or []):
+                    corr = (mr.get("user_correction") or "").strip()
+                    if corr:
+                        memory_notes.append(f"- [{mr.get('context_key') or 'general'}] {corr}")
+        except Exception:
+            pass
 
     prompts = {
         "parse_entry": (
@@ -3829,6 +3910,8 @@ async def workspace_ai_action(req: WorkspaceAIRequest):
     system_prompt = prompts.get(mode)
     if not system_prompt:
         raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+    if memory_notes:
+        system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
 
     def _run_ai() -> dict:
         from openai import OpenAI
@@ -4435,6 +4518,495 @@ async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends
         return {"success": True, "result": result, "requested_by": admin_payload["sub"]}
     except Exception:
         raise HTTPException(status_code=502, detail="AI kurucu brifingi şu anda oluşturulamadı.")
+
+
+# ─────────────────────────────────────────────
+# MECHANICAL TURK SELF-SERVICE & CO-BUILD MOTORU (5 MEKANİZMA)
+# ─────────────────────────────────────────────
+
+class PeerReviewRequest(BaseModel):
+    submission_id: int
+    decision: str
+
+
+@app.get("/cobuild/peer-queue")
+async def get_peer_review_queue(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    items: List[Dict[str, Any]] = []
+    try:
+        res = db.table("feedback_submissions").select("*").eq("kind", "task").order("created_at", desc=True).limit(30).execute()
+        for row in (res.data or []):
+            author = (row.get("user_email") or "").lower().strip()
+            voters = row.get("peer_voters") or []
+            if not isinstance(voters, list):
+                voters = []
+            if author == email or email in [str(v).lower() for v in voters]:
+                continue
+            if row.get("peer_status") in ("approved", "rejected"):
+                continue
+            items.append({
+                "id": row.get("id"),
+                "author_label": (row.get("user_name") or author.split("@")[0] or "Üye"),
+                "task_id": row.get("task_id") or "",
+                "message": row.get("message") or "",
+                "helpful_votes": int(row.get("helpful_votes") or 0),
+                "unhelpful_votes": int(row.get("unhelpful_votes") or 0),
+                "created_at": row.get("created_at"),
+            })
+            if len(items) >= 8:
+                break
+    except Exception:
+        pass
+    return {"items": items}
+
+
+@app.post("/cobuild/peer-review")
+async def submit_peer_review(req: PeerReviewRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    decision = (req.decision or "").strip().lower()
+    if decision not in ("helpful", "needs_work"):
+        raise HTTPException(status_code=400, detail="Unsupported peer review decision.")
+
+    db = get_supabase()
+    res = db.table("feedback_submissions").select("*").eq("id", req.submission_id).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    row = res.data[0]
+    author = (row.get("user_email") or "").lower().strip()
+    if author == email:
+        raise HTTPException(status_code=400, detail="Kendi katkınızı onaylayamazsınız.")
+
+    voters = row.get("peer_voters") or []
+    if not isinstance(voters, list):
+        voters = []
+    if email in [str(v).lower() for v in voters]:
+        raise HTTPException(status_code=409, detail="Bu katkıyı zaten değerlendirdiniz.")
+
+    voters.append(email)
+    helpful = int(row.get("helpful_votes") or 0) + (1 if decision == "helpful" else 0)
+    unhelpful = int(row.get("unhelpful_votes") or 0) + (1 if decision == "needs_work" else 0)
+    peer_status = row.get("peer_status") or "pending"
+    peer_reward_granted = bool(row.get("peer_reward_granted"))
+
+    author_bonus_granted = 0
+    if helpful >= 2 and not peer_reward_granted:
+        peer_status = "approved"
+        peer_reward_granted = True
+        if author:
+            grant_bonus_analyses(author, 5)
+            author_bonus_granted = 5
+    elif unhelpful >= 2 and helpful == 0:
+        peer_status = "rejected"
+
+    db.table("feedback_submissions").update({
+        "peer_voters": voters,
+        "helpful_votes": helpful,
+        "unhelpful_votes": unhelpful,
+        "peer_status": peer_status,
+        "peer_reward_granted": peer_reward_granted,
+    }).eq("id", req.submission_id).execute()
+
+    new_bonus = grant_bonus_analyses(email, 2)
+    return {
+        "success": True,
+        "peer_status": peer_status,
+        "reviewer_bonus": 2,
+        "author_bonus_granted": author_bonus_granted,
+        "bonus_analyses": new_bonus,
+    }
+
+
+class CommunityTemplateRequest(BaseModel):
+    kind: str = "layout"
+    title: str
+    description: Optional[str] = ""
+    payload_json: Dict[str, Any] = {}
+
+
+@app.get("/cobuild/templates")
+async def list_community_templates(payload: dict = Depends(verify_token)):
+    db = get_supabase()
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = db.table("community_templates").select("*").order("clones_count", desc=True).order("created_at", desc=True).limit(30).execute()
+        for r in (res.data or []):
+            rows.append({
+                "id": r.get("id"),
+                "author_name": r.get("author_name") or (r.get("author_email") or "").split("@")[0],
+                "is_mine": (r.get("author_email") or "").lower().strip() == payload["sub"].lower().strip(),
+                "kind": r.get("kind") or "layout",
+                "title": r.get("title") or "",
+                "description": r.get("description") or "",
+                "payload_json": r.get("payload_json") or {},
+                "clones_count": int(r.get("clones_count") or 0),
+                "created_at": r.get("created_at"),
+            })
+    except Exception:
+        pass
+    return {"templates": rows}
+
+
+@app.post("/cobuild/templates")
+async def publish_community_template(req: CommunityTemplateRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    kind = (req.kind or "layout").strip().lower()
+    if kind not in ("layout", "prompt", "rule"):
+        raise HTTPException(status_code=400, detail="Unsupported template kind.")
+    title = (req.title or "").strip()[:120]
+    if len(title) < 3:
+        raise HTTPException(status_code=400, detail="Şablon başlığı en az 3 karakter olmalıdır.")
+
+    db = get_supabase()
+    author_name = email.split("@")[0]
+    try:
+        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
+        if u_res.data and u_res.data[0].get("name"):
+            author_name = u_res.data[0]["name"]
+    except Exception:
+        pass
+
+    ins = db.table("community_templates").insert({
+        "author_email": email,
+        "author_name": author_name,
+        "kind": kind,
+        "title": title,
+        "description": (req.description or "").strip()[:400],
+        "payload_json": make_json_safe(req.payload_json or {}),
+        "clones_count": 0,
+    }).execute()
+    created = ins.data[0] if ins.data else {}
+    return {"success": True, "template": created}
+
+
+@app.post("/cobuild/templates/{template_id}/clone")
+async def clone_community_template(template_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    res = db.table("community_templates").select("*").eq("id", template_id).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Template not found.")
+    tpl = res.data[0]
+    new_count = int(tpl.get("clones_count") or 0) + 1
+    db.table("community_templates").update({"clones_count": new_count}).eq("id", template_id).execute()
+
+    author = (tpl.get("author_email") or "").lower().strip()
+    author_rewarded = False
+    if author and author != email:
+        grant_bonus_analyses(author, 10)
+        author_rewarded = True
+    return {
+        "success": True,
+        "clones_count": new_count,
+        "author_rewarded": author_rewarded,
+        "kind": tpl.get("kind") or "layout",
+        "title": tpl.get("title") or "",
+        "payload_json": tpl.get("payload_json") or {},
+    }
+
+
+class WorkspaceMemoryRequest(BaseModel):
+    context_key: str = "general"
+    feedback_type: str = "edited"
+    original_summary: Optional[str] = ""
+    user_correction: str
+
+
+@app.get("/cobuild/ai-memory")
+async def get_ai_memory(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        res = db.table("workspace_ai_memory").select("*").eq("user_email", email).order("created_at", desc=True).limit(20).execute()
+        return {"memories": res.data or []}
+    except Exception:
+        return {"memories": []}
+
+
+@app.post("/cobuild/ai-memory")
+async def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    correction = (req.user_correction or "").strip()[:500]
+    if len(correction) < 4:
+        raise HTTPException(status_code=400, detail="Lütfen AI için kısa bir tercih veya düzeltme kuralı yazın.")
+    fb_type = (req.feedback_type or "edited").strip().lower()
+    if fb_type not in ("helpful", "edited"):
+        fb_type = "edited"
+
+    db = get_supabase()
+    ins = db.table("workspace_ai_memory").insert({
+        "user_email": email,
+        "context_key": (req.context_key or "general").strip()[:60],
+        "feedback_type": fb_type,
+        "original_summary": (req.original_summary or "").strip()[:300],
+        "user_correction": correction,
+    }).execute()
+    new_bonus = grant_bonus_analyses(email, 1)
+    return {"success": True, "memory": ins.data[0] if ins.data else {}, "bonus_analyses": new_bonus}
+
+
+@app.delete("/cobuild/ai-memory/{memory_id}")
+async def delete_ai_memory(memory_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    db.table("workspace_ai_memory").delete().eq("id", memory_id).eq("user_email", email).execute()
+    return {"success": True}
+
+
+class AutomationRuleRequest(BaseModel):
+    name: str
+    metric: str
+    operator: str
+    threshold: float
+    action_type: str = "email_alert"
+
+
+class AutomationEvaluateRequest(BaseModel):
+    profit_margin: Optional[float] = 0.0
+    expenses_ratio: Optional[float] = 0.0
+    customer_count: Optional[float] = 0.0
+    orders_count: Optional[float] = 0.0
+    low_stock: Optional[float] = 0.0
+
+
+def _compare_metric(val: float, op: str, threshold: float) -> bool:
+    if op == "<":
+        return val < threshold
+    if op == "<=":
+        return val <= threshold
+    if op == ">":
+        return val > threshold
+    if op == ">=":
+        return val >= threshold
+    return False
+
+
+@app.get("/cobuild/automations")
+async def list_automations(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        res = db.table("automation_rules").select("*").eq("user_email", email).order("created_at", desc=True).limit(30).execute()
+        return {"rules": res.data or []}
+    except Exception:
+        return {"rules": []}
+
+
+@app.post("/cobuild/automations")
+async def create_automation_rule(req: AutomationRuleRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    metric = (req.metric or "").strip().lower()
+    op = (req.operator or "").strip()
+    action_type = (req.action_type or "email_alert").strip().lower()
+    if metric not in ("profit_margin", "expenses_ratio", "customer_count", "orders_count", "low_stock"):
+        raise HTTPException(status_code=400, detail="Unsupported metric.")
+    if op not in ("<", "<=", ">", ">="):
+        raise HTTPException(status_code=400, detail="Unsupported operator.")
+    if action_type not in ("email_alert", "ai_price_audit", "vip_campaign_draft"):
+        raise HTTPException(status_code=400, detail="Unsupported automation action.")
+    name = (req.name or "").strip()[:120]
+    if len(name) < 3:
+        raise HTTPException(status_code=400, detail="Kural adı en az 3 karakter olmalıdır.")
+
+    db = get_supabase()
+    ins = db.table("automation_rules").insert({
+        "user_email": email,
+        "name": name,
+        "metric": metric,
+        "operator": op,
+        "threshold": float(req.threshold),
+        "action_type": action_type,
+        "is_active": True,
+        "last_result": "",
+    }).execute()
+    return {"success": True, "rule": ins.data[0] if ins.data else {}}
+
+
+@app.post("/cobuild/automations/{rule_id}/toggle")
+async def toggle_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    res = db.table("automation_rules").select("id,is_active").eq("id", rule_id).eq("user_email", email).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Rule not found.")
+    next_state = not bool(res.data[0].get("is_active"))
+    db.table("automation_rules").update({"is_active": next_state}).eq("id", rule_id).eq("user_email", email).execute()
+    return {"success": True, "is_active": next_state}
+
+
+@app.delete("/cobuild/automations/{rule_id}")
+async def delete_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    db.table("automation_rules").delete().eq("id", rule_id).eq("user_email", email).execute()
+    return {"success": True}
+
+
+@app.post("/cobuild/automations/evaluate")
+async def evaluate_automations(req: AutomationEvaluateRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    res = db.table("automation_rules").select("*").eq("user_email", email).eq("is_active", True).execute()
+    rules = res.data or []
+    metrics = {
+        "profit_margin": float(req.profit_margin or 0),
+        "expenses_ratio": float(req.expenses_ratio or 0),
+        "customer_count": float(req.customer_count or 0),
+        "orders_count": float(req.orders_count or 0),
+        "low_stock": float(req.low_stock or 0),
+    }
+    triggered: List[Dict[str, Any]] = []
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    for rule in rules:
+        m = rule.get("metric")
+        op = rule.get("operator")
+        th = float(rule.get("threshold") or 0)
+        val = metrics.get(m, 0.0)
+        if _compare_metric(val, op, th):
+            act = rule.get("action_type") or "email_alert"
+            if act == "email_alert":
+                note = f"Uyarı e-postası gönderildi ({m}: {val} {op} {th})"
+                try:
+                    await send_email(email, f"OPS Otomasyon Uyarısı: {rule.get('name')}", f"<p><b>{rule.get('name')}</b> kuralınız tetiklendi: <code>{m} = {val}</code> ({op} {th}).</p>")
+                except Exception:
+                    pass
+            elif act == "ai_price_audit":
+                note = f"AI marj & fiyat optimizasyonu tetiklendi ({m}: {val} {op} {th})"
+            else:
+                note = f"VIP geri kazanım kampanya taslağı hazırlandı ({m}: {val} {op} {th})"
+            db.table("automation_rules").update({"last_triggered_at": now_iso, "last_result": note}).eq("id", rule["id"]).execute()
+            triggered.append({"id": rule["id"], "name": rule.get("name"), "metric": m, "value": val, "action_type": act, "result": note})
+    return {"success": True, "evaluated": len(rules), "triggered": triggered}
+
+
+class QAQuestionRequest(BaseModel):
+    title: str
+    body: str
+
+
+class QAAnswerRequest(BaseModel):
+    body: str
+
+
+@app.get("/cobuild/qa")
+async def list_community_qa(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    questions: List[Dict[str, Any]] = []
+    try:
+        q_res = db.table("community_questions").select("*").order("created_at", desc=True).limit(25).execute()
+        a_res = db.table("community_answers").select("*").order("created_at", desc=False).limit(100).execute()
+        by_q: Dict[int, List[Dict[str, Any]]] = {}
+        for ans in (a_res.data or []):
+            qid = int(ans.get("question_id") or 0)
+            by_q.setdefault(qid, []).append({
+                "id": ans.get("id"),
+                "author_name": ans.get("author_name") or (ans.get("author_email") or "").split("@")[0],
+                "is_mine": (ans.get("author_email") or "").lower().strip() == email,
+                "body": ans.get("body") or "",
+                "is_accepted": bool(ans.get("is_accepted")),
+                "created_at": ans.get("created_at"),
+            })
+        for q in (q_res.data or []):
+            qid = int(q.get("id") or 0)
+            questions.append({
+                "id": qid,
+                "author_name": q.get("author_name") or (q.get("author_email") or "").split("@")[0],
+                "is_mine": (q.get("author_email") or "").lower().strip() == email,
+                "title": q.get("title") or "",
+                "body": q.get("body") or "",
+                "bounty_analyses": int(q.get("bounty_analyses") or 5),
+                "status": q.get("status") or "open",
+                "accepted_answer_id": q.get("accepted_answer_id"),
+                "answers": by_q.get(qid, []),
+                "created_at": q.get("created_at"),
+            })
+    except Exception:
+        pass
+    return {"questions": questions}
+
+
+@app.post("/cobuild/qa/questions")
+async def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    title = (req.title or "").strip()[:160]
+    body = (req.body or "").strip()[:1500]
+    if len(title) < 5 or len(body) < 10:
+        raise HTTPException(status_code=400, detail="Lütfen soru başlığı ve en az 10 karakterlik açıklama girin.")
+    db = get_supabase()
+    author_name = email.split("@")[0]
+    try:
+        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
+        if u_res.data and u_res.data[0].get("name"):
+            author_name = u_res.data[0]["name"]
+    except Exception:
+        pass
+    ins = db.table("community_questions").insert({
+        "author_email": email,
+        "author_name": author_name,
+        "title": title,
+        "body": body,
+        "bounty_analyses": 5,
+        "status": "open",
+    }).execute()
+    return {"success": True, "question": ins.data[0] if ins.data else {}}
+
+
+@app.post("/cobuild/qa/questions/{question_id}/answers")
+async def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    body = (req.body or "").strip()[:1500]
+    if len(body) < 10:
+        raise HTTPException(status_code=400, detail="Yanıtınız en az 10 karakter olmalıdır.")
+    db = get_supabase()
+    q_res = db.table("community_questions").select("id").eq("id", question_id).limit(1).execute()
+    if not q_res.data:
+        raise HTTPException(status_code=404, detail="Question not found.")
+    author_name = email.split("@")[0]
+    try:
+        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
+        if u_res.data and u_res.data[0].get("name"):
+            author_name = u_res.data[0]["name"]
+    except Exception:
+        pass
+    ins = db.table("community_answers").insert({
+        "question_id": question_id,
+        "author_email": email,
+        "author_name": author_name,
+        "body": body,
+        "is_accepted": False,
+    }).execute()
+    return {"success": True, "answer": ins.data[0] if ins.data else {}}
+
+
+@app.post("/cobuild/qa/answers/{answer_id}/accept")
+async def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    a_res = db.table("community_answers").select("*").eq("id", answer_id).limit(1).execute()
+    if not a_res.data:
+        raise HTTPException(status_code=404, detail="Answer not found.")
+    ans = a_res.data[0]
+    qid = int(ans.get("question_id") or 0)
+    q_res = db.table("community_questions").select("*").eq("id", qid).limit(1).execute()
+    if not q_res.data:
+        raise HTTPException(status_code=404, detail="Question not found.")
+    q = q_res.data[0]
+    if (q.get("author_email") or "").lower().strip() != email:
+        raise HTTPException(status_code=403, detail="Yalnızca soruyu soran kullanıcı çözümü onaylayabilir.")
+    if q.get("status") == "solved":
+        raise HTTPException(status_code=409, detail="Bu soru için çözüm zaten onaylandı.")
+
+    db.table("community_answers").update({"is_accepted": True}).eq("id", answer_id).execute()
+    db.table("community_questions").update({"status": "solved", "accepted_answer_id": answer_id}).eq("id", qid).execute()
+
+    ans_author = (ans.get("author_email") or "").lower().strip()
+    bounty = int(q.get("bounty_analyses") or 5)
+    bounty_granted = 0
+    if ans_author and ans_author != email:
+        grant_bonus_analyses(ans_author, bounty)
+        bounty_granted = bounty
+    return {"success": True, "status": "solved", "bounty_granted": bounty_granted}
 
 
 # ─────────────────────────────────────────────

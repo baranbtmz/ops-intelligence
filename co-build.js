@@ -55,21 +55,80 @@
       resetPrefs: 'Varsayılana Sıfırla',
       prefsSaved: 'Kişiselleştirme ayarları kaydedildi ve anında uygulandı.',
       prefsReset: 'Varsayılan çalışma alanı görünümü geri yüklendi.',
-      cobuildEyebrow: 'Topluluk Katkı Stüdyosu · Mikro Görevler',
-      cobuildTitle: 'Siz de bizimle geliştirin, ekstra analiz kazanın.',
-      cobuildSub: 'Mikro geri bildirim görevlerini tamamlayarak +5 ile +10 arası ücretsiz mağaza analizi hakkı kazanın ve ürün yol haritasını oylayın.',
-      bonusBadge: 'Toplam Bonus Analiz Hakkınız:',
+      cobuildEyebrow: 'Otonom Topluluk Stüdyosu · Mekanik Türk Motoru',
+      cobuildTitle: 'Sistemi birlikte büyütün, puan ve otomasyon kazanın.',
+      cobuildSub: 'Mikro görevleri akran onayıyla doğrulayın, şablon paylaşın, AI asistanınızı kendi kurallarınızla eğitin ve kendi otomasyon kurallarınızı çalıştırın.',
+      bonusBadge: 'Toplam Bonus Analiz:',
+      subTabs: {
+        tasks: 'Mikro Görevler & Akran Onayı',
+        templates: 'Şablon Pazaryeri',
+        memory: 'AI Hafızanı Eğit',
+        automations: 'Otomasyon Kurucusu',
+        qa: 'Topluluk Q&A & Yol Haritası',
+      },
       tasksTitle: 'Mikro Görevler (Tamamla & Analiz Kazan)',
-      tasksSub: 'Her görev hesabınıza tek seferlik kalıcı bonus analiz hakkı ekler.',
-      taskRewardPrefix: '+',
-      taskRewardSuffix: ' Analiz',
+      tasksSub: 'Her görev başlangıçta +5/+10 bonus kazandırır; akran onayından geçince +5 ekstra ödül daha eklenir.',
       taskDone: 'Tamamlandı',
       taskStart: 'Katkı Sağla',
       taskSubmit: 'Gönder & Ödülü Al',
       taskCancel: 'Kapat',
       taskPlaceholder: 'Kısa ve net yanıtınızı yazın (en az 10 karakter)...',
       taskShortErr: 'Lütfen ödül kazanmak için en az 10 karakterlik anlamlı bir yanıt yazın.',
-      taskClaimedMsg: 'Katkınız kaydedildi! Hesabınıza bonus analiz hakkı eklendi.',
+      taskClaimedMsg: 'Katkınız kaydedildi ve akran onay havuzuna alındı!',
+      peerTitle: 'Akran Onay Havuzu (Diğer Üyeleri Değerlendir, +2 Analiz Kazan)',
+      peerSub: 'Diğer mağaza sahiplerinin katkılarını oylayın. 2 faydalı oy alan öneriler yönetici beklemeden otomatik onaylanır (+5 yazar bonusu).',
+      peerEmpty: 'Şu anda değerlendirmenizi bekleyen açık topluluk katkısı yok.',
+      peerHelpful: '✓ Faydalı (+2 Analiz)',
+      peerNeedsWork: 'Geliştirilmeli (+2 Analiz)',
+      peerVotedMsg: 'Değerlendirmeniz işlendi! Hesabınıza +2 bonus analiz eklendi.',
+      tplTitle: 'Kullanıcı Şablon & Prompt Pazaryeri',
+      tplSub: 'Kendi panel düzeninizi veya AI analiz promptunuzu paylaşın; başka bir işletme şablonunuzu her klonladığında +10 bonus analiz kazanın.',
+      tplShareTitleLbl: 'Şablon Başlığı',
+      tplShareTitlePh: 'Örn. Minimalist Zümrüt Kârlılık Düzeni',
+      tplShareKindLbl: 'Tür',
+      tplKinds: { layout: 'Panel Düzeni & Renk Teması', prompt: 'Özel AI İşletme Kuralı / Prompt' },
+      tplShareDescLbl: 'Kısa Açıklama / Prompt İçeriği',
+      tplShareDescPh: 'Ne işe yaradığını yazın (Mevcut Paneli Kişiselleştir ayarlarınız otomatik eklenir)...',
+      tplPublishBtn: 'Toplulukla Paylaş',
+      tplPublishedMsg: 'Şablonunuz pazaryerinde yayınlandı!',
+      tplCloneBtn: '1 Tıkla Klonla & Uygula',
+      tplClonedMsg: 'Şablon çalışma alanınıza uygulandı! (Yazar +10 analiz kazandı)',
+      tplEmpty: 'Henüz paylaşılmış şablon yok. İlk paylaşan siz olun!',
+      memTitle: 'Kendi AI Asistanını Eğit (Human-in-the-Loop Hafıza)',
+      memSub: 'Eklediğiniz kurallar hesabınızdaki TÜM yapay zekâ analizlerine (Finans Koçu, Kampanya Stüdyosu, Fiyat Simülatörü) otomatik uygulanır. Her kural +1 bonus analiz kazandırır.',
+      memCtxLbl: 'Uygulama Alanı',
+      memContexts: { general: 'Tüm AI Araçları (Genel)', pricing_optimizer: 'Fiyat & ROAS Hesabı', cohort_campaign: 'Müşteri Kampanya Dili', finance_audit: 'Finans & Gider Denetimi' },
+      memRuleLbl: 'AI İçin Özel Düzeltme / Kuralınız',
+      memRulePh: 'Örn. Kâr marjını hesaplarken mutlaka %18 kargo/iade payı düş, kampanya dilini samimi tut.',
+      memSaveBtn: 'Kuralı Kaydet (+1 Analiz)',
+      memSavedMsg: 'AI hafıza kuralı kaydedildi! Bundan sonraki AI yanıtlarınız buna göre şekillenecek.',
+      memDeleteBtn: 'Sil',
+      memEmpty: 'Henüz özel AI hafıza kuralınız yok.',
+      autoTitle: 'No-Code "Eğer → O Halde" Otomasyon Kurucusu',
+      autoSub: 'Kod beklemeden kendi uyarı ve aksiyon kurallarınızı oluşturun ve canlı verilerinizle test edin.',
+      autoNameLbl: 'Kural Adı',
+      autoNamePh: 'Örn. Düşük Kâr Marjı E-posta Uyarısı',
+      autoMetricLbl: 'Eğer Şu Metrik',
+      autoMetrics: { profit_margin: 'Net Kâr Marjı (%)', expenses_ratio: 'Gider / Gelir Oranı (%)', customer_count: 'Müşteri Sayısı', orders_count: 'Sipariş / İşlem Sayısı', low_stock: 'Düşük Stoklu Ürün Sayısı' },
+      autoOpLbl: 'Koşul',
+      autoThreshLbl: 'Eşik Değer',
+      autoActLbl: 'O Halde Şunu Yap',
+      autoActions: { email_alert: 'Bana E-posta Uyarısı Gönder', ai_price_audit: 'AI Marj & Fiyat Denetimi Başlat', vip_campaign_draft: 'VIP Geri Kazanım Taslağı Hazırla' },
+      autoAddBtn: 'Otomasyon Kuralı Oluştur',
+      autoRunBtn: 'Kuralları Şimdi Değerlendir & Çalıştır',
+      autoActive: 'Aktif',
+      autoPaused: 'Duraklatıldı',
+      autoEmpty: 'Henüz otomasyon kuralınız yok.',
+      qaTitle: 'Topluluk Destek & Ödül Havuzu (Peer Bounty)',
+      qaSub: 'Diğer e-ticaret kurucularına soru sorun veya onların sorularını çözerek +5 bonus analiz kazanın.',
+      qaAskTitlePh: 'Soru başlığı (Örn. Meta Ads + Shopify iade kesintisini nasıl takip ediyorsunuz?)',
+      qaAskBodyPh: 'Sorunuzu kısaca açıklayın...',
+      qaAskBtn: 'Soru Sor (+5 Analiz Ödüllü)',
+      qaAnsPh: 'Çözüm önerinizi yazın (en az 10 karakter)...',
+      qaAnsBtn: 'Yanıtla',
+      qaAcceptBtn: '✓ Çözüm Olarak Onayla (+5 Ödül Ver)',
+      qaSolved: 'Çözüldü ✓',
+      qaOpen: 'Açık · +5 Ödül',
       roadmapTitle: 'Özellik Oylaması (Yol Haritası)',
       roadmapSub: 'Sıradaki geliştirmede görmek istediğiniz özelliği oylayın.',
       voteBtn: '+1 Oy Ver',
@@ -77,12 +136,7 @@
       votesUnit: 'oy',
       feedbackTitle: 'Doğrudan Geri Bildirim & İstek Gönderin',
       feedbackCatLbl: 'Kategori',
-      feedbackCats: {
-        feature: 'Yeni Özellik Talebi',
-        ux: 'Arayüz / Kullanım Kolaylığı',
-        ai: 'Yapay Zekâ Kalitesi',
-        bug: 'Hata Bildirimi',
-      },
+      feedbackCats: { feature: 'Yeni Özellik Talebi', ux: 'Arayüz / Kullanım Kolaylığı', ai: 'Yapay Zekâ Kalitesi', bug: 'Hata Bildirimi' },
       feedbackRatingLbl: 'Deneyim Puanınız',
       feedbackTitleLbl: 'Konu Başlığı',
       feedbackTitlePh: 'Örn. Trendyol komisyon hesaplayıcısı eklensin',
@@ -92,32 +146,12 @@
       feedbackSent: 'Teşekkürler! Geri bildiriminiz kurucu ekibimize iletildi.',
       feedbackErr: 'Lütfen başlık ve en az 5 karakterlik mesaj girin.',
       authRequired: 'Bu işlemi kaydetmek için oturum açmanız gerekiyor.',
-      sending: 'Gönderiliyor…',
+      sending: 'İşleniyor…',
       tasks: [
-        {
-          id: 'mt_ai_workflow',
-          reward: 5,
-          title: 'AI İş Akışı Değerlendirmesi',
-          desc: 'OPS Asistanı veya Akıllı İçgörüler çıktısında hangi karar sorusu sizin işinizi en çok hızlandırır?',
-        },
-        {
-          id: 'mt_integration_vote',
-          reward: 5,
-          title: 'Yeni Kanal / Pazaryeri İhtiyacı',
-          desc: 'Shopify dışında bağlamak istediğiniz ilk satış kanalı veya reklam platformu hangisi ve neden?',
-        },
-        {
-          id: 'mt_bug_ux_report',
-          reward: 10,
-          title: 'Kullanıcı Deneyimi & Hata Avı',
-          desc: 'Panelde kafa karıştıran bir ifade, buton ya da yavaş hissettiren bir ekran fark ettiniz mi?',
-        },
-        {
-          id: 'mt_layout_template',
-          reward: 5,
-          title: 'Rapor & Kart Yerleşimi Önerisi',
-          desc: 'Sabah paneli açtığınızda en üstte tek bakışta görmek istediğiniz 3 metrik hangisi?',
-        },
+        { id: 'mt_ai_workflow', reward: 5, title: 'AI İş Akışı Değerlendirmesi', desc: 'OPS Asistanı veya Akıllı İçgörüler çıktısında hangi karar sorusu sizin işinizi en çok hızlandırır?' },
+        { id: 'mt_integration_vote', reward: 5, title: 'Yeni Kanal / Pazaryeri İhtiyacı', desc: 'Shopify dışında bağlamak istediğiniz ilk satış kanalı veya reklam platformu hangisi ve neden?' },
+        { id: 'mt_bug_ux_report', reward: 10, title: 'Kullanıcı Deneyimi & Hata Avı', desc: 'Panelde kafa karıştıran bir ifade, buton ya da yavaş hissettiren bir ekran fark ettiniz mi?' },
+        { id: 'mt_layout_template', reward: 5, title: 'Rapor & Kart Yerleşimi Önerisi', desc: 'Sabah paneli açtığınızda en üstte tek bakışta görmek istediğiniz 3 metrik hangisi?' },
       ],
       roadmap: [
         { id: 'vote_trendyol', title: 'Trendyol & Hepsiburada Canlı Senkronizasyon', desc: 'Komisyon, kargo kesintisi ve iade oranlarını tek panelde birleştirin.' },
@@ -128,7 +162,7 @@
     },
     en: {
       navPersonalize: 'Customize Panel',
-      navCobuild: 'Co-Build & Feedback',
+      navCobuild: 'Co-Build & Automation',
       persEyebrow: 'Workspace Personalization',
       persTitle: 'Tailor your dashboard to your workflow.',
       persSub: 'Customize your workspace title, accent theme, default landing tab, and visible cards.',
@@ -160,21 +194,80 @@
       resetPrefs: 'Reset to Defaults',
       prefsSaved: 'Personalization settings saved and applied.',
       prefsReset: 'Default workspace layout restored.',
-      cobuildEyebrow: 'Community Studio · Micro-Tasks',
-      cobuildTitle: 'Co-build OPS with us and earn bonus analyses.',
-      cobuildSub: 'Complete quick product micro-tasks for +5 to +10 extra store analyses and vote on what we ship next.',
-      bonusBadge: 'Your Bonus Analyses Balance:',
+      cobuildEyebrow: 'Autonomous Community Studio · Mechanical Turk Engine',
+      cobuildTitle: 'Co-build OPS, teach your AI, and automate.',
+      cobuildSub: 'Peer-validate micro-tasks, share templates, train your store AI memory, build If-Then rules, and earn bonus analyses via Peer Q&A.',
+      bonusBadge: 'Bonus Analyses Balance:',
+      subTabs: {
+        tasks: 'Micro-Tasks & Peer Review',
+        templates: 'Template Marketplace',
+        memory: 'Train Your AI Memory',
+        automations: 'If-Then Automations',
+        qa: 'Peer Q&A & Roadmap',
+      },
       tasksTitle: 'Micro-Tasks (Complete & Earn Analyses)',
-      tasksSub: 'Each completed micro-task credits permanent bonus analyses to your account.',
-      taskRewardPrefix: '+',
-      taskRewardSuffix: ' Analyses',
+      tasksSub: 'Earn +5/+10 instant bonus analyses, plus +5 extra once validated by 2 peers.',
       taskDone: 'Completed',
       taskStart: 'Contribute',
       taskSubmit: 'Submit & Claim Reward',
       taskCancel: 'Close',
       taskPlaceholder: 'Write a clear response (minimum 10 characters)...',
       taskShortErr: 'Please write at least 10 characters to claim your reward.',
-      taskClaimedMsg: 'Contribution recorded! Bonus analyses have been added to your account.',
+      taskClaimedMsg: 'Contribution recorded and sent to the peer review queue!',
+      peerTitle: 'Peer Review Queue (Validate Peers, Earn +2 Analyses)',
+      peerSub: 'Review submissions from fellow merchants. Once 2 helpful votes are reached, the author automatically gets +5 bonus analyses.',
+      peerEmpty: 'No open submissions waiting for peer review right now.',
+      peerHelpful: '✓ Helpful (+2 Analyses)',
+      peerNeedsWork: 'Needs Work (+2 Analyses)',
+      peerVotedMsg: 'Peer vote recorded! +2 bonus analyses added to your account.',
+      tplTitle: 'Community Template & Prompt Marketplace',
+      tplSub: 'Publish your workspace layout or custom AI prompt. Every time another store clones yours, you earn +10 bonus analyses.',
+      tplShareTitleLbl: 'Template Title',
+      tplShareTitlePh: 'e.g. Emerald Margin Focused Layout',
+      tplShareKindLbl: 'Kind',
+      tplKinds: { layout: 'Workspace Layout & Theme', prompt: 'Custom AI Prompt / Playbook' },
+      tplShareDescLbl: 'Description / Prompt Content',
+      tplShareDescPh: 'Describe what this template optimizes...',
+      tplPublishBtn: 'Publish to Community',
+      tplPublishedMsg: 'Template published to the marketplace!',
+      tplCloneBtn: '1-Click Clone & Apply',
+      tplClonedMsg: 'Template applied to your workspace! (Author earned +10 analyses)',
+      tplEmpty: 'No shared templates yet. Be the first to publish!',
+      memTitle: 'Teach Your Store AI (Human-in-the-Loop Memory)',
+      memSub: 'Every rule you add is automatically injected into ALL workspace AI prompts for your account (+1 bonus analysis per rule).',
+      memCtxLbl: 'Scope',
+      memContexts: { general: 'All AI Tools (General)', pricing_optimizer: 'Pricing & ROAS Math', cohort_campaign: 'Customer Campaign Tone', finance_audit: 'Finance & Cost Audit' },
+      memRuleLbl: 'Your Custom Rule / Correction for OPS AI',
+      memRulePh: 'e.g. Always reserve 18% for shipping & returns when recommending discounts.',
+      memSaveBtn: 'Save AI Rule (+1 Analysis)',
+      memSavedMsg: 'AI memory rule saved! Future AI outputs will adapt to this preference.',
+      memDeleteBtn: 'Remove',
+      memEmpty: 'No custom AI rules saved yet.',
+      autoTitle: 'No-Code "If → Then" Automation Builder',
+      autoSub: 'Create self-serve business alerts and AI triggers without waiting for custom code.',
+      autoNameLbl: 'Rule Name',
+      autoNamePh: 'e.g. Low Margin Alert',
+      autoMetricLbl: 'If Metric',
+      autoMetrics: { profit_margin: 'Net Profit Margin (%)', expenses_ratio: 'Expense Ratio (%)', customer_count: 'Customer Count', orders_count: 'Order / Entry Count', low_stock: 'Low-Stock SKU Count' },
+      autoOpLbl: 'Operator',
+      autoThreshLbl: 'Threshold',
+      autoActLbl: 'Then Trigger Action',
+      autoActions: { email_alert: 'Send Me Email Alert', ai_price_audit: 'Run AI Margin & Pricing Audit', vip_campaign_draft: 'Prepare VIP Win-Back Draft' },
+      autoAddBtn: 'Create Rule',
+      autoRunBtn: 'Evaluate & Run Rules Now',
+      autoActive: 'Active',
+      autoPaused: 'Paused',
+      autoEmpty: 'No automation rules yet.',
+      qaTitle: 'Peer Q&A Bounty Pool',
+      qaSub: 'Ask ecommerce peers a question or accept a helpful solution to award +5 bonus analyses automatically.',
+      qaAskTitlePh: 'Question title (e.g. How do you factor Meta Ads return rates?)',
+      qaAskBodyPh: 'Add details...',
+      qaAskBtn: 'Post Question (+5 Bounty)',
+      qaAnsPh: 'Write your answer (min 10 characters)...',
+      qaAnsBtn: 'Post Answer',
+      qaAcceptBtn: '✓ Accept Solution (+5 Bounty)',
+      qaSolved: 'Solved ✓',
+      qaOpen: 'Open · +5 Bounty',
       roadmapTitle: 'Feature Voting (Public Roadmap)',
       roadmapSub: 'Vote for the capabilities you want us to prioritize next.',
       voteBtn: '+1 Vote',
@@ -182,12 +275,7 @@
       votesUnit: 'votes',
       feedbackTitle: 'Direct Feedback & Feature Request',
       feedbackCatLbl: 'Category',
-      feedbackCats: {
-        feature: 'Feature Request',
-        ux: 'UX / Usability',
-        ai: 'AI Response Quality',
-        bug: 'Bug Report',
-      },
+      feedbackCats: { feature: 'Feature Request', ux: 'UX / Usability', ai: 'AI Response Quality', bug: 'Bug Report' },
       feedbackRatingLbl: 'Experience Rating',
       feedbackTitleLbl: 'Subject',
       feedbackTitlePh: 'e.g. Add automated supplier reorder thresholds',
@@ -197,32 +285,12 @@
       feedbackSent: 'Thank you! Your feedback has been delivered to our team.',
       feedbackErr: 'Please enter a subject and a message (at least 5 characters).',
       authRequired: 'Please sign in to save your contribution.',
-      sending: 'Sending…',
+      sending: 'Working…',
       tasks: [
-        {
-          id: 'mt_ai_workflow',
-          reward: 5,
-          title: 'AI Decision Prompt Review',
-          desc: 'Which business question inside Smart Insights or OPS Assistant saves you the most time?',
-        },
-        {
-          id: 'mt_integration_vote',
-          reward: 5,
-          title: 'Next Sales or Ad Integration',
-          desc: 'Beyond Shopify, which marketplace or ad channel do you want connected first and why?',
-        },
-        {
-          id: 'mt_bug_ux_report',
-          reward: 10,
-          title: 'UX & Friction Hunt',
-          desc: 'Did you notice any confusing label, button, or workflow step anywhere in the panel?',
-        },
-        {
-          id: 'mt_layout_template',
-          reward: 5,
-          title: 'Morning Briefing Layout',
-          desc: 'Which 3 metrics do you want to see at a glance right when opening the workspace?',
-        },
+        { id: 'mt_ai_workflow', reward: 5, title: 'AI Decision Prompt Review', desc: 'Which business question inside Smart Insights or OPS Assistant saves you the most time?' },
+        { id: 'mt_integration_vote', reward: 5, title: 'Next Sales or Ad Integration', desc: 'Beyond Shopify, which marketplace or ad channel do you want connected first and why?' },
+        { id: 'mt_bug_ux_report', reward: 10, title: 'UX & Friction Hunt', desc: 'Did you notice any confusing label, button, or workflow step anywhere in the panel?' },
+        { id: 'mt_layout_template', reward: 5, title: 'Morning Briefing Layout', desc: 'Which 3 metrics do you want to see at a glance right when opening the workspace?' },
       ],
       roadmap: [
         { id: 'vote_trendyol', title: 'Marketplace Commission & Payout Sync', desc: 'Track marketplace fees, returns, and net settlements in one place.' },
@@ -233,7 +301,7 @@
     },
     de: {
       navPersonalize: 'Panel anpassen',
-      navCobuild: 'Mitgestalten & Feedback',
+      navCobuild: 'Mitgestalten & Automation',
       persEyebrow: 'Arbeitsbereich-Anpassung',
       persTitle: 'Passen Sie Ihr Dashboard an.',
       persSub: 'Passen Sie Titel, Akzentfarbe, Start-Tab und sichtbare Blöcke an Ihre Marke an.',
@@ -243,77 +311,111 @@
       companySubLbl: 'Untertitel / Slogan',
       companySubPh: 'z.B. Tägliche Margen- und Bestandskontrolle',
       defaultPageLbl: 'Standard-Tab nach Anmeldung',
-      pages: {
-        overview: 'Übersicht',
-        ledger: 'Einnahmen & Ausgaben',
-        customers: 'Kunden',
-        insights: 'Smarte Einblicke',
-        connections: 'Verbindungen',
-        reports: 'Berichte',
-        plans: 'Tarif & Abo',
-      },
+      pages: { overview: 'Übersicht', ledger: 'Einnahmen & Ausgaben', customers: 'Kunden', insights: 'Smarte Einblicke', connections: 'Verbindungen', reports: 'Berichte', plans: 'Tarif & Abo' },
       themeTitle: 'Farbthema',
       blocksTitle: 'Sichtbarkeit der Blöcke',
-      blocks: {
-        showOverviewChart: 'Übersicht Finanzgrafik & Kennzahlen',
-        showOverviewInsight: 'KI-Unternehmenszusammenfassung',
-        showOverviewFocus: 'Fokus-Aufgaben & Schnellaktionen',
-        showCustomerSummary: 'Kunden-Tab KPI-Leiste',
-        showAiBlocks: 'KI-Assistent & Berater-Leisten',
-      },
+      blocks: { showOverviewChart: 'Übersicht Finanzgrafik & Kennzahlen', showOverviewInsight: 'KI-Unternehmenszusammenfassung', showOverviewFocus: 'Fokus-Aufgaben & Schnellaktionen', showCustomerSummary: 'Kunden-Tab KPI-Leiste', showAiBlocks: 'KI-Assistent & Berater-Leisten' },
       savePrefs: 'Einstellungen speichern',
       resetPrefs: 'Zurücksetzen',
       prefsSaved: 'Anpassungen gespeichert und direkt angewendet.',
       prefsReset: 'Standardansicht wurde wiederhergestellt.',
-      cobuildEyebrow: 'Community-Studio · Mikro-Aufgaben',
-      cobuildTitle: 'Mitgestalten und Bonus-Analysen erhalten.',
-      cobuildSub: 'Erledigen Sie kurze Mikro-Aufgaben für +5 bis +10 Bonus-Analysen und stimmen Sie über neue Funktionen ab.',
-      bonusBadge: 'Ihr Bonus-Analyse-Guthaben:',
-      tasksTitle: 'Mikro-Aufgaben (Erledigen & Analysen verdienen)',
-      tasksSub: 'Jede Aufgabe schreibt Ihrem Konto dauerhaft Bonus-Analysen gut.',
-      taskRewardPrefix: '+',
-      taskRewardSuffix: ' Analysen',
+      cobuildEyebrow: 'Autonomes Community-Studio · Mechanical Turk Engine',
+      cobuildTitle: 'Mitgestalten, KI trainieren & automatisieren.',
+      cobuildSub: 'Mikro-Aufgaben per Peer-Review bestätigen, Templates teilen, KI-Regeln speichern und Wenn-Dann-Automationen ausführen.',
+      bonusBadge: 'Bonus-Analysen:',
+      subTabs: { tasks: 'Mikro-Aufgaben & Review', templates: 'Template-Marktplatz', memory: 'KI-Speicher trainieren', automations: 'Automation-Builder', qa: 'Community Q&A & Roadmap' },
+      tasksTitle: 'Mikro-Aufgaben',
+      tasksSub: 'Erhalten Sie +5/+10 Analysen sofort sowie +5 Bonus nach Peer-Freigabe.',
       taskDone: 'Erledigt',
       taskStart: 'Beitragen',
       taskSubmit: 'Absenden & Bonus erhalten',
       taskCancel: 'Schließen',
       taskPlaceholder: 'Kurze Antwort eingeben (mind. 10 Zeichen)...',
-      taskShortErr: 'Bitte geben Sie mindestens 10 Zeichen ein.',
-      taskClaimedMsg: 'Beitrag gespeichert! Bonus-Analysen wurden gutgeschrieben.',
-      roadmapTitle: 'Feature-Abstimmung (Roadmap)',
-      roadmapSub: 'Stimmen Sie für die Funktionen, die als Nächstes erscheinen sollen.',
+      taskShortErr: 'Bitte mindestens 10 Zeichen eingeben.',
+      taskClaimedMsg: 'Beitrag gespeichert und zur Peer-Prüfung eingereicht!',
+      peerTitle: 'Peer-Review-Warteschlange (+2 Analysen)',
+      peerSub: 'Bewerten Sie Beiträge anderer Händler. Bei 2 hilfreichen Stimmen erhält der Autor automatisch +5 Analysen.',
+      peerEmpty: 'Keine offenen Beiträge für Peer-Reviews.',
+      peerHelpful: '✓ Hilfreich (+2)',
+      peerNeedsWork: 'Überarbeiten (+2)',
+      peerVotedMsg: 'Bewertung gespeichert! +2 Bonus-Analysen erhalten.',
+      tplTitle: 'Template- & Prompt-Marktplatz',
+      tplSub: 'Teilen Sie Ihr Layout oder KI-Prompt; jedes Klonen bringt Ihnen +10 Bonus-Analysen.',
+      tplShareTitleLbl: 'Titel',
+      tplShareTitlePh: 'z.B. Smaragd Margen-Layout',
+      tplShareKindLbl: 'Typ',
+      tplKinds: { layout: 'Panel-Layout & Theme', prompt: 'KI-Prompt / Playbook' },
+      tplShareDescLbl: 'Beschreibung',
+      tplShareDescPh: 'Kurzbeschreibung...',
+      tplPublishBtn: 'Veröffentlichen',
+      tplPublishedMsg: 'Template veröffentlicht!',
+      tplCloneBtn: 'Klonen & Anwenden',
+      tplClonedMsg: 'Template angewendet! (Autor erhielt +10 Analysen)',
+      tplEmpty: 'Noch keine Templates geteilt.',
+      memTitle: 'Eigenen KI-Speicher trainieren',
+      memSub: 'Ihre Regeln fließen automatisch in alle KI-Analysen ein (+1 Analyse pro Regel).',
+      memCtxLbl: 'Bereich',
+      memContexts: { general: 'Alle KI-Tools', pricing_optimizer: 'Preis & ROAS', cohort_campaign: 'Kampagnen-Ton', finance_audit: 'Finanzprüfung' },
+      memRuleLbl: 'Ihre KI-Regel / Korrektur',
+      memRulePh: 'z.B. Immer 18% Versand-/Retourenpuffer einrechnen.',
+      memSaveBtn: 'Regel speichern (+1)',
+      memSavedMsg: 'KI-Regel gespeichert!',
+      memDeleteBtn: 'Löschen',
+      memEmpty: 'Noch keine Regeln gespeichert.',
+      autoTitle: 'No-Code "Wenn → Dann" Automation',
+      autoSub: 'Erstellen Sie eigene Regeln und testen Sie diese gegen Live-Zahlen.',
+      autoNameLbl: 'Regelname',
+      autoNamePh: 'z.B. Niedrige Marge Alarm',
+      autoMetricLbl: 'Wenn Kennzahl',
+      autoMetrics: { profit_margin: 'Nettomarge (%)', expenses_ratio: 'Kostenquote (%)', customer_count: 'Kundenzahl', orders_count: 'Bestellungen', low_stock: 'Niedriger Bestand' },
+      autoOpLbl: 'Operator',
+      autoThreshLbl: 'Schwellenwert',
+      autoActLbl: 'Dann Aktion',
+      autoActions: { email_alert: 'E-Mail-Warnung senden', ai_price_audit: 'KI-Preisprüfung starten', vip_campaign_draft: 'VIP-Entwurf vorbereiten' },
+      autoAddBtn: 'Regel erstellen',
+      autoRunBtn: 'Regeln jetzt prüfen & ausführen',
+      autoActive: 'Aktiv',
+      autoPaused: 'Pausiert',
+      autoEmpty: 'Noch keine Regeln.',
+      qaTitle: 'Community Q&A (+5 Bonus-Analysen)',
+      qaSub: 'Stellen Sie Fragen oder lösen Sie Händlerfragen für +5 Bonus-Analysen.',
+      qaAskTitlePh: 'Fragetitel...',
+      qaAskBodyPh: 'Details zur Frage...',
+      qaAskBtn: 'Frage posten (+5 Bonus)',
+      qaAnsPh: 'Ihre Antwort (mind. 10 Zeichen)...',
+      qaAnsBtn: 'Antworten',
+      qaAcceptBtn: '✓ Lösung akzeptieren (+5 Bonus)',
+      qaSolved: 'Gelöst ✓',
+      qaOpen: 'Offen · +5 Bonus',
+      roadmapTitle: 'Feature-Abstimmung',
+      roadmapSub: 'Stimmen Sie über die nächsten Features ab.',
       voteBtn: '+1 Stimme',
       votedBtn: 'Abgestimmt ✓',
       votesUnit: 'Stimmen',
-      feedbackTitle: 'Direktes Feedback & Wunschliste',
+      feedbackTitle: 'Direktes Feedback senden',
       feedbackCatLbl: 'Kategorie',
-      feedbackCats: {
-        feature: 'Funktionswunsch',
-        ux: 'Bedienbarkeit / UX',
-        ai: 'KI-Qualität',
-        bug: 'Fehlerbericht',
-      },
+      feedbackCats: { feature: 'Funktionswunsch', ux: 'Bedienbarkeit', ai: 'KI-Qualität', bug: 'Fehlerbericht' },
       feedbackRatingLbl: 'Bewertung',
       feedbackTitleLbl: 'Betreff',
-      feedbackTitlePh: 'z.B. Automatische Nachbestellungs-Warnung',
-      feedbackMsgLbl: 'Details',
-      feedbackMsgPh: 'Was würde Ihren Alltag am meisten erleichtern?',
-      feedbackSend: 'Feedback senden',
-      feedbackSent: 'Vielen Dank! Ihr Feedback wurde an unser Team übermittelt.',
-      feedbackErr: 'Bitte Betreff und Nachricht (mind. 5 Zeichen) eingeben.',
-      authRequired: 'Bitte melden Sie sich an, um Ihren Beitrag zu speichern.',
+      feedbackTitlePh: 'Betreff...',
+      feedbackMsgLbl: 'Nachricht',
+      feedbackMsgPh: 'Details...',
+      feedbackSend: 'Senden',
+      feedbackSent: 'Vielen Dank! Feedback gesendet.',
+      feedbackErr: 'Bitte Betreff und Nachricht eingeben.',
+      authRequired: 'Bitte melden Sie sich an.',
       sending: 'Wird gesendet…',
       tasks: [
-        { id: 'mt_ai_workflow', reward: 5, title: 'KI-Workflow-Feedback', desc: 'Welche Frage im KI-Assistenten spart Ihnen im Alltag die meiste Zeit?' },
-        { id: 'mt_integration_vote', reward: 5, title: 'Nächste Kanal-Integration', desc: 'Welchen Marktplatz oder Werbekanal möchten Sie neben Shopify zuerst verbinden?' },
-        { id: 'mt_bug_ux_report', reward: 10, title: 'UX- & Fehler-Check', desc: 'Ist Ihnen im Panel ein unklarer Begriff oder ein umständlicher Schritt aufgefallen?' },
-        { id: 'mt_layout_template', reward: 5, title: 'Morgen-Briefing Layout', desc: 'Welche 3 Kennzahlen möchten Sie direkt nach dem Öffnen ganz oben sehen?' },
+        { id: 'mt_ai_workflow', reward: 5, title: 'KI-Workflow-Feedback', desc: 'Welche Frage im KI-Assistenten spart Ihnen die meiste Zeit?' },
+        { id: 'mt_integration_vote', reward: 5, title: 'Nächste Integration', desc: 'Welchen Marktplatz möchten Sie neben Shopify zuerst verbinden?' },
+        { id: 'mt_bug_ux_report', reward: 10, title: 'UX- & Fehler-Check', desc: 'Ist Ihnen im Panel ein unklarer Schritt aufgefallen?' },
+        { id: 'mt_layout_template', reward: 5, title: 'Morgen-Briefing Layout', desc: 'Welche 3 Kennzahlen möchten Sie ganz oben sehen?' },
       ],
       roadmap: [
-        { id: 'vote_trendyol', title: 'Marktplatz-Gebühren & Auszahlungs-Sync', desc: 'Provisionen und Nettoauszahlungen zentral verfolgen.' },
-        { id: 'vote_meta_roas', title: 'Live Meta & Google Ads ROAS Sync', desc: 'Tägliche Werbeausgaben direkt der Produktmarge gegenüberstellen.' },
-        { id: 'vote_auto_flows', title: 'Automatisierte E-Mail- & Kampagnenflows', desc: 'VIP- und Rückgewinnungskampagnen zeitgesteuert versenden.' },
-        { id: 'vote_stock_alert', title: 'Smarte Bestands- & Nachbestell-Alarme', desc: 'Frühwarnung bei schnell drehenden Artikeln.' },
+        { id: 'vote_trendyol', title: 'Marktplatz-Gebühren-Sync', desc: 'Provisionen zentral verfolgen.' },
+        { id: 'vote_meta_roas', title: 'Live Meta & Google Ads ROAS Sync', desc: 'Werbeausgaben der Produktmarge gegenüberstellen.' },
+        { id: 'vote_auto_flows', title: 'Automatisierte E-Mail-Flows', desc: 'VIP-Kampagnen zeitgesteuert versenden.' },
+        { id: 'vote_stock_alert', title: 'Smarte Bestands-Alarme', desc: 'Frühwarnung bei niedrigem Bestand.' },
       ],
     },
   };
@@ -359,22 +461,41 @@
       .replace(/"/g, '&quot;');
   }
 
+  async function apiCall(path, body, method) {
+    const tok = getToken();
+    if (!tok) throw new Error(t().authRequired);
+    const r = await fetch(`${API_BASE}${path}`, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: {
+        Authorization: `Bearer ${tok}`,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || t().authRequired);
+    return d;
+  }
+
   function injectStyles() {
     if (document.getElementById('ops-cobuild-styles')) return;
     const style = document.createElement('style');
     style.id = 'ops-cobuild-styles';
     style.textContent = `
-      .ops-cb-wrap{max-width:1040px;display:grid;gap:20px}
+      .ops-cb-wrap{max-width:1060px;display:grid;gap:18px}
       .ops-cb-hero{background:linear-gradient(135deg,#181510 0%,#2b2416 100%);color:#fbf8f0;border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 16px 36px rgba(20,18,13,.12)}
       .ops-cb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ops-accent,#e8b84b);font-weight:700;margin-bottom:6px}
-      .ops-cb-hero h2{margin:0 0 6px;font-size:24px;line-height:1.2}
-      .ops-cb-hero p{margin:0;color:#d6ceb8;font-size:14px;max-width:620px}
+      .ops-cb-hero h2{margin:0 0 6px;font-size:23px;line-height:1.2}
+      .ops-cb-hero p{margin:0;color:#d6ceb8;font-size:13.5px;max-width:650px;line-height:1.5}
       .ops-cb-pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 16px;text-align:right}
       .ops-cb-pill span{display:block;font-size:11px;color:#d6ceb8;margin-bottom:2px}
       .ops-cb-pill strong{font-size:22px;color:var(--ops-accent,#e8b84b)}
+      .ops-cb-subtabs{display:flex;gap:8px;flex-wrap:wrap;background:#f5f1e7;padding:6px;border-radius:14px;border:1px solid #e7e1d5}
+      .ops-cb-subtab{border:none;background:transparent;color:#5a5347;font:inherit;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:10px;cursor:pointer;transition:all .15s}
+      .ops-cb-subtab.active{background:#171510;color:#fff}
       .ops-cb-card{background:#fff;border:1px solid #e7e1d5;border-radius:16px;padding:20px 22px}
       .ops-cb-card h3{margin:0 0 6px;font-size:16px;color:#171510}
-      .ops-cb-muted{margin:0 0 14px;font-size:13px;color:#6e675b}
+      .ops-cb-muted{margin:0 0 14px;font-size:13px;color:#6e675b;line-height:1.45}
       .ops-cb-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
       .ops-cb-field{display:grid;gap:6px;margin-bottom:12px}
       .ops-cb-field label{font-size:12px;font-weight:600;color:#4a443b}
@@ -400,7 +521,7 @@
       .ops-mt-reward{padding:4px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--ops-accent-soft,#fbf6e9);color:#5c4514;border:1px solid var(--ops-accent-border,#ebd8a4);white-space:nowrap}
       .ops-mt-desc{margin:0;font-size:13px;color:#5e574c;line-height:1.45}
       .ops-mt-form{display:grid;gap:8px;padding-top:6px;border-top:1px dashed #e2dac9}
-      .ops-vote-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8}
+      .ops-vote-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8;flex-wrap:wrap}
       .ops-vote-row h4{margin:0 0 3px;font-size:14px;color:#171510}
       .ops-vote-row p{margin:0;font-size:12.5px;color:#665f53}
       .ops-vote-ctrl{display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -408,6 +529,9 @@
       .ops-stars{display:flex;gap:6px}
       .ops-star{width:34px;height:34px;border-radius:9px;border:1px solid #dfd7c8;background:#fff;cursor:pointer;font-size:16px;color:#a09788;display:grid;place-items:center}
       .ops-star.on{background:var(--ops-accent-soft,#fbf6e9);border-color:var(--ops-accent,#e8b84b);color:#c28715}
+      .ops-qa-item{border:1px solid #e7e1d5;border-radius:14px;padding:15px 16px;background:#fcfbf8;display:grid;gap:10px}
+      .ops-qa-ans{padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #ece5d8;font-size:13px;display:grid;gap:6px}
+      .ops-qa-ans.accepted{border-color:#74b384;background:#f0f9f2}
     `;
     document.head.appendChild(style);
   }
@@ -467,27 +591,53 @@
     lastAppliedLandingFor = email;
     if (p.defaultPage && p.defaultPage !== 'overview' && (!location.hash || location.hash === '#')) {
       const targetBtn = document.querySelector(`[data-page="${p.defaultPage}"]`);
-      if (targetBtn && typeof window.go === 'function') {
-        window.go(p.defaultPage);
-      }
+      if (targetBtn && typeof window.go === 'function') window.go(p.defaultPage);
     }
   }
 
-  let feedbackSummary = { completed_tasks: [], votes: {}, my_votes: [], bonus_analyses: 0 };
-  let activeTaskId = '';
+  const state = {
+    subTab: 'tasks',
+    activeTaskId: '',
+    selectedRating: 5,
+    summary: { completed_tasks: [], votes: {}, my_votes: [], bonus_analyses: 0 },
+    peerQueue: [],
+    templates: [],
+    memories: [],
+    automations: [],
+    questions: [],
+    notice: null,
+  };
 
-  async function fetchFeedbackSummary() {
-    const tok = getToken();
-    if (!tok) return;
-    try {
-      const r = await fetch(`${API_BASE}/feedback/summary`, {
-        headers: { Authorization: `Bearer ${tok}` },
-      });
-      if (r.ok) {
-        feedbackSummary = await r.json();
-        renderCobuildSection();
-      }
-    } catch {}
+  async function refreshAllCobuildData() {
+    if (!getToken()) return;
+    const jobs = [
+      apiCall('/feedback/summary').then((d) => { state.summary = d; }).catch(() => {}),
+      apiCall('/cobuild/peer-queue').then((d) => { state.peerQueue = d.items || []; }).catch(() => {}),
+      apiCall('/cobuild/templates').then((d) => { state.templates = d.templates || []; }).catch(() => {}),
+      apiCall('/cobuild/ai-memory').then((d) => { state.memories = d.memories || []; }).catch(() => {}),
+      apiCall('/cobuild/automations').then((d) => { state.automations = d.rules || []; }).catch(() => {}),
+      apiCall('/cobuild/qa').then((d) => { state.questions = d.questions || []; }).catch(() => {}),
+    ];
+    await Promise.all(jobs);
+    renderCobuildSection();
+  }
+
+  function collectWorkspaceSnapshot() {
+    let customerCount = 0;
+    const custRows = document.querySelectorAll('#customers tbody tr');
+    if (custRows.length) customerCount = custRows.length;
+    const orderRows = document.querySelectorAll('#ledger tbody tr');
+    const ordersCount = orderRows.length || 3;
+    const txt = (document.querySelector('#overview')?.innerText || '').replace(/\./g, '').replace(',', '.');
+    const pctMatch = txt.match(/%\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*%/);
+    const margin = pctMatch ? Number(pctMatch[1] || pctMatch[2] || 42.5) : 42.5;
+    return {
+      profit_margin: Number.isFinite(margin) ? margin : 42.5,
+      expenses_ratio: 57.5,
+      customer_count: customerCount || 3,
+      orders_count: ordersCount,
+      low_stock: 2,
+    };
   }
 
   function ensureSidebarAndSections() {
@@ -516,7 +666,7 @@
           if (sec) sec.classList.add('active');
           btn.classList.add('active');
         }
-        if (id === 'cobuild') fetchFeedbackSummary();
+        if (id === 'cobuild') refreshAllCobuildData();
         if (id === 'personalize') renderPersonalizeSection();
       };
     };
@@ -524,18 +674,14 @@
     bindNavBtn('personalize', '⚙', words.navPersonalize);
     bindNavBtn('cobuild', '⚑', words.navCobuild);
 
-    if (!document.getElementById('personalize')) {
-      const sec = document.createElement('section');
-      sec.id = 'personalize';
-      sec.className = 'section';
-      content.appendChild(sec);
-    }
-    if (!document.getElementById('cobuild')) {
-      const sec = document.createElement('section');
-      sec.id = 'cobuild';
-      sec.className = 'section';
-      content.appendChild(sec);
-    }
+    ['personalize', 'cobuild'].forEach((id) => {
+      if (!document.getElementById(id)) {
+        const sec = document.createElement('section');
+        sec.id = id;
+        sec.className = 'section';
+        content.appendChild(sec);
+      }
+    });
   }
 
   function renderPersonalizeSection() {
@@ -641,15 +787,302 @@
     };
   }
 
-  let selectedRating = 5;
   function renderCobuildSection() {
     const sec = document.getElementById('cobuild');
     if (!sec) return;
     const words = t();
-    const completed = Array.isArray(feedbackSummary.completed_tasks) ? feedbackSummary.completed_tasks : [];
-    const votes = feedbackSummary.votes || {};
-    const myVotes = Array.isArray(feedbackSummary.my_votes) ? feedbackSummary.my_votes : [];
-    const bonus = Number(feedbackSummary.bonus_analyses || 0);
+    const completed = Array.isArray(state.summary.completed_tasks) ? state.summary.completed_tasks : [];
+    const votes = state.summary.votes || {};
+    const myVotes = Array.isArray(state.summary.my_votes) ? state.summary.my_votes : [];
+    const bonus = Number(state.summary.bonus_analyses || 0);
+
+    const noticeHtml = state.notice
+      ? `<div class="ops-cb-msg ${state.notice.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(state.notice.text)}</div>`
+      : '';
+
+    let bodyHtml = '';
+    if (state.subTab === 'tasks') {
+      bodyHtml = `
+        <div class="ops-cb-card">
+          <h3>${esc(words.tasksTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.tasksSub)}</p>
+          <div class="ops-cb-grid2">
+            ${words.tasks.map((task) => {
+              const done = completed.includes(task.id);
+              const open = state.activeTaskId === task.id && !done;
+              return `
+                <div class="ops-mt-card">
+                  <div class="ops-mt-top">
+                    <h4>${esc(task.title)}</h4>
+                    <span class="ops-mt-reward">+${task.reward}</span>
+                  </div>
+                  <p class="ops-mt-desc">${esc(task.desc)}</p>
+                  ${done ? `<div class="ops-cb-msg ok" style="margin:0">✓ ${esc(words.taskDone)}</div>` : open ? `
+                    <div class="ops-mt-form">
+                      <textarea rows="3" id="ops-mt-input-${esc(task.id)}" placeholder="${esc(words.taskPlaceholder)}"></textarea>
+                      <div class="ops-cb-actions">
+                        <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-submit-task="${esc(task.id)}">${esc(words.taskSubmit)}</button>
+                        <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-close-task="1">${esc(words.taskCancel)}</button>
+                      </div>
+                    </div>
+                  ` : `<div><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-open-task="${esc(task.id)}">${esc(words.taskStart)}</button></div>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(words.peerTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.peerSub)}</p>
+          ${state.peerQueue.length ? `
+            <div class="ops-cb-toggle-list">
+              ${state.peerQueue.map((item) => `
+                <div class="ops-vote-row">
+                  <div style="max-width:600px">
+                    <h4>${esc(item.author_label)} · <small style="color:#8b6d2e">${esc(item.task_id)}</small></h4>
+                    <p>${esc(item.message)}</p>
+                    <small style="color:#7c7466">${item.helpful_votes || 0}/2 onay oyu</small>
+                  </div>
+                  <div class="ops-vote-ctrl">
+                    <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-peer-id="${esc(item.id)}" data-peer-dec="helpful">${esc(words.peerHelpful)}</button>
+                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-peer-id="${esc(item.id)}" data-peer-dec="needs_work">${esc(words.peerNeedsWork)}</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="ops-cb-muted" style="margin:0">${esc(words.peerEmpty)}</p>`}
+        </div>
+      `;
+    } else if (state.subTab === 'templates') {
+      bodyHtml = `
+        <div class="ops-cb-card">
+          <h3>${esc(words.tplTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.tplSub)}</p>
+          <div class="ops-cb-grid2">
+            <div class="ops-cb-field">
+              <label for="ops-tpl-title">${esc(words.tplShareTitleLbl)}</label>
+              <input id="ops-tpl-title" type="text" placeholder="${esc(words.tplShareTitlePh)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-tpl-kind">${esc(words.tplShareKindLbl)}</label>
+              <select id="ops-tpl-kind">
+                ${Object.entries(words.tplKinds).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="ops-cb-field">
+            <label for="ops-tpl-desc">${esc(words.tplShareDescLbl)}</label>
+            <textarea id="ops-tpl-desc" rows="2" placeholder="${esc(words.tplShareDescPh)}"></textarea>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-tpl-pub">${esc(words.tplPublishBtn)}</button>
+        </div>
+
+        <div class="ops-cb-card">
+          ${state.templates.length ? `
+            <div class="ops-cb-grid2">
+              ${state.templates.map((tpl) => `
+                <div class="ops-mt-card">
+                  <div class="ops-mt-top">
+                    <h4>${esc(tpl.title)}</h4>
+                    <span class="ops-mt-reward">${esc(tpl.kind)} · ${tpl.clones_count || 0}×</span>
+                  </div>
+                  <p class="ops-mt-desc">${esc(tpl.description || '')}</p>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <small style="color:#787063">${esc(tpl.author_name || 'OPS Üye')}</small>
+                    <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-clone-tpl="${esc(tpl.id)}">${esc(words.tplCloneBtn)}</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="ops-cb-muted" style="margin:0">${esc(words.tplEmpty)}</p>`}
+        </div>
+      `;
+    } else if (state.subTab === 'memory') {
+      bodyHtml = `
+        <div class="ops-cb-card">
+          <h3>${esc(words.memTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.memSub)}</p>
+          <div class="ops-cb-field" style="max-width:320px">
+            <label for="ops-mem-ctx">${esc(words.memCtxLbl)}</label>
+            <select id="ops-mem-ctx">
+              ${Object.entries(words.memContexts).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="ops-cb-field">
+            <label for="ops-mem-rule">${esc(words.memRuleLbl)}</label>
+            <textarea id="ops-mem-rule" rows="2" placeholder="${esc(words.memRulePh)}"></textarea>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-mem-save">${esc(words.memSaveBtn)}</button>
+        </div>
+
+        <div class="ops-cb-card">
+          ${state.memories.length ? `
+            <div class="ops-cb-toggle-list">
+              ${state.memories.map((m) => `
+                <div class="ops-vote-row">
+                  <div style="max-width:680px">
+                    <h4>[${esc(m.context_key || 'general')}]</h4>
+                    <p>${esc(m.user_correction)}</p>
+                  </div>
+                  <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-mem="${esc(m.id)}">${esc(words.memDeleteBtn)}</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="ops-cb-muted" style="margin:0">${esc(words.memEmpty)}</p>`}
+        </div>
+      `;
+    } else if (state.subTab === 'automations') {
+      bodyHtml = `
+        <div class="ops-cb-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div>
+              <h3>${esc(words.autoTitle)}</h3>
+              <p class="ops-cb-muted" style="margin-bottom:0">${esc(words.autoSub)}</p>
+            </div>
+            <button type="button" class="ops-cb-btn" id="ops-auto-eval">${esc(words.autoRunBtn)}</button>
+          </div>
+          <div class="ops-cb-grid2" style="margin-top:16px">
+            <div class="ops-cb-field">
+              <label for="ops-au-name">${esc(words.autoNameLbl)}</label>
+              <input id="ops-au-name" type="text" placeholder="${esc(words.autoNamePh)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-au-metric">${esc(words.autoMetricLbl)}</label>
+              <select id="ops-au-metric">
+                ${Object.entries(words.autoMetrics).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-au-op">${esc(words.autoOpLbl)}</label>
+              <select id="ops-au-op">
+                <option value="<">&lt;</option>
+                <option value="<=">&lt;=</option>
+                <option value=">">&gt;</option>
+                <option value=">=">&gt;=</option>
+              </select>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-au-thresh">${esc(words.autoThreshLbl)}</label>
+              <input id="ops-au-thresh" type="number" step="0.1" value="25">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-au-act">${esc(words.autoActLbl)}</label>
+              <select id="ops-au-act">
+                ${Object.entries(words.autoActions).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-auto-add">${esc(words.autoAddBtn)}</button>
+        </div>
+
+        <div class="ops-cb-card">
+          ${state.automations.length ? `
+            <div class="ops-cb-toggle-list">
+              ${state.automations.map((r) => `
+                <div class="ops-vote-row">
+                  <div style="max-width:620px">
+                    <h4>${esc(r.name)} · <small style="color:${r.is_active ? '#1b5e20' : '#7c7466'}">${r.is_active ? esc(words.autoActive) : esc(words.autoPaused)}</small></h4>
+                    <p>${esc(words.autoMetrics[r.metric] || r.metric)} <b>${esc(r.operator)} ${esc(r.threshold)}</b> → ${esc(words.autoActions[r.action_type] || r.action_type)}</p>
+                    ${r.last_result ? `<small style="color:#5c4514">${esc(r.last_result)}</small>` : ''}
+                  </div>
+                  <div class="ops-vote-ctrl">
+                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-tog-rule="${esc(r.id)}">${r.is_active ? 'Duraklat' : 'Aktifleştir'}</button>
+                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-rule="${esc(r.id)}">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="ops-cb-muted" style="margin:0">${esc(words.autoEmpty)}</p>`}
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="ops-cb-card">
+          <h3>${esc(words.qaTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.qaSub)}</p>
+          <div class="ops-cb-field">
+            <input id="ops-qa-title" type="text" placeholder="${esc(words.qaAskTitlePh)}">
+          </div>
+          <div class="ops-cb-field">
+            <textarea id="ops-qa-body" rows="2" placeholder="${esc(words.qaAskBodyPh)}"></textarea>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-qa-ask">${esc(words.qaAskBtn)}</button>
+
+          <div class="ops-cb-toggle-list" style="margin-top:16px">
+            ${state.questions.map((q) => `
+              <div class="ops-qa-item">
+                <div class="ops-mt-top">
+                  <div>
+                    <h4>${esc(q.title)}</h4>
+                    <small style="color:#787063">${esc(q.author_name || 'OPS Üye')}</small>
+                  </div>
+                  <span class="ops-mt-reward">${q.status === 'solved' ? esc(words.qaSolved) : esc(words.qaOpen)}</span>
+                </div>
+                <p class="ops-mt-desc">${esc(q.body)}</p>
+                ${(q.answers || []).map((a) => `
+                  <div class="ops-qa-ans${a.is_accepted ? ' accepted' : ''}">
+                    <div><b>${esc(a.author_name || 'Üye')}:</b> ${esc(a.body)}</div>
+                    ${q.is_mine && q.status !== 'solved' && !a.is_mine ? `<div><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-accept-ans="${esc(a.id)}">${esc(words.qaAcceptBtn)}</button></div>` : ''}
+                  </div>
+                `).join('')}
+                ${q.status !== 'solved' ? `
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <input type="text" id="ops-qa-ans-inp-${esc(q.id)}" placeholder="${esc(words.qaAnsPh)}" style="flex:1;min-width:220px;padding:8px 10px;border:1px solid #d9d1c2;border-radius:9px">
+                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-post-ans="${esc(q.id)}">${esc(words.qaAnsBtn)}</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(words.roadmapTitle)}</h3>
+          <p class="ops-cb-muted">${esc(words.roadmapSub)}</p>
+          <div class="ops-cb-toggle-list">
+            ${words.roadmap.map((item) => {
+              const count = Number(votes[item.id] || 0);
+              const voted = myVotes.includes(item.id);
+              return `
+                <div class="ops-vote-row">
+                  <div><h4>${esc(item.title)}</h4><p>${esc(item.desc)}</p></div>
+                  <div class="ops-vote-ctrl">
+                    <span class="ops-vote-count">${count} ${esc(words.votesUnit)}</span>
+                    <button type="button" class="${voted ? 'ops-cb-btn-ghost' : 'ops-cb-btn'} ops-cb-btn-sm" data-vote-id="${esc(item.id)}"${voted ? ' disabled' : ''}>${esc(voted ? words.votedBtn : words.voteBtn)}</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(words.feedbackTitle)}</h3>
+          <div class="ops-cb-grid2" style="margin-top:12px">
+            <div class="ops-cb-field">
+              <label for="ops-fb-cat">${esc(words.feedbackCatLbl)}</label>
+              <select id="ops-fb-cat">${Object.entries(words.feedbackCats).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
+            </div>
+            <div class="ops-cb-field">
+              <label>${esc(words.feedbackRatingLbl)}</label>
+              <div class="ops-stars" id="ops-fb-stars">
+                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="ops-star${n <= state.selectedRating ? ' on' : ''}" data-star="${n}">★</button>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="ops-cb-field">
+            <label for="ops-fb-title">${esc(words.feedbackTitleLbl)}</label>
+            <input id="ops-fb-title" type="text" placeholder="${esc(words.feedbackTitlePh)}">
+          </div>
+          <div class="ops-cb-field">
+            <label for="ops-fb-msg">${esc(words.feedbackMsgLbl)}</label>
+            <textarea id="ops-fb-msg" rows="3" placeholder="${esc(words.feedbackMsgPh)}"></textarea>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-fb-send">${esc(words.feedbackSend)}</button>
+        </div>
+      `;
+    }
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
@@ -664,218 +1097,237 @@
             <strong>+${bonus}</strong>
           </div>
         </div>
-
-        <div class="ops-cb-card">
-          <h3>${esc(words.tasksTitle)}</h3>
-          <p class="ops-cb-muted">${esc(words.tasksSub)}</p>
-          <div class="ops-cb-grid2">
-            ${words.tasks.map((task) => {
-              const done = completed.includes(task.id);
-              const open = activeTaskId === task.id && !done;
-              return `
-                <div class="ops-mt-card">
-                  <div class="ops-mt-top">
-                    <h4>${esc(task.title)}</h4>
-                    <span class="ops-mt-reward">${esc(words.taskRewardPrefix)}${task.reward}${esc(words.taskRewardSuffix)}</span>
-                  </div>
-                  <p class="ops-mt-desc">${esc(task.desc)}</p>
-                  ${done ? `<div class="ops-cb-msg ok" style="margin:0">✓ ${esc(words.taskDone)}</div>` : open ? `
-                    <div class="ops-mt-form">
-                      <textarea rows="3" id="ops-mt-input-${esc(task.id)}" placeholder="${esc(words.taskPlaceholder)}"></textarea>
-                      <div class="ops-cb-actions">
-                        <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-submit-task="${esc(task.id)}">${esc(words.taskSubmit)}</button>
-                        <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-close-task="1">${esc(words.taskCancel)}</button>
-                      </div>
-                      <div id="ops-mt-err-${esc(task.id)}"></div>
-                    </div>
-                  ` : `
-                    <div><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-open-task="${esc(task.id)}">${esc(words.taskStart)}</button></div>
-                  `}
-                </div>
-              `;
-            }).join('')}
-          </div>
-          <div id="ops-mt-global-msg"></div>
+        <div class="ops-cb-subtabs">
+          ${Object.entries(words.subTabs).map(([k, lbl]) => `
+            <button type="button" class="ops-cb-subtab${state.subTab === k ? ' active' : ''}" data-subtab="${esc(k)}">${esc(lbl)}</button>
+          `).join('')}
         </div>
-
-        <div class="ops-cb-card">
-          <h3>${esc(words.roadmapTitle)}</h3>
-          <p class="ops-cb-muted">${esc(words.roadmapSub)}</p>
-          <div class="ops-cb-toggle-list">
-            ${words.roadmap.map((item) => {
-              const count = Number(votes[item.id] || 0);
-              const voted = myVotes.includes(item.id);
-              return `
-                <div class="ops-vote-row">
-                  <div>
-                    <h4>${esc(item.title)}</h4>
-                    <p>${esc(item.desc)}</p>
-                  </div>
-                  <div class="ops-vote-ctrl">
-                    <span class="ops-vote-count">${count} ${esc(words.votesUnit)}</span>
-                    <button type="button" class="${voted ? 'ops-cb-btn-ghost' : 'ops-cb-btn'} ops-cb-btn-sm" data-vote-id="${esc(item.id)}"${voted ? ' disabled' : ''}>
-                      ${esc(voted ? words.votedBtn : words.voteBtn)}
-                    </button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <div class="ops-cb-card">
-          <h3>${esc(words.feedbackTitle)}</h3>
-          <div class="ops-cb-grid2" style="margin-top:12px">
-            <div class="ops-cb-field">
-              <label for="ops-fb-cat">${esc(words.feedbackCatLbl)}</label>
-              <select id="ops-fb-cat">
-                ${Object.entries(words.feedbackCats).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="ops-cb-field">
-              <label>${esc(words.feedbackRatingLbl)}</label>
-              <div class="ops-stars" id="ops-fb-stars">
-                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="ops-star${n <= selectedRating ? ' on' : ''}" data-star="${n}">★</button>`).join('')}
-              </div>
-            </div>
-          </div>
-          <div class="ops-cb-field">
-            <label for="ops-fb-title">${esc(words.feedbackTitleLbl)}</label>
-            <input id="ops-fb-title" type="text" placeholder="${esc(words.feedbackTitlePh)}">
-          </div>
-          <div class="ops-cb-field">
-            <label for="ops-fb-msg">${esc(words.feedbackMsgLbl)}</label>
-            <textarea id="ops-fb-msg" rows="3" placeholder="${esc(words.feedbackMsgPh)}"></textarea>
-          </div>
-          <button type="button" class="ops-cb-btn" id="ops-fb-send">${esc(words.feedbackSend)}</button>
-          <div id="ops-fb-status"></div>
-        </div>
+        ${noticeHtml}
+        ${bodyHtml}
       </div>
     `;
 
-    sec.querySelectorAll('[data-open-task]').forEach((btn) => {
-      btn.onclick = () => {
-        activeTaskId = btn.dataset.openTask;
+    bindCobuildHandlers(sec, words);
+  }
+
+  function bindCobuildHandlers(sec, words) {
+    const setNotice = (text, ok) => {
+      state.notice = { text, ok };
+      renderCobuildSection();
+    };
+
+    sec.querySelectorAll('[data-subtab]').forEach((b) => {
+      b.onclick = () => {
+        state.subTab = b.dataset.subtab;
+        state.notice = null;
         renderCobuildSection();
       };
     });
-    sec.querySelectorAll('[data-close-task]').forEach((btn) => {
-      btn.onclick = () => {
-        activeTaskId = '';
-        renderCobuildSection();
-      };
-    });
 
-    sec.querySelectorAll('[data-submit-task]').forEach((btn) => {
-      btn.onclick = async () => {
-        const taskId = btn.dataset.submitTask;
-        const input = sec.querySelector(`#ops-mt-input-${taskId}`);
-        const errBox = sec.querySelector(`#ops-mt-err-${taskId}`);
-        const txt = (input && input.value || '').trim();
-        if (txt.length < 10) {
-          if (errBox) errBox.innerHTML = `<div class="ops-cb-msg err">${esc(words.taskShortErr)}</div>`;
-          return;
-        }
-        const tok = getToken();
-        if (!tok) {
-          if (errBox) errBox.innerHTML = `<div class="ops-cb-msg err">${esc(words.authRequired)}</div>`;
-          return;
-        }
-        btn.disabled = true;
-        btn.textContent = words.sending;
+    sec.querySelectorAll('[data-open-task]').forEach((b) => {
+      b.onclick = () => { state.activeTaskId = b.dataset.openTask; renderCobuildSection(); };
+    });
+    sec.querySelectorAll('[data-close-task]').forEach((b) => {
+      b.onclick = () => { state.activeTaskId = ''; renderCobuildSection(); };
+    });
+    sec.querySelectorAll('[data-submit-task]').forEach((b) => {
+      b.onclick = async () => {
+        const id = b.dataset.submitTask;
+        const txt = (sec.querySelector(`#ops-mt-input-${id}`)?.value || '').trim();
+        if (txt.length < 10) return setNotice(words.taskShortErr, false);
+        b.disabled = true; b.textContent = words.sending;
         try {
-          const r = await fetch(`${API_BASE}/feedback`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-            body: JSON.stringify({
-              kind: 'task',
-              category: 'microtask',
-              task_id: taskId,
-              title: taskId,
-              message: txt,
-            }),
-          });
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(d.detail || words.authRequired);
-          activeTaskId = '';
-          await fetchFeedbackSummary();
-          const g = document.querySelector('#cobuild #ops-mt-global-msg');
-          if (g) g.innerHTML = `<div class="ops-cb-msg ok">${esc(words.taskClaimedMsg)} (+${d.bonus_awarded || 0})</div>`;
-        } catch (err) {
-          btn.disabled = false;
-          btn.textContent = words.taskSubmit;
-          if (errBox) errBox.innerHTML = `<div class="ops-cb-msg err">${esc(err.message || words.authRequired)}</div>`;
-        }
+          const d = await apiCall('/feedback', { kind: 'task', category: 'microtask', task_id: id, title: id, message: txt });
+          state.activeTaskId = '';
+          state.notice = { text: `${words.taskClaimedMsg} (+${d.bonus_awarded || 0})`, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
       };
     });
 
-    sec.querySelectorAll('[data-vote-id]').forEach((btn) => {
-      btn.onclick = async () => {
-        const voteId = btn.dataset.voteId;
-        const tok = getToken();
-        if (!tok) return;
-        btn.disabled = true;
+    sec.querySelectorAll('[data-peer-id]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
         try {
-          const r = await fetch(`${API_BASE}/feedback`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-            body: JSON.stringify({
-              kind: 'vote',
-              category: 'roadmap',
-              task_id: voteId,
-              title: voteId,
-              message: 'Roadmap feature vote',
-            }),
-          });
-          if (r.ok) await fetchFeedbackSummary();
-        } catch {
-          btn.disabled = false;
-        }
+          await apiCall('/cobuild/peer-review', { submission_id: Number(b.dataset.peerId), decision: b.dataset.peerDec });
+          state.notice = { text: words.peerVotedMsg, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
       };
     });
 
+    const pubTplBtn = sec.querySelector('#ops-tpl-pub');
+    if (pubTplBtn) {
+      pubTplBtn.onclick = async () => {
+        const title = (sec.querySelector('#ops-tpl-title')?.value || '').trim();
+        const kind = sec.querySelector('#ops-tpl-kind')?.value || 'layout';
+        const description = (sec.querySelector('#ops-tpl-desc')?.value || '').trim();
+        if (title.length < 3) return setNotice('Şablon başlığı en az 3 karakter olmalıdır.', false);
+        pubTplBtn.disabled = true;
+        try {
+          const payload_json = kind === 'layout' ? loadPrefs() : { prompt: description };
+          await apiCall('/cobuild/templates', { kind, title, description, payload_json });
+          state.notice = { text: words.tplPublishedMsg, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
+
+    sec.querySelectorAll('[data-clone-tpl]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const d = await apiCall(`/cobuild/templates/${b.dataset.cloneTpl}/clone`, {});
+          if (d.kind === 'layout' && d.payload_json) {
+            const nextPrefs = { ...DEFAULT_PREFS, ...d.payload_json };
+            savePrefs(nextPrefs);
+            applyPrefs(nextPrefs);
+            renderPersonalizeSection();
+          } else if (d.payload_json && d.payload_json.prompt) {
+            try { await navigator.clipboard.writeText(d.payload_json.prompt); } catch {}
+          }
+          state.notice = { text: words.tplClonedMsg, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+
+    const memBtn = sec.querySelector('#ops-mem-save');
+    if (memBtn) {
+      memBtn.onclick = async () => {
+        const ctx = sec.querySelector('#ops-mem-ctx')?.value || 'general';
+        const rule = (sec.querySelector('#ops-mem-rule')?.value || '').trim();
+        if (rule.length < 4) return setNotice('Lütfen AI için kısa bir kural yazın.', false);
+        memBtn.disabled = true;
+        try {
+          await apiCall('/cobuild/ai-memory', { context_key: ctx, feedback_type: 'edited', user_correction: rule });
+          state.notice = { text: words.memSavedMsg, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
+    sec.querySelectorAll('[data-del-mem]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiCall(`/cobuild/ai-memory/${b.dataset.delMem}`, undefined, 'DELETE');
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+
+    const autoAdd = sec.querySelector('#ops-auto-add');
+    if (autoAdd) {
+      autoAdd.onclick = async () => {
+        const name = (sec.querySelector('#ops-au-name')?.value || '').trim();
+        const metric = sec.querySelector('#ops-au-metric')?.value;
+        const operator = sec.querySelector('#ops-au-op')?.value;
+        const threshold = Number(sec.querySelector('#ops-au-thresh')?.value || 0);
+        const action_type = sec.querySelector('#ops-au-act')?.value;
+        if (name.length < 3) return setNotice('Kural adı en az 3 karakter olmalıdır.', false);
+        autoAdd.disabled = true;
+        try {
+          await apiCall('/cobuild/automations', { name, metric, operator, threshold, action_type });
+          state.notice = { text: 'Otomasyon kuralı eklendi.', ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
+    const autoEval = sec.querySelector('#ops-auto-eval');
+    if (autoEval) {
+      autoEval.onclick = async () => {
+        autoEval.disabled = true; autoEval.textContent = words.sending;
+        try {
+          const d = await apiCall('/cobuild/automations/evaluate', collectWorkspaceSnapshot());
+          state.notice = { text: `${d.evaluated || 0} kural kontrol edildi, ${(d.triggered || []).length} kural tetiklendi.`, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
+    sec.querySelectorAll('[data-tog-rule]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiCall(`/cobuild/automations/${b.dataset.togRule}/toggle`, {});
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+    sec.querySelectorAll('[data-del-rule]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiCall(`/cobuild/automations/${b.dataset.delRule}`, undefined, 'DELETE');
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+
+    const qaAsk = sec.querySelector('#ops-qa-ask');
+    if (qaAsk) {
+      qaAsk.onclick = async () => {
+        const title = (sec.querySelector('#ops-qa-title')?.value || '').trim();
+        const body = (sec.querySelector('#ops-qa-body')?.value || '').trim();
+        if (title.length < 5 || body.length < 10) return setNotice('Soru başlığı ve açıklaması girin.', false);
+        qaAsk.disabled = true;
+        try {
+          await apiCall('/cobuild/qa/questions', { title, body });
+          state.notice = { text: 'Sorunuz topluluk havuzunda açıldı!', ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
+    sec.querySelectorAll('[data-post-ans]').forEach((b) => {
+      b.onclick = async () => {
+        const qid = b.dataset.postAns;
+        const body = (sec.querySelector(`#ops-qa-ans-inp-${qid}`)?.value || '').trim();
+        if (body.length < 10) return setNotice('Yanıtınız en az 10 karakter olmalıdır.', false);
+        b.disabled = true;
+        try {
+          await apiCall(`/cobuild/qa/questions/${qid}/answers`, { body });
+          state.notice = { text: 'Yanıtınız paylaşıldı!', ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+    sec.querySelectorAll('[data-accept-ans]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const d = await apiCall(`/cobuild/qa/answers/${b.dataset.acceptAns}/accept`, {});
+          state.notice = { text: `Çözüm onaylandı! Yanıt sahibine +${d.bounty_granted || 0} bonus analiz aktarıldı.`, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
+
+    sec.querySelectorAll('[data-vote-id]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await apiCall('/feedback', { kind: 'vote', category: 'roadmap', task_id: b.dataset.voteId, title: b.dataset.voteId, message: 'Roadmap feature vote' });
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
     sec.querySelectorAll('[data-star]').forEach((star) => {
       star.onclick = () => {
-        selectedRating = Number(star.dataset.star || 5);
-        sec.querySelectorAll('[data-star]').forEach((s) => s.classList.toggle('on', Number(s.dataset.star) <= selectedRating));
+        state.selectedRating = Number(star.dataset.star || 5);
+        sec.querySelectorAll('[data-star]').forEach((s) => s.classList.toggle('on', Number(s.dataset.star) <= state.selectedRating));
       };
     });
-
-    const sendBtn = sec.querySelector('#ops-fb-send');
-    sendBtn.onclick = async () => {
-      const cat = sec.querySelector('#ops-fb-cat').value;
-      const title = sec.querySelector('#ops-fb-title').value.trim();
-      const message = sec.querySelector('#ops-fb-msg').value.trim();
-      const box = sec.querySelector('#ops-fb-status');
-      if (!title || message.length < 5) {
-        box.innerHTML = `<div class="ops-cb-msg err">${esc(words.feedbackErr)}</div>`;
-        return;
-      }
-      const tok = getToken();
-      if (!tok) {
-        box.innerHTML = `<div class="ops-cb-msg err">${esc(words.authRequired)}</div>`;
-        return;
-      }
-      sendBtn.disabled = true;
-      sendBtn.textContent = words.sending;
-      try {
-        const r = await fetch(`${API_BASE}/feedback`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-          body: JSON.stringify({ kind: 'feedback', category: cat, rating: selectedRating, title, message }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.detail || words.feedbackErr);
-        sec.querySelector('#ops-fb-title').value = '';
-        sec.querySelector('#ops-fb-msg').value = '';
-        box.innerHTML = `<div class="ops-cb-msg ok">${esc(words.feedbackSent)}</div>`;
-      } catch (err) {
-        box.innerHTML = `<div class="ops-cb-msg err">${esc(err.message || words.feedbackErr)}</div>`;
-      } finally {
-        sendBtn.disabled = false;
-        sendBtn.textContent = words.feedbackSend;
-      }
-    };
+    const fbSend = sec.querySelector('#ops-fb-send');
+    if (fbSend) {
+      fbSend.onclick = async () => {
+        const category = sec.querySelector('#ops-fb-cat')?.value || 'feature';
+        const title = (sec.querySelector('#ops-fb-title')?.value || '').trim();
+        const message = (sec.querySelector('#ops-fb-msg')?.value || '').trim();
+        if (!title || message.length < 5) return setNotice(words.feedbackErr, false);
+        fbSend.disabled = true; fbSend.textContent = words.sending;
+        try {
+          await apiCall('/feedback', { kind: 'feedback', category, rating: state.selectedRating, title, message });
+          state.notice = { text: words.feedbackSent, ok: true };
+          await refreshAllCobuildData();
+        } catch (err) { setNotice(err.message, false); }
+      };
+    }
   }
 
   function init() {
@@ -885,14 +1337,14 @@
     renderCobuildSection();
     applyPrefs(loadPrefs());
     maybeApplyDefaultLanding(false);
-    fetchFeedbackSummary();
+    refreshAllCobuildData();
   }
 
   window.addEventListener('ops-auth-changed', () => {
     setTimeout(() => {
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
-      fetchFeedbackSummary();
+      refreshAllCobuildData();
     }, 60);
   });
 
