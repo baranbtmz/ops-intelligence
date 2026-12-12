@@ -241,6 +241,7 @@
 
   const st = {
     ads: { campaigns: [], channels: [], summary: { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 } },
+    metaOAuth: { configured: false, connected: false, ad_account_id: '', ad_account_name: '', available_accounts: [], last_synced_at: null },
     adsMsg: null,
     tax: null,
     taxMsg: null,
@@ -307,9 +308,10 @@
 
   async function refreshAds() {
     if (!getToken()) return renderAds();
-    try {
-      st.ads = await apiCall('/ads/overview');
-    } catch {}
+    await Promise.all([
+      apiCall('/ads/overview').then((d) => { st.ads = d; }).catch(() => {}),
+      apiCall('/ads/meta/oauth-status').then((d) => { st.metaOAuth = d; }).catch(() => {}),
+    ]);
     renderAds();
   }
 
@@ -401,17 +403,45 @@
 
         <div class="ops-cb-grid2">
           <div class="ops-cb-card">
-            <h3>${esc(l.metaTitle)}</h3>
-            <p class="ops-cb-muted">${esc(l.metaSub)}</p>
-            <div class="ops-cb-field">
-              <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
-              <input id="ops-meta-act" type="text" placeholder="act_1234567890">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>${esc(l.metaTitle)}</h3>
+              <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? '✓ Meta OAuth Bağlı' : 'Tek Tık OAuth'}</span>
             </div>
-            <div class="ops-cb-field">
-              <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
-              <input id="ops-meta-tok" type="password" placeholder="EAAB...">
-            </div>
-            <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+            <p class="ops-cb-muted" style="margin-top:6px">Müşteri olarak hiç Token veya Hesap ID kopyalamadan doğrudan Facebook/Meta hesabınızla tek tıkla bağlanıp canlı CPC, CTR ve ROAS verilerini otomatik çekin.</p>
+            ${st.metaOAuth.connected ? `
+              <div class="ops-cb-msg ok" style="margin:0 0 12px">
+                Bağlı Hesap: <strong>${esc(st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
+              </div>
+              ${(st.metaOAuth.available_accounts || []).length > 1 ? `
+                <div class="ops-cb-field">
+                  <label for="ops-meta-oauth-acct">Reklam Hesabı Seçin</label>
+                  <select id="ops-meta-oauth-acct">
+                    ${st.metaOAuth.available_accounts.map((a) => `<option value="${esc(a.id)}"${a.id === st.metaOAuth.ad_account_id ? ' selected' : ''}>${esc(a.name)} (${esc(a.id)})</option>`).join('')}
+                  </select>
+                </div>
+              ` : ''}
+              <div class="ops-cb-actions">
+                <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ Meta Verilerini Şimdi Çek</button>
+                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">Bağlantıyı Kes</button>
+              </div>
+            ` : `
+              <button type="button" class="ops-cb-btn" id="ops-meta-oauth-btn" style="background:#1877f2;color:#fff">Meta Ads ile Tek Tıkla Bağlan →</button>
+              ${!st.metaOAuth.configured ? '<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Meta App kurulumu tamamlandığında buradan tek tıkla yetki verilir; şimdilik alttan manuel Token ile de test edebilirsiniz.</p>' : ''}
+            `}
+            <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
+              <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Gelişmiş: Manuel Hesap ID &amp; Access Token ile Bağla</summary>
+              <div style="margin-top:10px">
+                <div class="ops-cb-field">
+                  <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
+                  <input id="ops-meta-act" type="text" placeholder="act_1234567890">
+                </div>
+                <div class="ops-cb-field">
+                  <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
+                  <input id="ops-meta-tok" type="password" placeholder="EAAB...">
+                </div>
+                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+              </div>
+            </details>
           </div>
 
           <div class="ops-cb-card">
@@ -469,6 +499,52 @@
         </div>
       </div>
     `;
+
+    const oauthBtn = sec.querySelector('#ops-meta-oauth-btn');
+    if (oauthBtn) {
+      oauthBtn.onclick = async () => {
+        oauthBtn.disabled = true; oauthBtn.textContent = l.working;
+        try {
+          const d = await apiCall('/ads/meta/login');
+          if (d.auth_url) window.location.assign(d.auth_url);
+        } catch (err) {
+          st.adsMsg = { text: err.message, ok: false };
+          renderAds();
+        }
+      };
+    }
+
+    const oauthSyncBtn = sec.querySelector('#ops-meta-oauth-sync');
+    if (oauthSyncBtn) {
+      oauthSyncBtn.onclick = async () => {
+        oauthSyncBtn.disabled = true; oauthSyncBtn.textContent = l.working;
+        try {
+          const chosenId = sec.querySelector('#ops-meta-oauth-acct')?.value || undefined;
+          const res = await apiCall('/ads/meta/sync', { ad_account_id: chosenId, days: 30 });
+          st.ads = res;
+          st.adsMsg = { text: `Meta Ads canlı senkronizasyonu tamamlandı (${res.synced_campaigns || 0} kampanya).`, ok: true };
+          await refreshAds();
+        } catch (err) {
+          st.adsMsg = { text: err.message, ok: false };
+          renderAds();
+        }
+      };
+    }
+
+    const oauthDiscBtn = sec.querySelector('#ops-meta-oauth-disc');
+    if (oauthDiscBtn) {
+      oauthDiscBtn.onclick = async () => {
+        oauthDiscBtn.disabled = true;
+        try {
+          await apiCall('/ads/meta/disconnect', {});
+          st.adsMsg = { text: 'Meta Ads OAuth bağlantısı kaldırıldı.', ok: true };
+          await refreshAds();
+        } catch (err) {
+          st.adsMsg = { text: err.message, ok: false };
+          renderAds();
+        }
+      };
+    }
 
     sec.querySelector('#ops-meta-sync').onclick = async () => {
       const ad_account_id = sec.querySelector('#ops-meta-act').value.trim();
@@ -729,6 +805,22 @@
     };
   }
 
+  function checkMetaCallbackHash() {
+    const h = String(window.location.hash || '');
+    if (!h.includes('meta_connected=') && !h.includes('meta_error=')) return;
+    const hp = new URLSearchParams(h.slice(1));
+    if (hp.get('meta_connected') === '1') {
+      st.adsMsg = { text: 'Meta Ads hesabınız tek tıkla bağlandı ve kampanyalar senkronize edildi!', ok: true };
+    } else if (hp.get('meta_error')) {
+      st.adsMsg = { text: hp.get('meta_error'), ok: false };
+    }
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
+    setTimeout(() => {
+      if (typeof window.go === 'function') window.go('ads');
+      refreshAds();
+    }, 150);
+  }
+
   function init() {
     injectCss();
     ensureNavAndSections();
@@ -736,6 +828,7 @@
     renderTax();
     refreshAds();
     refreshTax();
+    checkMetaCallbackHash();
   }
 
   window.addEventListener('ops-language-change', () => setTimeout(() => { ensureNavAndSections(); renderAds(); renderTax(); }, 40));

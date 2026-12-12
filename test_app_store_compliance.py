@@ -1509,3 +1509,116 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     assert r2.status_code == 200
     assert r2.json()["profile"]["reserve_saved"] == 3500.0
     assert r2.json()["calculations"]["reserve_gap"] == 7000.0
+
+
+def test_meta_oauth_one_click_connect_sync_and_disconnect(monkeypatch):
+    import requests as req_lib
+    from urllib.parse import urlparse, parse_qs
+    from types import SimpleNamespace
+
+    tables = {"meta_connections": [], "ad_campaigns_expenses": []}
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._inserts = None
+            self._updates = None
+            self._delete = False
+
+        def select(self, *_a):
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def delete(self):
+            self._delete = True
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def execute(self):
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            if self._updates is not None:
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                return SimpleNamespace(data=lst)
+            return SimpleNamespace(data=[dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    tok = main.create_token("oauth@example.com", "growth")
+    client = TestClient(main.app)
+
+    # Without META_APP_ID / META_APP_SECRET configured, login cleanly returns 503
+    monkeypatch.delenv("META_APP_ID", raising=False)
+    monkeypatch.delenv("META_APP_SECRET", raising=False)
+    r_unconf = client.get("/ads/meta/login", headers={"Authorization": f"Bearer {tok}"})
+    assert r_unconf.status_code == 503
+
+    # Once configured, /ads/meta/login returns official Facebook OAuth URL with signed state
+    monkeypatch.setenv("META_APP_ID", "meta_app_123")
+    monkeypatch.setenv("META_APP_SECRET", "meta_secret_456")
+    r_login = client.get("/ads/meta/login", headers={"Authorization": f"Bearer {tok}"})
+    assert r_login.status_code == 200
+    auth_url = r_login.json()["auth_url"]
+    assert "facebook.com/v20.0/dialog/oauth" in auth_url
+    state_param = parse_qs(urlparse(auth_url).query)["state"][0]
+
+    def _fake_meta_get(url, params=None, **_kw):
+        if "oauth/access_token" in url:
+            if (params or {}).get("grant_type") == "fb_exchange_token":
+                return SimpleNamespace(status_code=200, json=lambda: {"access_token": "long_lived_meta_tok"})
+            return SimpleNamespace(status_code=200, json=lambda: {"access_token": "short_tok"})
+        if "me/adaccounts" in url:
+            return SimpleNamespace(status_code=200, json=lambda: {"data": [{"id": "act_999", "name": "Aurelia Ads", "currency": "USD", "account_status": 1}]})
+        if "/insights" in url:
+            return SimpleNamespace(status_code=200, json=lambda: {"data": [{"campaign_name": "Meta Auto Sync", "spend": "100", "impressions": "4000", "clicks": "200", "cpc": "0.50", "ctr": "5.0", "action_values": [{"action_type": "purchase", "value": "420"}]}]})
+        return SimpleNamespace(status_code=404, json=lambda: {})
+
+    monkeypatch.setattr(req_lib, "get", _fake_meta_get)
+    r_cb = client.get(f"/ads/meta/callback?code=fb_code_1&state={state_param}", follow_redirects=False)
+    assert r_cb.status_code in (302, 307)
+    assert "#meta_connected=1" in r_cb.headers["location"]
+    assert len(tables["meta_connections"]) == 1
+    assert tables["ad_campaigns_expenses"][0]["campaign_name"] == "Meta Auto Sync"
+
+    # oauth-status never exposes secret access_token
+    r_st = client.get("/ads/meta/oauth-status", headers={"Authorization": f"Bearer {tok}"})
+    assert r_st.status_code == 200
+    st_json = r_st.json()
+    assert st_json["connected"] is True and st_json["ad_account_id"] == "act_999"
+    assert "long_lived_meta_tok" not in str(st_json)
+
+    # 1-click refresh works without supplying any token
+    r_sync = client.post("/ads/meta/sync", json={"ad_account_id": "act_999", "days": 30}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_sync.status_code == 200 and r_sync.json()["synced_campaigns"] == 1
+
+    # Disconnect removes Meta OAuth connection
+    r_disc = client.post("/ads/meta/disconnect", json={}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_disc.status_code == 200 and len(tables["meta_connections"]) == 0

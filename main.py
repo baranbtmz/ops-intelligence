@@ -5601,21 +5601,12 @@ def _fetch_live_meta_insights(ad_account_id: str, access_token: str, days: int) 
     return data if isinstance(data, list) else []
 
 
-@app.post("/ads/meta/connect")
-async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    act = (req.ad_account_id or "").strip()
-    tok = (req.access_token or "").strip()
-    if not act or len(tok) < 12:
-        raise HTTPException(status_code=400, detail="Geçerli bir Meta Reklam Hesabı ID (act_...) ve Access Token girin.")
-
-    raw_rows = await run_in_threadpool(_fetch_live_meta_insights, act, tok, req.days)
-    db = get_supabase()
+async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days: int = 30, currency: str = "USD") -> int:
+    raw_rows = await run_in_threadpool(_fetch_live_meta_insights, act, tok, days)
     try:
         db.table("ad_campaigns_expenses").delete().eq("user_email", email).eq("source", "meta_live").execute()
     except Exception:
         pass
-
     today_str = datetime.utcnow().strftime("%Y-%m-%d")
     inserted = 0
     for row in raw_rows:
@@ -5637,17 +5628,215 @@ async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends
             "cpc": cpc,
             "roas": roas,
             "ctr": ctr,
-            "currency": "USD",
+            "currency": currency[:6],
             "source": "meta_live",
             "period_date": today_str,
         }).execute()
         inserted += 1
+    return inserted
+
+
+@app.post("/ads/meta/connect")
+async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    act = (req.ad_account_id or "").strip()
+    tok = (req.access_token or "").strip()
+    if not act or len(tok) < 12:
+        raise HTTPException(status_code=400, detail="Geçerli bir Meta Reklam Hesabı ID (act_...) ve Access Token girin.")
+
+    db = get_supabase()
+    inserted = await _sync_meta_campaigns_for_user(db, email, act, tok, req.days)
+    all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+    out = _build_ads_overview(all_rows.data or [])
+    out["success"] = True
+    out["synced_campaigns"] = inserted
+    return out
+
+
+def _meta_oauth_config() -> tuple[str, str, str]:
+    app_id = os.environ.get("META_APP_ID", "").strip()
+    app_secret = os.environ.get("META_APP_SECRET", "").strip()
+    redirect_uri = os.environ.get("META_OAUTH_REDIRECT_URI", f"{BACKEND_PUBLIC_URL}/ads/meta/callback").strip()
+    return app_id, app_secret, redirect_uri
+
+
+class MetaSyncRequest(BaseModel):
+    ad_account_id: Optional[str] = None
+    days: int = 30
+
+
+@app.get("/ads/meta/oauth-status")
+async def meta_oauth_status(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    app_id, app_secret, _ = _meta_oauth_config()
+    configured = bool(app_id and app_secret)
+    db = get_supabase()
+    conn = None
+    try:
+        res = db.table("meta_connections").select("ad_account_id,ad_account_name,available_accounts,last_synced_at").eq("user_email", email).limit(1).execute()
+        conn = res.data[0] if res.data else None
+    except Exception:
+        conn = None
+    return {
+        "configured": configured,
+        "connected": bool(conn and conn.get("ad_account_id")),
+        "ad_account_id": (conn or {}).get("ad_account_id", ""),
+        "ad_account_name": (conn or {}).get("ad_account_name", ""),
+        "available_accounts": (conn or {}).get("available_accounts") or [],
+        "last_synced_at": (conn or {}).get("last_synced_at"),
+    }
+
+
+@app.get("/ads/meta/login")
+async def meta_oauth_login(payload: dict = Depends(verify_token)):
+    app_id, app_secret, redirect_uri = _meta_oauth_config()
+    if not app_id or not app_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Meta OAuth henüz aktif değil. Railway değişkenlerine META_APP_ID ve META_APP_SECRET eklendiğinde tek tıkla Meta bağlantısı otomatik çalışacaktır.",
+        )
+    from urllib.parse import urlencode
+    state_tok = jwt.encode(
+        {"sub": payload["sub"].lower().strip(), "purpose": "meta_oauth", "exp": datetime.utcnow() + timedelta(minutes=20)},
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    qs = urlencode({
+        "client_id": app_id,
+        "redirect_uri": redirect_uri,
+        "state": state_tok,
+        "scope": "ads_read,read_insights",
+        "response_type": "code",
+    })
+    return {"success": True, "auth_url": f"https://www.facebook.com/v20.0/dialog/oauth?{qs}"}
+
+
+def _exchange_meta_oauth_code(app_id: str, app_secret: str, redirect_uri: str, code: str) -> tuple[str, List[Dict[str, Any]]]:
+    import requests as req_lib
+    r1 = req_lib.get(
+        "https://graph.facebook.com/v20.0/oauth/access_token",
+        params={"client_id": app_id, "redirect_uri": redirect_uri, "client_secret": app_secret, "code": code},
+        timeout=15,
+    )
+    if r1.status_code != 200 or not (r1.json() or {}).get("access_token"):
+        raise HTTPException(status_code=400, detail="Meta authorization token exchange failed.")
+    tok = r1.json()["access_token"]
+
+    # Upgrade to long-lived 60-day token when supported
+    try:
+        r_long = req_lib.get(
+            "https://graph.facebook.com/v20.0/oauth/access_token",
+            params={"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret, "fb_exchange_token": tok},
+            timeout=12,
+        )
+        if r_long.status_code == 200 and (r_long.json() or {}).get("access_token"):
+            tok = r_long.json()["access_token"]
+    except Exception:
+        pass
+
+    r_acct = req_lib.get(
+        "https://graph.facebook.com/v20.0/me/adaccounts",
+        params={"access_token": tok, "fields": "id,name,currency,account_status", "limit": 25},
+        timeout=15,
+    )
+    accounts: List[Dict[str, Any]] = []
+    if r_acct.status_code == 200:
+        for a in ((r_acct.json() or {}).get("data") or []):
+            if a.get("id"):
+                accounts.append({
+                    "id": a["id"],
+                    "name": a.get("name") or a["id"],
+                    "currency": a.get("currency") or "USD",
+                    "status": a.get("account_status"),
+                })
+    return tok, accounts
+
+
+@app.get("/ads/meta/callback")
+async def meta_oauth_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    from urllib.parse import quote
+    if error or not code or not state:
+        msg = quote((error or "Meta bağlantısı iptal edildi.")[:140])
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={msg}")
+
+    try:
+        st_payload = jwt.decode(state, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        if st_payload.get("purpose") != "meta_oauth":
+            raise ValueError("Invalid purpose")
+        email = st_payload["sub"].lower().strip()
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={quote('Oturum süresi doldu, tekrar deneyin.')}")
+
+    app_id, app_secret, redirect_uri = _meta_oauth_config()
+    if not app_id or not app_secret:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={quote('Meta OAuth yapılandırılmadı.')}")
+
+    try:
+        tok, accounts = await run_in_threadpool(_exchange_meta_oauth_code, app_id, app_secret, redirect_uri, code)
+        if not accounts:
+            return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={quote('Bu Facebook hesabında aktif Meta Reklam Hesabı bulunamadı.')}")
+        primary = accounts[0]
+        now_iso = datetime.utcnow().isoformat() + "Z"
+        db = get_supabase()
+        existing = db.table("meta_connections").select("id").eq("user_email", email).limit(1).execute()
+        conn_row = {
+            "user_email": email,
+            "ad_account_id": primary["id"],
+            "ad_account_name": primary["name"],
+            "access_token": tok,
+            "available_accounts": accounts,
+            "last_synced_at": now_iso,
+            "updated_at": now_iso,
+        }
+        if existing.data:
+            db.table("meta_connections").update(conn_row).eq("user_email", email).execute()
+        else:
+            db.table("meta_connections").insert(conn_row).execute()
+
+        await _sync_meta_campaigns_for_user(db, email, primary["id"], tok, days=30, currency=primary.get("currency", "USD"))
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_connected=1")
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={quote('Meta verileri çekilirken hata oluştu.')}")
+
+
+@app.post("/ads/meta/sync")
+async def sync_connected_meta_ads(req: MetaSyncRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    res = db.table("meta_connections").select("*").eq("user_email", email).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Bağlı Meta Ads hesabı bulunamadı. Önce Meta ile Bağlan butonunu kullanın.")
+    conn = res.data[0]
+    tok = conn.get("access_token") or ""
+    if not tok:
+        raise HTTPException(status_code=401, detail="Meta oturum anahtarı eksik; lütfen yeniden bağlanın.")
+
+    accounts = conn.get("available_accounts") or []
+    target_id = (req.ad_account_id or conn.get("ad_account_id") or "").strip()
+    chosen = next((a for a in accounts if a.get("id") == target_id), None)
+    cur = (chosen or {}).get("currency") or "USD"
+    chosen_name = (chosen or {}).get("name") or conn.get("ad_account_name") or target_id
+
+    inserted = await _sync_meta_campaigns_for_user(db, email, target_id, tok, days=req.days, currency=cur)
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    db.table("meta_connections").update({"ad_account_id": target_id, "ad_account_name": chosen_name, "last_synced_at": now_iso, "updated_at": now_iso}).eq("user_email", email).execute()
 
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
     out["success"] = True
     out["synced_campaigns"] = inserted
     return out
+
+
+@app.post("/ads/meta/disconnect")
+async def disconnect_meta_ads(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        db.table("meta_connections").delete().eq("user_email", email).execute()
+    except Exception:
+        pass
+    return {"success": True, "connected": False}
 
 
 # ─────────────────────────────────────────────
