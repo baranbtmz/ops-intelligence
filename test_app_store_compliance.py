@@ -1186,6 +1186,7 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
             "shop1@example.com": {"email": "shop1@example.com", "name": "Shop 1", "plan": "growth", "bonus_analyses": 0},
         },
         "store_benchmarks": [],
+        "analyses": [],
         "feedback_submissions": [],
         "community_questions": [
             {"id": 1, "title": "How to reduce iade / refund rate?", "status": "open", "bounty_analyses": 5, "author_name": "Peer"},
@@ -1271,6 +1272,14 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
     )
     assert r_bad.status_code == 400
 
+    # Anti-gaming rejects impossible/inflated self-reported numbers
+    r_fake = client.post(
+        "/cobuild/benchmark/consent",
+        json={"consent_accepted": True, "industry": "fashion", "revenue_band": "5k_25k", "profit_margin": 70, "repeat_rate": 80, "refund_rate": 0, "ad_spend_ratio": 35},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_fake.status_code == 400
+
     # Valid explicit consent grants +5 once and stays in industry_reference mode while <5 stores exist
     r_ok = client.post(
         "/cobuild/benchmark/consent",
@@ -1311,3 +1320,23 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
     r_wd = client.post("/cobuild/benchmark/withdraw", json={}, headers={"Authorization": f"Bearer {tok}"})
     assert r_wd.status_code == 200 and r_wd.json()["withdrawn"] is True and r_wd.json()["opted_in"] is False
     assert all(r["user_email"] != "shop1@example.com" for r in tables["store_benchmarks"])
+
+    # When live Shopify analysis verified metrics exist, server locks and overrides spoofed fields
+    tables["analyses"].append({
+        "user_email": "shop1@example.com",
+        "shop_name": "shop1.myshopify.com",
+        "total_revenue": 42000,
+        "findings": {"verified_metrics": {"revenue_band": "25k_100k", "refund_rate": 4.2, "repeat_rate": 31.0}},
+    })
+    r_ver = client.post(
+        "/cobuild/benchmark/consent",
+        json={"consent_accepted": True, "industry": "fashion", "revenue_band": "100k_plus", "profit_margin": 24, "repeat_rate": 80, "refund_rate": 0.1, "ad_spend_ratio": 22},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_ver.status_code == 200
+    ver_body = r_ver.json()
+    assert ver_body["verification_tier"] == "shopify_verified"
+    assert set(ver_body["locked_fields"]) == {"revenue_band", "refund_rate", "repeat_rate"}
+    assert ver_body["revenue_band"] == "25k_100k"
+    stored = [r for r in tables["store_benchmarks"] if r["user_email"] == "shop1@example.com"][0]
+    assert stored["refund_rate"] == 4.2 and stored["repeat_rate"] == 31.0

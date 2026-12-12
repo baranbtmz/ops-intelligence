@@ -2291,6 +2291,30 @@ async def shopify_embedded_analyze(
     if count_usage:
         usage_update["analyses_this_month"] = used + 1
     db.table("users").update(usage_update).eq("email", payload["sub"]).execute()
+    metrics_payload = build_metrics_payload(report)
+    try:
+        rev_m = metrics_payload.get("revenue") or {}
+        total_rev = float(rev_m.get("total") or 0)
+        refund_r = float(rev_m.get("refund_rate") or 0)
+        repeat_r = 0.0
+        orders_df = report.get("orders_df")
+        if orders_df is not None and len(orders_df) > 0:
+            for col in ("customer_id", "email", "customer_email"):
+                if col in orders_df.columns:
+                    vc = orders_df[col].dropna().value_counts()
+                    if len(vc) > 0:
+                        repeat_r = round(float((vc >= 2).sum()) / float(len(vc)) * 100.0, 1)
+                    break
+        band = "100k_plus" if total_rev >= 100000 else ("25k_100k" if total_rev >= 25000 else ("5k_25k" if total_rev >= 5000 else "0_5k"))
+        db.table("analyses").insert({
+            "user_email": payload["sub"].lower().strip(),
+            "shop_name": shop,
+            "health_score": int((ai_result.get("analysis") or {}).get("overall_health_score") or 0),
+            "total_revenue": total_rev,
+            "findings": {"verified_metrics": {"revenue_band": band, "refund_rate": round(refund_r, 1), "repeat_rate": repeat_r}},
+        }).execute()
+    except Exception:
+        pass
     payload = {
         "success": True,
         **make_analysis_context(
@@ -2303,7 +2327,7 @@ async def shopify_embedded_analyze(
         "generated_at": ai_result.get("generated_at", datetime.now().isoformat()),
         "user_plan": plan_key,
         "extended": extended,
-        "metrics": build_metrics_payload(report),
+        "metrics": metrics_payload,
         "series": {
             "daily_revenue": build_daily_revenue_points(report),
         },
@@ -5110,6 +5134,44 @@ class CommunityReportRequest(BaseModel):
     reason: str = ""
 
 
+def _get_verified_store_metrics(db, email: str) -> Dict[str, Any]:
+    try:
+        res = db.table("analyses").select("shop_name,total_revenue,findings").eq("user_email", email).order("created_at", desc=True).limit(1).execute()
+        if res.data:
+            findings = res.data[0].get("findings") or {}
+            if isinstance(findings, dict) and isinstance(findings.get("verified_metrics"), dict):
+                return dict(findings["verified_metrics"])
+    except Exception:
+        pass
+    return {}
+
+
+def _validate_benchmark_inputs(pm: float, rep: float, ref_r: float, ad_r: float, is_verified: bool) -> None:
+    if pm < 0 or pm > 75:
+        raise HTTPException(status_code=400, detail="Net Kâr Marjı %0 ile %75 arasında olmalıdır.")
+    if rep < 0 or rep > 85:
+        raise HTTPException(status_code=400, detail="Tekrar Sipariş Oranı %0 ile %85 arasında olmalıdır.")
+    if ref_r < 0 or ref_r > 60:
+        raise HTTPException(status_code=400, detail="İade Oranı %0 ile %60 arasında olmalıdır.")
+    if ad_r < 0 or ad_r > 80:
+        raise HTTPException(status_code=400, detail="Reklam / Gelir Oranı %0 ile %80 arasında olmalıdır.")
+    if pm + ad_r > 98:
+        raise HTTPException(status_code=400, detail="Net Kâr Marjı + Reklam Oranı toplamı %98'i aşamaz; ürün ve operasyon maliyetleri de hesaba katılmalıdır.")
+    if not is_verified and pm >= 65 and ref_r <= 0.5 and rep >= 70:
+        raise HTTPException(status_code=400, detail="Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.")
+
+
+def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
+    pairs = sorted(
+        (float(r.get(key) or 0.0), 2.0 if r.get("verification_tier") == "shopify_verified" else 1.0)
+        for r in rows
+    )
+    if len(pairs) >= 5:
+        pairs = pairs[1:-1]
+    total_w = sum(w for _, w in pairs) or 1.0
+    return round(sum(v * w for v, w in pairs) / total_w, 1)
+
+
 def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None) -> Dict[str, Any]:
     my_row: Optional[Dict[str, Any]] = None
     all_consented: List[Dict[str, Any]] = []
@@ -5123,10 +5185,13 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
     except Exception:
         all_consented = []
 
+    verified = _get_verified_store_metrics(db, email)
+    locked_fields = [k for k in ("revenue_band", "refund_rate", "repeat_rate") if k in verified]
+
     active_industry = (industry or (my_row or {}).get("industry") or "general").strip().lower()
     if active_industry not in INDUSTRY_BENCHMARKS:
         active_industry = "general"
-    active_band = (revenue_band or (my_row or {}).get("revenue_band") or "5k_25k").strip().lower()
+    active_band = (verified.get("revenue_band") or revenue_band or (my_row or {}).get("revenue_band") or "5k_25k").strip().lower()
     if active_band not in ("0_5k", "5k_25k", "25k_100k", "100k_plus"):
         active_band = "5k_25k"
 
@@ -5139,8 +5204,7 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
     peer_avgs: Dict[str, Optional[float]] = {k: None for k in ("profit_margin", "repeat_rate", "refund_rate", "ad_spend_ratio")}
     if has_live_peers:
         for k in peer_avgs:
-            vals = [float(r.get(k) or 0.0) for r in peer_pool]
-            peer_avgs[k] = round(sum(vals) / len(vals), 1)
+            peer_avgs[k] = _weighted_trimmed_avg(peer_pool, k)
 
     mine = {
         "profit_margin": float((my_row or {}).get("profit_margin") or 0.0),
@@ -5220,6 +5284,9 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         "opted_in": bool(my_row),
         "consent_version": (my_row or {}).get("consent_version") or "v1.0",
         "consent_given_at": (my_row or {}).get("consent_given_at"),
+        "verification_tier": (my_row or {}).get("verification_tier") or ("shopify_verified" if locked_fields else "self_reported"),
+        "locked_fields": locked_fields,
+        "verified_metrics": verified,
         "industry": active_industry,
         "revenue_band": active_band,
         "score": my_score if my_row else None,
@@ -5259,20 +5326,29 @@ async def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = D
     if band not in ("0_5k", "5k_25k", "25k_100k", "100k_plus"):
         band = "5k_25k"
 
+    db = get_supabase()
+    verified = _get_verified_store_metrics(db, email)
+    is_verified = bool(verified)
+    if "revenue_band" in verified:
+        band = verified["revenue_band"]
+
     pm = _clamp_pct(req.profit_margin)
-    rep = _clamp_pct(req.repeat_rate)
-    ref_r = _clamp_pct(req.refund_rate)
+    rep = _clamp_pct(verified["repeat_rate"] if "repeat_rate" in verified else req.repeat_rate)
+    ref_r = _clamp_pct(verified["refund_rate"] if "refund_rate" in verified else req.refund_rate)
     ad_r = _clamp_pct(req.ad_spend_ratio)
+    _validate_benchmark_inputs(pm, rep, ref_r, ad_r, is_verified)
+
     score = compute_benchmark_score(industry, pm, rep, ref_r, ad_r)
     now_iso = datetime.utcnow().isoformat() + "Z"
+    tier = "shopify_verified" if is_verified else "self_reported"
 
-    db = get_supabase()
     existing = db.table("store_benchmarks").select("id").eq("user_email", email).limit(1).execute()
     row_data = {
         "user_email": email,
         "consent_given": True,
         "consent_version": "v1.0",
         "consent_given_at": now_iso,
+        "verification_tier": tier,
         "industry": industry,
         "revenue_band": band,
         "profit_margin": pm,

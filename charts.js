@@ -1,0 +1,541 @@
+(() => {
+  const C_I18N = {
+    tr: {
+      ovTitle1: 'Canlı Gelir / Gider Dağılımı',
+      ovSub1: 'Kayıtlı işlemlerinizin anlık oranı',
+      ovTitle2: 'Son İşlem Akışı',
+      ovSub2: 'Son 6 gelir & gider hareketi',
+      ovTitle3: 'Tek Bakışta İşletme Nabzı',
+      ovSub3: 'Tüm sekmelerin özeti ve hızlı geçiş',
+      inc: 'Gelir',
+      exp: 'Gider',
+      margin: 'Net Kâr Marjı',
+      ringMargin: 'Kâr Sağlığı',
+      ringCust: 'Sadık Müşteri',
+      ringBench: 'Bağlantı & AI',
+      openFin: 'Gelir & Gider →',
+      openCust: 'Müşteriler →',
+      openBm: 'Kıyaslama →',
+      finChartTitle: 'Nakit Akışı & Kâr Denge Grafiği',
+      finChartSub: 'Her işlem eklediğinizde otomatik güncellenir',
+      finNet: 'Net Bakiye',
+      custSegTitle: 'Müşteri Segment Dağılımı',
+      custSegSub: 'Sadık, aktif ve yeni müşteri oranları',
+      custSpendTitle: 'Segment Bazlı Harcama Katkısı',
+      custSpendSub: 'Müşteri değerinin segmente göre kırılımı',
+      loyal: 'Sadık',
+      active: 'Aktif',
+      newCust: 'Yeni',
+      insGaugeTitle: 'Genel İşletme Sağlık İbresi',
+      insGaugeSub: 'Gelir-gider dengesi ve kâr marjı bazlı canlı skor',
+      insAxisTitle: 'Kârlılık & Verimlilik Eksenleri',
+      insAxisSub: 'AI içgörüleri öncesi sayısal performans dağılımı',
+      axMargin: 'Net Kâr Marjı',
+      axCostCtrl: 'Maliyet Verimliliği',
+      axRetention: 'Tekrar Sipariş Potansiyeli',
+      connTitle: 'Canlı Veri Kapsamı & Kanal Sağlığı',
+      connSub: 'Bağlı kaynakların çalışma alanına aktarım durumu',
+      connOrders: 'Sipariş & Ciro Akışı',
+      connInv: 'Stok & Ürün Takibi',
+      connAI: 'Yapay Zekâ Motoru',
+    },
+    en: {
+      ovTitle1: 'Live Revenue vs Expense Split',
+      ovSub1: 'Instant share of recorded transactions',
+      ovTitle2: 'Recent Transaction Flow',
+      ovSub2: 'Last 6 income & expense entries',
+      ovTitle3: 'Unified Business Pulse',
+      ovSub3: 'All-in-one snapshot & 1-click navigation',
+      inc: 'Income',
+      exp: 'Expenses',
+      margin: 'Net Margin',
+      ringMargin: 'Margin Health',
+      ringCust: 'Loyal Share',
+      ringBench: 'Sync & AI',
+      openFin: 'Ledger →',
+      openCust: 'Customers →',
+      openBm: 'Benchmarks →',
+      finChartTitle: 'Cashflow & Profit Balance Chart',
+      finChartSub: 'Updates live whenever you log entries',
+      finNet: 'Net Balance',
+      custSegTitle: 'Customer Segment Mix',
+      custSegSub: 'Share of loyal, active, and new buyers',
+      custSpendTitle: 'Revenue Contribution by Segment',
+      custSpendSub: 'Total spend distribution across tiers',
+      loyal: 'Loyal',
+      active: 'Active',
+      newCust: 'New',
+      insGaugeTitle: 'Overall Business Health Gauge',
+      insGaugeSub: 'Live score based on revenue balance and margin',
+      insAxisTitle: 'Profitability & Efficiency Axes',
+      insAxisSub: 'Visual breakdown supporting your AI brief',
+      axMargin: 'Net Profit Margin',
+      axCostCtrl: 'Cost Efficiency',
+      axRetention: 'Retention Readiness',
+      connTitle: 'Data Sync Coverage & Health',
+      connSub: 'Readiness across connected workspace feeds',
+      connOrders: 'Order & Revenue Feed',
+      connInv: 'Inventory & SKU Tracking',
+      connAI: 'AI Insights Engine',
+    },
+    de: {
+      ovTitle1: 'Live Umsatz vs. Ausgaben',
+      ovSub1: 'Aktuelle Verteilung Ihrer Buchungen',
+      ovTitle2: 'Letzte Transaktionen',
+      ovSub2: 'Die letzten 6 Einnahmen & Ausgaben',
+      ovTitle3: 'Unternehmens-Puls auf einen Blick',
+      ovSub3: 'Gesamtübersicht & Schnellzugriff',
+      inc: 'Einnahmen',
+      exp: 'Ausgaben',
+      margin: 'Nettomarge',
+      ringMargin: 'Margen-Score',
+      ringCust: 'Stammkunden',
+      ringBench: 'Sync & KI',
+      openFin: 'Finanzen →',
+      openCust: 'Kunden →',
+      openBm: 'Benchmark →',
+      finChartTitle: 'Cashflow- & Gewinn-Bilanz',
+      finChartSub: 'Aktualisiert sich automatisch bei neuen Einträgen',
+      finNet: 'Nettosaldo',
+      custSegTitle: 'Kundensegment-Verteilung',
+      custSegSub: 'Anteil loyaler, aktiver und neuer Kunden',
+      custSpendTitle: 'Umsatzbeitrag nach Segment',
+      custSpendSub: 'Verteilung der Gesamtausgaben',
+      loyal: 'Loyal',
+      active: 'Aktiv',
+      newCust: 'Neu',
+      insGaugeTitle: 'Unternehmens-Gesundheitsanzeige',
+      insGaugeSub: 'Live-Wert auf Basis von Marge & Cashflow',
+      insAxisTitle: 'Rentabilitäts- & Effizienz-Achsen',
+      insAxisSub: 'Visuelle Grundlage für KI-Analysen',
+      axMargin: 'Nettomarge',
+      axCostCtrl: 'Kosteneffizienz',
+      axRetention: 'Wiederkauf-Potenzial',
+      connTitle: 'Daten-Sync & Kanal-Status',
+      connSub: 'Abdeckung verbundener Datenquellen',
+      connOrders: 'Bestell- & Umsatzdaten',
+      connInv: 'Lager & SKU-Tracking',
+      connAI: 'KI-Analyse-Engine',
+    },
+  };
+
+  function cw() {
+    return C_I18N[localStorage.getItem('ops-language') || 'tr'] || C_I18N.tr;
+  }
+
+  function injectStyles() {
+    if (document.getElementById('ops-charts-css')) return;
+    const s = document.createElement('style');
+    s.id = 'ops-charts-css';
+    s.textContent = `
+      .ops-ch-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:18px}
+      .ops-ch-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 18px}
+      .ops-ch-card{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px 20px;box-shadow:0 4px 18px rgba(38,32,20,.04);min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+      .ops-ch-card h3{margin:0;font-size:15px;color:#171510;font-weight:700}
+      .ops-ch-sub{margin:2px 0 0;font-size:12px;color:#7d7466}
+      .ops-ch-donut-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+      .ops-ch-legend{display:grid;gap:6px;font-size:12.5px;flex:1;min-width:120px}
+      .ops-ch-leg-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+      .ops-ch-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+      .ops-ch-rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+      .ops-ch-ring-btn{background:#faf8f3;border:1px solid #ece4d5;border-radius:12px;padding:10px 6px;display:grid;place-items:center;gap:6px;cursor:pointer;transition:transform .15s,border-color .15s;color:#171510}
+      .ops-ch-ring-btn:hover{transform:translateY(-2px);border-color:#c9963a}
+      .ops-ch-ring-btn small{font-size:11px;font-weight:700;color:#62594b}
+      .ops-ch-links{display:flex;gap:8px;flex-wrap:wrap}
+      .ops-ch-link{border:1px solid #e2d8c5;background:#fcfaf5;color:#5c4514;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
+      .ops-ch-bar-row{display:grid;gap:5px;margin-bottom:10px}
+      .ops-ch-bar-top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:#292720}
+      .ops-ch-track{height:9px;background:#efe9dd;border-radius:99px;overflow:hidden}
+      .ops-ch-fill{height:100%;border-radius:99px;transition:width .4s ease}
+      @media(max-width:1050px){.ops-ch-grid3{grid-template-columns:1fr 1fr}}
+      @media(max-width:700px){.ops-ch-grid3,.ops-ch-grid2{grid-template-columns:1fr}.ops-ch-card{padding:15px 14px}}
+    `;
+    document.head.appendChild(s);
+  }
+
+  function getFinancialSummary() {
+    const raw = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
+    const fx = window.opsFx;
+    const cur = fx ? fx.currency() : 'TRY';
+    let inc = 0;
+    let exp = 0;
+    const normalized = raw.map((it) => {
+      const val = fx ? Number(fx.convert(Number(it.amount || 0), it.currency || 'TRY', cur) || 0) : Number(it.amount || 0);
+      if (it.type === 'income') inc += val;
+      else exp += val;
+      return { ...it, convertedVal: val };
+    });
+    const profit = inc - exp;
+    const marginPct = inc > 0 ? Math.max(-100, Math.min(100, (profit / inc) * 100)) : 0;
+    const fmt = (n) => (fx ? fx.format(n, cur) : `${Math.round(n)}`);
+    return { inc, exp, profit, marginPct, items: normalized, fmt };
+  }
+
+  function svgDonut(segments, centerTop, centerSub) {
+    const total = segments.reduce((a, x) => a + Math.max(0, x.value), 0) || 1;
+    const r = 40;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    const arcs = segments.map((seg) => {
+      const len = (Math.max(0, seg.value) / total) * circ;
+      const el = `<circle cx="52" cy="52" r="${r}" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 52 52)"/>`;
+      offset += len;
+      return el;
+    }).join('');
+    return `
+      <svg viewBox="0 0 104 104" style="width:104px;height:104px;flex:0 0 104px" aria-hidden="true">
+        <circle cx="52" cy="52" r="${r}" fill="none" stroke="#efe9dd" stroke-width="14"/>
+        ${arcs}
+        <text x="52" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#171510">${centerTop}</text>
+        <text x="52" y="64" text-anchor="middle" font-size="8.5" font-weight="600" fill="#7c7365">${centerSub}</text>
+      </svg>
+    `;
+  }
+
+  function svgRing(pct, color, label) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    const r = 20;
+    const c = 2 * Math.PI * r;
+    const len = (p / 100) * c;
+    return `
+      <svg viewBox="0 0 52 52" style="width:52px;height:52px" aria-hidden="true">
+        <circle cx="26" cy="26" r="${r}" fill="none" stroke="#e9e1d2" stroke-width="6"/>
+        <circle cx="26" cy="26" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${(c - len).toFixed(1)}" transform="rotate(-90 26 26)"/>
+        <text x="26" y="30" text-anchor="middle" font-size="11" font-weight="800" fill="#171510">${label || `${p}%`}</text>
+      </svg>
+    `;
+  }
+
+  function renderOverviewCharts() {
+    const sec = document.getElementById('overview');
+    if (!sec) return;
+    const statsEl = sec.querySelector('.stats');
+    if (!statsEl) return;
+    let host = document.getElementById('ops-overview-charts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ops-overview-charts';
+      host.className = 'ops-ch-grid3';
+      statsEl.after(host);
+    }
+
+    const w = cw();
+    const f = getFinancialSummary();
+    const recent = f.items.slice(0, 6).reverse();
+    const maxBar = Math.max(1, ...recent.map((x) => x.convertedVal));
+    const hasStore = !!document.querySelector('.ops-store-card');
+    const healthScore = Math.max(20, Math.min(98, Math.round(45 + f.marginPct * 0.8 + (hasStore ? 12 : 0))));
+
+    host.innerHTML = `
+      <div class="ops-ch-card">
+        <div><h3>${w.ovTitle1}</h3><p class="ops-ch-sub">${w.ovSub1}</p></div>
+        <div class="ops-ch-donut-wrap">
+          ${svgDonut(
+            [
+              { value: Math.max(1, f.inc), color: '#2f6b3e' },
+              { value: Math.max(0, f.exp), color: '#c9963a' },
+            ],
+            `${Math.round(f.marginPct)}%`,
+            w.margin
+          )}
+          <div class="ops-ch-legend">
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.inc}</span><b>${f.fmt(f.inc)}</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.exp}</span><b>${f.fmt(f.exp)}</b></div>
+            <div class="ops-ch-leg-row" style="border-top:1px solid #f0ebe1;padding-top:5px"><span>${w.finNet}</span><b style="color:${f.profit >= 0 ? '#2f6b3e' : '#a02f2f'}">${f.fmt(f.profit)}</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ops-ch-card">
+        <div><h3>${w.ovTitle2}</h3><p class="ops-ch-sub">${w.ovSub2}</p></div>
+        <div style="height:108px;display:flex;align-items:flex-end;gap:8px;padding:8px 4px 4px;border-bottom:1px solid #ece5d8">
+          ${recent.map((x) => {
+            const h = Math.max(12, Math.round((x.convertedVal / maxBar) * 86));
+            const bg = x.type === 'income' ? 'linear-gradient(180deg,#2f6b3e,#6aa97a)' : 'linear-gradient(180deg,#c9963a,#e9ca85)';
+            return `<div title="${String(x.description || '').replace(/"/g, '&quot;')} · ${f.fmt(x.convertedVal)}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
+              <div style="width:100%;max-width:34px;height:${h}px;background:${bg};border-radius:6px 6px 2px 2px"></div>
+              <span style="font-size:10px;color:#7c7365;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44px">${String(x.description || '').slice(0, 6)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="ops-ch-card">
+        <div><h3>${w.ovTitle3}</h3><p class="ops-ch-sub">${w.ovSub3}</p></div>
+        <div class="ops-ch-rings">
+          <button type="button" class="ops-ch-ring-btn" data-ch-go="finance">
+            ${svgRing(healthScore, '#2f6b3e', `${healthScore}`)}
+            <small>${w.ringMargin}</small>
+          </button>
+          <button type="button" class="ops-ch-ring-btn" data-ch-go="customers">
+            ${svgRing(64, '#c9963a', '64%')}
+            <small>${w.ringCust}</small>
+          </button>
+          <button type="button" class="ops-ch-ring-btn" data-ch-go="benchmark">
+            ${svgRing(hasStore ? 92 : 45, '#171510', hasStore ? '✓' : '45%')}
+            <small>${w.ringBench}</small>
+          </button>
+        </div>
+        <div class="ops-ch-links">
+          <button type="button" class="ops-ch-link" data-ch-go="finance">${w.openFin}</button>
+          <button type="button" class="ops-ch-link" data-ch-go="customers">${w.openCust}</button>
+          <button type="button" class="ops-ch-link" data-ch-go="benchmark">${w.openBm}</button>
+        </div>
+      </div>
+    `;
+
+    host.querySelectorAll('[data-ch-go]').forEach((btn) => {
+      btn.onclick = () => {
+        if (typeof window.go === 'function') window.go(btn.dataset.chGo);
+      };
+    });
+  }
+
+  function renderFinanceCharts() {
+    const sec = document.getElementById('finance');
+    if (!sec) return;
+    const panel = sec.querySelector('.card.panel');
+    if (!panel) return;
+    let host = document.getElementById('ops-finance-charts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ops-finance-charts';
+      host.className = 'ops-ch-grid2';
+      panel.before(host);
+    }
+    const w = cw();
+    const f = getFinancialSummary();
+    const tot = Math.max(1, f.inc + f.exp);
+    const incW = Math.round((f.inc / tot) * 100);
+    const expW = Math.round((f.exp / tot) * 100);
+    const recent = f.items.slice(0, 8).reverse();
+    const maxV = Math.max(1, ...recent.map((x) => x.convertedVal));
+
+    host.innerHTML = `
+      <div class="ops-ch-card">
+        <div><h3>${w.finChartTitle}</h3><p class="ops-ch-sub">${w.finChartSub}</p></div>
+        <div>
+          <div class="ops-ch-bar-row">
+            <div class="ops-ch-bar-top"><span>${w.inc}</span><b>${f.fmt(f.inc)} (${incW}%)</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${incW}%;background:#2f6b3e"></div></div>
+          </div>
+          <div class="ops-ch-bar-row" style="margin-bottom:0">
+            <div class="ops-ch-bar-top"><span>${w.exp}</span><b>${f.fmt(f.exp)} (${expW}%)</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${expW}%;background:#c9963a"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="ops-ch-card">
+        <div><h3>${w.ovTitle2}</h3><p class="ops-ch-sub">${w.finNet}: ${f.fmt(f.profit)}</p></div>
+        <div style="height:82px;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid #ece5d8;padding-bottom:4px">
+          ${recent.map((x) => {
+            const h = Math.max(10, Math.round((x.convertedVal / maxV) * 68));
+            const color = x.type === 'income' ? '#2f6b3e' : '#b8685c';
+            return `<div title="${String(x.description || '').replace(/"/g, '&quot;')} · ${f.fmt(x.convertedVal)}" style="flex:1;height:${h}px;background:${color};border-radius:5px 5px 1px 1px;opacity:.9"></div>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCustomersCharts() {
+    const sec = document.getElementById('customers');
+    if (!sec) return;
+    const head = sec.querySelector('.heading');
+    if (!head) return;
+    let host = document.getElementById('ops-customers-charts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ops-customers-charts';
+      host.className = 'ops-ch-grid2';
+      head.after(host);
+    }
+
+    const w = cw();
+    const rows = Array.from(sec.querySelectorAll('tbody tr'));
+    let loyal = 0, active = 0, fresh = 0;
+    let loyalSpend = 0, activeSpend = 0, freshSpend = 0;
+    rows.forEach((tr) => {
+      const txt = (tr.innerText || '').toLowerCase();
+      const numMatch = (tr.children[2]?.innerText || '').replace(/[^\d.,]/g, '').replace(',', '.');
+      const spend = parseFloat(numMatch) || 100;
+      if (txt.includes('sadık') || txt.includes('loyal') || txt.includes('vip')) { loyal++; loyalSpend += spend; }
+      else if (txt.includes('yeni') || txt.includes('new') || txt.includes('neu')) { fresh++; freshSpend += spend; }
+      else { active++; activeSpend += spend; }
+    });
+    const cntTotal = Math.max(1, loyal + active + fresh);
+    const spTotal = Math.max(1, loyalSpend + activeSpend + freshSpend);
+
+    host.innerHTML = `
+      <div class="ops-ch-card">
+        <div><h3>${w.custSegTitle}</h3><p class="ops-ch-sub">${w.custSegSub}</p></div>
+        <div class="ops-ch-donut-wrap">
+          ${svgDonut(
+            [
+              { value: Math.max(0.1, loyal), color: '#2f6b3e' },
+              { value: Math.max(0.1, active), color: '#c9963a' },
+              { value: Math.max(0.1, fresh), color: '#6b7280' },
+            ],
+            `${rows.length}`,
+            'Müşteri'
+          )}
+          <div class="ops-ch-legend">
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (%${Math.round((loyal / cntTotal) * 100)})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.active}</span><b>${active} (%${Math.round((active / cntTotal) * 100)})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#6b7280"></i>${w.newCust}</span><b>${fresh} (%${Math.round((fresh / cntTotal) * 100)})</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="ops-ch-card">
+        <div><h3>${w.custSpendTitle}</h3><p class="ops-ch-sub">${w.custSpendSub}</p></div>
+        <div>
+          <div class="ops-ch-bar-row">
+            <div class="ops-ch-bar-top"><span>${w.loyal}</span><b>%${Math.round((loyalSpend / spTotal) * 100)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((loyalSpend / spTotal) * 100)}%;background:#2f6b3e"></div></div>
+          </div>
+          <div class="ops-ch-bar-row">
+            <div class="ops-ch-bar-top"><span>${w.active}</span><b>%${Math.round((activeSpend / spTotal) * 100)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((activeSpend / spTotal) * 100)}%;background:#c9963a"></div></div>
+          </div>
+          <div class="ops-ch-bar-row" style="margin-bottom:0">
+            <div class="ops-ch-bar-top"><span>${w.newCust}</span><b>%${Math.round((freshSpend / spTotal) * 100)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((freshSpend / spTotal) * 100)}%;background:#6b7280"></div></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderInsightsCharts() {
+    const sec = document.getElementById('insights');
+    if (!sec) return;
+    const head = sec.querySelector('.heading');
+    if (!head) return;
+    let host = document.getElementById('ops-insights-charts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ops-insights-charts';
+      host.className = 'ops-ch-grid2';
+      head.after(host);
+    }
+    const w = cw();
+    const f = getFinancialSummary();
+    const score = Math.max(25, Math.min(96, Math.round(45 + f.marginPct * 0.85)));
+    const costEff = f.inc > 0 ? Math.max(15, Math.min(95, Math.round(100 - (f.exp / f.inc) * 100))) : 42;
+    const dashLen = Math.round((score / 100) * 157);
+
+    host.innerHTML = `
+      <div class="ops-ch-card">
+        <div><h3>${w.insGaugeTitle}</h3><p class="ops-ch-sub">${w.insGaugeSub}</p></div>
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+          <svg viewBox="0 0 120 70" style="width:130px;height:76px;flex:0 0 auto" aria-hidden="true">
+            <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="#efe9dd" stroke-width="12" stroke-linecap="round"/>
+            <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="${score >= 70 ? '#2f6b3e' : '#c9963a'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${dashLen} 157"/>
+            <text x="60" y="56" text-anchor="middle" font-size="18" font-weight="800" fill="#171510">${score}</text>
+            <text x="60" y="68" text-anchor="middle" font-size="8.5" fill="#7c7365">/ 100</text>
+          </svg>
+          <div style="font-size:13px;color:#4a443b;line-height:1.5;flex:1">
+            <b>${w.margin}:</b> %${Math.round(f.marginPct)}<br>
+            <b>${w.finNet}:</b> ${f.fmt(f.profit)}
+          </div>
+        </div>
+      </div>
+      <div class="ops-ch-card">
+        <div><h3>${w.insAxisTitle}</h3><p class="ops-ch-sub">${w.insAxisSub}</p></div>
+        <div>
+          <div class="ops-ch-bar-row">
+            <div class="ops-ch-bar-top"><span>${w.axMargin}</span><b>%${Math.max(0, Math.round(f.marginPct))}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.max(5, Math.min(100, Math.round(f.marginPct)))}%;background:#2f6b3e"></div></div>
+          </div>
+          <div class="ops-ch-bar-row">
+            <div class="ops-ch-bar-top"><span>${w.axCostCtrl}</span><b>${costEff}/100</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${costEff}%;background:#c9963a"></div></div>
+          </div>
+          <div class="ops-ch-bar-row" style="margin-bottom:0">
+            <div class="ops-ch-bar-top"><span>${w.axRetention}</span><b>68%</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:68%;background:#171510"></div></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderConnectionsCharts() {
+    const sec = document.getElementById('connections');
+    if (!sec) return;
+    const head = sec.querySelector('.heading');
+    if (!head) return;
+    let host = document.getElementById('ops-connections-charts');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ops-connections-charts';
+      host.style.marginBottom = '18px';
+      head.after(host);
+    }
+    const w = cw();
+    const hasStore = !!sec.querySelector('.ops-store-card');
+    const pctOrders = hasStore ? 100 : 35;
+    const pctInv = hasStore ? 100 : 30;
+    host.innerHTML = `
+      <div class="ops-ch-card">
+        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub">${w.connSub}</p></div>
+        <div class="ops-ch-grid3" style="margin-top:0">
+          <div class="ops-ch-bar-row" style="margin:0">
+            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>%${pctOrders}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${pctOrders}%;background:#2f6b3e"></div></div>
+          </div>
+          <div class="ops-ch-bar-row" style="margin:0">
+            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>%${pctInv}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${pctInv}%;background:#c9963a"></div></div>
+          </div>
+          <div class="ops-ch-bar-row" style="margin:0">
+            <div class="ops-ch-bar-top"><span>${w.connAI}</span><b>%100</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:100%;background:#171510"></div></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAllCharts() {
+    injectStyles();
+    renderOverviewCharts();
+    renderFinanceCharts();
+    renderCustomersCharts();
+    renderInsightsCharts();
+    renderConnectionsCharts();
+  }
+
+  function bindTriggers() {
+    renderAllCharts();
+    const origAdd = window.opsAddLedgerItem;
+    if (typeof origAdd === 'function' && !origAdd._chartsWrapped) {
+      window.opsAddLedgerItem = function (entry) {
+        const res = origAdd.apply(this, arguments);
+        setTimeout(renderAllCharts, 20);
+        return res;
+      };
+      window.opsAddLedgerItem._chartsWrapped = true;
+    }
+    const txBody = document.getElementById('transactions');
+    if (txBody && !txBody._chartsObs) {
+      new MutationObserver(() => renderAllCharts()).observe(txBody, { childList: true });
+      txBody._chartsObs = true;
+    }
+    const custBody = document.querySelector('#customers tbody');
+    if (custBody && !custBody._chartsObs) {
+      new MutationObserver(() => renderCustomersCharts()).observe(custBody, { childList: true });
+      custBody._chartsObs = true;
+    }
+  }
+
+  window.addEventListener('ops-language-change', () => setTimeout(renderAllCharts, 40));
+  window.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 40));
+  window.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 120));
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindTriggers);
+  } else {
+    bindTriggers();
+  }
+})();

@@ -779,8 +779,39 @@
       : `${bw.srcRef} (${comp.total_consented || 0}/5)`;
 
     const findVal = (key, fallback) => {
+      const vm = bm.verified_metrics || {};
+      if (vm[key] !== undefined && vm[key] !== null) return vm[key];
       const c = cards.find((x) => x.key === key);
       return c && c.mine !== null && c.mine !== undefined ? c.mine : fallback;
+    };
+    const locked = new Set(Array.isArray(bm.locked_fields) ? bm.locked_fields : []);
+    const isShopifyVerified = bm.verification_tier === 'shopify_verified' || locked.size > 0;
+    const lockBadge = (k) => (locked.has(k) ? ' <span style="color:#1b5e20;font-size:11px;font-weight:700">🔒 Shopify Doğrulamalı</span>' : '');
+
+    const rangeSvg = (c) => {
+      const maxScale = Math.max(60, Number(c.range_high || 40) * 1.25, Number(c.mine || 0) * 1.15, Number(c.ref_top25 || 0) * 1.15);
+      const xPos = (v) => Math.max(4, Math.min(96, (Number(v || 0) / maxScale) * 100));
+      const xLow = xPos(c.range_low);
+      const xHigh = xPos(c.range_high);
+      const xAvg = xPos(c.ref_avg);
+      const xTop = xPos(c.ref_top25);
+      const xMine = c.mine !== null && c.mine !== undefined ? xPos(c.mine) : null;
+      return `
+        <div style="margin:10px 0 4px">
+          <svg viewBox="0 0 240 34" style="width:100%;height:34px;display:block" aria-hidden="true">
+            <rect x="4" y="14" width="232" height="6" rx="3" fill="#efe9dd" />
+            <rect x="${(xLow * 2.32 + 4).toFixed(1)}" y="13" width="${Math.max(8, (xHigh - xLow) * 2.32).toFixed(1)}" height="8" rx="4" fill="#dfcfa9" />
+            <line x1="${(xAvg * 2.32 + 4).toFixed(1)}" y1="8" x2="${(xAvg * 2.32 + 4).toFixed(1)}" y2="26" stroke="#786f60" stroke-width="2" />
+            <polygon points="${(xTop * 2.32 + 4).toFixed(1)},4 ${(xTop * 2.32).toFixed(1)},11 ${(xTop * 2.32 + 8).toFixed(1)},11" fill="#2f6b3e" />
+            ${xMine !== null ? `<circle cx="${(xMine * 2.32 + 4).toFixed(1)}" cy="17" r="6" fill="#171510" stroke="#e8b84b" stroke-width="2.5" />` : ''}
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#827868">
+            <span>0%</span>
+            <span>● ${esc(bw.mineLbl)} · │ Ort · ▲ Top 25%</span>
+            <span>${Math.round(maxScale)}%</span>
+          </div>
+        </div>
+      `;
     };
 
     const noticeHtml = state.bmNotice
@@ -808,7 +839,10 @@
         <div class="ops-cb-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <h3>${esc(bw.consentTitle)}</h3>
-            <span class="ops-mt-reward">${esc(opted ? bw.consentStatusOn : bw.consentStatusOff)}</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="ops-mt-reward" style="background:${isShopifyVerified ? '#edf7ed' : '#fbf6e9'};color:${isShopifyVerified ? '#1b5e20' : '#5c4514'}">${isShopifyVerified ? '✓ Shopify Doğrulamalı + Kilitli' : '🛡 Tutarlılık Kontrollü Beyan'}</span>
+              <span class="ops-mt-reward">${esc(opted ? bw.consentStatusOn : bw.consentStatusOff)}</span>
+            </div>
           </div>
           <p class="ops-cb-muted" style="margin-top:6px">${esc(bw.consentDisclosure)}</p>
           <div class="ops-cb-grid2">
@@ -817,24 +851,24 @@
               <select id="ops-bm-ind">${Object.entries(bw.industries).map(([k, v]) => `<option value="${esc(k)}"${activeInd === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
             </div>
             <div class="ops-cb-field">
-              <label for="ops-bm-band">${esc(bw.bandLbl)}</label>
-              <select id="ops-bm-band">${Object.entries(bw.bands).map(([k, v]) => `<option value="${esc(k)}"${activeBand === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+              <label for="ops-bm-band">${esc(bw.bandLbl)}${lockBadge('revenue_band')}</label>
+              <select id="ops-bm-band"${locked.has('revenue_band') ? ' disabled' : ''}>${Object.entries(bw.bands).map(([k, v]) => `<option value="${esc(k)}"${activeBand === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
             </div>
             <div class="ops-cb-field">
               <label for="ops-bm-pm">${esc(bw.metrics.profit_margin)}</label>
-              <input id="ops-bm-pm" type="number" step="0.1" min="0" max="100" value="${esc(findVal('profit_margin', snap.profit_margin || 22))}">
+              <input id="ops-bm-pm" type="number" step="0.1" min="0" max="75" value="${esc(findVal('profit_margin', snap.profit_margin || 22))}">
             </div>
             <div class="ops-cb-field">
-              <label for="ops-bm-rep">${esc(bw.metrics.repeat_rate)}</label>
-              <input id="ops-bm-rep" type="number" step="0.1" min="0" max="100" value="${esc(findVal('repeat_rate', 24))}">
+              <label for="ops-bm-rep">${esc(bw.metrics.repeat_rate)}${lockBadge('repeat_rate')}</label>
+              <input id="ops-bm-rep" type="number" step="0.1" min="0" max="85"${locked.has('repeat_rate') ? ' disabled' : ''} value="${esc(findVal('repeat_rate', 24))}">
             </div>
             <div class="ops-cb-field">
-              <label for="ops-bm-ref">${esc(bw.metrics.refund_rate)}</label>
-              <input id="ops-bm-ref" type="number" step="0.1" min="0" max="100" value="${esc(findVal('refund_rate', 5))}">
+              <label for="ops-bm-ref">${esc(bw.metrics.refund_rate)}${lockBadge('refund_rate')}</label>
+              <input id="ops-bm-ref" type="number" step="0.1" min="0" max="60"${locked.has('refund_rate') ? ' disabled' : ''} value="${esc(findVal('refund_rate', 5))}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-bm-ad">${esc(bw.metrics.ad_spend_ratio)}</label>
-              <input id="ops-bm-ad" type="number" step="0.1" min="0" max="100" value="${esc(findVal('ad_spend_ratio', 20))}">
+              <input id="ops-bm-ad" type="number" step="0.1" min="0" max="80" value="${esc(findVal('ad_spend_ratio', 20))}">
             </div>
           </div>
 
@@ -859,7 +893,8 @@
                   <h3>${esc(bw.metrics[c.key] || c.key)}</h3>
                   <span class="ops-mt-reward" style="background:${stBg};color:${stCol}">${esc(stText)}</span>
                 </div>
-                <div style="display:grid;gap:6px;margin-top:10px;font-size:13px">
+                ${rangeSvg(c)}
+                <div style="display:grid;gap:5px;margin-top:8px;font-size:12.5px">
                   <div><b>${esc(bw.mineLbl)}:</b> ${c.mine !== null ? `%${c.mine}` : '—'}</div>
                   <div><b>${esc(bw.refRangeLbl)}:</b> %${c.range_low} – %${c.range_high} (Ort. %${c.ref_avg})</div>
                   <div><b>${esc(bw.top25Lbl)}:</b> %${c.ref_top25}</div>
