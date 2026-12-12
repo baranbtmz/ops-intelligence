@@ -180,11 +180,12 @@
     .ops-auth-bar:nth-child(4) { height: 76%; animation-delay: .34s; }
     .ops-auth-bar:nth-child(5) { height: 96%; animation-delay: .42s; background: linear-gradient(180deg, #171611, #61543d); }
     .ops-auth-feats { display: grid; gap: 10px; }
-    .ops-auth-feat { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 13px; background: rgba(255, 255, 255, .7); border: 1px solid #e9e2d6; transition: transform .22s ease, background .22s ease, box-shadow .22s ease; }
+    .ops-auth-feat { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border-radius: 14px; background: rgba(255, 255, 255, .78); border: 1px solid #e9e2d6; transition: transform .22s ease, background .22s ease, box-shadow .22s ease; }
     .ops-auth-feat:hover { transform: translateX(4px); background: #fff; box-shadow: 0 8px 22px rgba(68, 53, 27, .06); }
-    .ops-auth-feat-ico { width: 32px; height: 32px; border-radius: 9px; background: #171611; color: #e8b84b; display: grid; place-items: center; font-size: 14px; flex: 0 0 32px; }
+    .ops-auth-feat-ico { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(145deg, #221f17, #13120e); color: #e8b84b; display: flex; align-items: center; justify-content: center; flex: 0 0 38px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 4px 12px rgba(23, 21, 16, .16); }
+    .ops-auth-feat-ico svg { width: 18px; height: 18px; display: block; flex-shrink: 0; }
     .ops-auth-feat strong { display: block; font-size: 13.5px; color: #171510; margin-bottom: 2px; }
-    .ops-auth-feat span { display: block; font-size: 12.5px; color: #746d60; line-height: 1.45; }
+    .ops-auth-feat div span { display: block; font-size: 12.5px; color: #746d60; line-height: 1.45; }
     .ops-auth-card { width: 100%; max-width: 460px; margin: 0 auto; background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px); border: 1px solid #e4ddd2; border-radius: 20px; padding: 30px; box-shadow: 0 28px 70px rgba(68, 53, 27, .1); animation: opsGateRise .65s cubic-bezier(.22, 1, .36, 1) .08s both; }
     .ops-auth-eyebrow { font-size: 11px; letter-spacing: 1.8px; text-transform: uppercase; color: #9a702a; font-weight: 700; margin-bottom: 8px; }
     .ops-auth-card h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.25; color: #171510; letter-spacing: -.02em; }
@@ -308,9 +309,9 @@
           </div>
         </div>
         <div class="ops-auth-feats">
-          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">⚡</span><div><strong data-auth-t="feat1Title"></strong><span data-auth-t="feat1Desc"></span></div></div>
-          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">✳</span><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
-          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">◈</span><div><strong data-auth-t="feat3Title"></strong><span data-auth-t="feat3Desc"></span></div></div>
+          <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div><strong data-auth-t="feat1Title"></strong><span data-auth-t="feat1Desc"></span></div></div>
+          <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></div><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
+          <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg></div><div><strong data-auth-t="feat3Title"></strong><span data-auth-t="feat3Desc"></span></div></div>
         </div>
       </div>
       <div class="ops-auth-card">
