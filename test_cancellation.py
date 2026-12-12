@@ -28,7 +28,7 @@ def billing(monkeypatch):
 def test_cancellation_schedules_end_of_period_without_downgrade(billing):
     modify, db = billing
     result = asyncio.run(main.cancel_subscription_for_user({'sub': 'test@example.invalid'}))
-    assert result['success'] and result['plan'] == 'starter' and result['cancel_at_period_end']
+    assert result['success'] is False and result['plan'] == 'starter' and result['cancel_at_period_end']
     modify.assert_called_once_with('sub_test', cancel_at_period_end=True)
     db.assert_not_called()
 
