@@ -368,3 +368,105 @@ def test_public_chat_endpoint_returns_answer(monkeypatch):
     assert res.status_code == 200
     assert res.json()["answer"] == "Starter plan is $19/month."
     assert any(m["content"] == "What plans exist?" for m in captured["messages"])
+
+
+def test_admin_customers_requires_admin_and_returns_metrics(monkeypatch):
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@example.com")
+
+    users_rows = [
+        {
+            "id": 1,
+            "email": "merchant@example.com",
+            "name": "Merchant Co",
+            "plan": "growth",
+            "created_at": "2026-10-01T10:00:00Z",
+            "analyses_this_month": 4,
+            "last_analysis": "2026-12-10T12:00:00Z",
+            "is_active": True,
+            "password_hash": "secret-hash-must-not-leak",
+            "stores": [
+                {
+                    "platform": "shopify",
+                    "domain": "merchant-shop.myshopify.com",
+                    "status": "connected",
+                    "access_token": "shpat_secret_must_not_leak",
+                    "connected_at": "2026-10-02T10:00:00Z",
+                    "billing_provider": "shopify",
+                    "billing_status": "active",
+                    "billing_plan": "growth",
+                    "billing_updated_at": "2026-11-01T09:00:00Z",
+                    "scope": "read_orders,read_products",
+                }
+            ],
+        },
+        {
+            "id": 2,
+            "email": "stripeuser@example.com",
+            "name": "Stripe SaaS",
+            "plan": "starter",
+            "created_at": "2026-11-15T08:00:00Z",
+            "analyses_this_month": 1,
+            "last_analysis": None,
+            "is_active": True,
+            "stores": [],
+        },
+    ]
+
+    class _FakeAdminTable:
+        def select(self, *_args):
+            return self
+
+        def execute(self):
+            return type("Resp", (), {"data": users_rows})()
+
+    class _FakeAdminDB:
+        def table(self, name):
+            assert name == "users"
+            return _FakeAdminTable()
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeAdminDB())
+    monkeypatch.setattr(main, "_fetch_stripe_subscriptions_by_email", lambda: {
+        "stripeuser@example.com": {
+            "subscription_id": "sub_123",
+            "status": "active",
+            "plan": "starter",
+            "created_at": "2026-11-20T00:00:00Z",
+            "current_period_end": "2026-12-20T00:00:00Z",
+            "cancel_at_period_end": False,
+        }
+    })
+
+    client = TestClient(main.app)
+
+    # Non-admin receives 403
+    non_admin_token = main.create_token("merchant@example.com", "growth")
+    denied = client.get("/admin/customers", headers={"Authorization": f"Bearer {non_admin_token}"})
+    assert denied.status_code == 403
+
+    # Empty ADMIN_EMAILS rejects everyone
+    monkeypatch.setenv("ADMIN_EMAILS", "")
+    admin_token = main.create_token("founder@example.com", "scale")
+    denied_empty = client.get("/admin/customers", headers={"Authorization": f"Bearer {admin_token}"})
+    assert denied_empty.status_code == 403
+
+    # Admin gets sanitized customer list & accurate summary
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@example.com")
+    res = client.get("/admin/customers", headers={"Authorization": f"Bearer {admin_token}"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["summary"]["total_customers"] == 2
+    assert body["summary"]["paid_customers"] == 2
+    assert body["summary"]["shopify_paid"] == 1
+    assert body["summary"]["stripe_paid"] == 1
+    assert body["summary"]["connected_shops"] == 1
+    dumped = str(body)
+    assert "shpat_secret_must_not_leak" not in dumped
+    assert "secret-hash-must-not-leak" not in dumped
+
+    by_email = {c["email"]: c for c in body["customers"]}
+    assert by_email["merchant@example.com"]["billing_channel"] == "shopify"
+    assert by_email["merchant@example.com"]["purchased_at"] == "2026-11-01T09:00:00Z"
+    assert by_email["merchant@example.com"]["tenure_days"] >= 0
+    assert by_email["stripeuser@example.com"]["billing_channel"] == "stripe"
+    assert by_email["stripeuser@example.com"]["purchased_at"] == "2026-11-20T00:00:00Z"

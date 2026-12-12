@@ -12,6 +12,7 @@
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
       signedAs:'Oturumunuz açık:',continueBtn:'Panele devam et →',switchBtn:'Hesap değiştir',logoutBtn:'Çıkış yap',
       addAccountBtn:'+ Yeni hesap / şirket ekle',switchCompanyLabel:'Şirketler / Hesaplar',activeCompany:'Aktif hesap',
+      adminLink:'Yönetici Paneli →',
       noStore:'Mağaza bağlı değil',planLabel:'Plan',removeAccount:'Listeden kaldır',
       forgotOk:'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.',
       resetOk:'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.',
@@ -31,6 +32,7 @@
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
       signedAs:'Signed in as:',continueBtn:'Continue to dashboard →',switchBtn:'Switch account',logoutBtn:'Sign out',
       addAccountBtn:'+ Add account / company',switchCompanyLabel:'Companies / Accounts',activeCompany:'Active account',
+      adminLink:'Admin Panel →',
       noStore:'No store connected',planLabel:'Plan',removeAccount:'Remove',
       forgotOk:'If an account exists for that email, a password reset link has been sent.',
       resetOk:'Your password has been updated. You can now sign in.',
@@ -50,6 +52,7 @@
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
       signedAs:'Angemeldet als:',continueBtn:'Zum Dashboard →',switchBtn:'Konto wechseln',logoutBtn:'Abmelden',
       addAccountBtn:'+ Konto / Firma hinzufügen',switchCompanyLabel:'Firmen / Konten',activeCompany:'Aktives Konto',
+      adminLink:'Admin-Bereich →',
       noStore:'Kein Shop verbunden',planLabel:'Tarif',removeAccount:'Entfernen',
       forgotOk:'Wenn ein Konto zu dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.',
       resetOk:'Ihr Passwort wurde aktualisiert. Sie können sich jetzt anmelden.',
@@ -299,6 +302,17 @@
       addBtn.textContent=w.addAccountBtn;
       addBtn.onclick=openAddAccountModal;
       topWrap.append(addBtn);
+
+      if(currentUser&&currentUser.is_admin){
+        const adm=document.createElement('a');
+        adm.href='admin.html';
+        adm.className='ops-top-btn';
+        adm.style.background='#171611';
+        adm.style.color='#e8b84b';
+        adm.style.borderColor='#171611';
+        adm.textContent=w.adminLink;
+        topWrap.append(adm);
+      }
 
       const outBtn=document.createElement('button');
       outBtn.type='button';

@@ -226,6 +226,15 @@ BACKEND_PUBLIC_URL = os.environ.get("BACKEND_PUBLIC_URL", "https://ops-intellige
 FRONTEND_PUBLIC_URL = os.environ.get("FRONTEND_PUBLIC_URL", "https://opsintelligence.org").rstrip("/")
 SHOPIFY_STATE_EXPIRE_MINUTES = 10
 SHOPIFY_TOKEN_LOCK = threading.RLock()
+APP_RELEASE_VERSION = (
+    os.environ.get("OPS_APP_VERSION")
+    or os.environ.get("RAILWAY_GIT_COMMIT_SHA", "")[:7]
+    or "2026.12"
+)
+
+
+def get_admin_emails() -> set[str]:
+    return {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 
 security = HTTPBearer()
 
@@ -1658,6 +1667,7 @@ async def me(payload: dict = Depends(verify_token)):
         for store in (user.get("stores") or [])
         if isinstance(store, dict)
     ]
+    user["is_admin"] = payload["sub"].lower().strip() in get_admin_emails()
     plan = PLANS.get(user["plan"], PLANS["free"])
     return {
         "user": user,
@@ -3334,6 +3344,204 @@ async def public_assistant_chat(req: PublicChatRequest):
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Unable to reach assistant right now.")
+
+
+def require_admin(payload: dict = Depends(verify_token)) -> dict:
+    admin_emails = get_admin_emails()
+    email = (payload.get("sub") or "").lower().strip()
+    if not admin_emails or email not in admin_emails:
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return payload
+
+
+def _parse_iso_dt(value: Any) -> Optional[datetime]:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        cleaned = value.strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        return datetime.fromisoformat(cleaned)
+    except Exception:
+        return None
+
+
+def _iso_from_unix(ts: Any) -> str:
+    if not ts:
+        return ""
+    try:
+        return datetime.utcfromtimestamp(int(ts)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        return ""
+
+
+def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
+    api_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+    if not api_key:
+        return {}
+    try:
+        import stripe as stripe_sdk
+        stripe_sdk.api_key = api_key
+        subs = stripe_sdk.Subscription.list(limit=100, status="all", expand=["data.customer"])
+        by_email: dict[str, dict] = {}
+        for sub in getattr(subs, "data", []) or []:
+            cust = getattr(sub, "customer", None)
+            email = (getattr(cust, "email", None) or "").lower().strip() if cust and not isinstance(cust, str) else ""
+            if not email:
+                continue
+            status = getattr(sub, "status", "") or ""
+            created = getattr(sub, "created", None)
+            existing = by_email.get(email)
+            # Prefer active/trialing subscription, then latest created
+            priority = {"active": 3, "trialing": 2, "past_due": 1}.get(status, 0)
+            prev_priority = {"active": 3, "trialing": 2, "past_due": 1}.get((existing or {}).get("status", ""), -1)
+            if priority > prev_priority or (priority == prev_priority and (created or 0) > ((existing or {}).get("created_ts") or 0)):
+                items_data = getattr(getattr(sub, "items", None), "data", []) or []
+                price_id = getattr(getattr(items_data[0], "price", None), "id", "") if items_data else ""
+                by_email[email] = {
+                    "subscription_id": getattr(sub, "id", ""),
+                    "status": status,
+                    "plan": plan_from_price_id(price_id),
+                    "created_ts": created,
+                    "created_at": _iso_from_unix(created),
+                    "current_period_end": _iso_from_unix(getattr(sub, "current_period_end", None)),
+                    "cancel_at_period_end": bool(getattr(sub, "cancel_at_period_end", False)),
+                }
+        return by_email
+    except Exception as exc:
+        logger.warning("Admin Stripe lookup skipped: %s", type(exc).__name__)
+        return {}
+
+
+@app.get("/admin/customers")
+async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
+    db = get_supabase()
+    res = db.table("users").select(
+        "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active"
+    ).execute()
+    rows = res.data or []
+    stripe_map = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
+    now = datetime.utcnow()
+
+    customers = []
+    paid_count = 0
+    stripe_paid = 0
+    shopify_paid = 0
+    connected_shops = 0
+    total_analyses = 0
+
+    for row in rows:
+        email = (row.get("email") or "").lower().strip()
+        raw_stores = row.get("stores") if isinstance(row.get("stores"), list) else []
+        safe_stores = []
+        for s in raw_stores:
+            if not isinstance(s, dict):
+                continue
+            item = public_store(s)
+            item["billing_plan"] = s.get("billing_plan", "")
+            item["billing_status"] = s.get("billing_status", "")
+            item["billing_provider"] = s.get("billing_provider", "")
+            item["billing_updated_at"] = s.get("billing_updated_at", "")
+            item["connected_at"] = s.get("connected_at", "")
+            item["api_version"] = s.get("api_version") or SHOPIFY_API_VERSION
+            safe_stores.append(item)
+
+        connected = [s for s in safe_stores if s.get("platform") == "shopify" and s.get("status") == "connected"]
+        connected_shops += len(connected)
+        active_shopify = next(
+            (s for s in connected if s.get("billing_provider") == "shopify" and s.get("billing_status") == "active" and s.get("billing_plan") in PAID_PLANS),
+            None,
+        )
+        stripe_sub = stripe_map.get(email)
+
+        effective_plan = normalize_plan_key(row.get("plan", "free"))
+        billing_channel = "free"
+        billing_status = "free"
+        purchased_at = ""
+        current_period_end = ""
+        cancel_at_period_end = False
+
+        if active_shopify:
+            effective_plan = normalize_plan_key(active_shopify.get("billing_plan", effective_plan))
+            billing_channel = "shopify"
+            billing_status = active_shopify.get("billing_status", "active")
+            purchased_at = active_shopify.get("billing_updated_at") or active_shopify.get("connected_at") or ""
+        elif stripe_sub and stripe_sub.get("status") in ("active", "trialing", "past_due"):
+            if stripe_sub.get("plan") in PAID_PLANS:
+                effective_plan = stripe_sub["plan"]
+            billing_channel = "stripe"
+            cancel_at_period_end = stripe_sub.get("cancel_at_period_end", False)
+            billing_status = "canceling" if cancel_at_period_end else stripe_sub.get("status", "active")
+            purchased_at = stripe_sub.get("created_at", "")
+            current_period_end = stripe_sub.get("current_period_end", "")
+        elif effective_plan in PAID_PLANS:
+            billing_channel = "stripe"
+            billing_status = "active"
+        elif stripe_sub:
+            billing_channel = "stripe"
+            billing_status = stripe_sub.get("status", "canceled")
+            purchased_at = stripe_sub.get("created_at", "")
+
+        if effective_plan in PAID_PLANS:
+            paid_count += 1
+            if billing_channel == "shopify":
+                shopify_paid += 1
+            else:
+                stripe_paid += 1
+
+        created_dt = _parse_iso_dt(row.get("created_at"))
+        created_naive = created_dt.replace(tzinfo=None) if created_dt else None
+        tenure_days = max(0, (now - created_naive).days) if created_naive else None
+
+        purchased_dt = _parse_iso_dt(purchased_at)
+        purchased_naive = purchased_dt.replace(tzinfo=None) if purchased_dt else None
+        subscription_age_days = max(0, (now - purchased_naive).days) if purchased_naive else None
+
+        analyses_count = int(row.get("analyses_this_month") or 0)
+        total_analyses += analyses_count
+
+        if connected:
+            api_ver = connected[0].get("api_version") or SHOPIFY_API_VERSION
+            version_label = f"Shopify App ({api_ver}) · {APP_RELEASE_VERSION}"
+        else:
+            version_label = f"Web SaaS · {APP_RELEASE_VERSION}"
+
+        customers.append({
+            "id": row.get("id"),
+            "name": row.get("name") or "",
+            "email": row.get("email") or "",
+            "is_active": bool(row.get("is_active", True)),
+            "plan": effective_plan,
+            "billing_channel": billing_channel,
+            "billing_status": billing_status,
+            "purchased_at": purchased_at,
+            "subscription_age_days": subscription_age_days,
+            "current_period_end": current_period_end,
+            "cancel_at_period_end": cancel_at_period_end,
+            "created_at": row.get("created_at") or "",
+            "tenure_days": tenure_days,
+            "analyses_this_month": analyses_count,
+            "last_analysis": row.get("last_analysis") or "",
+            "version_label": version_label,
+            "shopify_api_version": (connected[0].get("api_version") if connected else ""),
+            "stores": safe_stores,
+        })
+
+    customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
+    return {
+        "admin": admin_payload["sub"],
+        "summary": {
+            "total_customers": len(customers),
+            "paid_customers": paid_count,
+            "stripe_paid": stripe_paid,
+            "shopify_paid": shopify_paid,
+            "connected_shops": connected_shops,
+            "total_analyses_this_month": total_analyses,
+            "current_app_version": APP_RELEASE_VERSION,
+            "shopify_api_version": SHOPIFY_API_VERSION,
+        },
+        "customers": customers,
+    }
 
 
 # ─────────────────────────────────────────────

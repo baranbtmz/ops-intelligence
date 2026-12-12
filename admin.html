@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OPS Intelligence | Yönetici Paneli</title>
+  <link rel="icon" type="image/png" href="/ops-logo.png">
+  <style>
+    :root{--cream:#fbfaf7;--sand:#f4f1eb;--ink:#171510;--ink2:#171611;--muted:#746d60;--line:#e4ddd2;--gold:#c9963a;--gold2:#e8b84b;--green:#2f6b3e;--err:#a02f2f}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--cream);color:var(--ink);font-family:system-ui,-apple-system,'DM Sans',sans-serif;font-size:14px}
+    a{color:inherit;text-decoration:none}
+    button,input,select{font:inherit}
+    .top{background:#fff;border-bottom:1px solid var(--line);padding:14px 5%;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{display:block;width:108px;height:38px;background:#fff url(/ops-logo.png) center center / 175% auto no-repeat;border-radius:6px;border:1px solid #ece4d6}
+    .badge-admin{background:#171611;color:#e8b84b;padding:5px 10px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+    .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .btn{border:1px solid #dcd3c4;background:#fff;color:var(--ink);border-radius:8px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
+    .btn:hover{background:#f8f5ef}
+    .btn.dark{background:#171611;color:#fff;border-color:#171611}
+    .btn.gold{background:var(--gold2);color:var(--ink);border-color:var(--gold2)}
+    .btn.danger{color:var(--err);border-color:#ebd3cf;background:#fdf7f6}
+    .wrap{max-width:1360px;margin:0 auto;padding:28px 5% 60px}
+    .login-card{max-width:430px;margin:60px auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;box-shadow:0 24px 60px #44351b14}
+    .login-card h1{margin:6px 0 8px;font-size:24px}
+    .eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#9a702a;font-weight:700}
+    .muted{color:var(--muted);line-height:1.5}
+    .login-card label{display:block;margin:12px 0 6px;font-size:13px;font-weight:600}
+    .login-card input{width:100%;padding:11px 12px;border:1px solid #d7d1c7;border-radius:9px}
+    .login-card .btn{width:100%;margin-top:16px;padding:12px}
+    .msg{margin-top:12px;font-size:13px;color:var(--err);min-height:1.2em}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+    .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 6px 20px #44351b08}
+    .kpi span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:700}
+    .kpi strong{display:block;font-size:28px;margin-top:8px;letter-spacing:-.02em}
+    .kpi small{display:block;margin-top:4px;color:var(--muted);font-size:12px}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
+    .filters{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+    .filters input{min-width:240px;flex:1;max-width:340px;padding:9px 12px;border:1px solid #d7d1c7;border-radius:8px;background:#fff}
+    .filters select{padding:9px 12px;border:1px solid #d7d1c7;border-radius:8px;background:#fff}
+    .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 8px 28px #44351b09}
+    .table-wrap{overflow-x:auto}
+    table{width:100%;min-width:980px;border-collapse:collapse;text-align:left}
+    th{background:#f8f6f1;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#82745e;padding:13px 14px;border-bottom:1px solid var(--line)}
+    td{padding:14px;border-bottom:1px solid #f0ebe1;vertical-align:top;font-size:13px;line-height:1.45}
+    tr:last-child td{border-bottom:0}
+    .pill{display:inline-block;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700}
+    .pill.paid{background:#e8f5eb;color:var(--green)}
+    .pill.free{background:#f2eee6;color:#726859}
+    .pill.warn{background:#fdf3dc;color:#8c6318}
+    .pill.shopify{background:#eaf4ee;color:#1b683b}
+    .pill.stripe{background:#eef1ff;color:#2f47a8}
+    [hidden]{display:none!important}
+    @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:520px){.kpis{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <a href="index.html" aria-label="OPS Intelligence"><span class="logo"></span></a>
+      <span class="badge-admin">Yönetici Paneli</span>
+    </div>
+    <div class="top-actions">
+      <a class="btn" href="app.html">← Müşteri Paneli</a>
+      <button class="btn" id="btn-refresh" hidden>↻ Yenile</button>
+      <button class="btn gold" id="btn-csv" hidden>CSV İndir</button>
+      <button class="btn danger" id="btn-logout" hidden>Çıkış yap</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="login-card" id="admin-auth">
+      <div class="eyebrow">OPS Founder Control</div>
+      <h1>Yönetici Girişi</h1>
+      <p class="muted" id="admin-auth-desc">Tüm müşterileri, satın alma tarihlerini, kullanım sürelerini ve sürüm bilgilerini görmek için yetkili yönetici hesabınızla giriş yapın.</p>
+      <form id="admin-login-form">
+        <label for="adm-email">Yönetici E-posta</label>
+        <input id="adm-email" type="email" required autocomplete="email" placeholder="baranbtmz@icloud.com">
+        <label for="adm-pass">Şifre</label>
+        <input id="adm-pass" type="password" required autocomplete="current-password" minlength="6">
+        <button class="btn dark" type="submit" id="adm-submit">Yönetici Paneline Gir →</button>
+      </form>
+      <p class="msg" id="adm-msg" role="alert"></p>
+      <button class="btn danger" id="adm-switch" style="width:100%;margin-top:8px" hidden>Farklı Hesapla Giriş Yap</button>
+    </section>
+
+    <section id="admin-view" hidden>
+      <div class="kpis">
+        <div class="kpi"><span>Toplam Müşteri</span><strong id="k-total">—</strong><small id="k-admin-mail"></small></div>
+        <div class="kpi"><span>Ücretli Abone</span><strong id="k-paid">—</strong><small id="k-split"></small></div>
+        <div class="kpi"><span>Bağlı Shopify Mağazası</span><strong id="k-shops">—</strong><small id="k-analyses"></small></div>
+        <div class="kpi"><span>Aktif Uygulama Sürümü</span><strong id="k-ver">—</strong><small id="k-api-ver"></small></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="filters">
+          <input id="f-search" type="search" placeholder="İsim, e-posta veya *.myshopify.com ara…">
+          <select id="f-channel">
+            <option value="all">Tüm Kanallar</option>
+            <option value="shopify">Shopify</option>
+            <option value="stripe">Stripe</option>
+            <option value="free">Ücretsiz</option>
+          </select>
+        </div>
+        <div class="muted" id="row-count"></div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Müşteri / Şirket</th>
+                <th>Plan & Kanal</th>
+                <th>Satın Alma & Kullanım Süresi</th>
+                <th>Sürüm Bilgisi</th>
+                <th>Bağlı Mağaza (Shopify)</th>
+                <th>Son Kullanım</th>
+              </tr>
+            </thead>
+            <tbody id="cust-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = 'https://ops-intelligence-production.up.railway.app';
+    const sessionKey = 'ops_account_session', localKey = 'ops_token';
+    let token = sessionStorage.getItem(sessionKey) || localStorage.getItem(localKey) || '';
+    let customers = [];
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmtDate = iso => {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? esc(iso) : d.toLocaleDateString('tr-TR', {year:'numeric',month:'short',day:'numeric'});
+    };
+    const fmtDuration = days => {
+      if (days === null || days === undefined) return '—';
+      if (days < 1) return 'Bugün (0 gün)';
+      if (days < 30) return `${days} gün`;
+      const months = Math.floor(days / 30);
+      const rem = days % 30;
+      return rem ? `${months} ay ${rem} gün (${days}g)` : `${months} ay (${days}g)`;
+    };
+
+    function showAuth(message, showSwitchBtn) {
+      document.getElementById('admin-auth').hidden = false;
+      document.getElementById('admin-view').hidden = true;
+      document.getElementById('btn-refresh').hidden = true;
+      document.getElementById('btn-csv').hidden = true;
+      document.getElementById('btn-logout').hidden = true;
+      document.getElementById('adm-msg').textContent = message || '';
+      document.getElementById('adm-switch').hidden = !showSwitchBtn;
+    }
+
+    function showDashboard(data) {
+      document.getElementById('admin-auth').hidden = true;
+      document.getElementById('admin-view').hidden = false;
+      document.getElementById('btn-refresh').hidden = false;
+      document.getElementById('btn-csv').hidden = false;
+      document.getElementById('btn-logout').hidden = false;
+
+      const s = data.summary || {};
+      document.getElementById('k-total').textContent = s.total_customers ?? 0;
+      document.getElementById('k-admin-mail').textContent = `Yetkili: ${data.admin || ''}`;
+      document.getElementById('k-paid').textContent = s.paid_customers ?? 0;
+      document.getElementById('k-split').textContent = `Shopify: ${s.shopify_paid ?? 0} · Stripe: ${s.stripe_paid ?? 0}`;
+      document.getElementById('k-shops').textContent = s.connected_shops ?? 0;
+      document.getElementById('k-analyses').textContent = `Bu ayki analiz: ${s.total_analyses_this_month ?? 0}`;
+      document.getElementById('k-ver').textContent = s.current_app_version || '2026.12';
+      document.getElementById('k-api-ver').textContent = `Shopify API: ${s.shopify_api_version || '2026-01'}`;
+
+      customers = Array.isArray(data.customers) ? data.customers : [];
+      renderTable();
+    }
+
+    function renderTable() {
+      const q = (document.getElementById('f-search').value || '').trim().toLowerCase();
+      const ch = document.getElementById('f-channel').value;
+      const filtered = customers.filter(c => {
+        if (ch !== 'all' && c.billing_channel !== ch) return false;
+        if (!q) return true;
+        const storesText = (c.stores || []).map(s => s.domain || '').join(' ').toLowerCase();
+        return (c.name || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q) || storesText.includes(q);
+      });
+
+      document.getElementById('row-count').textContent = `${filtered.length} / ${customers.length} müşteri`;
+      const tbody = document.getElementById('cust-rows');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Eşleşen müşteri bulunamadı.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(c => {
+        const planClass = c.plan && c.plan !== 'free' ? (c.cancel_at_period_end ? 'warn' : 'paid') : 'free';
+        const chLabel = c.billing_channel === 'shopify' ? '<span class="pill shopify">Shopify</span>'
+          : c.billing_channel === 'stripe' ? '<span class="pill stripe">Stripe</span>'
+          : '<span class="pill free">Ücretsiz</span>';
+        const storeHtml = (c.stores || []).length
+          ? c.stores.map(s => `<div><strong>${esc(s.domain)}</strong><div class="muted">${esc(s.status || '')}${s.billing_plan ? ' · ' + esc(s.billing_plan) : ''}</div></div>`).join('')
+          : '<span class="muted">Mağaza yok</span>';
+        const purchaseLine = c.purchased_at
+          ? `<strong>Satın alma:</strong> ${fmtDate(c.purchased_at)}<div class="muted">Abonelik süresi: ${fmtDuration(c.subscription_age_days)}</div>`
+          : `<span class="muted">Ücretli satın alma yok</span>`;
+        const regLine = `<div class="muted">Kayıt: ${fmtDate(c.created_at)} (${fmtDuration(c.tenure_days)})</div>`;
+        const renewLine = c.current_period_end ? `<div class="muted">${c.cancel_at_period_end ? 'Bitiş' : 'Yenileme'}: ${fmtDate(c.current_period_end)}</div>` : '';
+
+        return `<tr>
+          <td><strong>${esc(c.name || '—')}</strong><div class="muted">${esc(c.email)}</div><div>${c.is_active ? '' : '<span class="pill warn">Pasif</span>'}</div></td>
+          <td><span class="pill ${planClass}">${esc((c.plan || 'free').toUpperCase())}</span> ${chLabel}<div class="muted" style="margin-top:4px">${esc(c.billing_status || '')}</div>${renewLine}</td>
+          <td>${purchaseLine}${regLine}</td>
+          <td><strong>${esc(c.version_label || '—')}</strong></td>
+          <td>${storeHtml}</td>
+          <td><strong>${esc(c.analyses_this_month ?? 0)} analiz</strong><div class="muted">Son: ${fmtDate(c.last_analysis)}</div></td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function loadAdminData() {
+      if (!token) { showAuth('', false); return; }
+      try {
+        const res = await fetch(API + '/admin/customers', {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          token = '';
+          sessionStorage.removeItem(sessionKey);
+          localStorage.removeItem(localKey);
+          showAuth('Oturum süresi doldu, lütfen yeniden giriş yapın.', false);
+          return;
+        }
+        if (res.status === 403) {
+          showAuth('Bu hesap yönetici yetkisine sahip değil (ADMIN_EMAILS). Yetkili yönetici hesabıyla giriş yapın.', true);
+          return;
+        }
+        if (!res.ok) throw new Error(data.detail || 'Veriler alınamadı.');
+        showDashboard(data);
+      } catch (err) {
+        showAuth(err.message || 'Sunucuya erişilemedi.', Boolean(token));
+      }
+    }
+
+    function logoutAdmin() {
+      token = '';
+      sessionStorage.removeItem(sessionKey);
+      localStorage.removeItem(localKey);
+      showAuth('', false);
+    }
+
+    document.getElementById('admin-login-form').onsubmit = async e => {
+      e.preventDefault();
+      const btn = document.getElementById('adm-submit');
+      const msg = document.getElementById('adm-msg');
+      msg.textContent = '';
+      btn.disabled = true;
+      try {
+        const email = document.getElementById('adm-email').value.trim();
+        const password = document.getElementById('adm-pass').value;
+        const r = await fetch(API + '/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.token) throw new Error(d.detail || 'E-posta veya şifre hatalı.');
+        token = d.token;
+        sessionStorage.setItem(sessionKey, token);
+        localStorage.setItem(localKey, token);
+        document.getElementById('adm-pass').value = '';
+        await loadAdminData();
+      } catch (err) {
+        msg.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    document.getElementById('btn-refresh').onclick = loadAdminData;
+    document.getElementById('btn-logout').onclick = logoutAdmin;
+    document.getElementById('adm-switch').onclick = logoutAdmin;
+    document.getElementById('f-search').oninput = renderTable;
+    document.getElementById('f-channel').onchange = renderTable;
+    document.getElementById('btn-csv').onclick = () => {
+      const headers = ['Ad', 'Email', 'Plan', 'Kanal', 'Durum', 'SatinAlma', 'AbonelikGun', 'KayitTarihi', 'KullanimGun', 'Surum', 'Magaza', 'AnalizSayisi', 'SonAnaliz'];
+      const rows = customers.map(c => [
+        c.name, c.email, c.plan, c.billing_channel, c.billing_status, c.purchased_at,
+        c.subscription_age_days ?? '', c.created_at, c.tenure_days ?? '', c.version_label,
+        (c.stores || []).map(s => s.domain).join(';'), c.analyses_this_month ?? 0, c.last_analysis
+      ].map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(','));
+      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ops-customers-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    };
+
+    loadAdminData();
+  </script>
+</body>
+</html>
