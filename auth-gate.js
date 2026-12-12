@@ -1,16 +1,18 @@
 (()=>{
   const api='https://ops-intelligence-production.up.railway.app';
-  const sessionKey='ops_account_session',localKey='ops_token';
+  const sessionKey='ops_account_session',localKey='ops_token',savedKey='ops_saved_accounts';
   const words={
     tr:{
       back:'← Ana sayfa',eyebrow:'OPS Hesabı',title:'Panele devam etmek için oturum açın',
       sub:'Hesabınıza giriş yapın, yeni bir hesap oluşturun veya şifrenizi sıfırlayın.',
       login:'Giriş yap',register:'Hesap oluştur',forgot:'Şifremi unuttum',
       resetTitle:'Yeni şifre belirle',resetSub:'Hesabınız için yeni bir şifre girin.',
-      name:'Adınız',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 6 karakter)',confirmPass:'Yeni şifre (tekrar)',
+      name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 6 karakter)',confirmPass:'Yeni şifre (tekrar)',
       forgotLink:'Şifremi unuttum?',loginBtn:'Giriş yap →',registerBtn:'Hesap oluştur →',forgotBtn:'Sıfırlama bağlantısı gönder',
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
       signedAs:'Oturumunuz açık:',continueBtn:'Panele devam et →',switchBtn:'Hesap değiştir',logoutBtn:'Çıkış yap',
+      addAccountBtn:'+ Yeni hesap / şirket ekle',switchCompanyLabel:'Şirketler / Hesaplar',activeCompany:'Aktif hesap',
+      noStore:'Mağaza bağlı değil',planLabel:'Plan',removeAccount:'Listeden kaldır',
       forgotOk:'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.',
       resetOk:'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.',
       badLogin:'E-posta veya şifre hatalı.',exists:'Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.',
@@ -24,10 +26,12 @@
       sub:'Sign in to your account, create a new account, or reset your password.',
       login:'Sign in',register:'Create account',forgot:'Forgot password',
       resetTitle:'Set a new password',resetSub:'Choose a new password for your account.',
-      name:'Your name',email:'Email',password:'Password',newPass:'New password (at least 6 characters)',confirmPass:'Confirm password',
+      name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (at least 6 characters)',confirmPass:'Confirm password',
       forgotLink:'Forgot password?',loginBtn:'Sign in →',registerBtn:'Create account →',forgotBtn:'Send reset link',
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
       signedAs:'Signed in as:',continueBtn:'Continue to dashboard →',switchBtn:'Switch account',logoutBtn:'Sign out',
+      addAccountBtn:'+ Add account / company',switchCompanyLabel:'Companies / Accounts',activeCompany:'Active account',
+      noStore:'No store connected',planLabel:'Plan',removeAccount:'Remove',
       forgotOk:'If an account exists for that email, a password reset link has been sent.',
       resetOk:'Your password has been updated. You can now sign in.',
       badLogin:'Incorrect email or password.',exists:'This email is already registered. Try signing in.',
@@ -41,10 +45,12 @@
       sub:'Melden Sie sich an, erstellen Sie ein neues Konto oder setzen Sie Ihr Passwort zurück.',
       login:'Anmelden',register:'Konto erstellen',forgot:'Passwort vergessen',
       resetTitle:'Neues Passwort festlegen',resetSub:'Wählen Sie ein neues Passwort für Ihr Konto.',
-      name:'Ihr Name',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 6 Zeichen)',confirmPass:'Passwort bestätigen',
+      name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 6 Zeichen)',confirmPass:'Passwort bestätigen',
       forgotLink:'Passwort vergessen?',loginBtn:'Anmelden →',registerBtn:'Konto erstellen →',forgotBtn:'Link senden',
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
       signedAs:'Angemeldet als:',continueBtn:'Zum Dashboard →',switchBtn:'Konto wechseln',logoutBtn:'Abmelden',
+      addAccountBtn:'+ Konto / Firma hinzufügen',switchCompanyLabel:'Firmen / Konten',activeCompany:'Aktives Konto',
+      noStore:'Kein Shop verbunden',planLabel:'Tarif',removeAccount:'Entfernen',
       forgotOk:'Wenn ein Konto zu dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.',
       resetOk:'Ihr Passwort wurde aktualisiert. Sie können sich jetzt anmelden.',
       badLogin:'E-Mail oder Passwort ist falsch.',exists:'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.',
@@ -75,6 +81,40 @@
   let currentUser=null;
   let activeTab=requestedAuth==='register'?'register':requestedAuth==='forgot'?'forgot':requestedAuth==='reset'?'reset':'login';
   let busy=false;
+
+  function loadSavedAccounts(){
+    try{
+      const arr=JSON.parse(localStorage.getItem(savedKey)||'[]');
+      return Array.isArray(arr)?arr.filter(x=>x&&x.email&&x.token):[];
+    }catch{return [];}
+  }
+  function persistSavedAccounts(arr){
+    try{localStorage.setItem(savedKey,JSON.stringify(arr.slice(0,8)));}catch{}
+  }
+  function saveCurrentAccount(user,tok){
+    if(!user||!user.email||!tok)return;
+    const storeDomain=Array.isArray(user.stores)&&user.stores.length?(user.stores.find(s=>s.status==='connected')?.domain||user.stores[0].domain||''):'';
+    const nextEntry={
+      email:user.email,
+      name:user.name||user.email.split('@')[0],
+      plan:user.plan||'free',
+      store:storeDomain,
+      token:tok
+    };
+    const list=loadSavedAccounts().filter(x=>x.email!==user.email);
+    list.unshift(nextEntry);
+    persistSavedAccounts(list);
+  }
+  function removeSavedAccount(email){
+    const list=loadSavedAccounts().filter(x=>x.email!==email);
+    persistSavedAccounts(list);
+    if(currentUser&&currentUser.email===email){
+      if(list.length){switchToAccount(list[0].email);}
+      else{signOut(true);}
+    }else{
+      renderWorkspaceControls();
+    }
+  }
 
   const style=document.createElement('style');
   style.textContent=`
@@ -115,8 +155,29 @@
     .ops-auth-msg.ok { color: #2f6b3e; }
     .ops-auth-legal { margin-top: 18px; font-size: 12px; color: #8a8071; line-height: 1.5; }
     .ops-auth-legal a { color: #745524; text-decoration: underline; }
-    .ops-top-logout { border: 1px solid #e0d8cc; background: #fff; color: #3e382d; border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .ops-top-logout:hover { background: #f8f5ef; }
+    .ops-top-acct-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ops-top-select { width: auto; max-width: 190px; border: 1px solid #e0d8cc; background: #fff; border-radius: 7px; padding: 7px 9px; font-size: 12px; font-weight: 600; color: #2c2a25; }
+    .ops-top-btn { border: 1px solid #e0d8cc; background: #fff; color: #3e382d; border-radius: 7px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .ops-top-btn:hover { background: #f8f5ef; }
+    .ops-top-btn.danger { color: #8c2d2d; border-color: #ebd3cf; background: #fdf7f6; }
+    .ops-top-btn.danger:hover { background: #faecea; }
+    .ops-side-acct { margin: 18px 8px 0; padding: 12px; border-radius: 11px; background: #222019; border: 1px solid #3c3629; font-size: 12px; color: #ded8cb; }
+    .ops-side-acct-label { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: #b8a98c; margin-bottom: 6px; font-weight: 700; }
+    .ops-side-acct-name { font-weight: 700; color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ops-side-acct-sub { font-size: 11px; color: #c5b696; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .ops-side-acct-list { display: grid; gap: 5px; margin-top: 10px; }
+    .ops-side-acct-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #171611; border: 1px solid #352f23; border-radius: 7px; padding: 6px 8px; }
+    .ops-side-acct-item.active { border-color: #d3a64c; background: #2d261a; }
+    .ops-side-acct-pick { background: none; border: 0; color: #ded8cb; font-size: 11px; font-weight: 600; text-align: left; padding: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    .ops-side-acct-del { background: none; border: 0; color: #9a8d76; font-size: 13px; line-height: 1; padding: 0 3px; cursor: pointer; }
+    .ops-side-acct-del:hover { color: #f08a82; }
+    .ops-side-acct-actions { display: grid; gap: 6px; margin-top: 10px; }
+    .ops-side-acct-actions button { width: 100%; border-radius: 7px; padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .ops-side-add { border: 1px solid #594b31; background: #2f281c; color: #f2cf80; }
+    .ops-side-add:hover { background: #3c3323; }
+    .ops-side-logout { border: 1px solid #493933; background: transparent; color: #f0c2bc; }
+    .ops-side-logout:hover { background: #3a2320; color: #fff; }
+    @media(max-width: 700px) { .ops-side-acct { display: none; } .ops-top-select { max-width: 130px; } }
     @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } .ops-auth-tabs { grid-template-columns: 1fr; } }
   `;
   document.head.append(style);
@@ -181,20 +242,137 @@
   `;
   document.body.prepend(gate);
 
-  let logoutBtn=null;
-  function ensureTopLogout(){
+  let topWrap=null,sideAcctBox=null;
+  function openAddAccountModal(){
+    const banner=document.getElementById('ops-auth-session');
+    if(banner&&currentUser){banner.hidden=false;}
+    setTab('login');
+    lockDashboard();
+  }
+
+  async function switchToAccount(email){
+    const saved=loadSavedAccounts().find(x=>x.email===email);
+    if(!saved)return;
+    token=saved.token;
+    sessionStorage.setItem(sessionKey,token);
+    localStorage.setItem(localKey,token);
+    await verifySession(false);
+  }
+
+  function renderWorkspaceControls(){
+    const w=lang();
+    const accounts=loadSavedAccounts();
     const topRight=document.querySelector('header.top .topright');
-    if(!topRight)return;
-    if(!logoutBtn){
-      logoutBtn=document.createElement('button');
-      logoutBtn.type='button';
-      logoutBtn.className='ops-top-logout';
-      logoutBtn.onclick=signOut;
-      const avatar=topRight.querySelector('.avatar');
-      if(avatar)topRight.insertBefore(logoutBtn,avatar);
-      else topRight.append(logoutBtn);
+    if(topRight){
+      if(!topWrap){
+        topWrap=document.createElement('div');
+        topWrap.className='ops-top-acct-wrap';
+        const avatar=topRight.querySelector('.avatar');
+        if(avatar)topRight.insertBefore(topWrap,avatar);
+        else topRight.append(topWrap);
+      }
+      topWrap.replaceChildren();
+      if(accounts.length){
+        const sel=document.createElement('select');
+        sel.className='ops-top-select';
+        sel.setAttribute('aria-label',w.switchCompanyLabel);
+        for(const acc of accounts){
+          const opt=document.createElement('option');
+          opt.value=acc.email;
+          opt.textContent=acc.store?(acc.name+' · '+acc.store):(acc.name+' · '+acc.email);
+          if(currentUser&&currentUser.email===acc.email)opt.selected=true;
+          sel.append(opt);
+        }
+        const addOpt=document.createElement('option');
+        addOpt.value='__add__';
+        addOpt.textContent=w.addAccountBtn;
+        sel.append(addOpt);
+        sel.onchange=()=>{
+          if(sel.value==='__add__'){openAddAccountModal();}
+          else{switchToAccount(sel.value);}
+        };
+        topWrap.append(sel);
+      }
+      const addBtn=document.createElement('button');
+      addBtn.type='button';
+      addBtn.className='ops-top-btn';
+      addBtn.textContent=w.addAccountBtn;
+      addBtn.onclick=openAddAccountModal;
+      topWrap.append(addBtn);
+
+      const outBtn=document.createElement('button');
+      outBtn.type='button';
+      outBtn.className='ops-top-btn danger';
+      outBtn.textContent=w.logoutBtn;
+      outBtn.onclick=()=>signOut(true);
+      topWrap.append(outBtn);
     }
-    logoutBtn.textContent=lang().logoutBtn;
+
+    const sideBottom=document.querySelector('aside .side-bottom');
+    const aside=document.querySelector('aside');
+    if(aside&&sideBottom){
+      if(!sideAcctBox){
+        sideAcctBox=document.createElement('div');
+        sideAcctBox.className='ops-side-acct';
+        aside.insertBefore(sideAcctBox,sideBottom);
+      }
+      sideAcctBox.replaceChildren();
+      const lbl=document.createElement('div');
+      lbl.className='ops-side-acct-label';
+      lbl.textContent=w.switchCompanyLabel;
+      sideAcctBox.append(lbl);
+
+      if(currentUser){
+        const nameEl=document.createElement('div');
+        nameEl.className='ops-side-acct-name';
+        nameEl.textContent=currentUser.name||currentUser.email||'';
+        const activeSaved=accounts.find(x=>x.email===currentUser.email);
+        const subEl=document.createElement('div');
+        subEl.className='ops-side-acct-sub';
+        const storeTxt=(activeSaved&&activeSaved.store)||w.noStore;
+        subEl.textContent=`${currentUser.email} · ${w.planLabel}: ${currentUser.plan||'free'} · ${storeTxt}`;
+        sideAcctBox.append(nameEl,subEl);
+      }
+
+      if(accounts.length){
+        const listEl=document.createElement('div');
+        listEl.className='ops-side-acct-list';
+        for(const acc of accounts){
+          const row=document.createElement('div');
+          row.className='ops-side-acct-item'+(currentUser&&currentUser.email===acc.email?' active':'');
+          const pick=document.createElement('button');
+          pick.type='button';
+          pick.className='ops-side-acct-pick';
+          pick.textContent=acc.store?`${acc.name} (${acc.store})`:acc.email;
+          pick.title=acc.email;
+          pick.onclick=()=>switchToAccount(acc.email);
+          const del=document.createElement('button');
+          del.type='button';
+          del.className='ops-side-acct-del';
+          del.textContent='×';
+          del.title=w.removeAccount;
+          del.onclick=()=>removeSavedAccount(acc.email);
+          row.append(pick,del);
+          listEl.append(row);
+        }
+        sideAcctBox.append(listEl);
+      }
+
+      const actions=document.createElement('div');
+      actions.className='ops-side-acct-actions';
+      const addSide=document.createElement('button');
+      addSide.type='button';
+      addSide.className='ops-side-add';
+      addSide.textContent=w.addAccountBtn;
+      addSide.onclick=openAddAccountModal;
+      const outSide=document.createElement('button');
+      outSide.type='button';
+      outSide.className='ops-side-logout';
+      outSide.textContent=w.logoutBtn;
+      outSide.onclick=()=>signOut(true);
+      actions.append(addSide,outSide);
+      sideAcctBox.append(actions);
+    }
   }
 
   function renderText(){
@@ -208,7 +386,7 @@
     if(currentUser){
       gate.querySelector('.ops-auth-session-text').innerHTML=`${w.signedAs} <strong>${escHtml(currentUser.email||'')}</strong>`;
     }
-    ensureTopLogout();
+    renderWorkspaceControls();
   }
 
   function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -236,13 +414,17 @@
 
   function unlockDashboard(user){
     currentUser=user||currentUser;
+    saveCurrentAccount(currentUser,token);
+    if(typeof window.opsSetAccountStorageKey==='function'&&currentUser&&currentUser.email){
+      window.opsSetAccountStorageKey('ops-items:'+currentUser.email);
+    }
     document.documentElement.classList.remove('ops-auth-locked');
     gate.hidden=true;
     const avatar=document.querySelector('header.top .avatar');
     if(avatar&&currentUser){
       avatar.textContent=((currentUser.name||currentUser.email||'O').trim()[0]||'O').toUpperCase();
     }
-    ensureTopLogout();
+    renderWorkspaceControls();
     if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
   }
@@ -253,7 +435,10 @@
     renderText();
   }
 
-  function signOut(){
+  function signOut(clearAllToken){
+    if(clearAllToken&&currentUser&&currentUser.email){
+      persistSavedAccounts(loadSavedAccounts().filter(x=>x.email!==currentUser.email));
+    }
     token='';currentUser=null;
     sessionStorage.removeItem(sessionKey);
     localStorage.removeItem(localKey);
@@ -294,6 +479,7 @@
         return;
       }
       currentUser=data.user;
+      saveCurrentAccount(currentUser,token);
       if(showBannerOnly){
         document.getElementById('ops-auth-session').hidden=false;
         lockDashboard();
@@ -312,7 +498,7 @@
     setTab('login');
   };
   document.getElementById('ops-auth-cont').onclick=()=>unlockDashboard(currentUser);
-  document.getElementById('ops-auth-switch').onclick=signOut;
+  document.getElementById('ops-auth-switch').onclick=()=>signOut(false);
 
   document.getElementById('ops-form-login').onsubmit=async e=>{
     e.preventDefault();if(busy)return;
