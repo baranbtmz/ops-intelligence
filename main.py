@@ -1376,7 +1376,7 @@ def build_report_from_upload(df: pd.DataFrame, platform: str, filename: str) -> 
 
 PLANS = {
     "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
-    "starter": {"name": "Starter",  "price": 29, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
+    "starter": {"name": "Starter",  "price": 19, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
     "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
     "growth":  {"name": "Growth", "price": 49, "max_stores": 2, "max_orders": 5000, "ai": True, "pdf": True, "meta": True},
     "scale":   {"name": "Scale", "price": 99, "max_stores": 3, "max_orders": 10000, "ai": True, "pdf": True, "meta": True},
@@ -2863,8 +2863,9 @@ class CheckoutRequest(BaseModel):
 
 def stripe_price_ids() -> dict:
     return {
-        "starter": os.environ.get("STRIPE_PRICE_STARTER", "price_1TRf3JG1DLQ2LxkRn0eLrytf"),
-        "pro": os.environ.get("STRIPE_PRICE_PRO", "price_1TRf3aG1DLQ2LxkRqDhmI9jg"),
+        "starter": os.environ.get("STRIPE_PRICE_STARTER", ""),
+        "growth": os.environ.get("STRIPE_PRICE_GROWTH", ""),
+        "scale": os.environ.get("STRIPE_PRICE_SCALE", ""),
     }
 
 
@@ -2875,8 +2876,7 @@ def stripe_plan_from_subscription(subscription: dict) -> str:
         price_id = ((item.get("price") or {}).get("id") or "")
         if price_id in plan_by_price:
             return plan_by_price[price_id]
-    metadata_plan = ((subscription or {}).get("metadata") or {}).get("plan", "")
-    return metadata_plan if metadata_plan in ("starter", "pro") else ""
+    return ""
 
 
 def stripe_customer_email(stripe_module, customer_id: str) -> str:
