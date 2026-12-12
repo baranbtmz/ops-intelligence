@@ -3004,7 +3004,9 @@ async def cancel_subscription_for_user(payload: dict) -> dict:
     # paid period. The verified webhook updates access when it actually ends.
     current_plan = billing.get("plan", "free")
     return {
-        "success": True,
+        # Legacy dashboards assume every success is an immediate downgrade.
+        # Keep them in their existing session while displaying the message.
+        "success": False,
         "plan": current_plan,
         "cancel_at_period_end": True,
         "message": "Cancellation is scheduled for the end of the current billing period.",
