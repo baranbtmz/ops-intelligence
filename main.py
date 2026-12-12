@@ -2977,34 +2977,37 @@ async def cancel_subscription_for_user(payload: dict) -> dict:
             "message": "This subscription is managed in Shopify. Open Shopify billing to change or cancel the plan.",
         }
 
+    import stripe
+    stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    if not stripe.api_key:
+        raise HTTPException(status_code=503, detail="Subscription service is unavailable.")
     try:
-        import stripe
-        stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
-        if stripe.api_key:
-            customers = stripe.Customer.list(email=email, limit=1)
-            if customers.data:
-                subscriptions = stripe.Subscription.list(
-                    customer=customers.data[0].id,
-                    status="active",
-                    limit=10,
-                )
-                for subscription in subscriptions.data:
-                    stripe.Subscription.modify(
-                        subscription.id,
-                        cancel_at_period_end=True,
-                    )
-    except Exception as e:
-        print(f"Stripe iptal uyarısı: {e}")
+        customers = stripe.Customer.list(email=email, limit=1)
+        if not customers.data:
+            raise HTTPException(status_code=404, detail="No active subscription was found.")
+        subscriptions = []
+        for subscription_status in ("active", "trialing"):
+            page = stripe.Subscription.list(customer=customers.data[0].id, status=subscription_status, limit=100)
+            if getattr(page, "has_more", False):
+                raise HTTPException(status_code=503, detail="Too many subscriptions to cancel automatically.")
+            subscriptions.extend(page.data)
+        if not subscriptions:
+            raise HTTPException(status_code=404, detail="No active subscription was found.")
+        for subscription in subscriptions:
+            stripe.Subscription.modify(subscription.id, cancel_at_period_end=True)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=503, detail="Cancellation could not be confirmed. Please retry.")
 
-    db = get_supabase()
-    db.table("users").update({"plan": "free"}).eq("email", email).execute()
-
-    new_token = create_token(email, "free")
+    # The subscription remains active until Stripe confirms the end of the
+    # paid period. The verified webhook updates access when it actually ends.
+    current_plan = billing.get("plan", "free")
     return {
         "success": True,
-        "token": new_token,
-        "plan": "free",
-        "message": "Subscription canceled. Plan updated to Free.",
+        "plan": current_plan,
+        "cancel_at_period_end": True,
+        "message": "Cancellation is scheduled for the end of the current billing period.",
     }
 
 @app.post("/payments/cancel")
