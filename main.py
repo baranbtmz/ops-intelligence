@@ -572,7 +572,6 @@ def shopify_billing_fallback_response(shop: str, app_token: str, message: str) -
         content={
             "success": False,
             "detail": message,
-            "fallback_url": build_shopify_app_launch_url(shop, app_token, "plans"),
         },
     )
 
@@ -1749,9 +1748,10 @@ async def shopify_app_home(request: Request):
         <div class="plan-grid">
           <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
           <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
-          <div class="plan {'active' if plan_key == 'pro' else ''}"><div class="plan-name">Pro</div><div class="plan-copy">View the current price in Shopify before confirming. 3 stores, forecast, churn, pricing.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('pro')">View Pro in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
+        <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
         </div>
-        <p class="small muted" style="margin-top:16px">Billing status: {billing_status}. Paid plan buttons open Shopify-hosted plan selection when the app has Partner-owned pricing configured; otherwise OPS opens its own billing page as a fallback.</p>
+        <p class="small muted" style="margin-top:16px">Billing status: {billing_status}. Paid plan buttons open Shopify-hosted plan selection when the app has Partner-owned pricing configured; if Shopify pricing is unavailable, try again or contact support.</p>
       </section>
     </div>
 
@@ -1872,11 +1872,7 @@ async def shopify_app_home(request: Request):
         if(!res.ok){{
           const fallbackUrl = readFallbackUrl(data);
           const msg = readApiError(data,'Billing failed');
-          if(fallbackUrl){{
-            box.textContent=msg+' Opening OPS billing fallback...';
-            setTimeout(()=>leaveShopifyFrame(fallbackUrl), 700);
-            return;
-          }}
+
           throw new Error(msg);
         }}
         leaveShopifyFrame(data.confirmation_url);
@@ -2030,15 +2026,15 @@ async def shopify_embedded_billing(
     if not connected:
         raise HTTPException(status_code=404, detail="Connected Shopify store not found.")
 
-    if req.plan not in ("starter", "pro"):
-        raise HTTPException(status_code=400, detail="Only Starter and Pro can be purchased through Shopify Billing.")
+    if req.plan not in ("starter", "growth", "scale"):
+        raise HTTPException(status_code=400, detail="Select Starter, Growth, or Scale in Shopify.")
 
     if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
         try:
             pricing_url = build_shopify_app_pricing_url(shop)
         except HTTPException as e:
             return shopify_billing_fallback_response(shop, req.app_token, str(e.detail))
-        mark_shopify_billing_intent(payload["sub"], shop, req.plan)
+        # Shopify-hosted pricing owns plan selection; a click is not proof of purchase.
         return {
             "success": True,
             "confirmation_url": pricing_url,
@@ -2046,11 +2042,11 @@ async def shopify_embedded_billing(
             "plan": req.plan,
         }
 
-    if SHOPIFY_BILLING_MODE != "billing_api" or not SHOPIFY_BILLING_ENABLED:
+    if SHOPIFY_BILLING_MODE not in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
         return shopify_billing_fallback_response(
             shop,
             req.app_token,
-            "Shopify Billing is not active for this app yet. OPS will open its own billing page until the app is Partner-owned and Shopify pricing is configured.",
+            "Shopify App Pricing is unavailable. Please try again later or contact support.",
         )
 
     amount = 29.0 if req.plan == "starter" else 79.0
@@ -2102,7 +2098,7 @@ async def shopify_embedded_billing(
             return shopify_billing_fallback_response(
                 shop,
                 req.app_token,
-                "Shopify Billing rejected this app because it is still shop-owned. OPS is opening its own billing page while the app is moved to the Shopify Partner area.",
+                "Shopify Billing is unavailable. Please try again later or contact support.",
             )
         raise HTTPException(status_code=400, detail=first_error or "Shopify Billing could not be started.")
 
