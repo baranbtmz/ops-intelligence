@@ -2942,7 +2942,6 @@ async def create_checkout(req: CheckoutRequest, payload: dict = Depends(verify_t
 
     try:
         session = stripe.checkout.Session.create(
-            payment_method_types=["card"],
             line_items=[{"price": price_id, "quantity": 1}],
             mode="subscription",
             success_url=req.success_url,
