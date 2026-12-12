@@ -125,7 +125,13 @@ def compute_live_profit_and_cohorts(
             return float(cat_item["shopify_cost"]), "shopify"
         return round(max(0.0, unit_price) * default_cogs_ratio, 2), "estimated"
 
+    sales_window_days = 30.0
     if orders_df is not None and not orders_df.empty:
+        if "created_at" in orders_df.columns:
+            valid_dts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna()
+            if len(valid_dts) >= 2:
+                span = (valid_dts.max() - valid_dts.min()).total_seconds() / 86400.0
+                sales_window_days = max(1.0, min(90.0, round(span, 1)))
         # Sort newest first for transactions
         sorted_df = orders_df.sort_values("created_at", ascending=False) if "created_at" in orders_df.columns else orders_df
         for _, o in sorted_df.iterrows():
@@ -294,6 +300,19 @@ def compute_live_profit_and_cohorts(
         )
         status = "losing" if (g_rev > 0 and net_p < 0) else ("low_margin" if margin_pct < 15.0 else "profitable")
         unit_profit = round(rec["price"] - rec["unit_cost"], 2)
+        units_sold = int(rec["units_sold"] or 0)
+        inv_qty = int(rec["inventory"] or 0)
+        daily_vel = round(units_sold / sales_window_days, 2) if units_sold > 0 else 0.0
+        days_left = round(inv_qty / daily_vel, 1) if daily_vel > 0 else None
+        if inv_qty <= 0:
+            reorder_st = "out_of_stock"
+        elif days_left is not None and days_left <= 14.0:
+            reorder_st = "critical"
+        elif days_left is not None and days_left <= 30.0:
+            reorder_st = "warning"
+        else:
+            reorder_st = "healthy"
+        suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty)) if daily_vel > 0 else (15 if inv_qty <= 0 else 0)
         sku_list.append({
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
@@ -305,8 +324,12 @@ def compute_live_profit_and_cohorts(
             "unit_profit": unit_profit,
             "shopify_cost": rec.get("shopify_cost"),
             "cost_source": rec["cost_source"],
-            "inventory": rec["inventory"],
-            "units_sold": rec["units_sold"],
+            "inventory": inv_qty,
+            "units_sold": units_sold,
+            "daily_velocity": daily_vel,
+            "days_of_stock_left": days_left,
+            "reorder_status": reorder_st,
+            "suggested_reorder_qty": suggested_reorder,
             "gross_revenue": g_rev,
             "total_cogs": c_tot,
             "shipping_alloc": sh_tot,
@@ -397,10 +420,13 @@ def compute_live_profit_and_cohorts(
     y_roas = round(y_gross / y_ad_spend, 2) if y_ad_spend > 0 else 0.0
 
     estimated_sku_count = sum(1 for s in sku_list if s["cost_source"] == "estimated")
+    critical_stock_skus = sum(1 for s in sku_list if s["reorder_status"] in ("critical", "out_of_stock"))
+    out_of_stock_skus = sum(1 for s in sku_list if s["reorder_status"] == "out_of_stock")
 
     return {
         "shop_domain": shop_domain,
         "currency": currency,
+        "sales_window_days": sales_window_days,
         "config": defaults,
         "pnl": {
             "orders": active_orders_count,
@@ -431,6 +457,8 @@ def compute_live_profit_and_cohorts(
         },
         "skus": sku_list[:100],
         "estimated_sku_count": estimated_sku_count,
+        "critical_stock_skus": critical_stock_skus,
+        "out_of_stock_skus": out_of_stock_skus,
         "customers": customers_list[:60],
         "cohorts": cohorts_list,
         "ltv_summary": {
@@ -602,3 +630,58 @@ def fetch_google_ads_insights(customer_id: str, access_token: str, developer_tok
                 "ctr": round((cl / im) * 100.0 if im > 0 else 0.0, 2),
             })
     return rows
+
+
+def build_daily_digest_text(
+    shop_domain: str,
+    pnl: Dict[str, Any],
+    yesterday_pnl: Dict[str, Any],
+    top_skus: List[Dict[str, Any]],
+    currency: str = "USD",
+) -> str:
+    cur = currency or "USD"
+    shop_lbl = shop_domain or "OPS Çalışma Alanı"
+    lines = [
+        f"OPS Intelligence · Günlük Net Kâr & ROAS Özeti ({shop_lbl})",
+        f"Tarih: {yesterday_pnl.get('date','')}",
+        f"Dünkü Sipariş: {yesterday_pnl.get('orders',0)} | Ciro: {_safe_float(yesterday_pnl.get('net_sales'),0):,.2f} {cur}",
+        f"Dünkü Reklam: {_safe_float(yesterday_pnl.get('ad_spend'),0):,.2f} {cur} | ROAS: {_safe_float(yesterday_pnl.get('roas'),0):.2f}x",
+        f"Dünkü Net Kâr: {_safe_float(yesterday_pnl.get('net_profit'),0):,.2f} {cur}",
+        f"Dönem Net Kârı: {_safe_float(pnl.get('net_profit'),0):,.2f} {cur} (%{_safe_float(pnl.get('net_margin_pct'),0):.1f} marj)",
+    ]
+    crit = [s for s in (top_skus or []) if s.get("reorder_status") in ("critical", "out_of_stock")][:3]
+    if crit:
+        lines.append("Kritik Stok Uyarıları:")
+        for c in crit:
+            dl = c.get("days_of_stock_left")
+            dl_txt = "Tükendi" if c.get("inventory", 0) <= 0 else f"{dl} gün kaldı"
+            lines.append(f"- {c.get('title','')[:36]} ({dl_txt}, önerilen: +{c.get('suggested_reorder_qty',0)})")
+    return "\n".join(lines)
+
+
+def send_telegram_message(bot_token: str, chat_id: str, text: str) -> bool:
+    tok = (bot_token or "").strip()
+    cid = (chat_id or "").strip()
+    if not tok or not cid or not text:
+        return False
+    try:
+        r = req_lib.post(
+            f"https://api.telegram.org/bot{tok}/sendMessage",
+            json={"chat_id": cid, "text": text, "disable_web_page_preview": True},
+            timeout=10,
+        )
+        return r.status_code == 200 and bool((r.json() or {}).get("ok"))
+    except Exception:
+        return False
+
+
+def send_slack_message(webhook_url: str, text: str) -> bool:
+    url = (webhook_url or "").strip()
+    if not url.startswith("https://hooks.slack.com/") or not text:
+        return False
+    try:
+        r = req_lib.post(url, json={"text": text}, timeout=10)
+        return 200 <= r.status_code < 300
+    except Exception:
+        return False
+

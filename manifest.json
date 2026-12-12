@@ -1,0 +1,25 @@
+{
+  "name": "OPS Intelligence — E-Commerce Profit & ROAS",
+  "short_name": "OPS.",
+  "description": "Shopify & Meta/Google/TikTok reklamlarınız için gerçek net kâr, COGS, vergi ve günlük ROAS özeti.",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#171510",
+  "background_color": "#fbfaf7",
+  "icons": [
+    {
+      "src": "/assets/ops-pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/ops-pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

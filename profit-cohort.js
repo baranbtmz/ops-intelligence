@@ -167,14 +167,110 @@
 
   const st = {
     profit: null,
-    digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false },
+    digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
     skuView: 'table',
     skuFilter: 'all',
     skuQuery: '',
     msg: null,
     digestMsg: null,
     digestPreview: '',
+    deferredPrompt: null,
   };
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    st.deferredPrompt = e;
+    renderOnboardingAndPwa();
+  });
+
+  function renderOnboardingAndPwa() {
+    const ov = document.getElementById('overview');
+    if (!ov) return;
+    const statsEl = ov.querySelector('.stats');
+    if (!statsEl) return;
+
+    const dismissed = localStorage.getItem('ops_onboarding_hidden') === '1';
+    let wiz = document.getElementById('ops-onboarding-wizard');
+    if (dismissed) {
+      if (wiz) wiz.remove();
+      return;
+    }
+    if (!wiz) {
+      wiz = document.createElement('div');
+      wiz.id = 'ops-onboarding-wizard';
+      wiz.className = 'card panel';
+      wiz.style.marginBottom = '18px';
+      statsEl.before(wiz);
+    }
+
+    const p = st.profit || {};
+    const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? window.opsGetAdsSnapshot() : null;
+    const dg = st.digest || {};
+    const s1 = Boolean(p.connected);
+    const s2 = Boolean(p.connected && Array.isArray(p.skus) && p.skus.length > 0 && Number(p.estimated_sku_count || 0) < p.skus.length);
+    const s3 = Boolean((adsSnap?.summary?.has_live_meta) || (Array.isArray(adsSnap?.campaigns) && adsSnap.campaigns.length > 0));
+    const s4 = Boolean(dg.enabled);
+    const steps = [
+      { id: 's1', done: s1, title: '1. Shopify Mağazasını Bağla', desc: 'Gerçek sipariş, ürün, fotoğraf ve müşteri verilerini çekin.', page: 'connections', cta: 'Bağla →' },
+      { id: 's2', done: s2, title: '2. Ürün Maliyetlerini (COGS) Gir', desc: 'Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', page: 'sku-profit', cta: 'COGS Gir →' },
+      { id: 's3', done: s3, title: '3. Reklam Kanalını Bağla', desc: 'Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', page: 'ads', cta: 'Reklam Bağla →' },
+      { id: 's4', done: s4, title: '4. Sabah Kâr & ROAS Özeti Aç', desc: 'Her sabah E-posta, Telegram veya Slack’e özet alın.', page: 'sku-profit', cta: 'Özeti Aç →' },
+    ];
+    const doneCount = steps.filter((x) => x.done).length;
+    const pct = Math.round((doneCount / steps.length) * 100);
+    const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+
+    wiz.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">Kurulum Sihirbazı · ${doneCount}/4 Tamamlandı (%${pct})</div>
+          <h3 style="margin:3px 0 0;font-size:16.5px">${doneCount === 4 ? '✓ Tüm kurulum adımları hazır!' : 'Paneli tam canlı kullanmak için 4 hızlı adım'}</h3>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${!isStandalone ? '<button type="button" class="secondary" id="ops-pwa-install-btn" style="padding:7px 12px;font-size:12px">📱 Uygulamayı Telefona / PC’ye Kur</button>' : ''}
+          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:#786f60;font-size:12px;cursor:pointer;text-decoration:underline">Gizle</button>
+        </div>
+      </div>
+      <div style="height:6px;background:#efe9dd;border-radius:99px;overflow:hidden;margin:10px 0 14px">
+        <div style="height:100%;width:${pct}%;background:#c9963a;transition:width .3s"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+        ${steps.map((x) => `
+          <div style="border:1px solid ${x.done ? '#b7dfba' : '#e4ddd2'};background:${x.done ? '#f3fbf3' : '#fcfbf8'};border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;color:${x.done ? '#1b5e20' : '#171510'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
+              <div style="font-size:11.5px;color:#6f685d;margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
+            </div>
+            ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : '<span style="font-size:11px;font-weight:700;color:#1b5e20">Tamamlandı</span>'}
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    wiz.querySelectorAll('[data-onb-go]').forEach((b) => {
+      b.onclick = () => {
+        const dest = b.getAttribute('data-onb-go');
+        if (typeof window.go === 'function') window.go(dest);
+        if (dest === 'sku-profit') renderProfit();
+      };
+    });
+    const hideBtn = wiz.querySelector('#ops-onb-hide');
+    if (hideBtn) hideBtn.onclick = () => { localStorage.setItem('ops_onboarding_hidden', '1'); renderOnboardingAndPwa(); };
+
+    const pwaBtn = wiz.querySelector('#ops-pwa-install-btn');
+    if (pwaBtn) {
+      pwaBtn.onclick = async () => {
+        if (st.deferredPrompt) {
+          st.deferredPrompt.prompt();
+          await st.deferredPrompt.userChoice.catch(() => {});
+          st.deferredPrompt = null;
+          renderOnboardingAndPwa();
+        } else {
+          alert('iPhone / iPad Safari: Alt menüden "Paylaş (↑) → Ana Ekrana Ekle" seçin.\nMasaüstü Chrome / Edge: Adres çubuğunun sağındaki "Yükle" ikonuna tıklayın.');
+        }
+      };
+    }
+  }
 
   function thumbHtml(url, title, size) {
     const px = size || 48;
@@ -408,6 +504,7 @@
         `}
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:#fbf6e9;border:1px solid #e5d3ad;color:#6d572e;margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
+        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ Stok Uyarısı: <strong>${Number(p.critical_stock_skus)}</strong> ürün tükendi veya mevcut satış hızıyla 14 gün içinde tükenebilir!</div>` : ''}
 
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${fmt(pnl.net_sales || 0)}</strong></div>
@@ -444,12 +541,25 @@
               <input type="checkbox" id="ops-dg-enabled"${dg.enabled ? ' checked' : ''}>
             </label>
             <div class="ops-cb-grid2">
-              <div class="ops-cb-field"><label>${esc(l.digestEmailLbl)}</label><input id="ops-dg-email" type="email" value="${esc(dg.recipient_email || '')}" placeholder="ornek@firma.com"></div>
+              <div class="ops-cb-field"><label><input type="checkbox" id="ops-dg-ch-email"${dg.channel_email !== false ? ' checked' : ''} style="width:auto;margin-right:6px">${esc(l.digestEmailLbl)}</label><input id="ops-dg-email" type="email" value="${esc(dg.recipient_email || '')}" placeholder="ornek@firma.com"></div>
               <div class="ops-cb-field"><label>${esc(l.digestHourLbl)}</label>
                 <select id="ops-dg-hour">
                   ${[7, 8, 9, 10, 11, 18, 20].map((hr) => `<option value="${(hr + 21) % 24}"${hr === trHour ? ' selected' : ''}>${String(hr).padStart(2, '0')}:00 TR</option>`).join('')}
                 </select>
               </div>
+            </div>
+            <div style="border-top:1px dashed #e2dac9;padding-top:10px;margin-top:6px">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;margin-bottom:8px">
+                <input type="checkbox" id="ops-dg-ch-tg"${dg.channel_telegram ? ' checked' : ''} style="width:auto"> Telegram Bot Sabah Özeti ${dg.telegram_configured ? `<span class="ops-at-badge live">✓ Bağlı (${esc(dg.telegram_token_masked || 'aktif')})</span>` : ''}
+              </label>
+              <div class="ops-cb-grid2" style="gap:8px">
+                <div class="ops-cb-field"><label style="font-size:11.5px">Telegram Bot Token</label><input id="ops-dg-tg-tok" type="password" placeholder="${dg.telegram_configured ? 'Kayıtlı (değiştirmek için yazın)' : '123456:ABC...'}"></div>
+                <div class="ops-cb-field"><label style="font-size:11.5px">Telegram Chat ID</label><input id="ops-dg-tg-cid" type="text" value="${esc(dg.telegram_chat_id || '')}" placeholder="-100... veya 987654321"></div>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;margin:6px 0">
+                <input type="checkbox" id="ops-dg-ch-slack"${dg.channel_slack ? ' checked' : ''} style="width:auto"> Slack Webhook Sabah Özeti ${dg.slack_configured ? `<span class="ops-at-badge live">✓ Bağlı (${esc(dg.slack_webhook_masked || 'aktif')})</span>` : ''}
+              </label>
+              <div class="ops-cb-field"><input id="ops-dg-slack" type="password" placeholder="${dg.slack_configured ? 'Kayıtlı Webhook (değiştirmek için yazın)' : 'https://hooks.slack.com/services/...'}"></div>
             </div>
             <div class="ops-cb-actions">
               <button type="button" class="ops-cb-btn" id="ops-dg-save">${esc(l.digestSaveBtn)}</button>
@@ -457,7 +567,7 @@
             </div>
             ${st.digestMsg ? `<div class="ops-cb-msg ${st.digestMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.digestMsg.text)}</div>` : ''}
             ${dg.last_sent_date ? `<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Son gönderim: ${esc(dg.last_sent_date)}</p>` : ''}
-            ${st.digestPreview ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">E-posta Önizlemesini Aç</summary><div style="margin-top:10px;border:1px solid #e4ddd2;border-radius:10px;overflow:auto">${st.digestPreview}</div></details>` : ''}
+            ${st.digestPreview ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">E-posta &amp; Mesaj Önizlemesini Aç</summary><div style="margin-top:10px;border:1px solid #e4ddd2;border-radius:10px;overflow:auto">${st.digestPreview}</div></details>` : ''}
           </div>
         </div>
 
@@ -468,6 +578,7 @@
               <p class="ops-cb-muted" style="margin:4px 0 0">Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve net kâr marjları.</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${skus.length ? '<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-sku-csv-dl">COGS Şablonu İndir (CSV)</button><label class="ops-cb-btn-ghost ops-cb-btn-sm" style="cursor:pointer;display:inline-flex;align-items:center">Toplu COGS Yükle (.csv)<input type="file" id="ops-sku-csv-up" accept=".csv,text/csv" style="display:none"></label>' : ''}
               <button type="button" class="${st.skuView === 'cards' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-cards">Galeri / Kartlar</button>
               <button type="button" class="${st.skuView === 'table' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-table">Maliyet Tablosu</button>
             </div>
@@ -478,6 +589,7 @@
                 <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">Tümü (${skus.length})</button>
                 <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">Maliyeti Tahmini (${skus.filter((x) => x.cost_source === 'estimated').length})</button>
                 <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">Düşük Marj / Zarar (${skus.filter((x) => x.status !== 'profitable').length})</button>
+                <button type="button" class="${st.skuFilter === 'reorder' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="reorder">Stok Kritik (${skus.filter((x) => x.reorder_status === 'critical' || x.reorder_status === 'out_of_stock').length})</button>
               </div>
               <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" placeholder="Ürün adı veya SKU ara…" style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
             </div>
@@ -486,9 +598,16 @@
               const filteredSkus = skus.filter((s) => {
                 if (st.skuFilter === 'estimated' && s.cost_source !== 'estimated') return false;
                 if (st.skuFilter === 'risk' && s.status === 'profitable') return false;
+                if (st.skuFilter === 'reorder' && s.reorder_status !== 'critical' && s.reorder_status !== 'out_of_stock') return false;
                 if (q && !`${s.title} ${s.sku} ${s.category || ''}`.toLowerCase().includes(q)) return false;
                 return true;
               });
+              const stockBadge = (s) => {
+                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">Tükendi · +${Number(s.suggested_reorder_qty || 15)} sipariş</span>`;
+                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${s.days_of_stock_left} gün kaldı · +${s.suggested_reorder_qty} öneri</span>`;
+                if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} gün kaldı</span>`;
+                return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} gün stok` : 'Yeterli stok'}</span>`;
+              };
               if (!filteredSkus.length) return '<p class="ops-cb-muted" style="margin:14px 0 0">Filtreye uyan ürün bulunamadı.</p>';
               if (st.skuView === 'cards') {
                 return `
@@ -500,6 +619,7 @@
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
                             <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
+                            <div style="margin-top:4px">${stockBadge(s)}</div>
                           </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#fff;border:1px solid #eee7da;border-radius:10px;padding:10px">
@@ -523,7 +643,7 @@
               return `
                 <div style="overflow-x:auto;margin-top:12px">
                   <table class="table" style="margin-top:0">
-                    <thead><tr><th>${esc(l.colSku)}</th><th>Fiyat</th><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
+                    <thead><tr><th>${esc(l.colSku)}</th><th>Stok Tahmini</th><th>Fiyat</th><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
                     <tbody>
                       ${filteredSkus.map((s) => `
                         <tr>
@@ -536,6 +656,7 @@
                               </div>
                             </div>
                           </td>
+                          <td>${stockBadge(s)}</td>
                           <td>${fmt(s.price || 0)}</td>
                           <td>${Number(s.units_sold || 0)}</td>
                           <td>${fmt(s.gross_revenue || 0)}</td>
@@ -626,6 +747,73 @@
       };
     });
 
+    const csvDlBtn = sec.querySelector('#ops-sku-csv-dl');
+    if (csvDlBtn) {
+      csvDlBtn.onclick = () => {
+        const lines = ['sku_key,sku,title,price,unit_cost'];
+        skus.forEach((s) => {
+          const safeTitle = `"${String(s.title || '').replace(/"/g, '""')}"`;
+          lines.push(`"${String(s.sku_key || '').replace(/"/g, '""')}","${String(s.sku || '').replace(/"/g, '""')}",${safeTitle},${Number(s.price || 0)},${Number(s.unit_cost || 0)}`);
+        });
+        const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'ops-cogs-sablon.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      };
+    }
+
+    const csvUpInp = sec.querySelector('#ops-sku-csv-up');
+    if (csvUpInp) {
+      csvUpInp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((ln) => ln.trim());
+          if (lines.length < 2) throw new Error('CSV dosyasında başlık ve en az 1 ürün satırı olmalı.');
+          const delim = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
+          const splitCsv = (row) => {
+            const out = [];
+            let cur = ''; let inQ = false;
+            for (let i = 0; i < row.length; i++) {
+              const ch = row[i];
+              if (ch === '"') { if (inQ && row[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+              else if (ch === delim && !inQ) { out.push(cur.trim()); cur = ''; }
+              else cur += ch;
+            }
+            out.push(cur.trim());
+            return out;
+          };
+          const headers = splitCsv(lines[0]).map((h) => h.toLowerCase().trim());
+          const idxKey = headers.findIndex((h) => ['sku_key', 'sku', 'key'].includes(h));
+          const idxTitle = headers.findIndex((h) => ['title', 'product_title', 'urun', 'ürün'].includes(h));
+          const idxCost = headers.findIndex((h) => ['unit_cost', 'cost', 'cogs', 'maliyet'].includes(h));
+          if (idxKey < 0 || idxCost < 0) throw new Error('CSV başlığında sku_key (veya sku) ve unit_cost sütunu olmalıdır.');
+          const items = [];
+          lines.slice(1).forEach((ln) => {
+            const cols = splitCsv(ln);
+            const sku_key = (cols[idxKey] || '').trim();
+            const rawCost = String(cols[idxCost] || '').replace(',', '.');
+            const unit_cost = Number(rawCost);
+            if (sku_key && Number.isFinite(unit_cost) && unit_cost >= 0) {
+              items.push({ sku_key, product_title: idxTitle >= 0 ? (cols[idxTitle] || sku_key) : sku_key, unit_cost });
+            }
+          });
+          if (!items.length) throw new Error('Geçerli maliyet satırı okunamadı.');
+          const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items });
+          st.profit = res;
+          st.msg = { text: `Toplu COGS yükleme tamamlandı (${res.updated_count || items.length} SKU güncellendi).`, ok: true };
+          hydrateOverviewAndLedgerAndCustomers();
+          renderProfit();
+        } catch (err) {
+          st.msg = { text: err.message, ok: false };
+          renderProfit();
+        }
+      };
+    }
+
     sec.querySelector('#ops-dg-save').onclick = async () => {
       const b = sec.querySelector('#ops-dg-save');
       b.disabled = true; b.textContent = l.working;
@@ -635,9 +823,16 @@
           recipient_email: sec.querySelector('#ops-dg-email').value.trim(),
           send_hour_utc: Number(sec.querySelector('#ops-dg-hour').value || 6),
           shop_domain: p.shop_domain || '',
+          channel_email: !!sec.querySelector('#ops-dg-ch-email')?.checked,
+          channel_telegram: !!sec.querySelector('#ops-dg-ch-tg')?.checked,
+          channel_slack: !!sec.querySelector('#ops-dg-ch-slack')?.checked,
+          telegram_bot_token: sec.querySelector('#ops-dg-tg-tok')?.value.trim() || '',
+          telegram_chat_id: sec.querySelector('#ops-dg-tg-cid')?.value.trim() || '',
+          slack_webhook_url: sec.querySelector('#ops-dg-slack')?.value.trim() || '',
         });
         st.digest = { ...st.digest, ...res };
-        st.digestMsg = { text: 'Günlük sabah Net Kâr & ROAS özet ayarları kaydedildi.', ok: true };
+        st.digestMsg = { text: 'Günlük sabah Net Kâr & ROAS özet ayarları (E-posta / Telegram / Slack) kaydedildi.', ok: true };
+        renderOnboardingAndPwa();
         renderProfit();
       } catch (err) {
         st.digestMsg = { text: err.message, ok: false };
@@ -651,9 +846,13 @@
       try {
         const res = await apiCall('/digest/send-now', {});
         st.digestPreview = res.preview_html || '';
-        st.digestMsg = res.email_sent
-          ? { text: `Günlük özet e-postası ${res.recipient} adresine başarıyla gönderildi!`, ok: true }
-          : { text: `E-posta önizlemesi hazırlandı (sunucuda RESEND_API_KEY tanımlı olmadığı için gerçek mail atılamadı — alttan önizleyebilirsiniz).`, ok: false };
+        const delivered = [];
+        if (res.email_sent) delivered.push(`E-posta (${res.recipient})`);
+        if (res.telegram_sent) delivered.push('Telegram ✓');
+        if (res.slack_sent) delivered.push('Slack ✓');
+        st.digestMsg = delivered.length
+          ? { text: `Günlük özet başarıyla gönderildi: ${delivered.join(' · ')}`, ok: true }
+          : { text: `Özet hazırlandı fakat aktif kanal teslimatı yapılamadı (E-posta için RESEND_API_KEY, veya Telegram/Slack bilgilerinizi kaydedin). Alttan önizleyebilirsiniz.`, ok: false };
         renderProfit();
       } catch (err) {
         st.digestMsg = { text: err.message, ok: false };
@@ -671,12 +870,14 @@
       apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
     ]);
     hydrateOverviewAndLedgerAndCustomers();
+    renderOnboardingAndPwa();
     renderProfit();
     document.dispatchEvent(new CustomEvent('ops-report-data-changed'));
   }
 
   function init() {
     ensureProfitNavAndSection();
+    renderOnboardingAndPwa();
     renderProfit();
     if (getToken()) refreshProfit(false);
   }

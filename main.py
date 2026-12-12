@@ -53,9 +53,12 @@ import asyncio
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
+    build_daily_digest_text,
     compute_live_profit_and_cohorts,
     fetch_google_ads_insights,
     fetch_tiktok_ads_insights,
+    send_slack_message,
+    send_telegram_message,
 )
 
 def load_local_env_file(filename: str = ".env.local"):
@@ -6154,6 +6157,17 @@ class ProfitSkuCostRequest(BaseModel):
     unit_cost: float
 
 
+class ProfitBulkSkuItem(BaseModel):
+    sku_key: str
+    product_title: Optional[str] = ""
+    unit_cost: float
+
+
+class ProfitBulkSkuRequest(BaseModel):
+    shop_domain: Optional[str] = ""
+    items: List[ProfitBulkSkuItem]
+
+
 class GoogleAdsConnectRequest(BaseModel):
     customer_id: str
     access_token: str
@@ -6174,6 +6188,12 @@ class DailyDigestSettingsRequest(BaseModel):
     recipient_email: Optional[str] = ""
     send_hour_utc: int = 6
     shop_domain: Optional[str] = ""
+    channel_email: bool = True
+    channel_telegram: bool = False
+    channel_slack: bool = False
+    telegram_bot_token: Optional[str] = ""
+    telegram_chat_id: Optional[str] = ""
+    slack_webhook_url: Optional[str] = ""
 
 
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
@@ -6267,6 +6287,44 @@ async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depen
     return make_json_safe(out)
 
 
+@app.post("/profit/sku/bulk")
+async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    if not req.items:
+        raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
+    db = get_supabase()
+    shop_dom = (req.shop_domain or "").strip()
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    updated_count = 0
+    try:
+        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
+        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        for item in req.items[:500]:
+            s_key = (item.sku_key or "").strip()[:120]
+            if not s_key or s_key == "__STORE_DEFAULTS__":
+                continue
+            row_data = {
+                "user_email": email,
+                "shop_domain": shop_dom,
+                "sku_key": s_key,
+                "product_title": (item.product_title or s_key).strip()[:160],
+                "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
+                "updated_at": now_iso,
+            }
+            if s_key in existing_keys:
+                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
+            else:
+                db.table("profit_sku_configs").insert(row_data).execute()
+                existing_keys.add(s_key)
+            updated_count += 1
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out["success"] = True
+    out["updated_count"] = updated_count
+    return make_json_safe(out)
+
+
 @app.post("/profit/sku")
 async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -6294,6 +6352,44 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
         raise HTTPException(status_code=500, detail=f"SKU maliyeti kaydedilemedi: {exc}")
     out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
     out["success"] = True
+    return make_json_safe(out)
+
+
+@app.post("/profit/sku/bulk")
+async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    if not req.items:
+        raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
+    db = get_supabase()
+    shop_dom = (req.shop_domain or "").strip()
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    updated_count = 0
+    try:
+        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
+        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        for item in req.items[:500]:
+            s_key = (item.sku_key or "").strip()[:120]
+            if not s_key or s_key == "__STORE_DEFAULTS__":
+                continue
+            row_data = {
+                "user_email": email,
+                "shop_domain": shop_dom,
+                "sku_key": s_key,
+                "product_title": (item.product_title or s_key).strip()[:160],
+                "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
+                "updated_at": now_iso,
+            }
+            if s_key in existing_keys:
+                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
+            else:
+                db.table("profit_sku_configs").insert(row_data).execute()
+                existing_keys.add(s_key)
+            updated_count += 1
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out["success"] = True
+    out["updated_count"] = updated_count
     return make_json_safe(out)
 
 
@@ -6598,6 +6694,8 @@ async def get_daily_digest_settings(payload: dict = Depends(verify_token)):
         row = res.data[0] if res.data else None
     except Exception:
         row = None
+    tg_tok = str((row or {}).get("telegram_bot_token") or "")
+    sl_hook = str((row or {}).get("slack_webhook_url") or "")
     return {
         "enabled": bool((row or {}).get("enabled", False)),
         "recipient_email": (row or {}).get("recipient_email") or email,
@@ -6606,6 +6704,14 @@ async def get_daily_digest_settings(payload: dict = Depends(verify_token)):
         "last_sent_date": (row or {}).get("last_sent_date", ""),
         "last_sent_at": (row or {}).get("last_sent_at"),
         "email_configured": bool(os.environ.get("RESEND_API_KEY", "").strip()),
+        "channel_email": bool((row or {}).get("channel_email", True)),
+        "channel_telegram": bool((row or {}).get("channel_telegram", False)),
+        "channel_slack": bool((row or {}).get("channel_slack", False)),
+        "telegram_chat_id": (row or {}).get("telegram_chat_id", ""),
+        "telegram_configured": bool(tg_tok and (row or {}).get("telegram_chat_id")),
+        "telegram_token_masked": (f"***{tg_tok[-4:]}" if len(tg_tok) >= 4 else ""),
+        "slack_configured": bool(sl_hook.startswith("https://hooks.slack.com/")),
+        "slack_webhook_masked": (f"***{sl_hook[-8:]}" if len(sl_hook) >= 8 else ""),
     }
 
 
@@ -6618,33 +6724,71 @@ async def save_daily_digest_settings(req: DailyDigestSettingsRequest, payload: d
     hour_utc = max(0, min(23, int(req.send_hour_utc)))
     now_iso = datetime.utcnow().isoformat() + "Z"
     db = get_supabase()
+    ex = []
+    try:
+        ex = db.table("daily_digest_settings").select("*").eq("user_email", email).limit(1).execute().data or []
+    except Exception:
+        ex = []
+    prev = ex[0] if ex else {}
+    tg_tok = (req.telegram_bot_token or "").strip()
+    if not tg_tok or tg_tok.startswith("***"):
+        tg_tok = str(prev.get("telegram_bot_token") or "")
+    sl_hook = (req.slack_webhook_url or "").strip()
+    if not sl_hook or sl_hook.startswith("***"):
+        sl_hook = str(prev.get("slack_webhook_url") or "")
+    if sl_hook and not sl_hook.startswith("https://hooks.slack.com/"):
+        raise HTTPException(status_code=400, detail="Geçerli bir Slack Webhook URL'si (https://hooks.slack.com/...) girin.")
+
     row_data = {
         "user_email": email,
         "enabled": bool(req.enabled),
         "recipient_email": recip,
         "send_hour_utc": hour_utc,
         "shop_domain": (req.shop_domain or "").strip(),
+        "channel_email": bool(req.channel_email),
+        "channel_telegram": bool(req.channel_telegram),
+        "channel_slack": bool(req.channel_slack),
+        "telegram_bot_token": tg_tok,
+        "telegram_chat_id": (req.telegram_chat_id or "").strip(),
+        "slack_webhook_url": sl_hook,
         "updated_at": now_iso,
     }
     try:
-        ex = db.table("daily_digest_settings").select("id").eq("user_email", email).limit(1).execute().data or []
         if ex:
             db.table("daily_digest_settings").update(row_data).eq("user_email", email).execute()
         else:
             db.table("daily_digest_settings").insert(row_data).execute()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Özet ayarları kaydedilemedi: {exc}")
-    return {"success": True, **row_data}
+    return {
+        "success": True,
+        "enabled": row_data["enabled"],
+        "recipient_email": row_data["recipient_email"],
+        "send_hour_utc": row_data["send_hour_utc"],
+        "channel_email": row_data["channel_email"],
+        "channel_telegram": row_data["channel_telegram"],
+        "channel_slack": row_data["channel_slack"],
+        "telegram_chat_id": row_data["telegram_chat_id"],
+        "telegram_configured": bool(tg_tok and row_data["telegram_chat_id"]),
+        "slack_configured": bool(sl_hook.startswith("https://hooks.slack.com/")),
+    }
 
 
-async def _send_digest_for_email(db, email: str, recipient_override: str = "") -> Dict[str, Any]:
+async def _send_digest_for_email(db, email: str, recipient_override: str = "", settings_row: Optional[dict] = None) -> Dict[str, Any]:
     u_rows = []
     try:
         u_rows = db.table("users").select("name,email").eq("email", email).limit(1).execute().data or []
     except Exception:
         pass
+    if settings_row is None:
+        try:
+            s_res = db.table("daily_digest_settings").select("*").eq("user_email", email).limit(1).execute().data or []
+            settings_row = s_res[0] if s_res else {}
+        except Exception:
+            settings_row = {}
+
     user_name = (u_rows[0].get("name") if u_rows else "") or email
-    recip = (recipient_override or email).strip()
+    recip = (recipient_override or settings_row.get("recipient_email") or email).strip()
     profit_data = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
     html = build_daily_digest_html(
         user_name=user_name,
@@ -6654,32 +6798,61 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "") -
         top_skus=profit_data.get("skus") or [],
         currency=profit_data.get("currency", "USD"),
     )
+    txt = build_daily_digest_text(
+        shop_domain=profit_data.get("shop_domain", ""),
+        pnl=profit_data.get("pnl") or {},
+        yesterday_pnl=profit_data.get("yesterday_pnl") or {},
+        top_skus=profit_data.get("skus") or [],
+        currency=profit_data.get("currency", "USD"),
+    )
     y_pnl = profit_data.get("yesterday_pnl") or {}
     cur = profit_data.get("currency", "USD")
     subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · Net Kâr: {float(y_pnl.get('net_profit') or 0):,.2f} {cur} · ROAS: {float(y_pnl.get('roas') or 0):.2f}x"
-    sent = await send_email(recip, subj, html)
-    if sent:
+
+    ch_email = bool(settings_row.get("channel_email", True))
+    ch_tg = bool(settings_row.get("channel_telegram", False))
+    ch_slack = bool(settings_row.get("channel_slack", False))
+
+    email_sent = await send_email(recip, subj, html) if ch_email else False
+    tg_sent = False
+    if ch_tg and settings_row.get("telegram_bot_token") and settings_row.get("telegram_chat_id"):
+        tg_sent = await run_in_threadpool(send_telegram_message, settings_row["telegram_bot_token"], settings_row["telegram_chat_id"], txt)
+    slack_sent = False
+    if ch_slack and settings_row.get("slack_webhook_url"):
+        slack_sent = await run_in_threadpool(send_slack_message, settings_row["slack_webhook_url"], txt)
+
+    if email_sent or tg_sent or slack_sent:
         try:
             today_str = datetime.utcnow().strftime("%Y-%m-%d")
             now_iso = datetime.utcnow().isoformat() + "Z"
             db.table("daily_digest_settings").update({"last_sent_date": today_str, "last_sent_at": now_iso}).eq("user_email", email).execute()
         except Exception:
             pass
-    return {"success": True, "email_sent": bool(sent), "recipient": recip, "subject": subj, "preview_html": html, "yesterday_pnl": y_pnl}
+    return {
+        "success": True,
+        "email_sent": bool(email_sent),
+        "telegram_sent": bool(tg_sent),
+        "slack_sent": bool(slack_sent),
+        "recipient": recip,
+        "subject": subj,
+        "preview_html": html,
+        "preview_text": txt,
+        "yesterday_pnl": y_pnl,
+    }
 
 
 @app.post("/digest/send-now")
 async def send_digest_now(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    recip = email
+    settings_row = {}
     try:
-        res = db.table("daily_digest_settings").select("recipient_email").eq("user_email", email).limit(1).execute()
-        if res.data and res.data[0].get("recipient_email"):
-            recip = res.data[0]["recipient_email"]
+        res = db.table("daily_digest_settings").select("*").eq("user_email", email).limit(1).execute()
+        if res.data:
+            settings_row = res.data[0]
     except Exception:
         pass
-    return await _send_digest_for_email(db, email, recipient_override=recip)
+    return await _send_digest_for_email(db, email, recipient_override=str(settings_row.get("recipient_email") or email), settings_row=settings_row)
 
 
 @app.post("/digest/run-daily")
@@ -6716,8 +6889,8 @@ async def run_due_daily_digests(request: Request):
         if now_utc.hour < int(row.get("send_hour_utc") or 6):
             continue
         checked += 1
-        res = await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""))
-        if res.get("email_sent"):
+        res = await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""), settings_row=row)
+        if res.get("email_sent") or res.get("telegram_sent") or res.get("slack_sent"):
             sent_count += 1
     return {"success": True, "checked": checked, "sent": sent_count}
 
@@ -6734,7 +6907,7 @@ async def _daily_digest_scheduler_loop():
                 if str(row.get("last_sent_date") or "") == today_str:
                     continue
                 if now_utc.hour >= int(row.get("send_hour_utc") or 6):
-                    await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""))
+                    await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""), settings_row=row)
         except asyncio.CancelledError:
             break
         except Exception:

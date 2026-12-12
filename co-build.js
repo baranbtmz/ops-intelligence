@@ -23,8 +23,11 @@
   const I18N = {
     tr: {
       navPersonalize: 'Paneli Kişiselleştir',
-      navCobuild: 'Siz de Bizimle Geliştirin',
+      navCobuild: 'Topluluk & Ayarlar',
       navBenchmark: 'Sektör Kıyaslama & Rekabet',
+      hubCobuild: 'Siz de Bizimle Geliştirin',
+      hubBenchmark: 'Sektör Kıyaslama',
+      hubPersonalize: 'Paneli Kişiselleştir',
       persEyebrow: 'Çalışma Alanı Özelleştirme',
       persTitle: 'Panelinizi kendinize göre şekillendirin.',
       persSub: 'Başlığı, vurgu rengini, açılış sekmesini ve görünür blokları markanıza uyarlayın.',
@@ -163,8 +166,11 @@
     },
     en: {
       navPersonalize: 'Customize Panel',
-      navCobuild: 'Co-Build & Automation',
+      navCobuild: 'Community & Settings',
       navBenchmark: 'Peer Benchmarks & League',
+      hubCobuild: 'Co-Build & Automation',
+      hubBenchmark: 'Peer Benchmarks',
+      hubPersonalize: 'Customize Panel',
       persEyebrow: 'Workspace Personalization',
       persTitle: 'Tailor your dashboard to your workflow.',
       persSub: 'Customize your workspace title, accent theme, default landing tab, and visible cards.',
@@ -303,8 +309,11 @@
     },
     de: {
       navPersonalize: 'Panel anpassen',
-      navCobuild: 'Mitgestalten & Automation',
+      navCobuild: 'Community & Einstellungen',
       navBenchmark: 'Branchen-Benchmark & Liga',
+      hubCobuild: 'Mitgestalten & Automation',
+      hubBenchmark: 'Branchen-Benchmark',
+      hubPersonalize: 'Panel anpassen',
       persEyebrow: 'Arbeitsbereich-Anpassung',
       persTitle: 'Passen Sie Ihr Dashboard an.',
       persSub: 'Passen Sie Titel, Akzentfarbe, Start-Tab und sichtbare Blöcke an Ihre Marke an.',
@@ -762,6 +771,34 @@
     } catch {}
   }
 
+  function hubNavHtml(activeSection) {
+    const words = t();
+    const tabs = [
+      ['cobuild', words.hubCobuild || words.navCobuild],
+      ['benchmark', words.hubBenchmark || words.navBenchmark],
+      ['personalize', words.hubPersonalize || words.navPersonalize],
+    ];
+    return `<div class="ops-cb-subtabs" style="margin-bottom:4px">${tabs.map(([id, lbl]) => `<button type="button" class="ops-cb-subtab${activeSection === id ? ' active' : ''}" data-hub-go="${id}">${esc(lbl)}</button>`).join('')}</div>`;
+  }
+
+  function bindHubNav(sec) {
+    sec.querySelectorAll('[data-hub-go]').forEach((b) => {
+      b.onclick = () => {
+        const dest = b.getAttribute('data-hub-go');
+        if (typeof window.go === 'function') window.go(dest);
+        else {
+          document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+          document.getElementById(dest)?.classList.add('active');
+        }
+        const cbBtn = document.querySelector('.nav button[data-page="cobuild"]');
+        if (cbBtn) cbBtn.classList.add('active');
+        if (dest === 'cobuild') { refreshAllCobuildData(); renderCobuildSection(); }
+        if (dest === 'benchmark') { refreshBenchmark(); renderBenchmarkSection(); }
+        if (dest === 'personalize') renderPersonalizeSection();
+      };
+    });
+  }
+
   function renderBenchmarkSection() {
     const sec = document.getElementById('benchmark');
     if (!sec) return;
@@ -820,6 +857,7 @@
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
+        ${hubNavHtml('benchmark')}
         <div class="ops-cb-hero">
           <div>
             <div class="ops-cb-eyebrow">${esc(bw.eyebrow)}</div>
@@ -1026,6 +1064,7 @@
         }
       };
     });
+    bindHubNav(sec);
   }
 
   async function refreshAllCobuildData() {
@@ -1092,11 +1131,11 @@
       };
     };
 
-    const svgPers = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-    const svgBench = '<svg viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z"/><path d="M12 16v5"/><path d="M8 21h8"/></svg>';
+    ['personalize', 'benchmark'].forEach((oldId) => {
+      const stale = nav.querySelector(`[data-page="${oldId}"]`);
+      if (stale) stale.remove();
+    });
     const svgFlag = '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
-    bindNavBtn('personalize', svgPers, words.navPersonalize);
-    bindNavBtn('benchmark', svgBench, words.navBenchmark);
     bindNavBtn('cobuild', svgFlag, words.navCobuild);
 
     ['personalize', 'benchmark', 'cobuild'].forEach((id) => {
@@ -1118,6 +1157,7 @@
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
+        ${hubNavHtml('personalize')}
         <div class="ops-cb-hero">
           <div>
             <div class="ops-cb-eyebrow">${esc(words.persEyebrow)}</div>
@@ -1210,6 +1250,7 @@
       const box = document.querySelector('#personalize #ops-p-msg');
       if (box) box.innerHTML = `<div class="ops-cb-msg ok">${esc(words.prefsReset)}</div>`;
     };
+    bindHubNav(sec);
   }
 
   function renderCobuildSection() {
@@ -1514,6 +1555,7 @@
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
+        ${hubNavHtml('cobuild')}
         <div class="ops-cb-hero">
           <div>
             <div class="ops-cb-eyebrow">${esc(words.cobuildEyebrow)}</div>
@@ -1539,6 +1581,7 @@
   }
 
   function bindCobuildHandlers(sec, words) {
+    bindHubNav(sec);
     const setNotice = (text, ok) => {
       state.notice = { text, ok };
       renderCobuildSection();

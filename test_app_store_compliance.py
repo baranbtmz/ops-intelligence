@@ -1747,6 +1747,7 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
     assert d1["pnl"]["ad_spend"] == 100.0
     assert d1["skus"][0]["image_url"] == "https://cdn.shopify.com/rose.jpg"
     assert d1["skus"][0]["unit_profit"] == 162.5
+    assert d1["skus"][0]["daily_velocity"] > 0 and d1["skus"][0]["days_of_stock_left"] is not None
     assert len(d1["cohorts"]) == 1 and d1["cohorts"][0]["repeat_rate_pct"] == 100.0
     assert d1["ltv_summary"]["avg_ltv"] == 750.0
 
@@ -1757,11 +1758,38 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
     assert d2["skus"][0]["cost_source"] == "manual"
     assert d2["pnl"]["total_cogs"] == 180.0
 
-    # Save digest settings and send summary now
-    r3 = client.post("/digest/settings", json={"enabled": True, "recipient_email": "owner@aurevia.com", "send_hour_utc": 6}, headers={"Authorization": f"Bearer {tok}"})
-    assert r3.status_code == 200
+    # Bulk CSV COGS upload updates SKU unit cost cleanly
+    r_bulk = client.post(
+        "/profit/sku/bulk",
+        json={"shop_domain": "aurevia.myshopify.com", "items": [{"sku_key": "SKU-SERUM", "product_title": "Rose Serum", "unit_cost": 50.0}]},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_bulk.status_code == 200 and r_bulk.json()["updated_count"] == 1
+    assert r_bulk.json()["pnl"]["total_cogs"] == 150.0
+
+    # Save multi-channel digest settings (Email + Telegram + Slack) and mask secrets cleanly on GET
+    monkeypatch.setattr(main, "send_telegram_message", lambda *_a: True)
+    monkeypatch.setattr(main, "send_slack_message", lambda *_a: True)
+    r3 = client.post(
+        "/digest/settings",
+        json={
+            "enabled": True,
+            "recipient_email": "owner@aurevia.com",
+            "send_hour_utc": 6,
+            "channel_email": True,
+            "channel_telegram": True,
+            "channel_slack": True,
+            "telegram_bot_token": "999888:SECRET_TG_TOKEN",
+            "telegram_chat_id": "-100123456",
+            "slack_webhook_url": "https://hooks.slack.com/services/T00/B00/SECRET_SL",
+        },
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r3.status_code == 200 and r3.json()["telegram_configured"] is True and r3.json()["slack_configured"] is True
+    r3_get = client.get("/digest/settings", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert "SECRET_TG_TOKEN" not in str(r3_get) and "SECRET_SL" not in str(r3_get)
     r4 = client.post("/digest/send-now", json={}, headers={"Authorization": f"Bearer {tok}"})
-    assert r4.status_code == 200 and r4.json()["email_sent"] is True
+    assert r4.status_code == 200 and r4.json()["email_sent"] is True and r4.json()["telegram_sent"] is True and r4.json()["slack_sent"] is True
     assert len(sent_emails) == 1 and sent_emails[0][0] == "owner@aurevia.com"
 
 
