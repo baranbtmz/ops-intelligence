@@ -1378,7 +1378,38 @@ PLANS = {
     "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
     "starter": {"name": "Starter",  "price": 29, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
     "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
+    "growth":  {"name": "Growth", "price": 49, "max_stores": 2, "max_orders": 5000, "ai": True, "pdf": True, "meta": True},
+    "scale":   {"name": "Scale", "price": 99, "max_stores": 3, "max_orders": 10000, "ai": True, "pdf": True, "meta": True},
 }
+
+
+def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
+    """Verify Growth on the owner's development store; never touch other accounts."""
+    if os.environ.get("SHOPIFY_PARTNER_SANDBOX_ENABLED", "").lower() != "true":
+        return False
+    test_shop = "ops-intelligence.myshopify.com"
+    test_email = f"shopify-{test_shop}@ops.local"
+    if shop != test_shop or connected.get("user", {}).get("email") != test_email:
+        return False
+    stores = connected["user"].get("stores") or []
+    if len(stores) != 1 or stores[0].get("domain") != test_shop:
+        return False
+    from shopify_partner import fetch_current_subscription, confirmed_plan
+    subscription = fetch_current_subscription(
+        os.environ.get("SHOPIFY_PARTNER_ID", ""),
+        os.environ.get("SHOPIFY_PARTNER_ACCESS_TOKEN", ""),
+        os.environ.get("SHOPIFY_PARTNER_APP_ID", ""),
+        "gid://shopify/Shop/83279642866",
+    )
+    if confirmed_plan(subscription, {"growth": "growth"}) != "growth":
+        return False
+    store = dict(stores[0])
+    if connected["user"].get("plan") == "growth" and store.get("billing_plan") == "growth" and store.get("billing_status") == "active":
+        return True
+    store.update({"billing_provider": "shopify", "billing_plan": "growth", "billing_status": "active"})
+    store.pop("billing_pending_plan", None)
+    get_supabase().table("users").update({"plan": "growth", "stores": [store]}).eq("email", test_email).execute()
+    return True
 
 
 def analysis_limit_for_plan(plan: dict) -> int:
@@ -1528,6 +1559,12 @@ async def shopify_app_home(request: Request):
         return render_shopify_session_bootstrap(shop)
     if connected["user"]["email"] != session_claims.get("sub"):
         raise HTTPException(status_code=403, detail="Store does not belong to this session.")
+
+    try:
+        if await run_in_threadpool(reconcile_sandbox_growth, shop, connected):
+            connected = find_shopify_store_by_domain(shop) or connected
+    except Exception as exc:
+        logger.warning("Sandbox subscription check unavailable: %s", type(exc).__name__)
 
     user = connected["user"]
     store = connected["store"]
