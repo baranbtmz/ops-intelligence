@@ -384,6 +384,7 @@
   function renderWorkspaceControls(){
     const w=lang();
     const accounts=loadSavedAccounts();
+    const isAdmin=Boolean(currentUser&&currentUser.is_admin===true&&String(currentUser.email||'').toLowerCase().trim()==='baranbtmz@icloud.com');
     const topRight=document.querySelector('header.top .topright');
     if(topRight){
       if(!topWrap){
@@ -449,7 +450,7 @@
       addBtn.onclick=openAddAccountModal;
       acts.append(addBtn);
 
-      if(currentUser&&currentUser.is_admin){
+      if(isAdmin){
         const adm=document.createElement('a');
         adm.href='admin.html';
         adm.className='ops-pop-btn admin';
@@ -471,7 +472,7 @@
         pop.hidden=!popoverOpen;
         trigger.setAttribute('aria-expanded',String(popoverOpen));
       };
-      if(currentUser&&currentUser.is_admin){
+      if(isAdmin){
         const topAdm=document.createElement('a');
         topAdm.href='admin.html';
         topAdm.className='ops-top-admin-btn';
@@ -485,7 +486,7 @@
     if(sideNav){
       const oldAdm=sideNav.querySelector('.ops-nav-admin');
       if(oldAdm)oldAdm.remove();
-      if(currentUser&&currentUser.is_admin){
+      if(isAdmin){
         const navAdm=document.createElement('a');
         navAdm.href='admin.html';
         navAdm.className='ops-nav-admin';
@@ -503,7 +504,7 @@
         aside.insertBefore(sideAcctBox,sideBottom);
       }
       sideAcctBox.replaceChildren();
-      if(currentUser&&currentUser.is_admin){
+      if(isAdmin){
         const admSide=document.createElement('a');
         admSide.href='admin.html';
         admSide.className='ops-side-admin';
