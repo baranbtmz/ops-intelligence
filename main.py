@@ -1869,7 +1869,7 @@ async def shopify_app_home(request: Request):
     <div class="appbar">
       <div class="brand">
         <div class="brand-logo-wrap"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><span class="brand-sub">INTELLIGENCE</span></div>
-        <div class="brand-meta"><strong>Shopify Control Room</strong>Embedded app for {shop}</div>
+        <div class="brand-meta"><strong>Shopify Mağaza Paneli</strong>{shop}</div>
       </div>
       <div class="actions">
         <button class="secondary" onclick="reinstallPermissions()">Reinstall permissions</button>
@@ -1894,7 +1894,7 @@ async def shopify_app_home(request: Request):
         <p>Confirm your store permissions, run a live Shopify sync check, manage billing inside Shopify, and open your full OPS workspace on opsintelligence.org.</p>
         <div class="hero-micro">
           <div class="micro">Read-only Shopify access</div>
-          <div class="micro">Shopify App Pricing</div>
+          <div class="micro">Shopify Billing</div>
           <div class="micro">OPS Intelligence workspace</div>
         </div>
       </div>
@@ -1929,7 +1929,7 @@ async def shopify_app_home(request: Request):
         <div class="row"><span>Plan</span><strong>{plan_key.title()}</strong></div>
         <div class="row"><span>Usage</span><strong>{used}/{max_analyses} analyses</strong></div>
         <div class="usage"><span></span></div>
-        <div class="row"><span>Permissions</span><span class="muted scope" title="{safe_scope}">{safe_scope}</span></div>
+        <div class="row"><span>Permissions</span><span class="muted scope" title="{safe_scope}">Orders, products, inventory & fulfillment</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
           <button class="gold" onclick="runAnalysis()">Analyze Shopify data</button>
           <button class="secondary" onclick="openOpsDashboard()">Open full OPS dashboard</button>
@@ -1948,7 +1948,7 @@ async def shopify_app_home(request: Request):
           <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
           <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
         </div>
-        <p class="small muted" style="margin-top:16px">Billing status: {billing_status}. Paid plan buttons open Shopify-hosted plan selection when the app has Partner-owned pricing configured; if Shopify pricing is unavailable, try again or contact support.</p>
+        <p class="small muted" style="margin-top:16px">Plan changes and cancellations are handled directly inside Shopify.</p>
       </section>
     </div>
 
@@ -3542,9 +3542,9 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
 
         if connected:
             api_ver = connected[0].get("api_version") or SHOPIFY_API_VERSION
-            version_label = f"Shopify App ({api_ver}) · {APP_RELEASE_VERSION}"
+            version_label = f"Shopify Uygulaması ({api_ver}) · {APP_RELEASE_VERSION}"
         else:
-            version_label = f"Web SaaS · {APP_RELEASE_VERSION}"
+            version_label = f"Web Paneli · {APP_RELEASE_VERSION}"
 
         customers.append({
             "id": row.get("id"),

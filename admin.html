@@ -65,7 +65,7 @@
     <div class="top-actions">
       <a class="btn" href="app.html">← Müşteri Paneli</a>
       <button class="btn" id="btn-refresh" hidden>↻ Yenile</button>
-      <button class="btn gold" id="btn-csv" hidden>CSV İndir</button>
+      <button class="btn gold" id="btn-csv" hidden>Tablo İndir (.csv)</button>
       <button class="btn danger" id="btn-logout" hidden>Çıkış yap</button>
     </div>
   </header>
@@ -173,7 +173,7 @@
       document.getElementById('k-shops').textContent = s.connected_shops ?? 0;
       document.getElementById('k-analyses').textContent = `Bu ayki analiz: ${s.total_analyses_this_month ?? 0}`;
       document.getElementById('k-ver').textContent = s.current_app_version || '2026.12';
-      document.getElementById('k-api-ver').textContent = `Shopify API: ${s.shopify_api_version || '2026-01'}`;
+      document.getElementById('k-api-ver').textContent = `Shopify sürümü: ${s.shopify_api_version || '2026-01'}`;
 
       customers = Array.isArray(data.customers) ? data.customers : [];
       renderTable();
@@ -237,7 +237,7 @@
           return;
         }
         if (res.status === 403) {
-          showAuth('Bu hesap yönetici yetkisine sahip değil (ADMIN_EMAILS). Yetkili yönetici hesabıyla giriş yapın.', true);
+          showAuth('Bu hesap yönetici yetkisine sahip değil. Lütfen yetkili kurucu hesabınızla giriş yapın.', true);
           return;
         }
         if (!res.ok) throw new Error(data.detail || 'Veriler alınamadı.');

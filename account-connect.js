@@ -6,10 +6,11 @@
       revenue:'Satış toplamı (mağaza para biriminde)',aov:'Ortalama sipariş tutarı',critical:'Kritik stok uyarısı',
       unavailable:'Bilgi yok',warning:'Veri uyarısı',headingDesc:'Shopify mağazanızı bağlayın ve gerçek zamanlı senkronizasyonu yönetin.',
       title:'Shopify & Veri Bağlantıları',
-      description:'Bağlı mağazalarınızı yönetin, tek tıkla OAuth bağlantısını yenileyin veya canlı mağaza analizini başlatın.',
+      connPill:'Shopify Canlı Mağaza Bağlantısı',
+      description:'Bağlı mağazalarınızı görüntüleyin, mağaza iznini tek tıkla yenileyin veya canlı mağaza analizini başlatın.',
       login:'Giriş yap',email:'E-posta',password:'Şifre',logout:'Çıkış yap',plan:'Plan',
       shop:'Shopify mağaza adresi',connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
-      refresh:'Durumu yenile',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
+      refresh:'Durumu yenile',loadingStatus:'Mağaza durumunuz kontrol ediliyor…',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
       none:'Henüz bağlı bir Shopify mağazası bulunamadı.',connected:'Bağlı Shopify Mağazaları',
       invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı Shopify verileri ve AI analizi çalışıyor…',
       reconnecting:'Shopify onay ekranı açılıyor…',
@@ -26,10 +27,11 @@
       openInsights:'Akıllı İçgörülerde Gör →',health:'Sağlık Skoru',
       ecoTitle:'Desteklenen & Planlanan Kanallar',
       ecoCards:[
-        ['Shopify','Aktif · Canlı OAuth + GraphQL','Sipariş, ürün, stok ve karşılama verilerini canlı senkronize eder.','active'],
-        ['WooCommerce / Trendyol','Yakında','Çok kanallı sipariş ve kârlılık akışı hazırlanıyor.','soon'],
-        ['CSV & Muhasebe Akışı','Planlanan','Toplu maliyet ve reklam gideri aktarımı.','soon']
+        ['Shopify','Aktif · Canlı Bağlantı','Sipariş, ürün, stok ve teslimat verilerini doğrudan mağazanızdan çeker.','active'],
+        ['WooCommerce / Trendyol','Yakında','Diğer satış kanallarınızı tek panelde birleştirme desteği hazırlanıyor.','soon'],
+        ['Excel / Tablo İçe Aktarma','Planlanan','Ürün maliyeti ve reklam giderlerini toplu yükleyin.','soon']
       ],
+      scopeNames:{read_orders:'Siparişler',read_products:'Ürünler',read_inventory:'Stok',read_fulfillments:'Teslimat',read_locations:'Lokasyonlar'},
       aiHeading:'Yapay Zekâ İşletme Özeti',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
@@ -45,10 +47,11 @@
       revenue:'Sales total (store currency)',aov:'Average order value',critical:'Critical inventory alerts',
       unavailable:'Unavailable',warning:'Data warning',headingDesc:'Connect your Shopify store and manage live synchronization.',
       title:'Shopify & Data Connections',
-      description:'Manage connected stores, refresh OAuth permissions in one click, or run live store intelligence.',
+      connPill:'Live Shopify Store Connection',
+      description:'View your connected stores, refresh store permissions in one click, or run a live store check.',
       login:'Sign in',email:'Email',password:'Password',logout:'Sign out',plan:'Plan',
       shop:'Shopify store address',connect:'Connect with Shopify',reconnect:'Reconnect in Shopify',
-      refresh:'Refresh status',signed:'Signed in',loginFirst:'Sign in before connecting a store.',
+      refresh:'Refresh status',loadingStatus:'Checking store status…',signed:'Signed in',loginFirst:'Sign in before connecting a store.',
       none:'No connected Shopify stores found yet.',connected:'Connected Shopify Stores',
       invalid:'Enter a valid myshopify.com address.',working:'Fetching live Shopify data & running AI analysis…',
       reconnecting:'Opening Shopify authorization…',
@@ -65,10 +68,11 @@
       openInsights:'View in Smart Insights →',health:'Health Score',
       ecoTitle:'Supported & Planned Channels',
       ecoCards:[
-        ['Shopify','Active · Live OAuth + GraphQL','Syncs live orders, products, inventory, and fulfillment signals.','active'],
-        ['WooCommerce / Trendyol','Coming soon','Multi-channel order & profitability feeds.','soon'],
-        ['CSV & Ledger Sync','Planned','Bulk COGS and ad-spend import.','soon']
+        ['Shopify','Active · Live Connection','Syncs orders, products, stock, and fulfillment data directly from your store.','active'],
+        ['WooCommerce / Trendyol','Coming soon','Multi-channel order and profitability feeds are on the way.','soon'],
+        ['Spreadsheet Import','Planned','Upload product costs and ad spend in bulk.','soon']
       ],
+      scopeNames:{read_orders:'Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations'},
       aiHeading:'Live AI Operations Brief',
       aiSubReady:'Real-time AI analysis connected to your live store and workspace numbers.',
       aiRunShopify:'Run Live Shopify AI Analysis',
@@ -84,10 +88,11 @@
       revenue:'Umsatz (Shop-Währung)',aov:'Durchschnittlicher Bestellwert',critical:'Kritische Lagerhinweise',
       unavailable:'Nicht verfügbar',warning:'Datenhinweis',headingDesc:'Verbinden Sie Ihren Shopify-Shop und verwalten Sie die Live-Synchronisierung.',
       title:'Shopify & Datenverbindungen',
-      description:'Verwalten Sie verbundene Shops, erneuern Sie OAuth mit einem Klick oder starten Sie die Live-Analyse.',
+      connPill:'Live-Shopify-Shop-Verbindung',
+      description:'Verwalten Sie verbundene Shops, aktualisieren Sie die Berechtigungen mit einem Klick oder starten Sie die Live-Analyse.',
       login:'Anmelden',email:'E-Mail',password:'Passwort',logout:'Abmelden',plan:'Tarif',
       shop:'Shopify-Shop-Adresse',connect:'Mit Shopify verbinden',reconnect:'In Shopify neu verbinden',
-      refresh:'Status aktualisieren',signed:'Angemeldet',loginFirst:'Bitte melden Sie sich zuerst an.',
+      refresh:'Status aktualisieren',loadingStatus:'Shop-Status wird geprüft…',signed:'Angemeldet',loginFirst:'Bitte melden Sie sich zuerst an.',
       none:'Noch kein verbundener Shop gefunden.',connected:'Verbundene Shopify-Shops',
       invalid:'Bitte geben Sie eine gültige myshopify.com-Adresse ein.',working:'Live-Shop-Daten & KI-Analyse werden geladen…',
       reconnecting:'Shopify-Autorisierung wird geöffnet…',
@@ -104,10 +109,11 @@
       openInsights:'In KI-Einblicken öffnen →',health:'Gesundheitswert',
       ecoTitle:'Unterstützte & geplante Kanäle',
       ecoCards:[
-        ['Shopify','Aktiv · Live OAuth + GraphQL','Synchronisiert Bestellungen, Produkte und Bestände live.','active'],
-        ['WooCommerce / Trendyol','Demnächst','Mehrkanal-Bestellungen und Margen.','soon'],
-        ['CSV & Buchhaltung','Geplant','Import von Kosten- und Werbedaten.','soon']
+        ['Shopify','Aktiv · Live-Verbindung','Synchronisiert Bestellungen, Produkte und Bestände direkt aus Ihrem Shop.','active'],
+        ['WooCommerce / Trendyol','Demnächst','Mehrkanal-Bestellungen und Margen in Vorbereitung.','soon'],
+        ['Tabellen-Import','Geplant','Import von Produktkosten und Werbeausgaben.','soon']
       ],
+      scopeNames:{read_orders:'Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte'},
       aiHeading:'Live-KI-Analyse',
       aiSubReady:'Echtzeit-KI-Analyse verbunden mit Ihrem Shop und Ihren Arbeitsbereichsdaten.',
       aiRunShopify:'Live-Shopify-KI-Analyse starten',
@@ -196,7 +202,7 @@
 
   const heroBanner=document.createElement('div');
   heroBanner.className='ops-conn-hero';
-  heroBanner.innerHTML=`<div class="ops-conn-orb"></div><div class="ops-conn-pill"><span class="ops-beacon"></span><span data-conn-pill>Shopify OAuth · GraphQL Live Sync</span></div><h2 data-text="title"></h2><p data-text="description"></p>`;
+  heroBanner.innerHTML=`<div class="ops-conn-orb"></div><div class="ops-conn-pill"><span class="ops-beacon"></span><span data-text="connPill"></span></div><h2 data-text="title"></h2><p data-text="description"></p>`;
 
   const box=document.createElement('div');
   box.className='card panel ops-account';
@@ -347,7 +353,7 @@
         for(const sc of String(store.scope).split(',').map(x=>x.trim()).filter(Boolean).slice(0,5)){
           const chip=document.createElement('span');
           chip.className='ops-scope-chip';
-          chip.textContent=sc;
+          chip.textContent=(t.scopeNames&&t.scopeNames[sc])||sc;
           scopesWrap.append(chip);
         }
         meta.append(scopesWrap);
@@ -522,7 +528,7 @@
 
   async function refresh(){
     if(!token){text();return;}
-    setStatus(w().working.replace('AI',''),false);
+    setStatus(w().loadingStatus,false);
     try{
       const [me,shop]=await Promise.all([call('/auth/me'),call('/shopify/status')]);
       const user=me.user||{};
