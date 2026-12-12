@@ -269,6 +269,14 @@
       .ops-at-badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}
       .ops-at-badge.live{background:#edf7ed;color:#1b5e20}
       .ops-at-badge.manual{background:#fbf6e9;color:#6e5018}
+      .ops-meta-guide-dialog{border:1px solid #e4ddd2;border-radius:18px;padding:0;max-width:640px;width:calc(100% - 28px);background:#fff;color:#171510;box-shadow:0 24px 60px rgba(23,21,16,.24)}
+      .ops-meta-guide-dialog::backdrop{background:rgba(23,21,16,.55);backdrop-filter:blur(3px)}
+      .ops-meta-guide-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid #eee7da;background:#fbf9f4}
+      .ops-meta-guide-body{padding:20px 22px;display:grid;gap:12px;max-height:74vh;overflow-y:auto}
+      .ops-meta-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid #ede7db;border-radius:12px;background:#fcfbf8}
+      .ops-meta-step-num{flex:0 0 26px;height:26px;border-radius:50%;background:#171510;color:#e8b84b;display:grid;place-items:center;font-size:12px;font-weight:800}
+      .ops-meta-step h4{margin:0 0 4px;font-size:13.5px;color:#171510}
+      .ops-meta-step p{margin:0;font-size:12.5px;line-height:1.55;color:#5a5245}
       @media(max-width:950px){.ops-at-kpis{grid-template-columns:repeat(2,1fr)}}
       @media(max-width:560px){.ops-at-kpis{grid-template-columns:1fr}}
     `;
@@ -463,7 +471,10 @@
                     <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
                     <input id="ops-meta-tok" type="password" placeholder="EAAB...">
                   </div>
-                  <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+                  <div class="ops-cb-actions">
+                    <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+                    <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>Token Rehberi</button>
+                  </div>
                 </div>
               </details>
             ` : `
@@ -487,20 +498,57 @@
               </div>
               <div class="ops-cb-actions">
                 <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+                <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>Adım Adım Token Rehberi</button>
               </div>
               ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
-              <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
-                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Nasıl 1 Dakikada Token Alınır? (İşletme Onayı Gerekmez)</summary>
-                <ol style="margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.6;color:#5a5245">
-                  <li><strong>Meta Business Ayarları → Kullanıcılar → Sistem Kullanıcıları</strong> bölümüne girin ve bir Sistem Kullanıcısı oluşturun.</li>
-                  <li><strong>Varlık Ekle</strong> deyip kendi Reklam Hesabınızı (tam veya raporlama yetkisiyle) bu kullanıcıya atayın.</li>
-                  <li><strong>Token Oluştur</strong> butonuna basıp <code>ads_read</code> iznini seçin ve süresiz token'ı buraya yapıştırın.</li>
-                  <li>Reklam Hesabı ID'nizi (<code>act_...</code>) yukarıdaki kutuya girin ve bir kez kaydedin; sonraki tüm güncellemeler tek tıkla çalışır.</li>
-                </ol>
-                ${st.metaOAuth.configured ? '<div style="margin-top:10px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">Geliştirici / Test Hesabı için OAuth ile Bağlan</button></div>' : ''}
-              </details>
+              <p class="ops-cb-muted" style="margin:10px 0 0;font-size:12px">İşletme doğrulaması gerekmez · Token bir kez girilir, sonraki güncellemeler tek tıkla çalışır.</p>
+              ${st.metaOAuth.configured ? '<details style="margin-top:12px;border-top:1px dashed #e2dac9;padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:#786f60">Alternatif (Yalnızca Yetkili Test Hesapları)</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">Meta OAuth ile Bağlan</button></div></details>' : ''}
             `}
           </div>
+
+          <dialog id="ops-meta-guide-dialog" class="ops-meta-guide-dialog">
+            <div class="ops-meta-guide-head">
+              <div>
+                <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">OPS Intelligence · Meta Ads Rehberi</div>
+                <h3 style="margin:2px 0 0;font-size:17px">1–2 Dakikada Meta Token &amp; Hesap ID Nasıl Alınır?</h3>
+              </div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-close-guide">Kapat</button>
+            </div>
+            <div class="ops-meta-guide-body">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="ops-cb-btn ops-cb-btn-sm" href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">1. Sistem Kullanıcılarını Aç ↗</a>
+                <a class="ops-cb-btn-ghost ops-cb-btn-sm" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener">2. Reklam Yöneticisi (Hesap ID) ↗</a>
+              </div>
+              <div class="ops-meta-step">
+                <div class="ops-meta-step-num">1</div>
+                <div>
+                  <h4>Sistem Kullanıcısı Oluşturun</h4>
+                  <p>Meta Business Ayarları → <strong>Kullanıcılar → Sistem Kullanıcıları</strong> bölümüne girin, <strong>Ekle</strong> deyin (Ad: <code>OPS</code>, Rol: <strong>Yönetici</strong> veya <strong>Çalışan</strong>).</p>
+                </div>
+              </div>
+              <div class="ops-meta-step">
+                <div class="ops-meta-step-num">2</div>
+                <div>
+                  <h4>Reklam Hesabınızı Atayın</h4>
+                  <p>Oluşturduğunuz kullanıcının sayfasında <strong>Varlık Ata → Reklam Hesapları</strong> sekmesinden reklam hesabınızı seçip <strong>Performansı Görüntüle</strong> (veya Tam Kontrol) yetkisini açıp kaydedin.</p>
+                </div>
+              </div>
+              <div class="ops-meta-step">
+                <div class="ops-meta-step-num">3</div>
+                <div>
+                  <h4>Süresiz Token Üretin</h4>
+                  <p><strong>Token Oluştur</strong> butonuna basın → listeden herhangi bir uygulamanızı seçin → Geçerlilik olarak <strong>Asla (Never)</strong> seçin → İzinlerden sadece <strong><code>ads_read</code></strong> kutusunu işaretleyip token'ı kopyalayın.<br><span style="color:#8a7d69">(Eğer uygulama görünmüyorsa Business Ayarları → Uygulamalar'dan basit bir uygulama bağlayın veya hızlı test için <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#9a702a;font-weight:700">Graph API Explorer ↗</a> üzerinden <code>ads_read</code> token alabilirsiniz.)</span></p>
+                </div>
+              </div>
+              <div class="ops-meta-step">
+                <div class="ops-meta-step-num">4</div>
+                <div>
+                  <h4>Reklam Hesabı ID'nizi (<code>act_...</code>) Kopyalayın</h4>
+                  <p>Meta Reklam Yöneticisi'ni açtığınızda tarayıcı adres çubuğundaki <code>act=1234567890</code> kısmındaki numarayı alın (başına <code>act_</code> yazsanız da yazmasanız da sistem otomatik tanır) ve OPS'a bir kez kaydedin.</p>
+                </div>
+              </div>
+            </div>
+          </dialog>
 
           <div class="ops-cb-card">
             <h3>${esc(l.manualTitle)}</h3>
@@ -557,6 +605,14 @@
         </div>
       </div>
     `;
+
+    const guideDlg = sec.querySelector('#ops-meta-guide-dialog');
+    const closeGuideBtn = sec.querySelector('#ops-meta-close-guide');
+    sec.querySelectorAll('[data-open-meta-guide]').forEach((b) => {
+      b.onclick = () => { if (guideDlg) guideDlg.showModal(); };
+    });
+    if (closeGuideBtn && guideDlg) closeGuideBtn.onclick = () => guideDlg.close();
+    if (guideDlg) guideDlg.onclick = (e) => { if (e.target === guideDlg) guideDlg.close(); };
 
     const oauthBtn = sec.querySelector('#ops-meta-oauth-btn');
     if (oauthBtn) {
