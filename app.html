@@ -5962,13 +5962,11 @@ async function cancelSubscription() {
       if(d.shopify_pricing_url) setTimeout(()=>{ window.location.href=d.shopify_pricing_url; }, 900);
       return;
     }
-    token=d.token; localStorage.setItem('ops_token',token);
-    user.plan='free';
-    document.getElementById('sb-plan').textContent='Free Plan';
-    document.getElementById('sb-plan').className='sb-plan-badge plan-free';
-    document.getElementById('cancel-section').style.display='none';
-    renderPlanFeatures('free'); updatePlanBtns('free');
-    showToast('Subscription cancelled. Downgraded to Free plan.');
+    if(d.cancel_at_period_end){
+      showToast(d.message || 'Cancellation scheduled for the end of the billing period.');
+      return;
+    }
+    showToast(d.message || 'Subscription status updated.');
   } catch(e){showToast('Connection error.')}
 }
 </script>
