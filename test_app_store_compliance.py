@@ -491,3 +491,112 @@ def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypa
     monkeypatch.setattr(main.requests, "post", _fake_post)
     result = main.refresh_shopify_store("owner@example.com", store)
     assert result["access_token"] == "shpat_legacy_valid"
+
+
+def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
+    import stripe
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_123")
+    monkeypatch.setenv("STRIPE_PRICE_STARTER", "price_starter")
+    monkeypatch.setenv("STRIPE_PRICE_GROWTH", "price_growth")
+    monkeypatch.setenv("ADMIN_EMAILS", "")
+
+    state = {"plan": "scale"}
+
+    class _FakeTable:
+        def __init__(self):
+            self._updates = None
+
+        def select(self, *_a):
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def eq(self, *_a):
+            return self
+
+        def execute(self):
+            if self._updates and "plan" in self._updates:
+                state["plan"] = self._updates["plan"]
+                return SimpleNamespace(data=[{"email": "saas@example.com", "plan": state["plan"]}])
+            return SimpleNamespace(data=[{"email": "saas@example.com", "plan": state["plan"], "stores": []}])
+
+    class _FakeDB:
+        def table(self, _name):
+            return _FakeTable()
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    monkeypatch.setattr(stripe.Customer, "list", Mock(return_value=SimpleNamespace(data=[SimpleNamespace(id="cus_1")])))
+    sub_obj = SimpleNamespace(
+        id="sub_1",
+        items=SimpleNamespace(data=[SimpleNamespace(id="si_1")]),
+    )
+    monkeypatch.setattr(stripe.Subscription, "list", Mock(side_effect=[
+        SimpleNamespace(data=[sub_obj], has_more=False),
+        SimpleNamespace(data=[], has_more=False),
+        SimpleNamespace(data=[sub_obj], has_more=False),
+        SimpleNamespace(data=[], has_more=False),
+        SimpleNamespace(data=[sub_obj], has_more=False),
+        SimpleNamespace(data=[], has_more=False),
+    ]))
+    mod_mock = Mock()
+    cancel_mock = Mock()
+    refund_mock = Mock()
+    monkeypatch.setattr(stripe.Subscription, "modify", mod_mock)
+    monkeypatch.setattr(stripe.Subscription, "cancel", cancel_mock)
+    monkeypatch.setattr(stripe.Refund, "create", refund_mock)
+    monkeypatch.setattr(stripe.Charge, "list", Mock(return_value=SimpleNamespace(data=[
+        SimpleNamespace(id="ch_1", paid=True, refunded=False, amount=9900, currency="usd", created=int(main.time.time()) - 86400)
+    ])))
+
+    client = TestClient(main.app)
+    tok = main.create_token("saas@example.com", "scale")
+
+    # Paid downgrade from scale -> starter updates price on existing subscription
+    r_down = client.post("/payments/change-plan", json={"plan": "starter"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_down.status_code == 200
+    assert r_down.json()["plan"] == "starter"
+    assert state["plan"] == "starter"
+    mod_mock.assert_called_once()
+
+    # Downgrade to free schedules end-of-period cancellation without dropping plan early
+    r_free = client.post("/payments/change-plan", json={"plan": "free"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_free.status_code == 200
+    assert r_free.json()["cancel_at_period_end"] is True
+    assert state["plan"] == "starter"
+
+    # Refund within 14 days issues Stripe refund, cancels subscription, and sets plan to free
+    r_ref = client.post("/payments/refund", json={"reason": "Testing refund"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_ref.status_code == 200
+    assert r_ref.json()["refunded"] is True
+    assert state["plan"] == "free"
+    refund_mock.assert_called_once()
+    cancel_mock.assert_called_once_with("sub_1")
+
+
+def test_workspace_ai_parse_entry_returns_structured_json(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+
+    class _FakeChoice:
+        message = type("Msg", (), {"content": '{"description":"Meta Ads","type":"expense","amount":4500,"currency":"TRY"}'})()
+
+    class _FakeCompletions:
+        def create(self, **_kwargs):
+            return type("Resp", (), {"choices": [_FakeChoice()]})()
+
+    class _FakeOpenAI:
+        def __init__(self, **_kwargs):
+            self.chat = type("Chat", (), {"completions": _FakeCompletions()})()
+
+    import openai
+    monkeypatch.setattr(openai, "OpenAI", _FakeOpenAI)
+
+    client = TestClient(main.app)
+    res = client.post("/api/ai/workspace", json={"mode": "parse_entry", "payload": {"text": "4500 TL Meta reklami"}, "language": "tr"})
+    assert res.status_code == 200
+    assert res.json()["result"]["amount"] == 4500
+    assert res.json()["result"]["type"] == "expense"

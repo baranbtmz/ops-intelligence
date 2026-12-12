@@ -3203,7 +3203,216 @@ async def stripe_webhook(request: Request):
                 db.table("users").update({"plan": next_plan}).eq("email", email).execute()
                 print(f"✅ Stripe subscription synced: {email} -> {next_plan}")
 
+    if event["type"] == "charge.refunded":
+        charge = event["data"]["object"]
+        if charge.get("refunded"):
+            email = (
+                (charge.get("billing_details") or {}).get("email")
+                or charge.get("receipt_email")
+                or stripe_customer_email(stripe, charge.get("customer", ""))
+            )
+            if email:
+                billing = get_user_billing_state(email)
+                if not billing.get("shopify_billing_active") and not has_active_stripe_subscription(stripe, email):
+                    db = get_supabase()
+                    db.table("users").update({"plan": "free"}).eq("email", email).execute()
+
     return {"status": "ok"}
+
+
+class PlanChangeRequest(BaseModel):
+    plan: str
+
+
+class RefundRequest(BaseModel):
+    reason: Optional[str] = ""
+
+
+@app.post("/payments/change-plan")
+async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depends(verify_token)):
+    target_plan = (req.plan or "").strip().lower()
+    if target_plan not in PLANS:
+        raise HTTPException(status_code=400, detail="Invalid plan.")
+
+    email = payload["sub"]
+    billing = get_user_billing_state(email)
+    if billing.get("shopify_billing_active") or billing.get("is_locked_to_shopify"):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "success": False,
+                "billing_provider": "shopify",
+                "shopify_pricing_url": billing.get("shopify_pricing_url", ""),
+                "detail": "Bu hesabın plan değişiklikleri Shopify üzerinden yönetilir.",
+            },
+        )
+
+    if target_plan == "free":
+        return await cancel_subscription_for_user(payload)
+
+    import stripe
+    stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    if not stripe.api_key:
+        raise HTTPException(status_code=503, detail="Ödeme altyapısı şu anda kullanılamıyor.")
+
+    price_id = stripe_price_ids().get(target_plan)
+    if not price_id:
+        raise HTTPException(status_code=400, detail="Seçilen plan için ücret tanımı bulunamadı.")
+
+    try:
+        customers = stripe.Customer.list(email=email, limit=1)
+        if not customers.data:
+            raise HTTPException(status_code=404, detail="Aktif abonelik bulunamadı. Önce yeni bir plan başlatın.")
+        subs = []
+        for st in ("active", "trialing"):
+            page = stripe.Subscription.list(customer=customers.data[0].id, status=st, limit=10)
+            subs.extend(page.data)
+        if not subs:
+            raise HTTPException(status_code=404, detail="Aktif abonelik bulunamadı. Önce yeni bir plan başlatın.")
+        sub = subs[0]
+        items_obj = getattr(sub, "items", None) or (sub.get("items") if isinstance(sub, dict) else None)
+        items_data = getattr(items_obj, "data", None) or (items_obj.get("data") if isinstance(items_obj, dict) else [])
+        if not items_data:
+            raise HTTPException(status_code=400, detail="Abonelik kalemi güncellenemedi.")
+        item_id = getattr(items_data[0], "id", None) or items_data[0]["id"]
+        sub_id = getattr(sub, "id", None) or sub["id"]
+        stripe.Subscription.modify(
+            sub_id,
+            items=[{"id": item_id, "price": price_id}],
+            cancel_at_period_end=False,
+            proration_behavior="create_prorations",
+            metadata={"user_email": email, "plan": target_plan},
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Plan değişikliği Stripe üzerinde tamamlanamadı. Lütfen tekrar deneyin.")
+
+    db = get_supabase()
+    db.table("users").update({"plan": target_plan}).eq("email", email).execute()
+    new_token = create_token(email, target_plan)
+    return {
+        "success": True,
+        "plan": target_plan,
+        "token": new_token,
+        "message": f"Planınız {PLANS[target_plan]['name']} paketine güncellendi.",
+    }
+
+
+@app.post("/payments/portal")
+async def create_billing_portal(payload: dict = Depends(verify_token)):
+    email = payload["sub"]
+    billing = get_user_billing_state(email)
+    if billing.get("shopify_billing_active") or billing.get("is_locked_to_shopify"):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "success": False,
+                "billing_provider": "shopify",
+                "shopify_pricing_url": billing.get("shopify_pricing_url", ""),
+                "detail": "Shopify abonelikleri Shopify üzerinden yönetilir.",
+            },
+        )
+
+    import stripe
+    stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    if not stripe.api_key:
+        raise HTTPException(status_code=503, detail="Fatura portalı şu anda kullanılamıyor.")
+
+    try:
+        customers = stripe.Customer.list(email=email, limit=1)
+        if not customers.data:
+            raise HTTPException(status_code=404, detail="Bu e-posta için Stripe müşteri kaydı bulunamadı.")
+        portal = stripe.billing_portal.Session.create(
+            customer=customers.data[0].id,
+            return_url=f"{FRONTEND_PUBLIC_URL}/app.html",
+        )
+        return {"success": True, "url": portal.url}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Fatura portalı açılamadı.")
+
+
+@app.post("/payments/refund")
+async def request_or_process_refund(req: RefundRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"]
+    reason = (req.reason or "").strip()[:500]
+    billing = get_user_billing_state(email)
+    if billing.get("shopify_billing_active") or billing.get("is_locked_to_shopify"):
+        return {
+            "success": False,
+            "billing_provider": "shopify",
+            "shopify_pricing_url": billing.get("shopify_pricing_url", ""),
+            "message": "Shopify üzerinden başlatılan aboneliklerin iptal ve iadeleri Shopify yönetim panelinden yapılır.",
+        }
+
+    import stripe
+    stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    refunded = False
+    refund_amount = 0.0
+    refund_currency = "USD"
+
+    if stripe.api_key:
+        try:
+            customers = stripe.Customer.list(email=email, limit=1)
+            if customers.data:
+                cust_id = customers.data[0].id
+                charges = stripe.Charge.list(customer=cust_id, limit=5)
+                recent_charge = next(
+                    (
+                        c for c in (getattr(charges, "data", []) or [])
+                        if getattr(c, "paid", False)
+                        and not getattr(c, "refunded", False)
+                        and getattr(c, "amount", 0) > 0
+                        and (time.time() - int(getattr(c, "created", 0) or 0)) <= 14 * 86400
+                    ),
+                    None,
+                )
+                if recent_charge:
+                    stripe.Refund.create(charge=recent_charge.id, reason="requested_by_customer")
+                    refunded = True
+                    refund_amount = round(float(getattr(recent_charge, "amount", 0)) / 100.0, 2)
+                    refund_currency = str(getattr(recent_charge, "currency", "usd") or "usd").upper()
+                    for st in ("active", "trialing"):
+                        subs = stripe.Subscription.list(customer=cust_id, status=st, limit=20)
+                        for sub in (getattr(subs, "data", []) or []):
+                            stripe.Subscription.cancel(sub.id)
+                    db = get_supabase()
+                    db.table("users").update({"plan": "free"}).eq("email", email).execute()
+        except Exception as exc:
+            logger.warning("Automatic Stripe refund check failed for %s: %s", email, type(exc).__name__)
+
+    admin_targets = sorted(get_admin_emails())
+    summary_text = (
+        f"OPS Intelligence İade Bildirimi\n"
+        f"Hesap: {email}\n"
+        f"Durum: {'Otomatik Stripe iadesi işlendi' if refunded else 'İnceleme talebi alındı'}\n"
+        f"Tutar: {refund_amount} {refund_currency}\n"
+        f"Not: {reason or '-'}"
+    )
+    for target in admin_targets[:3]:
+        try:
+            await send_email(target, f"OPS İade Talebi — {email}", f"<pre>{summary_text}</pre>")
+        except Exception:
+            pass
+
+    if refunded:
+        return {
+            "success": True,
+            "refunded": True,
+            "plan": "free",
+            "amount": refund_amount,
+            "currency": refund_currency,
+            "message": f"14 gün garanti kapsamında {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alındı ve paketiniz Standart sürüme düşürüldü.",
+        }
+
+    return {
+        "success": True,
+        "refunded": False,
+        "queued": True,
+        "message": "İade talebiniz destek ekibimize iletildi. En kısa sürede e-posta adresinize dönüş yapılacaktır.",
+    }
 
 async def cancel_subscription_for_user(payload: dict) -> dict:
     email = payload["sub"]
@@ -3384,6 +3593,81 @@ async def public_assistant_chat(req: PublicChatRequest):
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Unable to reach assistant right now.")
+
+
+class WorkspaceAIRequest(BaseModel):
+    mode: str
+    payload: Optional[Dict[str, Any]] = None
+    language: Optional[str] = "tr"
+
+
+@app.post("/api/ai/workspace")
+async def workspace_ai_action(req: WorkspaceAIRequest):
+    api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
+
+    mode = (req.mode or "").strip().lower()
+    lang_code = (req.language or "tr").lower()
+    lang_map = {"tr": "Türkçe", "en": "English", "de": "Deutsch"}
+    lang_name = lang_map.get(lang_code, "Türkçe")
+    data = make_json_safe(req.payload or {})
+
+    prompts = {
+        "parse_entry": (
+            f"Extract a single financial entry from the user's text in {lang_name}. "
+            "Return JSON ONLY with keys: description (short string), type ('income' or 'expense'), "
+            "amount (positive number), currency ('TRY', 'USD', or 'EUR'). If unclear, default currency to TRY."
+        ),
+        "finance_audit": (
+            f"Analyze these ecommerce income & expense records and respond in {lang_name}. "
+            "Be practical, concrete, and concise. Return JSON ONLY: "
+            "{headline: str, score: int (0-100), risks: [str, str], savings: [str, str], action: str}."
+        ),
+        "customer_outreach": (
+            f"Write a warm, persuasive customer retention message & strategy in {lang_name}. "
+            "Return JSON ONLY: {segment: str, churn_risk: str, next_action: str, message: str}."
+        ),
+        "forecast": (
+            f"Produce a concise 30-day revenue/profit projection & 3 concrete growth levers in {lang_name} "
+            "based on the workspace figures. Never invent fake live store connections. Return JSON ONLY: "
+            "{headline: str, projected_note: str, levers: [str, str, str]}."
+        ),
+        "overview_brief": (
+            f"Write a sharp founder daily executive brief in {lang_name} from these numbers. "
+            "Return JSON ONLY: {title: str, summary: str, priority: str}."
+        ),
+    }
+    system_prompt = prompts.get(mode)
+    if not system_prompt:
+        raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+
+    def _run_ai() -> dict:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, timeout=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "30")), max_retries=1)
+        model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+        resp = client.chat.completions.create(
+            model=model,
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(data, ensure_ascii=False)[:4000]},
+            ],
+            max_tokens=450,
+            temperature=0.35,
+        )
+        raw = (resp.choices[0].message.content or "{}").strip()
+        return json.loads(raw)
+
+    try:
+        parsed = await run_in_threadpool(_run_ai)
+        if not isinstance(parsed, dict):
+            raise ValueError("AI response must be a JSON object")
+        return {"success": True, "mode": mode, "result": parsed}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.")
 
 
 def require_admin(payload: dict = Depends(verify_token)) -> dict:

@@ -1,0 +1,548 @@
+(()=>{
+  const API='https://ops-intelligence-production.up.railway.app';
+  const sessionKey='ops_account_session',localKey='ops_token';
+  const T={
+    tr:{
+      navPlans:'Plan & Abonelik',
+      briefBtn:'✦ AI Günlük Brifing Al',briefWorking:'AI brifingi hazırlanıyor…',briefTag:'YAPAY ZEKÂ GÜNLÜK BRİFİNG',
+      finAiTitle:'✦ Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin veya mevcut gelir-giderlerinizi denetleyin.',
+      finPlaceholder:'Örn: Bugün Meta reklamlarına 4.500 TL harcadım',
+      finAdd:'✦ AI ile Ekle',finAudit:'✦ AI Gider & Marj Denetimi',finWorking:'Yapay zekâ inceliyor…',
+      finAdded:'İşlem yapay zekâ tarafından eklendi:',finScore:'Finansal Sağlık Puanı',finRisks:'Dikkat Edilmesi Gerekenler',finSavings:'Tasarruf Fırsatları',
+      custCol:'AI Aksiyon',custBtn:'✦ AI Teklif',custTitle:'✦ Yapay Zekâ Müşteri Stratejisi',
+      custSub:'Herhangi bir müşterinin yanındaki "AI Teklif" butonuna basarak hazır WhatsApp / e-posta mesajı üretin.',
+      custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',
+      insForecastBtn:'📈 AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
+      plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
+      plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
+      activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify Faturalandırma',viaStripe:'Web Ödeme (Stripe)',viaFree:'Ücretsiz Standart',
+      downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
+      selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',
+      portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
+      refundTitle:'İade veya Standart Sürüme Düşürme',
+      refundDesc:'Son 14 gün içinde alınan web aboneliklerinde otomatik iade başlatılır ve hesabınız Standart (Ücretsiz) sürüme düşürülür. Daha eski ödemeler destek incelemesine iletilir.',
+      refundPlaceholder:'İsterseniz kısa bir neden yazabilirsiniz (isteğe bağlı)…',
+      refundConfirm:'İadeyi Başlat / İptal Et',cancelDowngradeConfirm:'Dönem sonunda Standart (Ücretsiz) sürüme düşürmek istediğinize emin misiniz? Ödenmiş süreniz bitene kadar mevcut özellikleriniz açık kalır.',
+      working:'İşleniyor…',err:'İşlem şu anda tamamlanamadı. Lütfen tekrar deneyin.',loginReq:'Bu işlem için önce oturum açın.'
+    },
+    en:{
+      navPlans:'Plan & Billing',
+      briefBtn:'✦ Get AI Daily Brief',briefWorking:'Preparing AI brief…',briefTag:'AI DAILY EXECUTIVE BRIEF',
+      finAiTitle:'✦ AI Finance Coach',finAiSub:'Add transactions in plain language or audit your current income and expenses.',
+      finPlaceholder:'e.g. Spent $150 on Meta ads today',
+      finAdd:'✦ Add with AI',finAudit:'✦ AI Margin & Expense Audit',finWorking:'AI is analyzing…',
+      finAdded:'Added by AI:',finScore:'Financial Health Score',finRisks:'Watch-outs',finSavings:'Savings Opportunities',
+      custCol:'AI Action',custBtn:'✦ AI Offer',custTitle:'✦ AI Customer Retention',
+      custSub:'Click "AI Offer" next to any customer to generate a tailored outreach message.',
+      custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',
+      insForecastBtn:'📈 AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
+      plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
+      plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
+      activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify Billing',viaStripe:'Web Billing (Stripe)',viaFree:'Free Standard',
+      downgradeStandard:'Downgrade to Standard (Free)',
+      selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',
+      portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
+      refundTitle:'Refund or Downgrade to Standard',
+      refundDesc:'Eligible web payments within 14 days are refunded automatically via Stripe and downgraded to Free Standard. Older requests go to our support queue.',
+      refundPlaceholder:'Optional reason…',
+      refundConfirm:'Submit Refund / Downgrade',cancelDowngradeConfirm:'Schedule downgrade to Free Standard at the end of the current paid period?',
+      working:'Working…',err:'Could not complete the request right now. Please try again.',loginReq:'Please sign in first.'
+    },
+    de:{
+      navPlans:'Tarif & Abrechnung',
+      briefBtn:'✦ KI-Tagesbriefing',briefWorking:'KI-Briefing wird erstellt…',briefTag:'KI-TAGESBERICHT',
+      finAiTitle:'✦ KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen in normaler Sprache oder prüfen Sie Ihre Margen.',
+      finPlaceholder:'z. B. Heute 120 € für Meta-Werbung ausgegeben',
+      finAdd:'✦ Mit KI erfassen',finAudit:'✦ KI-Ausgabenprüfung',finWorking:'KI analysiert…',
+      finAdded:'Von KI erfasst:',finScore:'Finanz-Score',finRisks:'Risiken',finSavings:'Einsparpotenzial',
+      custCol:'KI-Aktion',custBtn:'✦ KI-Angebot',custTitle:'✦ KI-Kundenbindung',
+      custSub:'Klicken Sie auf „KI-Angebot“, um eine passende Nachricht zu erstellen.',
+      custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',
+      insForecastBtn:'📈 KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
+      plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
+      plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
+      activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify-Abrechnung',viaStripe:'Web-Abrechnung (Stripe)',viaFree:'Kostenlos Standard',
+      downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
+      selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',
+      portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
+      refundTitle:'Erstattung oder Herabstufung',
+      refundDesc:'Berechtigte Web-Zahlungen innerhalb von 14 Tagen werden automatisch erstattet und auf Standard umgestellt.',
+      refundPlaceholder:'Optionaler Grund…',
+      refundConfirm:'Erstattung / Herabstufung senden',cancelDowngradeConfirm:'Am Ende des bezahlten Zeitraums auf Standard (Kostenlos) wechseln?',
+      working:'Wird bearbeitet…',err:'Anfrage konnte nicht abgeschlossen werden.',loginReq:'Bitte melden Sie sich zuerst an.'
+    }
+  };
+  const getLang=()=>localStorage.getItem('ops-language')||'tr';
+  const w=()=>T[getLang()]||T.tr;
+  const getToken=()=>sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||'';
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  const style=document.createElement('style');
+  style.textContent=`
+    .ops-ai-bar{background:linear-gradient(180deg,#fffdf8 0%,#f7f1e3 100%);border:1px solid #e5d8bd;border-radius:14px;padding:18px;margin-bottom:18px}
+    .ops-ai-bar-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+    .ops-ai-input-row{display:flex;gap:8px;flex-wrap:wrap}
+    .ops-ai-input-row input{flex:1;min-width:220px;border:1px solid #d9ceb9;border-radius:9px;padding:10px 12px;background:#fff}
+    .ops-ai-card{background:#fff;border:1px solid #e6dfd2;border-radius:12px;padding:16px;margin-top:14px;line-height:1.55}
+    .ops-ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+    .ops-ai-box{background:#faf8f4;border:1px solid #ece5d8;border-radius:10px;padding:12px}
+    .ops-ai-msg-box{background:#171611;color:#f5efe4;border-radius:12px;padding:16px;margin-top:12px;white-space:pre-wrap;line-height:1.6}
+    .ops-plans-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+    .ops-plan-card{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s,box-shadow .2s}
+    .ops-plan-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(68,53,27,.08)}
+    .ops-plan-card.active{background:#171611;color:#fff;border-color:#171611}
+    .ops-plan-card.active .muted{color:#c9bca4}
+    .ops-plan-price{font-size:28px;font-weight:700;margin:10px 0}
+    .ops-plan-list{padding-left:18px;line-height:1.8;font-size:13px;margin:10px 0 18px}
+    .ops-refund-box{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:22px;margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .ops-status-msg{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5}
+    .ops-status-msg.ok{background:#e8f5eb;color:#245932;border:1px solid #c5e3cc}
+    .ops-status-msg.err{background:#fdf3f2;color:#8c2d2d;border:1px solid #ecc6c1}
+    @media(max-width:1050px){.ops-plans-grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:650px){.ops-ai-grid,.ops-plans-grid{grid-template-columns:1fr}}
+  `;
+  document.head.append(style);
+
+  async function postAI(mode,payload){
+    const r=await fetch('/api/ai/workspace',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode,payload,language:getLang()})
+    });
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.result)throw Error(d.detail||w().err);
+    return d.result;
+  }
+
+  async function callBackend(path,body){
+    const tok=getToken();
+    if(!tok)throw Error(w().loginReq);
+    const r=await fetch(API+path,{
+      method:body===undefined?'GET':'POST',
+      headers:{Authorization:'Bearer '+tok,...(body!==undefined?{'Content-Type':'application/json'}:{})},
+      body:body!==undefined?JSON.stringify(body):undefined,
+      cache:'no-store'
+    });
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error(d.detail||d.message||w().err);
+    return d;
+  }
+
+  function currentLedgerContext(){
+    const rows=typeof window.opsGetLedgerItems==='function'?window.opsGetLedgerItems():[];
+    return {
+      currency:window.opsFx?.currency?.()||'TRY',
+      revenue:document.getElementById('revenue')?.textContent||'',
+      expenses:document.getElementById('expenses')?.textContent||'',
+      profit:document.getElementById('profit')?.textContent||'',
+      margin:document.getElementById('margin')?.textContent||'',
+      recent_items:rows.slice(0,8)
+    };
+  }
+
+  // 1. Overview: AI Daily Executive Brief
+  function setupOverviewAI(){
+    const card=document.querySelector('#overview .insight');
+    if(!card||card.querySelector('#ops-ov-brief-btn'))return;
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.id='ops-ov-brief-btn';
+    btn.className='secondary';
+    btn.style.cssText='margin-top:20px;margin-left:8px;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.22)';
+    const insightsBtn=card.querySelector('button');
+    if(insightsBtn)insightsBtn.after(btn);
+    else card.append(btn);
+
+    const relabel=()=>{btn.textContent=w().briefBtn;};
+    relabel();
+    document.addEventListener('ops-language-change',relabel);
+
+    btn.onclick=async ()=>{
+      btn.disabled=true;btn.textContent=w().briefWorking;
+      try{
+        const res=await postAI('overview_brief',currentLedgerContext());
+        const h2=card.querySelector('h2'),idea=card.querySelector('.idea');
+        if(h2&&res.title)h2.textContent=res.title;
+        if(idea){
+          idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(res.summary||'')}${res.priority?`<div style="margin-top:8px;color:#f4dfaa">→ ${esc(res.priority)}</div>`:''}`;
+        }
+      }catch(e){
+        const idea=card.querySelector('.idea');
+        if(idea)idea.innerHTML=`<b>${esc(w().briefTag)}</b>${esc(e.message)}`;
+      }finally{btn.disabled=false;relabel();}
+    };
+  }
+
+  // 2. Finance: Natural-language AI entry + Margin/Expense Audit
+  function setupFinanceAI(){
+    const finSec=document.getElementById('finance');
+    if(!finSec||finSec.querySelector('#ops-fin-ai'))return;
+    const panel=finSec.querySelector('.card.panel');
+    if(!panel)return;
+
+    const bar=document.createElement('div');
+    bar.id='ops-fin-ai';
+    bar.className='ops-ai-bar';
+    panel.before(bar);
+
+    function renderFinBar(){
+      const l=w();
+      bar.innerHTML=`
+        <div class="ops-ai-bar-head">
+          <div><strong style="font-size:15px">${esc(l.finAiTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.finAiSub)}</div></div>
+          <button type="button" class="secondary" id="ops-fin-audit-btn">${esc(l.finAudit)}</button>
+        </div>
+        <form class="ops-ai-input-row" id="ops-fin-ai-form">
+          <input type="text" id="ops-fin-ai-input" required maxlength="220" placeholder="${esc(l.finPlaceholder)}">
+          <button type="submit" class="primary" id="ops-fin-add-btn">${esc(l.finAdd)}</button>
+        </form>
+        <div id="ops-fin-ai-out"></div>
+      `;
+
+      bar.querySelector('#ops-fin-ai-form').onsubmit=async e=>{
+        e.preventDefault();
+        const inp=bar.querySelector('#ops-fin-ai-input');
+        const btn=bar.querySelector('#ops-fin-add-btn');
+        const out=bar.querySelector('#ops-fin-ai-out');
+        const textVal=inp.value.trim();
+        if(!textVal)return;
+        btn.disabled=true;btn.textContent=l.finWorking;out.textContent='';
+        try{
+          const res=await postAI('parse_entry',{text:textVal,default_currency:window.opsFx?.currency?.()||'TRY'});
+          const amount=Number(res.amount);
+          if(!res.description||!Number.isFinite(amount)||amount<=0)throw Error(l.err);
+          const entry={
+            description:String(res.description).slice(0,60),
+            type:res.type==='income'?'income':'expense',
+            amount,
+            currency:['TRY','USD','EUR'].includes(res.currency)?res.currency:(window.opsFx?.currency?.()||'TRY'),
+            date:new Date().toLocaleDateString('tr-TR')
+          };
+          if(typeof window.opsAddLedgerItem==='function')window.opsAddLedgerItem(entry);
+          inp.value='';
+          out.innerHTML=`<div class="ops-status-msg ok">${esc(l.finAdded)} <strong>${esc(entry.description)}</strong> (${entry.type==='income'?'+':'−'} ${esc(entry.amount)} ${esc(entry.currency)})</div>`;
+        }catch(err){
+          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
+        }finally{btn.disabled=false;btn.textContent=l.finAdd;}
+      };
+
+      bar.querySelector('#ops-fin-audit-btn').onclick=async ()=>{
+        const btn=bar.querySelector('#ops-fin-audit-btn');
+        const out=bar.querySelector('#ops-fin-ai-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('finance_audit',currentLedgerContext());
+          const risks=Array.isArray(res.risks)?res.risks:[];
+          const savings=Array.isArray(res.savings)?res.savings:[];
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <strong>${esc(res.headline||'')}</strong>
+                <span class="tag">${esc(l.finScore)}: ${esc(res.score??'—')}/100</span>
+              </div>
+              <div class="ops-ai-grid">
+                <div class="ops-ai-box"><strong>${esc(l.finRisks)}</strong><ul style="margin:8px 0 0;padding-left:18px">${risks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+                <div class="ops-ai-box"><strong>${esc(l.finSavings)}</strong><ul style="margin:8px 0 0;padding-left:18px">${savings.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+              </div>
+              ${res.action?`<p style="margin:12px 0 0"><strong>→ ${esc(res.action)}</strong></p>`:''}
+            </div>
+          `;
+        }catch(err){
+          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
+        }finally{btn.disabled=false;btn.textContent=l.finAudit;}
+      };
+    }
+
+    renderFinBar();
+    document.addEventListener('ops-language-change',renderFinBar);
+  }
+
+  // 3. Customers: Per-customer AI Retention & Outreach
+  function setupCustomersAI(){
+    const custSec=document.getElementById('customers');
+    if(!custSec||custSec.querySelector('#ops-cust-ai-box'))return;
+    const panel=custSec.querySelector('.card.panel');
+    const table=panel?.querySelector('table');
+    if(!table)return;
+
+    const headRow=table.querySelector('thead tr');
+    if(headRow){
+      const th=document.createElement('th');
+      th.id='ops-cust-ai-th';
+      th.textContent=w().custCol;
+      headRow.append(th);
+    }
+    table.querySelectorAll('tbody tr').forEach(tr=>{
+      const td=document.createElement('td');
+      const b=document.createElement('button');
+      b.type='button';b.className='secondary ops-cust-ai-trigger';
+      b.style.cssText='padding:7px 11px;font-size:12px';
+      b.textContent=w().custBtn;
+      b.onclick=()=>{
+        const cells=tr.querySelectorAll('td');
+        runCustomerAI({
+          name:cells[0]?.textContent?.trim()||'',
+          orders:cells[1]?.textContent?.trim()||'',
+          spent:cells[2]?.textContent?.trim()||'',
+          status:cells[3]?.textContent?.trim()||''
+        });
+      };
+      td.append(b);
+      tr.append(td);
+    });
+
+    const outCard=document.createElement('div');
+    outCard.id='ops-cust-ai-box';
+    outCard.className='ops-ai-bar';
+    outCard.style.marginTop='18px';
+    panel.after(outCard);
+
+    function renderIdle(){
+      const l=w();
+      const th=document.getElementById('ops-cust-ai-th');
+      if(th)th.textContent=l.custCol;
+      custSec.querySelectorAll('.ops-cust-ai-trigger').forEach(b=>b.textContent=l.custBtn);
+      outCard.innerHTML=`<strong>${esc(l.custTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.custSub)}</div><div id="ops-cust-ai-result"></div>`;
+    }
+
+    async function runCustomerAI(row){
+      const l=w();
+      const box=document.getElementById('ops-cust-ai-result');
+      if(!box)return;
+      box.innerHTML=`<p class="muted" style="margin-top:10px">${esc(l.finWorking)}</p>`;
+      try{
+        const res=await postAI('customer_outreach',row);
+        box.innerHTML=`
+          <div class="ops-ai-card">
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <strong>${esc(row.name)} · ${esc(res.segment||'')}</strong>
+              <span class="pill">${esc(l.custRisk)}: ${esc(res.churn_risk||'—')}</span>
+            </div>
+            <p class="muted" style="margin:8px 0">${esc(res.next_action||'')}</p>
+            <div class="ops-ai-msg-box" id="ops-cust-msg-text">${esc(res.message||'')}</div>
+            <button type="button" class="secondary" id="ops-cust-copy" style="margin-top:10px">${esc(l.custCopy)}</button>
+          </div>
+        `;
+        document.getElementById('ops-cust-copy').onclick=async ()=>{
+          try{await navigator.clipboard.writeText(res.message||'');document.getElementById('ops-cust-copy').textContent=l.custCopied;}catch{}
+        };
+      }catch(err){
+        box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
+      }
+    }
+
+    renderIdle();
+    document.addEventListener('ops-language-change',renderIdle);
+  }
+
+  // 4. Insights: 30-day AI Forecast Card
+  function setupInsightsForecast(){
+    const insSec=document.getElementById('insights');
+    if(!insSec||insSec.querySelector('#ops-ins-forecast'))return;
+    const box=document.createElement('div');
+    box.id='ops-ins-forecast';
+    box.className='ops-ai-bar';
+    box.style.marginTop='18px';
+    insSec.append(box);
+
+    function renderBox(){
+      const l=w();
+      box.innerHTML=`
+        <div class="ops-ai-bar-head" style="margin-bottom:0">
+          <div><strong style="font-size:15px">${esc(l.insForecastTitle)}</strong></div>
+          <button type="button" class="secondary" id="ops-forecast-btn">${esc(l.insForecastBtn)}</button>
+        </div>
+        <div id="ops-forecast-out"></div>
+      `;
+      box.querySelector('#ops-forecast-btn').onclick=async ()=>{
+        const btn=box.querySelector('#ops-forecast-btn');
+        const out=box.querySelector('#ops-forecast-out');
+        btn.disabled=true;btn.textContent=l.finWorking;
+        try{
+          const res=await postAI('forecast',currentLedgerContext());
+          const levers=Array.isArray(res.levers)?res.levers:[];
+          out.innerHTML=`
+            <div class="ops-ai-card">
+              <strong>${esc(res.headline||'')}</strong>
+              <p class="muted" style="margin:8px 0">${esc(res.projected_note||'')}</p>
+              <ul style="margin:8px 0 0;padding-left:18px;line-height:1.7">${levers.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+            </div>
+          `;
+        }catch(err){
+          out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;
+        }finally{btn.disabled=false;btn.textContent=l.insForecastBtn;}
+      };
+    }
+    renderBox();
+    document.addEventListener('ops-language-change',renderBox);
+  }
+
+  // 5. New Sidebar Section: Plans, Downgrade & 14-Day Refund
+  function setupPlansAndRefunds(){
+    const nav=document.querySelector('aside .nav');
+    const content=document.querySelector('.content');
+    if(!nav||!content||document.getElementById('plans'))return;
+
+    const navBtn=document.createElement('button');
+    navBtn.dataset.page='plans';
+    navBtn.innerHTML='<i>✦</i> <span></span>';
+    nav.append(navBtn);
+
+    const section=document.createElement('section');
+    section.id='plans';
+    section.className='section';
+    content.append(section);
+
+    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:''};
+
+    async function loadBillingState(){
+      if(!getToken()){renderPlans();return;}
+      try{
+        const d=await callBackend('/auth/me');
+        const b=d.billing||{};
+        billingState={
+          plan:(b.plan||d.user?.plan||'free').toLowerCase(),
+          billing_provider:b.billing_provider||'none',
+          shopify_pricing_url:b.shopify_pricing_url||b.manage_url||''
+        };
+      }catch{}
+      renderPlans();
+    }
+
+    function setPlanStatus(msg,isOk){
+      const el=document.getElementById('ops-plan-status');
+      if(!el)return;
+      el.className='ops-status-msg '+(isOk?'ok':'err');
+      el.textContent=msg;
+      el.hidden=!msg;
+    }
+
+    function renderPlans(){
+      const l=w();
+      navBtn.querySelector('span').textContent=l.navPlans;
+      const cur=billingState.plan||'free';
+      const isShopify=billingState.billing_provider==='shopify'||Boolean(billingState.shopify_pricing_url&&cur!=='free'&&billingState.billing_provider!=='stripe');
+      const viaLabel=isShopify?l.viaShopify:(billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
+
+      const cards=[
+        {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
+        {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
+        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı','AI kârlılık & müşteri içgörüsü','Aylık 50 analiz']},
+        {key:'scale',name:'Scale',price:'$99 / ay',features:['3 mağaza bağlantısı','Gelişmiş tahminleme','Sınırsız öncelikli analiz']}
+      ];
+
+      section.innerHTML=`
+        <div class="heading">
+          <div><div class="eyebrow">${esc(l.plansEyebrow)}</div><h1>${esc(l.plansTitle)}</h1><p class="muted">${esc(l.plansSub)}</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${!isShopify&&cur!=='free'?`<button type="button" class="secondary" id="ops-portal-btn">${esc(l.portalBtn)}</button>`:''}
+            ${isShopify&&billingState.shopify_pricing_url?`<a class="primary" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`:''}
+          </div>
+        </div>
+        <div class="card panel" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div><div class="muted">${esc(l.activePlan)}</div><strong style="font-size:20px">${esc(cur.toUpperCase())}</strong></div>
+          <div><div class="muted">${esc(l.billingVia)}</div><strong>${esc(viaLabel)}</strong></div>
+        </div>
+        <div id="ops-plan-status" hidden></div>
+        <div class="ops-plans-grid">
+          ${cards.map(c=>{
+            const isCur=cur===c.key;
+            let btnHtml='';
+            if(isCur){
+              btnHtml=`<button type="button" class="secondary" disabled>${esc(l.currentPlan)}</button>`;
+            }else if(isShopify&&billingState.shopify_pricing_url){
+              btnHtml=`<a class="primary" style="text-align:center" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`;
+            }else if(c.key==='free'){
+              btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
+            }else{
+              btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
+            }
+            return `<article class="ops-plan-card ${isCur?'active':''}">
+              <div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>
+              ${btnHtml}
+            </article>`;
+          }).join('')}
+        </div>
+        <div class="ops-refund-box">
+          <div style="max-width:650px">
+            <h3 style="margin:0 0 6px">${esc(l.refundTitle)}</h3>
+            <p class="muted" style="margin:0">${esc(l.refundDesc)}</p>
+            <input type="text" id="ops-refund-reason" maxlength="300" placeholder="${esc(l.refundPlaceholder)}" style="margin-top:12px;max-width:440px">
+          </div>
+          <button type="button" class="secondary" id="ops-refund-btn" style="color:#8c2d2d;border-color:#e8c4bf">${esc(l.refundBtn)}</button>
+        </div>
+      `;
+
+      const portalBtn=document.getElementById('ops-portal-btn');
+      if(portalBtn){
+        portalBtn.onclick=async ()=>{
+          portalBtn.disabled=true;
+          try{
+            const d=await callBackend('/payments/portal',{});
+            if(d.url)window.location.assign(d.url);
+          }catch(e){setPlanStatus(e.message,false);}
+          finally{portalBtn.disabled=false;}
+        };
+      }
+
+      section.querySelectorAll('[data-switch-plan]').forEach(btn=>{
+        btn.onclick=async ()=>{
+          const target=btn.dataset.switchPlan;
+          if(target==='free'&&!confirm(l.cancelDowngradeConfirm))return;
+          btn.disabled=true;btn.textContent=l.working;
+          try{
+            if(target==='free'){
+              const res=await callBackend('/payments/cancel',{});
+              setPlanStatus(res.message||'Dönem sonunda Standart sürüme geçiş planlandı.',true);
+            }else if(cur==='free'){
+              const res=await callBackend('/payments/create-checkout',{
+                plan:target,
+                success_url:'https://opsintelligence.org/app.html?payment=returned',
+                cancel_url:'https://opsintelligence.org/app.html?payment=cancelled'
+              });
+              if(res.checkout_url)window.location.assign(res.checkout_url);
+            }else{
+              const res=await callBackend('/payments/change-plan',{plan:target});
+              if(res.token){sessionStorage.setItem(sessionKey,res.token);localStorage.setItem(localKey,res.token);}
+              billingState.plan=target;
+              renderPlans();
+              setPlanStatus(res.message||'Plan güncellendi.',true);
+            }
+          }catch(e){setPlanStatus(e.message,false);}
+          finally{btn.disabled=false;}
+        };
+      });
+
+      const refundBtn=document.getElementById('ops-refund-btn');
+      if(refundBtn){
+        refundBtn.onclick=async ()=>{
+          const reason=(document.getElementById('ops-refund-reason')?.value||'').trim();
+          if(!confirm(l.refundConfirm+'?'))return;
+          refundBtn.disabled=true;refundBtn.textContent=l.working;
+          try{
+            const res=await callBackend('/payments/refund',{reason});
+            if(res.shopify_pricing_url&&res.billing_provider==='shopify'){
+              setPlanStatus(res.message,false);
+            }else{
+              if(res.refunded){billingState.plan='free';renderPlans();}
+              setPlanStatus(res.message,true);
+            }
+          }catch(e){setPlanStatus(e.message,false);}
+          finally{refundBtn.disabled=false;refundBtn.textContent=l.refundBtn;}
+        };
+      }
+    }
+
+    navBtn.onclick=()=>{if(typeof window.go==='function')window.go('plans');loadBillingState();};
+    document.addEventListener('ops-language-change',renderPlans);
+    document.addEventListener('ops-auth-changed',loadBillingState);
+    renderPlans();
+    if(getToken())loadBillingState();
+  }
+
+  setupOverviewAI();
+  setupFinanceAI();
+  setupCustomersAI();
+  setupInsightsForecast();
+  setupPlansAndRefunds();
+})();
