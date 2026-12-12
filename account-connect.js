@@ -533,7 +533,9 @@
       const [me,shop]=await Promise.all([call('/auth/me'),call('/shopify/status')]);
       const user=me.user||{};
       currentEmail=user.email||'';
-      summary.textContent=w().signed+' · '+currentEmail+' · '+w().plan+': '+(shop.plan||user.plan||'free');
+      const planKey=String(shop.plan||user.plan||'free');
+      const planLabel=planKey.charAt(0).toUpperCase()+planKey.slice(1);
+      summary.textContent=`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
       displayStores();
       setStatus('',false);
