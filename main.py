@@ -1866,11 +1866,6 @@ async def shopify_app_home(request: Request):
       return fallback;
     }}
 
-    function readFallbackUrl(data) {{
-      if (!data) return '';
-      return data.fallback_url || (data.detail && data.detail.fallback_url) || '';
-    }}
-
     async function shopifySessionHeaders(extraHeaders) {{
       const headers = Object.assign({{}}, extraHeaders || {{}});
       if (window.shopify && typeof shopify.idToken === 'function') {{
@@ -2201,36 +2196,6 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
 
 
-@app.post("/shopify/connect/start")
-async def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depends(verify_token)):
-    if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
-        raise HTTPException(
-            status_code=500,
-            detail="Shopify OAuth configuration is missing. Set SHOPIFY_API_KEY and SHOPIFY_API_SECRET in Railway.",
-        )
-
-    shop = normalize_shop_domain(req.shop)
-    db = get_supabase()
-    user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
-    if not user_result.data:
-        raise HTTPException(status_code=404, detail="User not found.")
-    stores = user_result.data[0].get("stores") or []
-    if not isinstance(stores, list):
-        stores = []
-    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop)
-
-    state = create_shopify_state(payload["sub"], shop)
-    redirect_uri = f"{BACKEND_PUBLIC_URL}/shopify/callback"
-    params = {
-        "client_id": SHOPIFY_API_KEY,
-        "scope": SHOPIFY_SCOPES,
-        "redirect_uri": redirect_uri,
-        "state": state,
-    }
-    install_url = f"https://{shop}/admin/oauth/authorize?{urlencode(params, doseq=True)}"
-    return {"success": True, "install_url": install_url, "shop": shop, "scopes": SHOPIFY_SCOPES}
-
-
 @app.get("/shopify/callback")
 async def shopify_callback(request: Request):
     params = dict(request.query_params)
@@ -2422,7 +2387,7 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
 
     platform = (req.platform or "shopify").lower()
     connected_store = None
-    if platform == "shopify" and not req.use_mock and not req.shopify_token:
+    if platform == "shopify" and not req.use_mock:
         connected_store = get_connected_shop(email, req.connected_shop or req.shopify_domain)
         if not connected_store:
             raise HTTPException(
@@ -2431,16 +2396,11 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
             )
 
     shop_domain = (connected_store or {}).get("domain") or req.shopify_domain or ""
-    shop_token = (connected_store or {}).get("access_token") or req.shopify_token or ""
+    shop_token = (connected_store or {}).get("access_token") if platform == "shopify" else (req.shopify_token or "")
     if platform == "shopify" and not req.use_mock:
         if not shop_domain:
             raise HTTPException(status_code=400, detail="A Shopify store domain is required for live analysis.")
         shop_domain = normalize_shop_domain(shop_domain)
-        if req.shopify_token and not connected_store:
-            stores = user_data.data[0].get("stores") or []
-            if not isinstance(stores, list):
-                stores = []
-            ensure_store_slot_available(stores, plan_key, "shopify", shop_domain)
         if not shop_token:
             raise HTTPException(status_code=400, detail="A Shopify access token is required for live analysis.")
     elif platform == "woocommerce":

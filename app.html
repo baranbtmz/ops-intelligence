@@ -4745,13 +4745,6 @@ function renderResults(data) {
   updateFloatingAskVisibility('results');
   const L=I18N[currentLang]||I18N.en;
   const isDemoResult=(data.data_source==='demo')||(data.shop_name==='Demo Store');
-  const usedManualShopifyToken=!!(
-    lastAnalysisRequest &&
-    !lastAnalysisRequest.mock &&
-    (lastAnalysisRequest.platform||'shopify')==='shopify' &&
-    (lastAnalysisRequest.shopToken||'') &&
-    !(lastAnalysisRequest.connectedShop||'')
-  );
   if(isDemoResult){
     const demoExt=buildLocalMock().extended||{};
     data.extended=Object.assign({}, demoExt, data.extended||{});
@@ -4785,7 +4778,7 @@ function renderResults(data) {
   const uploadSources=['amazon','etsy','generic','upload'];
   const sourceLabel=isDemoResult
     ? (currentLang==='tr'?'Demo veri':'Demo data')
-    : (data.data_source==='woocommerce' ? 'WooCommerce REST' : (uploadSources.includes(data.data_source) ? `${(data.data_source||'Upload').replace(/^./,c=>c.toUpperCase())} CSV/Excel ${currentLang==='tr'?'yükleme':'upload'}` : (usedManualShopifyToken ? 'Shopify Admin API token' : 'Shopify OAuth')));
+    : (data.data_source==='woocommerce' ? 'WooCommerce REST' : (uploadSources.includes(data.data_source) ? `${(data.data_source||'Upload').replace(/^./,c=>c.toUpperCase())} CSV/Excel ${currentLang==='tr'?'yükleme':'upload'}` : 'Shopify OAuth'));
   const generatedLabel=data.generated_at
     ? new Date(data.generated_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
     : new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
@@ -4802,19 +4795,15 @@ function renderResults(data) {
   badgeEl.textContent=isDemoResult?(currentLang==='tr'?'Demo modu':'Demo mode'):(currentLang==='tr'?'Canlı mod':'Live mode');
   document.getElementById('result-signal-title').textContent=isDemoResult
     ? (currentLang==='tr'?'OPS örnek bir operasyon özeti gösteriyor.':'OPS is showing a sample operating brief.')
-    : (usedManualShopifyToken ? (currentLang==='tr'?'OPS canlı manuel-token operasyon özetini tamamladı.':'OPS completed a live manual-token operating brief.') : (currentLang==='tr'?'OPS kaynak etiketli operasyon özetini tamamladı.':'OPS completed a source-labeled operating brief.'));
+    : (currentLang==='tr'?'OPS kaynak etiketli operasyon özetini tamamladı.':'OPS completed a source-labeled operating brief.');
   document.getElementById('result-signal-copy').textContent=isDemoResult
     ? (currentLang==='tr'?'Örnek özetler canlı mağaza raporlarından ayrı kalır ve inceleyenlerin akışı anlamasına yardım eder.':'Sample briefs stay isolated from live store reporting and help reviewers understand the workflow.')
-    : (usedManualShopifyToken
-      ? (currentLang==='tr'?'OPS bu yolu tercih edilen OAuth bağlantısından ayrı etiketler ve çıktıyı yalnızca canlı veriyle tutar.':'OPS labels this path separately from the preferred OAuth connection while keeping the output live-data only.')
-      : (currentLang==='tr'?'Canlı çıktılar yalnızca bağlı mağaza verisinden üretilir; örnek bulgular karışmaz.':'Live outputs are generated from connected store data only, with no sample findings mixed into results.'));
+    : (currentLang==='tr'?'Canlı çıktılar yalnızca bağlı mağaza verisinden üretilir; örnek bulgular karışmaz.':'Live outputs are generated from connected store data only, with no sample findings mixed into results.');
   document.getElementById('result-signal-meta').textContent=`${sourceLabel} • ${generatedLabel} • ${modelLabel}`;
   document.getElementById('proof-source').textContent=sourceLabel;
   document.getElementById('proof-source-copy').textContent=isDemoResult
     ? (currentLang==='tr'?'Demo modu ayrı kalır; deneme çalışmaları canlı bulgu gibi görünmez.':'Demo mode stays isolated so practice runs never masquerade as live findings.')
-    : (usedManualShopifyToken
-      ? (currentLang==='tr'?'Bu canlı çalışma, mevcut oturum için manuel girilen Shopify Admin API token kullandı.':'This live run used a manually supplied Shopify Admin API token for the current session.')
-      : (currentLang==='tr'?'Bu bağlantı yolu tarayıcıda saklanan örnekler yerine doğrulanmış mağaza bağlantısı kullandı.':'This connector path used an authenticated store connection rather than browser-stored samples.'));
+    : (currentLang==='tr'?'Bu bağlantı yolu tarayıcıda saklanan örnekler yerine doğrulanmış mağaza bağlantısı kullandı.':'This connector path used an authenticated store connection rather than browser-stored samples.');
   document.getElementById('proof-coverage').textContent=coverageLabel;
   document.getElementById('proof-coverage-copy').textContent=orderCount||productCount
     ? (currentLang==='tr'?'OPS bu çalışmada kaç kayıt analiz edildiğini belirtir.':'OPS states how many records were analyzed in this run.')
@@ -4822,9 +4811,7 @@ function renderResults(data) {
   document.getElementById('proof-engine').textContent=modelLabel;
   document.getElementById('proof-engine-copy').textContent=isDemoResult
     ? (currentLang==='tr'?'Demo modu ürün keşfi için yerel örnek yapı kullanabilir.':'Demo mode can use local sample scaffolding for product exploration.')
-    : (usedManualShopifyToken
-      ? (currentLang==='tr'?'Canlı çalışmalar yine backend analiz motorunu kullanır; bu oturum OAuth yerine manuel token yedeğini kullandı.':'Live runs still use the backend analysis engine, but this session used the manual token fallback instead of OAuth.')
-      : (currentLang==='tr'?'Canlı çalışmalar backend analiz motorunu kullanır ve kaynak etiketlerini çıktıya bağlı tutar.':'Live runs use the backend analysis engine and keep source labels attached to the output.'));
+    : (currentLang==='tr'?'Canlı çalışmalar backend analiz motorunu kullanır ve kaynak etiketlerini çıktıya bağlı tutar.':'Live runs use the backend analysis engine and keep source labels attached to the output.');
 
   const cancelRate=((rev.cancellation_rate??rev.cancel_rate??0)).toFixed(1);
   const refundRate=(rev.refund_rate||0).toFixed(1);

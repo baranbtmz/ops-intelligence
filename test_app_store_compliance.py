@@ -185,3 +185,28 @@ def test_embedded_oauth_callback_redirects_to_shopify_admin(monkeypatch):
     )
     assert response.status_code in (302, 303, 307, 308)
     assert response.headers["location"] == "https://admin.shopify.com/store/test-shop/apps/client-id"
+
+
+def test_manual_shopify_connect_and_manual_token_analysis_are_disabled(monkeypatch):
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    main.app.dependency_overrides[main.verify_token] = lambda: {"sub": "user@example.invalid", "plan": "starter"}
+    monkeypatch.setattr(main, "get_supabase", lambda: _db_with_user({
+        "email": "user@example.invalid",
+        "plan": "starter",
+        "analyses_this_month": 0,
+        "stores": [],
+    }))
+    try:
+        client = TestClient(main.app)
+        connect_res = client.post("/shopify/connect/start", json={"shop": "test-shop.myshopify.com"})
+        assert connect_res.status_code == 404
+
+        analyze_res = client.post("/analysis/run", json={
+            "use_mock": False,
+            "platform": "shopify",
+            "shopify_domain": "test-shop.myshopify.com",
+            "shopify_token": "shpat_manual_token",
+        })
+        assert analyze_res.status_code == 400
+    finally:
+        main.app.dependency_overrides.clear()
