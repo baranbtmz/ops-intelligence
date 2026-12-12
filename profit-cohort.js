@@ -178,25 +178,25 @@
     const content = document.querySelector('main .content') || document.querySelector('.content') || document.querySelector('main');
     if (!nav || !content) return;
     const l = w();
-    let btn = nav.querySelector('[data-page="profit"]');
+    let btn = nav.querySelector('[data-page="sku-profit"]');
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button';
-      btn.dataset.page = 'profit';
+      btn.dataset.page = 'sku-profit';
       const finBtn = nav.querySelector('[data-page="finance"]');
       if (finBtn && finBtn.nextSibling) nav.insertBefore(btn, finBtn.nextSibling);
       else nav.appendChild(btn);
     }
     btn.innerHTML = '<i><svg viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></i><span>' + esc(l.navProfit) + '</span>';
     btn.onclick = () => {
-      if (typeof window.go === 'function') window.go('profit');
+      if (typeof window.go === 'function') window.go('sku-profit');
       renderProfit();
       if (getToken() && !st.profit) refreshProfit(false);
     };
 
-    if (!document.getElementById('profit')) {
+    if (!document.getElementById('sku-profit')) {
       const sec = document.createElement('section');
-      sec.id = 'profit';
+      sec.id = 'sku-profit';
       sec.className = 'section';
       content.appendChild(sec);
     }
@@ -217,7 +217,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.innerHTML = `<div><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><p style="margin:4px 0 0;color:#27582a;font-size:13px">${Number(pnl.orders || 0)} sipariş senkronize edildi · COGS + Kargo + Komisyon + Reklam sonrası gerçek Net Kâr: <strong>${fmt(pnl.net_profit)}</strong> (%${Number(pnl.net_margin_pct || 0).toFixed(1)})</p></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:700">SKU &amp; Net Kâr →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
-      if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('profit'); renderProfit(); };
+      if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
 
     const totalCost = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
@@ -349,7 +349,7 @@
   }
 
   function renderProfit() {
-    const sec = document.getElementById('profit');
+    const sec = document.getElementById('sku-profit');
     if (!sec) return;
     const l = w();
     const p = st.profit || {};
