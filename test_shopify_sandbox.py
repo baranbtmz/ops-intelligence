@@ -47,6 +47,16 @@ def test_unverified_or_missing_subscription_does_not_change_account(setup, monke
     db.update.assert_not_called()
 
 
+def test_verified_cancellation_clears_only_a_sandbox_grant(setup, monkeypatch):
+    connected, db = setup
+    connected['user']['plan'] = 'growth'
+    connected['user']['stores'][0].update({'billing_provider': 'shopify', 'billing_plan': 'growth', 'billing_status': 'active'})
+    monkeypatch.setattr(shopify_partner, 'fetch_current_subscription', lambda *args: None)
+    assert main.reconcile_sandbox_growth(SHOP, connected)
+    changes = db.update.call_args.args[0]
+    assert changes['plan'] == 'free' and changes['stores'][0]['billing_status'] == 'inactive'
+
+
 def test_disabled_sandbox_never_calls_shopify(setup, monkeypatch):
     connected, db = setup
     monkeypatch.delenv('SHOPIFY_PARTNER_SANDBOX_ENABLED')
