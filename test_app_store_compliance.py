@@ -1176,3 +1176,138 @@ def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
     assert acc.status_code == 200 and acc.json()["status"] == "solved" and acc.json()["bounty_granted"] == 5
     # peer1 had +2 from peer review +5 from Q&A bounty = 7
     assert tables["users"]["peer1@example.com"]["bonus_analyses"] == 7
+
+
+def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
+    from types import SimpleNamespace
+
+    tables = {
+        "users": {
+            "shop1@example.com": {"email": "shop1@example.com", "name": "Shop 1", "plan": "growth", "bonus_analyses": 0},
+        },
+        "store_benchmarks": [],
+        "feedback_submissions": [],
+        "community_questions": [
+            {"id": 1, "title": "How to reduce iade / refund rate?", "status": "open", "bounty_analyses": 5, "author_name": "Peer"},
+        ],
+        "community_templates": [
+            {"id": 1, "title": "Margin Guard Layout", "kind": "layout", "description": "Reduce refund losses", "clones_count": 3, "author_name": "Peer"},
+        ],
+    }
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._updates = None
+            self._inserts = None
+            self._delete = False
+
+        def select(self, *_a):
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def delete(self):
+            self._delete = True
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def execute(self):
+            if self._name == "users":
+                em = self._filters.get("email")
+                row = tables["users"].get(em)
+                if not row:
+                    return SimpleNamespace(data=[])
+                if self._updates:
+                    row.update(self._updates)
+                return SimpleNamespace(data=[dict(row)])
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            if self._updates is not None:
+                updated = []
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                        updated.append(dict(r))
+                return SimpleNamespace(data=updated)
+            rows = [dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())]
+            return SimpleNamespace(data=rows)
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    tok = main.create_token("shop1@example.com", "growth")
+    client = TestClient(main.app)
+
+    # Reject opt-in without explicit consent checkbox
+    r_bad = client.post(
+        "/cobuild/benchmark/consent",
+        json={"consent_accepted": False, "industry": "fashion", "revenue_band": "5k_25k", "profit_margin": 18, "repeat_rate": 22, "refund_rate": 14, "ad_spend_ratio": 25},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_bad.status_code == 400
+
+    # Valid explicit consent grants +5 once and stays in industry_reference mode while <5 stores exist
+    r_ok = client.post(
+        "/cobuild/benchmark/consent",
+        json={"consent_accepted": True, "industry": "fashion", "revenue_band": "5k_25k", "profit_margin": 18, "repeat_rate": 22, "refund_rate": 14, "ad_spend_ratio": 25},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_ok.status_code == 200
+    body1 = r_ok.json()
+    assert body1["opted_in"] is True and body1["bonus_awarded"] == 5
+    assert body1["comparison"]["source"] == "industry_reference"
+    assert body1["comparison"]["metric_cards"][0]["peer_avg"] is None
+    assert body1["league_counts"] is None
+
+    # Once 5+ peers opt in, hybrid live peer pool + league counts activate without leaking emails
+    for i in range(2, 6):
+        tables["store_benchmarks"].append({
+            "id": i, "user_email": f"secret{i}@example.com", "consent_given": True, "industry": "fashion",
+            "revenue_band": "5k_25k", "profit_margin": 26, "repeat_rate": 30, "refund_rate": 8, "ad_spend_ratio": 20, "benchmark_score": 70,
+        })
+
+    r_hyb = client.get("/cobuild/benchmark?industry=fashion", headers={"Authorization": f"Bearer {tok}"})
+    assert r_hyb.status_code == 200
+    body2 = r_hyb.json()
+    assert body2["comparison"]["source"] == "hybrid"
+    assert body2["comparison"]["peer_count"] == 5
+    assert body2["comparison"]["metric_cards"][0]["peer_avg"] is not None
+    assert body2["league_counts"] is not None
+    assert "secret2@example.com" not in str(body2)
+    assert len(body2["matched_qa"]) >= 1
+
+    # Moderation blocks external links & report endpoint records flag
+    r_spam = client.post("/cobuild/qa/questions", json={"title": "Buy cheap links", "body": "Visit https://spam.example.com right now"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_spam.status_code == 400
+    r_rep = client.post("/cobuild/report", json={"target_type": "question", "target_id": 1, "reason": "Spam"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_rep.status_code == 200
+
+    # Withdrawing consent deletes row completely
+    r_wd = client.post("/cobuild/benchmark/withdraw", json={}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_wd.status_code == 200 and r_wd.json()["withdrawn"] is True and r_wd.json()["opted_in"] is False
+    assert all(r["user_email"] != "shop1@example.com" for r in tables["store_benchmarks"])

@@ -4656,6 +4656,7 @@ async def publish_community_template(req: CommunityTemplateRequest, payload: dic
     title = (req.title or "").strip()[:120]
     if len(title) < 3:
         raise HTTPException(status_code=400, detail="Şablon başlığı en az 3 karakter olmalıdır.")
+    _validate_community_text(title, req.description or "")
 
     db = get_supabase()
     author_name = email.split("@")[0]
@@ -4933,6 +4934,7 @@ async def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verif
     body = (req.body or "").strip()[:1500]
     if len(title) < 5 or len(body) < 10:
         raise HTTPException(status_code=400, detail="Lütfen soru başlığı ve en az 10 karakterlik açıklama girin.")
+    _validate_community_text(title, body)
     db = get_supabase()
     author_name = email.split("@")[0]
     try:
@@ -4958,6 +4960,7 @@ async def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict =
     body = (req.body or "").strip()[:1500]
     if len(body) < 10:
         raise HTTPException(status_code=400, detail="Yanıtınız en az 10 karakter olmalıdır.")
+    _validate_community_text(body)
     db = get_supabase()
     q_res = db.table("community_questions").select("id").eq("id", question_id).limit(1).execute()
     if not q_res.data:
@@ -5007,6 +5010,342 @@ async def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)
         grant_bonus_analyses(ans_author, bounty)
         bounty_granted = bounty
     return {"success": True, "status": "solved", "bounty_granted": bounty_granted}
+
+
+# ─────────────────────────────────────────────
+# ANONİM ŞİRKET KIYASLAMA, REFERANS ARALIKLARI & AÇIK RIZA MOTORU
+# ─────────────────────────────────────────────
+
+MIN_PEER_GROUP = 5
+
+INDUSTRY_BENCHMARKS: Dict[str, Dict[str, Dict[str, float]]] = {
+    "general": {
+        "profit_margin":  {"avg": 22.0, "top25": 34.0, "range_low": 14.0, "range_high": 38.0},
+        "repeat_rate":    {"avg": 24.0, "top25": 38.0, "range_low": 15.0, "range_high": 42.0},
+        "refund_rate":    {"avg": 6.5,  "top25": 3.0,  "range_low": 2.0,  "range_high": 11.0},
+        "ad_spend_ratio": {"avg": 22.0, "top25": 14.0, "range_low": 12.0, "range_high": 32.0},
+    },
+    "fashion": {
+        "profit_margin":  {"avg": 24.0, "top25": 36.0, "range_low": 15.0, "range_high": 40.0},
+        "repeat_rate":    {"avg": 27.0, "top25": 42.0, "range_low": 18.0, "range_high": 46.0},
+        "refund_rate":    {"avg": 11.0, "top25": 5.5,  "range_low": 4.0,  "range_high": 18.0},
+        "ad_spend_ratio": {"avg": 24.0, "top25": 16.0, "range_low": 14.0, "range_high": 35.0},
+    },
+    "beauty": {
+        "profit_margin":  {"avg": 30.0, "top25": 44.0, "range_low": 20.0, "range_high": 48.0},
+        "repeat_rate":    {"avg": 34.0, "top25": 50.0, "range_low": 22.0, "range_high": 55.0},
+        "refund_rate":    {"avg": 3.5,  "top25": 1.5,  "range_low": 1.0,  "range_high": 6.5},
+        "ad_spend_ratio": {"avg": 26.0, "top25": 17.0, "range_low": 15.0, "range_high": 36.0},
+    },
+    "home": {
+        "profit_margin":  {"avg": 21.0, "top25": 32.0, "range_low": 13.0, "range_high": 36.0},
+        "repeat_rate":    {"avg": 20.0, "top25": 32.0, "range_low": 12.0, "range_high": 36.0},
+        "refund_rate":    {"avg": 5.0,  "top25": 2.2,  "range_low": 1.5,  "range_high": 8.5},
+        "ad_spend_ratio": {"avg": 20.0, "top25": 13.0, "range_low": 11.0, "range_high": 30.0},
+    },
+    "electronics": {
+        "profit_margin":  {"avg": 16.0, "top25": 26.0, "range_low": 10.0, "range_high": 30.0},
+        "repeat_rate":    {"avg": 18.0, "top25": 29.0, "range_low": 10.0, "range_high": 32.0},
+        "refund_rate":    {"avg": 6.0,  "top25": 2.8,  "range_low": 2.0,  "range_high": 10.0},
+        "ad_spend_ratio": {"avg": 18.0, "top25": 11.0, "range_low": 9.0,  "range_high": 27.0},
+    },
+    "food": {
+        "profit_margin":  {"avg": 23.0, "top25": 35.0, "range_low": 14.0, "range_high": 39.0},
+        "repeat_rate":    {"avg": 38.0, "top25": 54.0, "range_low": 25.0, "range_high": 58.0},
+        "refund_rate":    {"avg": 2.5,  "top25": 1.0,  "range_low": 0.5,  "range_high": 5.0},
+        "ad_spend_ratio": {"avg": 21.0, "top25": 14.0, "range_low": 12.0, "range_high": 30.0},
+    },
+    "sports": {
+        "profit_margin":  {"avg": 23.0, "top25": 35.0, "range_low": 15.0, "range_high": 38.0},
+        "repeat_rate":    {"avg": 25.0, "top25": 39.0, "range_low": 16.0, "range_high": 43.0},
+        "refund_rate":    {"avg": 6.0,  "top25": 2.5,  "range_low": 2.0,  "range_high": 10.0},
+        "ad_spend_ratio": {"avg": 22.0, "top25": 14.0, "range_low": 12.0, "range_high": 31.0},
+    },
+}
+
+
+def _validate_community_text(*parts: str) -> None:
+    joined = " ".join(p for p in parts if p).lower()
+    if any(tok in joined for tok in ("http://", "https://", "wa.me/", "t.me/", "@gmail.com", "@hotmail.com")):
+        raise HTTPException(status_code=400, detail="Topluluk güvenliği için dış link veya kişisel iletişim adresi paylaşmayın.")
+
+
+def _clamp_pct(val: float) -> float:
+    return round(max(0.0, min(100.0, float(val or 0.0))), 2)
+
+
+def _league_for_score(score: int) -> str:
+    if score >= 82:
+        return "diamond"
+    if score >= 65:
+        return "gold"
+    if score >= 45:
+        return "silver"
+    return "starter"
+
+
+def compute_benchmark_score(industry: str, profit_margin: float, repeat_rate: float, refund_rate: float, ad_spend_ratio: float) -> int:
+    ref = INDUSTRY_BENCHMARKS.get(industry, INDUSTRY_BENCHMARKS["general"])
+    pm_ratio = min(1.4, profit_margin / max(1.0, ref["profit_margin"]["avg"]))
+    rep_ratio = min(1.4, repeat_rate / max(1.0, ref["repeat_rate"]["avg"]))
+    ref_inv = min(1.4, max(0.3, ref["refund_rate"]["avg"] / max(0.8, refund_rate)))
+    ad_inv = min(1.4, max(0.3, ref["ad_spend_ratio"]["avg"] / max(2.0, ad_spend_ratio)))
+    weighted = (pm_ratio * 0.35) + (rep_ratio * 0.25) + (ref_inv * 0.20) + (ad_inv * 0.20)
+    return int(max(10, min(99, round(weighted * 56))))
+
+
+class BenchmarkConsentRequest(BaseModel):
+    consent_accepted: bool
+    industry: str = "general"
+    revenue_band: str = "5k_25k"
+    profit_margin: float
+    repeat_rate: float
+    refund_rate: float
+    ad_spend_ratio: float
+
+
+class CommunityReportRequest(BaseModel):
+    target_type: str
+    target_id: int
+    reason: str = ""
+
+
+def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None) -> Dict[str, Any]:
+    my_row: Optional[Dict[str, Any]] = None
+    all_consented: List[Dict[str, Any]] = []
+    try:
+        res = db.table("store_benchmarks").select("*").eq("consent_given", True).execute()
+        all_consented = res.data or []
+        for r in all_consented:
+            if (r.get("user_email") or "").lower().strip() == email:
+                my_row = r
+                break
+    except Exception:
+        all_consented = []
+
+    active_industry = (industry or (my_row or {}).get("industry") or "general").strip().lower()
+    if active_industry not in INDUSTRY_BENCHMARKS:
+        active_industry = "general"
+    active_band = (revenue_band or (my_row or {}).get("revenue_band") or "5k_25k").strip().lower()
+    if active_band not in ("0_5k", "5k_25k", "25k_100k", "100k_plus"):
+        active_band = "5k_25k"
+
+    ref = INDUSTRY_BENCHMARKS[active_industry]
+    segment_peers = [r for r in all_consented if (r.get("industry") or "general").lower() == active_industry]
+    peer_pool = segment_peers if len(segment_peers) >= MIN_PEER_GROUP else all_consented
+    has_live_peers = len(peer_pool) >= MIN_PEER_GROUP
+    comparison_source = "hybrid" if has_live_peers else "industry_reference"
+
+    peer_avgs: Dict[str, Optional[float]] = {k: None for k in ("profit_margin", "repeat_rate", "refund_rate", "ad_spend_ratio")}
+    if has_live_peers:
+        for k in peer_avgs:
+            vals = [float(r.get(k) or 0.0) for r in peer_pool]
+            peer_avgs[k] = round(sum(vals) / len(vals), 1)
+
+    mine = {
+        "profit_margin": float((my_row or {}).get("profit_margin") or 0.0),
+        "repeat_rate": float((my_row or {}).get("repeat_rate") or 0.0),
+        "refund_rate": float((my_row or {}).get("refund_rate") or 0.0),
+        "ad_spend_ratio": float((my_row or {}).get("ad_spend_ratio") or 0.0),
+    }
+
+    my_score = int((my_row or {}).get("benchmark_score") or 0)
+    percentile_rank: Optional[int] = None
+    if my_row and has_live_peers:
+        scores = sorted(int(r.get("benchmark_score") or 50) for r in peer_pool)
+        beaten = sum(1 for s in scores if s <= my_score)
+        percentile_rank = max(1, min(99, 100 - int(round((beaten / max(1, len(scores))) * 100)) + 1))
+
+    higher_better = {"profit_margin": True, "repeat_rate": True, "refund_rate": False, "ad_spend_ratio": False}
+    metric_cards: List[Dict[str, Any]] = []
+    weakest_metric = "profit_margin"
+    weakest_gap = 999.0
+    for key in ("profit_margin", "repeat_rate", "refund_rate", "ad_spend_ratio"):
+        r_info = ref[key]
+        p_avg = peer_avgs[key]
+        baseline = p_avg if p_avg is not None else r_info["avg"]
+        val = mine[key] if my_row else baseline
+        hb = higher_better[key]
+        if hb:
+            status = "top" if val >= r_info["top25"] else ("good" if val >= baseline else "below")
+            rel = val - baseline
+        else:
+            status = "top" if val <= r_info["top25"] else ("good" if val <= baseline else "below")
+            rel = baseline - val
+        if my_row and rel < weakest_gap:
+            weakest_gap = rel
+            weakest_metric = key
+        metric_cards.append({
+            "key": key,
+            "mine": round(mine[key], 1) if my_row else None,
+            "ref_avg": r_info["avg"],
+            "ref_top25": r_info["top25"],
+            "range_low": r_info["range_low"],
+            "range_high": r_info["range_high"],
+            "peer_avg": p_avg,
+            "status": status if my_row else "reference",
+            "higher_is_better": hb,
+        })
+
+    league_counts = {"diamond": 0, "gold": 0, "silver": 0, "starter": 0}
+    for r in all_consented:
+        lg = _league_for_score(int(r.get("benchmark_score") or 50))
+        league_counts[lg] += 1
+
+    matched_qa: List[Dict[str, Any]] = []
+    matched_templates: List[Dict[str, Any]] = []
+    kw_map = {
+        "profit_margin": ("kâr", "marj", "margin", "profit", "roas", "fiyat"),
+        "repeat_rate": ("sadık", "tekrar", "vip", "müşteri", "retention", "repeat"),
+        "refund_rate": ("iade", "refund", "kargo", "return"),
+        "ad_spend_ratio": ("reklam", "roas", "meta", "ads", "bütçe"),
+    }
+    kws = kw_map.get(weakest_metric, ())
+    try:
+        q_res = db.table("community_questions").select("id,title,status,bounty_analyses,author_name").order("created_at", desc=True).limit(15).execute()
+        q_all = q_res.data or []
+        q_pref = [q for q in q_all if any(k in (q.get("title") or "").lower() for k in kws)]
+        matched_qa = (q_pref or q_all)[:3]
+    except Exception:
+        pass
+    try:
+        t_res = db.table("community_templates").select("id,title,kind,description,clones_count,author_name").order("clones_count", desc=True).limit(15).execute()
+        t_all = t_res.data or []
+        t_pref = [tp for tp in t_all if any(k in ((tp.get("title") or "") + " " + (tp.get("description") or "")).lower() for k in kws)]
+        matched_templates = (t_pref or t_all)[:3]
+    except Exception:
+        pass
+
+    return {
+        "opted_in": bool(my_row),
+        "consent_version": (my_row or {}).get("consent_version") or "v1.0",
+        "consent_given_at": (my_row or {}).get("consent_given_at"),
+        "industry": active_industry,
+        "revenue_band": active_band,
+        "score": my_score if my_row else None,
+        "league": _league_for_score(my_score) if my_row else None,
+        "comparison": {
+            "source": comparison_source,
+            "peer_count": len(peer_pool),
+            "segment_peer_count": len(segment_peers),
+            "total_consented": len(all_consented),
+            "min_peer_threshold": MIN_PEER_GROUP,
+            "percentile_rank": percentile_rank,
+            "weakest_metric": weakest_metric,
+            "metric_cards": metric_cards,
+        },
+        "league_counts": league_counts if has_live_peers else None,
+        "matched_qa": matched_qa,
+        "matched_templates": matched_templates,
+    }
+
+
+@app.get("/cobuild/benchmark")
+async def get_store_benchmark(industry: Optional[str] = None, revenue_band: Optional[str] = None, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    return _build_benchmark_response(db, email, industry=industry, revenue_band=revenue_band)
+
+
+@app.post("/cobuild/benchmark/consent")
+async def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends(verify_token)):
+    if not req.consent_accepted:
+        raise HTTPException(status_code=400, detail="Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.")
+    email = payload["sub"].lower().strip()
+    industry = (req.industry or "general").strip().lower()
+    if industry not in INDUSTRY_BENCHMARKS:
+        industry = "general"
+    band = (req.revenue_band or "5k_25k").strip().lower()
+    if band not in ("0_5k", "5k_25k", "25k_100k", "100k_plus"):
+        band = "5k_25k"
+
+    pm = _clamp_pct(req.profit_margin)
+    rep = _clamp_pct(req.repeat_rate)
+    ref_r = _clamp_pct(req.refund_rate)
+    ad_r = _clamp_pct(req.ad_spend_ratio)
+    score = compute_benchmark_score(industry, pm, rep, ref_r, ad_r)
+    now_iso = datetime.utcnow().isoformat() + "Z"
+
+    db = get_supabase()
+    existing = db.table("store_benchmarks").select("id").eq("user_email", email).limit(1).execute()
+    row_data = {
+        "user_email": email,
+        "consent_given": True,
+        "consent_version": "v1.0",
+        "consent_given_at": now_iso,
+        "industry": industry,
+        "revenue_band": band,
+        "profit_margin": pm,
+        "repeat_rate": rep,
+        "refund_rate": ref_r,
+        "ad_spend_ratio": ad_r,
+        "benchmark_score": score,
+        "updated_at": now_iso,
+    }
+    if existing.data:
+        db.table("store_benchmarks").update(row_data).eq("user_email", email).execute()
+    else:
+        db.table("store_benchmarks").insert(row_data).execute()
+
+    bonus_awarded = 0
+    try:
+        dup_opt = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", "benchmark_optin").execute()
+        if not dup_opt.data:
+            grant_bonus_analyses(email, 5)
+            bonus_awarded = 5
+            db.table("feedback_submissions").insert({
+                "user_email": email,
+                "user_name": "",
+                "kind": "task",
+                "category": "benchmark",
+                "task_id": "benchmark_optin",
+                "title": "Anonim Benchmark Açık Rıza",
+                "message": f"v1.0 açık rıza ile sektör kıyaslamasına katıldı ({industry})",
+                "bonus_awarded": 5,
+                "peer_status": "approved",
+                "peer_reward_granted": True,
+            }).execute()
+    except Exception:
+        pass
+
+    result = _build_benchmark_response(db, email, industry=industry, revenue_band=band)
+    result["success"] = True
+    result["bonus_awarded"] = bonus_awarded
+    return result
+
+
+@app.post("/cobuild/benchmark/withdraw")
+async def withdraw_store_benchmark(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    db.table("store_benchmarks").delete().eq("user_email", email).execute()
+    result = _build_benchmark_response(db, email)
+    result["success"] = True
+    result["withdrawn"] = True
+    return result
+
+
+@app.post("/cobuild/report")
+async def report_community_item(req: CommunityReportRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    target_type = (req.target_type or "").strip().lower()
+    if target_type not in ("question", "answer", "template"):
+        raise HTTPException(status_code=400, detail="Unsupported report target.")
+    db = get_supabase()
+    try:
+        db.table("feedback_submissions").insert({
+            "user_email": email,
+            "user_name": "",
+            "kind": "feedback",
+            "category": "moderation",
+            "task_id": f"report:{target_type}:{req.target_id}",
+            "title": f"İçerik Bildirimi ({target_type} #{req.target_id})",
+            "message": (req.reason or "Topluluk kural ihlali bildirimi")[:400],
+            "bonus_awarded": 0,
+        }).execute()
+    except Exception:
+        pass
+    return {"success": True, "message": "Bildiriminiz moderasyon ekibine iletildi."}
 
 
 # ─────────────────────────────────────────────

@@ -24,6 +24,7 @@
     tr: {
       navPersonalize: 'Paneli Kişiselleştir',
       navCobuild: 'Siz de Bizimle Geliştirin',
+      navBenchmark: 'Sektör Kıyaslama & Rekabet',
       persEyebrow: 'Çalışma Alanı Özelleştirme',
       persTitle: 'Panelinizi kendinize göre şekillendirin.',
       persSub: 'Başlığı, vurgu rengini, açılış sekmesini ve görünür blokları markanıza uyarlayın.',
@@ -163,6 +164,7 @@
     en: {
       navPersonalize: 'Customize Panel',
       navCobuild: 'Co-Build & Automation',
+      navBenchmark: 'Peer Benchmarks & League',
       persEyebrow: 'Workspace Personalization',
       persTitle: 'Tailor your dashboard to your workflow.',
       persSub: 'Customize your workspace title, accent theme, default landing tab, and visible cards.',
@@ -302,6 +304,7 @@
     de: {
       navPersonalize: 'Panel anpassen',
       navCobuild: 'Mitgestalten & Automation',
+      navBenchmark: 'Branchen-Benchmark & Liga',
       persEyebrow: 'Arbeitsbereich-Anpassung',
       persTitle: 'Passen Sie Ihr Dashboard an.',
       persSub: 'Passen Sie Titel, Akzentfarbe, Start-Tab und sichtbare Blöcke an Ihre Marke an.',
@@ -605,8 +608,377 @@
     memories: [],
     automations: [],
     questions: [],
+    benchmark: null,
+    bmNotice: null,
     notice: null,
   };
+
+  const BM_I18N = {
+    tr: {
+      eyebrow: 'Anonim Sektör Kıyaslama & Rekabet Arenası',
+      title: 'Mağazanızı sektör ve akranlarınızla kıyaslayın.',
+      sub: 'Açık rıza ile sadece yüzdelik performans oranlarınızı anonim havuza paylaşın; hem sektör referans aralıklarına hem de canlı topluluk sıralamasına göre yerinizi görün.',
+      scoreLbl: 'Rekabet Skorunuz',
+      rankPrefix: 'İlk %',
+      rankSuffix: ' içindesiniz',
+      srcRef: 'Mod: Sektör Referans Aralıkları (Toplulukta 5+ mağaza tamamlanınca canlı akran ortalaması açılır)',
+      srcHybrid: 'Mod: Canlı Anonim Topluluk + Sektör Referansları',
+      consentTitle: 'Açık Rıza & Anonim Katılım Onayı',
+      consentStatusOn: '✓ Açık rıza onaylı · Anonim havuza dahil',
+      consentStatusOff: 'Katılım kapalı · Yalnızca referans aralıkları gösteriliyor',
+      consentDisclosure: 'Paylaşılanlar: Yalnızca sektör, aylık ciro bandı ve 4 yüzdelik oran (% Net Kâr Marjı, % Tekrar Sipariş, % İade, % Reklam/Gelir). Mağaza adınız (.myshopify.com), kesin cironuz ve müşteri verileriniz ASLA paylaşılmaz ve görünmez.',
+      consentCheck: 'Açık Rıza Metnini okudum; yalnızca yukarıdaki anonim yüzdelik oranlarımın topluluk kıyaslamasında kullanılmasını onaylıyorum (v1.0).',
+      industryLbl: 'Sektör / Kategori',
+      bandLbl: 'Aylık Ciro Bandı',
+      industries: { general: 'Genel E-Ticaret', fashion: 'Moda & Giyim', beauty: 'Kozmetik & Bakım', home: 'Ev & Yaşam', electronics: 'Elektronik & Aksesuar', food: 'Gıda & Takviye', sports: 'Spor & Outdoor' },
+      bands: { '0_5k': '$0 – $5.000 / ay', '5k_25k': '$5.000 – $25.000 / ay', '25k_100k': '$25.000 – $100.000 / ay', '100k_plus': '$100.000+ / ay' },
+      metrics: { profit_margin: 'Net Kâr Marjı (%)', repeat_rate: 'Tekrar Sipariş Oranı (%)', refund_rate: 'İade Oranı (%)', ad_spend_ratio: 'Reklam / Gelir Oranı (%)' },
+      saveBtn: 'Açık Rıza Ver & Kıyaslamaya Katıl (+5 Bonus Analiz)',
+      updateBtn: 'Oranları Güncelle & Skoru Yenile',
+      withdrawBtn: 'Rızayı Geri Çek & Verimi Havuzdan Sil',
+      savedMsg: 'Anonim kıyaslama kaydınız güncellendi!',
+      withdrawnMsg: 'Açık rızanız geri çekildi ve kıyaslama kaydınız havuzdan tamamen silindi.',
+      consentErr: 'Devam etmek için Açık Rıza onay kutusunu işaretlemelisiniz.',
+      mineLbl: 'Benim Mağazam',
+      refRangeLbl: 'Sektör Referans Aralığı',
+      top25Lbl: 'En İyi %25 Hedef',
+      peerLbl: 'Canlı Anonim Ortalama',
+      statusBadge: { top: 'Lider %25', good: 'Ortalamanın Üstü', below: 'Geliştirilebilir', reference: 'Referans' },
+      leagues: { diamond: '💎 Elmas Lig', gold: '🥇 Altın Lig', silver: '🥈 Gümüş Lig', starter: '🌱 Başlangıç Ligi' },
+      leagueCardTitle: 'Topluluk Lig Dağılımı',
+      helpTitle: 'Geliştirilebilir Metriğiniz İçin Yardımlaşma & Şablonlar',
+      helpSub: 'Kıyaslama puanınızı yükseltmek için benzer satıcıların soru-cevaplarını inceleyin veya hazır şablonlarını klonlayın.',
+      goQaBtn: 'Q&A Havuzunda Sor / Yanıtla →',
+      cloneShortBtn: '1 Tıkla Klonla',
+      reportBtn: 'Bildir',
+      reportedMsg: 'Bildiriminiz moderasyon ekibine iletildi.',
+    },
+    en: {
+      eyebrow: 'Anonymous Benchmarking & Competitive League',
+      title: 'Compare your store against industry ranges & peers.',
+      sub: 'Opt in with explicit consent to benchmark your percentage ratios against industry reference ranges and the anonymous peer pool.',
+      scoreLbl: 'Benchmark Score',
+      rankPrefix: 'Top ',
+      rankSuffix: '%',
+      srcRef: 'Mode: Industry Reference Ranges (Live peer averages unlock once 5+ stores opt in)',
+      srcHybrid: 'Mode: Live Anonymous Peer Pool + Reference Ranges',
+      consentTitle: 'Explicit Consent & Anonymous Opt-In',
+      consentStatusOn: '✓ Consent active · Included in anonymous pool',
+      consentStatusOff: 'Not opted in · Viewing industry reference ranges only',
+      consentDisclosure: 'Shared: Only industry, monthly revenue band, and 4 percentage ratios. Your store domain, exact revenue, and customer data are NEVER shared or visible.',
+      consentCheck: 'I give explicit consent for my anonymous percentage ratios above to be used in aggregated benchmarking (v1.0).',
+      industryLbl: 'Industry',
+      bandLbl: 'Monthly Revenue Band',
+      industries: { general: 'General Ecommerce', fashion: 'Fashion & Apparel', beauty: 'Beauty & Skincare', home: 'Home & Living', electronics: 'Electronics', food: 'Food & Supplements', sports: 'Sports & Outdoors' },
+      bands: { '0_5k': '$0 – $5k / mo', '5k_25k': '$5k – $25k / mo', '25k_100k': '$25k – $100k / mo', '100k_plus': '$100k+ / mo' },
+      metrics: { profit_margin: 'Net Profit Margin (%)', repeat_rate: 'Repeat Customer Rate (%)', refund_rate: 'Refund Rate (%)', ad_spend_ratio: 'Ad Spend Ratio (%)' },
+      saveBtn: 'Give Explicit Consent & Join (+5 Bonus Analyses)',
+      updateBtn: 'Update Ratios & Refresh Score',
+      withdrawBtn: 'Withdraw Consent & Delete Data',
+      savedMsg: 'Anonymous benchmark updated!',
+      withdrawnMsg: 'Consent withdrawn and your benchmark row has been permanently removed.',
+      consentErr: 'Please check the Explicit Consent box before joining.',
+      mineLbl: 'My Store',
+      refRangeLbl: 'Industry Reference Range',
+      top25Lbl: 'Top 25% Target',
+      peerLbl: 'Live Peer Average',
+      statusBadge: { top: 'Top 25%', good: 'Above Average', below: 'Room to Improve', reference: 'Reference' },
+      leagues: { diamond: '💎 Diamond League', gold: '🥇 Gold League', silver: '🥈 Silver League', starter: '🌱 Starter League' },
+      leagueCardTitle: 'Community League Distribution',
+      helpTitle: 'Matched Peer Solutions & Templates',
+      helpSub: 'Boost your score by exploring Q&A solutions and cloning community playbooks for your weakest metric.',
+      goQaBtn: 'Open Community Q&A →',
+      cloneShortBtn: '1-Click Clone',
+      reportBtn: 'Report',
+      reportedMsg: 'Report sent to moderation.',
+    },
+    de: {
+      eyebrow: 'Anonymer Branchen-Benchmark & Liga',
+      title: 'Vergleichen Sie Ihren Shop mit Branche & Peers.',
+      sub: 'Teilen Sie mit ausdrücklicher Einwilligung nur Prozentkennzahlen anonym und vergleichen Sie sich mit Branchen-Referenzwerten.',
+      scoreLbl: 'Benchmark-Score',
+      rankPrefix: 'Top ',
+      rankSuffix: '%',
+      srcRef: 'Modus: Branchen-Referenzwerte (Live-Peer-Werte ab 5+ teilnehmenden Shops)',
+      srcHybrid: 'Modus: Live Anonymer Peer-Pool + Referenzen',
+      consentTitle: 'Ausdrückliche Einwilligung (Opt-In)',
+      consentStatusOn: '✓ Einwilligung aktiv',
+      consentStatusOff: 'Nicht teilnehmend · Nur Referenzwerte',
+      consentDisclosure: 'Geteilt werden nur Branche, Umsatzband und 4 Prozentwerte. Shop-Domain, genauer Umsatz und Kundendaten werden NIEMALS geteilt.',
+      consentCheck: 'Ich stimme ausdrücklich der anonymen Verwendung meiner Prozentwerte für aggregierte Benchmarks zu (v1.0).',
+      industryLbl: 'Branche',
+      bandLbl: 'Monatsumsatzband',
+      industries: { general: 'Allgemeiner E-Commerce', fashion: 'Mode & Bekleidung', beauty: 'Kosmetik & Pflege', home: 'Haus & Wohnen', electronics: 'Elektronik', food: 'Lebensmittel', sports: 'Sport & Outdoor' },
+      bands: { '0_5k': '$0 – $5k / Mon.', '5k_25k': '$5k – $25k / Mon.', '25k_100k': '$25k – $100k / Mon.', '100k_plus': '$100k+ / Mon.' },
+      metrics: { profit_margin: 'Nettomarge (%)', repeat_rate: 'Wiederkaufrate (%)', refund_rate: 'Retourenquote (%)', ad_spend_ratio: 'Werbekostenquote (%)' },
+      saveBtn: 'Einwilligen & Teilnehmen (+5 Analysen)',
+      updateBtn: 'Werte aktualisieren',
+      withdrawBtn: 'Einwilligung widerrufen & löschen',
+      savedMsg: 'Benchmark gespeichert!',
+      withdrawnMsg: 'Einwilligung widerrufen und Daten gelöscht.',
+      consentErr: 'Bitte bestätigen Sie das Einwilligungsfeld.',
+      mineLbl: 'Mein Shop',
+      refRangeLbl: 'Referenzbereich',
+      top25Lbl: 'Top-25%-Ziel',
+      peerLbl: 'Peer-Durchschnitt',
+      statusBadge: { top: 'Top 25%', good: 'Über Durchschnitt', below: 'Verbesserbar', reference: 'Referenz' },
+      leagues: { diamond: '💎 Diamant-Liga', gold: '🥇 Gold-Liga', silver: '🥈 Silber-Liga', starter: '🌱 Starter-Liga' },
+      leagueCardTitle: 'Liga-Verteilung',
+      helpTitle: 'Passende Peer-Hilfe & Templates',
+      helpSub: 'Nutzen Sie Q&A-Lösungen und Templates passend zu Ihrer Kennzahl.',
+      goQaBtn: 'Zur Community Q&A →',
+      cloneShortBtn: 'Klonen',
+      reportBtn: 'Melden',
+      reportedMsg: 'Gemeldet.',
+    },
+  };
+
+  function bmt() {
+    return BM_I18N[getLangKey()] || BM_I18N.en;
+  }
+
+  async function refreshBenchmark(industry, band) {
+    if (!getToken()) return;
+    try {
+      const qs = new URLSearchParams();
+      if (industry) qs.set('industry', industry);
+      if (band) qs.set('revenue_band', band);
+      const qStr = qs.toString() ? `?${qs.toString()}` : '';
+      state.benchmark = await apiCall(`/cobuild/benchmark${qStr}`);
+      renderBenchmarkSection();
+    } catch {}
+  }
+
+  function renderBenchmarkSection() {
+    const sec = document.getElementById('benchmark');
+    if (!sec) return;
+    const bw = bmt();
+    const bm = state.benchmark || {};
+    const comp = bm.comparison || {};
+    const cards = Array.isArray(comp.metric_cards) ? comp.metric_cards : [];
+    const snap = collectWorkspaceSnapshot();
+    const opted = !!bm.opted_in;
+    const activeInd = bm.industry || 'general';
+    const activeBand = bm.revenue_band || '5k_25k';
+    const leagueLabel = bm.league ? (bw.leagues[bm.league] || bm.league) : bw.leagues.starter;
+    const sourceLine = comp.source === 'hybrid'
+      ? `${bw.srcHybrid} (${comp.peer_count || 0})`
+      : `${bw.srcRef} (${comp.total_consented || 0}/5)`;
+
+    const findVal = (key, fallback) => {
+      const c = cards.find((x) => x.key === key);
+      return c && c.mine !== null && c.mine !== undefined ? c.mine : fallback;
+    };
+
+    const noticeHtml = state.bmNotice
+      ? `<div class="ops-cb-msg ${state.bmNotice.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(state.bmNotice.text)}</div>`
+      : '';
+
+    sec.innerHTML = `
+      <div class="ops-cb-wrap">
+        <div class="ops-cb-hero">
+          <div>
+            <div class="ops-cb-eyebrow">${esc(bw.eyebrow)}</div>
+            <h2>${esc(bw.title)}</h2>
+            <p>${esc(bw.sub)}</p>
+            <div style="margin-top:10px;font-size:12px;color:#ebd8a4">${esc(sourceLine)}</div>
+          </div>
+          <div class="ops-cb-pill">
+            <span>${esc(bw.scoreLbl)}</span>
+            <strong>${opted && bm.score ? `${bm.score}/100` : '—'}</strong>
+            <div style="font-size:12px;color:#f3db9d;margin-top:4px">${opted ? esc(leagueLabel) : ''}${opted && comp.percentile_rank ? ` · ${esc(bw.rankPrefix)}${comp.percentile_rank}${esc(bw.rankSuffix)}` : ''}</div>
+          </div>
+        </div>
+
+        ${noticeHtml}
+
+        <div class="ops-cb-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <h3>${esc(bw.consentTitle)}</h3>
+            <span class="ops-mt-reward">${esc(opted ? bw.consentStatusOn : bw.consentStatusOff)}</span>
+          </div>
+          <p class="ops-cb-muted" style="margin-top:6px">${esc(bw.consentDisclosure)}</p>
+          <div class="ops-cb-grid2">
+            <div class="ops-cb-field">
+              <label for="ops-bm-ind">${esc(bw.industryLbl)}</label>
+              <select id="ops-bm-ind">${Object.entries(bw.industries).map(([k, v]) => `<option value="${esc(k)}"${activeInd === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-bm-band">${esc(bw.bandLbl)}</label>
+              <select id="ops-bm-band">${Object.entries(bw.bands).map(([k, v]) => `<option value="${esc(k)}"${activeBand === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-bm-pm">${esc(bw.metrics.profit_margin)}</label>
+              <input id="ops-bm-pm" type="number" step="0.1" min="0" max="100" value="${esc(findVal('profit_margin', snap.profit_margin || 22))}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-bm-rep">${esc(bw.metrics.repeat_rate)}</label>
+              <input id="ops-bm-rep" type="number" step="0.1" min="0" max="100" value="${esc(findVal('repeat_rate', 24))}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-bm-ref">${esc(bw.metrics.refund_rate)}</label>
+              <input id="ops-bm-ref" type="number" step="0.1" min="0" max="100" value="${esc(findVal('refund_rate', 5))}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-bm-ad">${esc(bw.metrics.ad_spend_ratio)}</label>
+              <input id="ops-bm-ad" type="number" step="0.1" min="0" max="100" value="${esc(findVal('ad_spend_ratio', 20))}">
+            </div>
+          </div>
+
+          <label class="ops-cb-toggle" style="margin:6px 0 12px">
+            <span style="font-size:12.5px">${esc(bw.consentCheck)}</span>
+            <input type="checkbox" id="ops-bm-consent"${opted ? ' checked' : ''}>
+          </label>
+          <div class="ops-cb-actions">
+            <button type="button" class="ops-cb-btn" id="ops-bm-save">${esc(opted ? bw.updateBtn : bw.saveBtn)}</button>
+            ${opted ? `<button type="button" class="ops-cb-btn-ghost" id="ops-bm-withdraw" style="color:#8c2d2d;border-color:#e8c4bf">${esc(bw.withdrawBtn)}</button>` : ''}
+          </div>
+        </div>
+
+        <div class="ops-cb-grid2">
+          ${cards.map((c) => {
+            const stText = bw.statusBadge[c.status] || c.status;
+            const stBg = c.status === 'top' ? '#edf7ed' : c.status === 'below' ? '#fdf2f2' : '#fbf6e9';
+            const stCol = c.status === 'top' ? '#1b5e20' : c.status === 'below' ? '#9b1c1c' : '#5c4514';
+            return `
+              <div class="ops-cb-card">
+                <div class="ops-mt-top">
+                  <h3>${esc(bw.metrics[c.key] || c.key)}</h3>
+                  <span class="ops-mt-reward" style="background:${stBg};color:${stCol}">${esc(stText)}</span>
+                </div>
+                <div style="display:grid;gap:6px;margin-top:10px;font-size:13px">
+                  <div><b>${esc(bw.mineLbl)}:</b> ${c.mine !== null ? `%${c.mine}` : '—'}</div>
+                  <div><b>${esc(bw.refRangeLbl)}:</b> %${c.range_low} – %${c.range_high} (Ort. %${c.ref_avg})</div>
+                  <div><b>${esc(bw.top25Lbl)}:</b> %${c.ref_top25}</div>
+                  ${c.peer_avg !== null ? `<div><b>${esc(bw.peerLbl)}:</b> %${c.peer_avg}</div>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        ${bm.league_counts ? `
+          <div class="ops-cb-card">
+            <h3>${esc(bw.leagueCardTitle)}</h3>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+              ${Object.entries(bm.league_counts).map(([k, cnt]) => `
+                <span class="ops-mt-reward">${esc(bw.leagues[k] || k)}: ${cnt}</span>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="ops-cb-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div>
+              <h3>${esc(bw.helpTitle)}</h3>
+              <p class="ops-cb-muted" style="margin-bottom:0">${esc(bw.helpSub)}</p>
+            </div>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-bm-go-qa">${esc(bw.goQaBtn)}</button>
+          </div>
+          <div class="ops-cb-grid2" style="margin-top:14px">
+            ${(bm.matched_qa || []).map((q) => `
+              <div class="ops-mt-card">
+                <div class="ops-mt-top">
+                  <h4>${esc(q.title)}</h4>
+                  <span class="ops-mt-reward">${q.status === 'solved' ? '✓' : `+${q.bounty_analyses || 5}`}</span>
+                </div>
+                <small style="color:#787063">${esc(q.author_name || 'OPS')}</small>
+              </div>
+            `).join('')}
+            ${(bm.matched_templates || []).map((tp) => `
+              <div class="ops-mt-card">
+                <div class="ops-mt-top">
+                  <h4>${esc(tp.title)}</h4>
+                  <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-bm-clone="${esc(tp.id)}">${esc(bw.cloneShortBtn)}</button>
+                </div>
+                <p class="ops-mt-desc">${esc(tp.description || '')}</p>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const indSel = sec.querySelector('#ops-bm-ind');
+    const bandSel = sec.querySelector('#ops-bm-band');
+    if (indSel) indSel.onchange = () => refreshBenchmark(indSel.value, bandSel?.value);
+    if (bandSel) bandSel.onchange = () => refreshBenchmark(indSel?.value, bandSel.value);
+
+    const saveBtn = sec.querySelector('#ops-bm-save');
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        const checked = !!sec.querySelector('#ops-bm-consent')?.checked;
+        if (!checked) {
+          state.bmNotice = { text: bw.consentErr, ok: false };
+          return renderBenchmarkSection();
+        }
+        saveBtn.disabled = true;
+        try {
+          const res = await apiCall('/cobuild/benchmark/consent', {
+            consent_accepted: true,
+            industry: sec.querySelector('#ops-bm-ind')?.value || 'general',
+            revenue_band: sec.querySelector('#ops-bm-band')?.value || '5k_25k',
+            profit_margin: Number(sec.querySelector('#ops-bm-pm')?.value || 0),
+            repeat_rate: Number(sec.querySelector('#ops-bm-rep')?.value || 0),
+            refund_rate: Number(sec.querySelector('#ops-bm-ref')?.value || 0),
+            ad_spend_ratio: Number(sec.querySelector('#ops-bm-ad')?.value || 0),
+          });
+          state.benchmark = res;
+          state.bmNotice = { text: `${bw.savedMsg}${res.bonus_awarded ? ` (+${res.bonus_awarded})` : ''}`, ok: true };
+          renderBenchmarkSection();
+        } catch (err) {
+          state.bmNotice = { text: err.message, ok: false };
+          renderBenchmarkSection();
+        }
+      };
+    }
+
+    const wdBtn = sec.querySelector('#ops-bm-withdraw');
+    if (wdBtn) {
+      wdBtn.onclick = async () => {
+        wdBtn.disabled = true;
+        try {
+          const res = await apiCall('/cobuild/benchmark/withdraw', {});
+          state.benchmark = res;
+          state.bmNotice = { text: bw.withdrawnMsg, ok: true };
+          renderBenchmarkSection();
+        } catch (err) {
+          state.bmNotice = { text: err.message, ok: false };
+          renderBenchmarkSection();
+        }
+      };
+    }
+
+    const goQa = sec.querySelector('#ops-bm-go-qa');
+    if (goQa) {
+      goQa.onclick = () => {
+        state.subTab = 'qa';
+        if (typeof window.go === 'function') window.go('cobuild');
+        refreshAllCobuildData();
+      };
+    }
+
+    sec.querySelectorAll('[data-bm-clone]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const d = await apiCall(`/cobuild/templates/${b.dataset.bmClone}/clone`, {});
+          if (d.kind === 'layout' && d.payload_json) {
+            const nextPrefs = { ...DEFAULT_PREFS, ...d.payload_json };
+            savePrefs(nextPrefs);
+            applyPrefs(nextPrefs);
+            renderPersonalizeSection();
+          }
+          state.bmNotice = { text: t().tplClonedMsg, ok: true };
+          renderBenchmarkSection();
+        } catch (err) {
+          state.bmNotice = { text: err.message, ok: false };
+          renderBenchmarkSection();
+        }
+      };
+    });
+  }
 
   async function refreshAllCobuildData() {
     if (!getToken()) return;
@@ -667,14 +1039,16 @@
           btn.classList.add('active');
         }
         if (id === 'cobuild') refreshAllCobuildData();
+        if (id === 'benchmark') refreshBenchmark();
         if (id === 'personalize') renderPersonalizeSection();
       };
     };
 
     bindNavBtn('personalize', '⚙', words.navPersonalize);
+    bindNavBtn('benchmark', '🏆', words.navBenchmark);
     bindNavBtn('cobuild', '⚑', words.navCobuild);
 
-    ['personalize', 'cobuild'].forEach((id) => {
+    ['personalize', 'benchmark', 'cobuild'].forEach((id) => {
       if (!document.getElementById(id)) {
         const sec = document.createElement('section');
         sec.id = id;
@@ -1017,7 +1391,10 @@
                     <h4>${esc(q.title)}</h4>
                     <small style="color:#787063">${esc(q.author_name || 'OPS Üye')}</small>
                   </div>
-                  <span class="ops-mt-reward">${q.status === 'solved' ? esc(words.qaSolved) : esc(words.qaOpen)}</span>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span class="ops-mt-reward">${q.status === 'solved' ? esc(words.qaSolved) : esc(words.qaOpen)}</span>
+                    ${!q.is_mine ? `<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-report-type="question" data-report-id="${esc(q.id)}">${esc(bmt().reportBtn)}</button>` : ''}
+                  </div>
                 </div>
                 <p class="ops-mt-desc">${esc(q.body)}</p>
                 ${(q.answers || []).map((a) => `
@@ -1297,6 +1674,15 @@
         } catch (err) { setNotice(err.message, false); }
       };
     });
+    sec.querySelectorAll('[data-report-type]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await apiCall('/cobuild/report', { target_type: b.dataset.reportType, target_id: Number(b.dataset.reportId), reason: 'User report' });
+          setNotice(bmt().reportedMsg, true);
+        } catch (err) { setNotice(err.message, false); }
+      };
+    });
 
     sec.querySelectorAll('[data-vote-id]').forEach((b) => {
       b.onclick = async () => {
@@ -1334,10 +1720,12 @@
     injectStyles();
     ensureSidebarAndSections();
     renderPersonalizeSection();
+    renderBenchmarkSection();
     renderCobuildSection();
     applyPrefs(loadPrefs());
     maybeApplyDefaultLanding(false);
     refreshAllCobuildData();
+    refreshBenchmark();
   }
 
   window.addEventListener('ops-auth-changed', () => {
@@ -1345,6 +1733,7 @@
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
       refreshAllCobuildData();
+      refreshBenchmark();
     }, 60);
   });
 
@@ -1352,6 +1741,7 @@
     setTimeout(() => {
       ensureSidebarAndSections();
       renderPersonalizeSection();
+      renderBenchmarkSection();
       renderCobuildSection();
     }, 40);
   });
