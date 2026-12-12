@@ -111,6 +111,8 @@ def _shopify_status(value: str | None, financial_status: str | None = None) -> s
 def _product_image_url(product: dict, variant: Optional[dict] = None) -> str:
     """Return the best available product image URL from Shopify/WooCommerce payloads."""
     variant = variant or {}
+    if isinstance(variant.get("image_url"), str) and variant.get("image_url"):
+        return variant["image_url"]
     variant_image_id = variant.get("image_id")
     images = product.get("images") or []
     if variant_image_id and isinstance(images, list):
@@ -258,26 +260,154 @@ class MockDataGenerator:
 # SHOPIFY API İSTEMCİSİ
 # ─────────────────────────────────────────────
 
+def _graphql_legacy_id(value) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    if "/" in text:
+        return text.rsplit("/", 1)[-1]
+    return text
+
+
+_FETCH_ORDERS_QUERY = """
+query FetchOrders($first: Int!, $after: String) {
+  orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      legacyResourceId
+      name
+      createdAt
+      cancelledAt
+      displayFinancialStatus
+      displayFulfillmentStatus
+      tags
+      totalPriceSet {
+        shopMoney {
+          amount
+        }
+      }
+      subtotalPriceSet {
+        shopMoney {
+          amount
+        }
+      }
+      totalShippingPriceSet {
+        shopMoney {
+          amount
+        }
+      }
+      fulfillments(first: 5) {
+        createdAt
+      }
+      lineItems(first: 50) {
+        nodes {
+          title
+          quantity
+          sku
+          originalUnitPriceSet {
+            shopMoney {
+              amount
+            }
+          }
+          product {
+            id
+            legacyResourceId
+          }
+          variant {
+            id
+            legacyResourceId
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _build_fetch_products_query(include_cost: bool = True) -> str:
+    inventory_block = """
+          inventoryItem {
+            id
+            legacyResourceId
+            unitCost {
+              amount
+            }
+          }""" if include_cost else ""
+    return f"""
+query FetchProducts($first: Int!, $after: String) {{
+  products(first: $first, after: $after) {{
+    pageInfo {{
+      hasNextPage
+      endCursor
+    }}
+    nodes {{
+      id
+      legacyResourceId
+      title
+      productType
+      createdAt
+      featuredMedia {{
+        preview {{
+          image {{
+            url
+          }}
+        }}
+      }}
+      variants(first: 50) {{
+        nodes {{
+          id
+          legacyResourceId
+          title
+          sku
+          price
+          inventoryQuantity
+          media(first: 1) {{
+            nodes {{
+              preview {{
+                image {{
+                  url
+                }}
+              }}
+            }}
+          }}{inventory_block}
+        }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
 class ShopifyClient:
     """
-    Gerçek Shopify API ile iletişim kurar.
+    Gerçek Shopify GraphQL Admin API ile iletişim kurar.
     use_mock=True ise MockDataGenerator devreye girer.
     """
 
     def __init__(self, config: ShopifyConfig):
         self.config = config
         self.mock_gen = MockDataGenerator()
-        self.base_url = f"https://{config.shop_domain}/admin/api/{config.api_version}"
+        self.graphql_url = f"https://{config.shop_domain}/admin/api/{config.api_version}/graphql.json"
         self.headers = {
             "X-Shopify-Access-Token": config.access_token,
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
         }
 
-    def _get(self, endpoint: str, params: dict = None) -> requests.Response:
-        """Shopify API GET isteği"""
-        url = f"{self.base_url}/{endpoint}.json"
+    def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
+        """Execute a Shopify Admin GraphQL query with bounded retry handling."""
+        payload = {"query": query, "variables": variables or {}}
         for attempt in range(3):
-            response = requests.get(url, headers=self.headers, params=params, timeout=30)
+            response = requests.post(
+                self.graphql_url,
+                headers=self.headers,
+                json=payload,
+                timeout=30,
+            )
             if response.status_code not in (429, 502, 503, 504) or attempt == 2:
                 break
             try:
@@ -286,70 +416,140 @@ class ShopifyClient:
                 delay = 1 + attempt
             time.sleep(delay)
         response.raise_for_status()
-        return response
+        body = response.json()
+        errors = body.get("errors") or []
+        if errors:
+            messages = "; ".join(
+                err.get("message", str(err)) if isinstance(err, dict) else str(err)
+                for err in errors
+            )
+            raise requests.HTTPError(f"Shopify GraphQL error: {messages}", response=response)
+        return body.get("data") or {}
 
-    def fetch_orders(self, limit: int = 250, status: str = "any", max_pages: int = 20) -> list[dict]:
-        """Siparişleri getir (gerçek veya mock)"""
+    @staticmethod
+    def _map_order(node: dict) -> dict:
+        line_nodes = ((node.get("lineItems") or {}).get("nodes")) or []
+        fulfillments = node.get("fulfillments") or []
+        tags = node.get("tags") or []
+        if isinstance(tags, list):
+            tags = ", ".join(str(t) for t in tags if t)
+        return {
+            "id": node.get("legacyResourceId") or _graphql_legacy_id(node.get("id")),
+            "name": node.get("name", ""),
+            "created_at": node.get("createdAt"),
+            "cancelled_at": node.get("cancelledAt"),
+            "financial_status": (node.get("displayFinancialStatus") or "unknown").lower(),
+            "fulfillment_status": (node.get("displayFulfillmentStatus") or "unfulfilled").lower(),
+            "fulfillments": [{"created_at": f.get("createdAt")} for f in fulfillments if isinstance(f, dict)],
+            "total_price": ((node.get("totalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+            "subtotal_price": ((node.get("subtotalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+            "total_shipping_price_set": {
+                "shop_money": {
+                    "amount": ((node.get("totalShippingPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+                }
+            },
+            "tags": tags,
+            "line_items": [
+                {
+                    "product_id": (item.get("product") or {}).get("legacyResourceId") or _graphql_legacy_id((item.get("product") or {}).get("id")),
+                    "variant_id": (item.get("variant") or {}).get("legacyResourceId") or _graphql_legacy_id((item.get("variant") or {}).get("id")),
+                    "title": item.get("title", ""),
+                    "quantity": item.get("quantity", 1),
+                    "price": ((item.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+                    "sku": item.get("sku") or "",
+                }
+                for item in line_nodes
+                if isinstance(item, dict)
+            ],
+        }
+
+    @staticmethod
+    def _map_product(node: dict) -> dict:
+        featured_url = (((node.get("featuredMedia") or {}).get("preview") or {}).get("image") or {}).get("url") or ""
+        variant_nodes = ((node.get("variants") or {}).get("nodes")) or []
+        variants = []
+        for v in variant_nodes:
+            if not isinstance(v, dict):
+                continue
+            media_nodes = ((v.get("media") or {}).get("nodes")) or []
+            variant_img = ""
+            if media_nodes and isinstance(media_nodes[0], dict):
+                variant_img = (((media_nodes[0].get("preview") or {}).get("image") or {}).get("url")) or ""
+            inv_item = v.get("inventoryItem") or {}
+            unit_cost = ((inv_item.get("unitCost") or {}).get("amount")) if isinstance(inv_item, dict) else None
+            variants.append({
+                "id": v.get("legacyResourceId") or _graphql_legacy_id(v.get("id")),
+                "title": v.get("title") or "Default Title",
+                "sku": v.get("sku") or "",
+                "price": v.get("price"),
+                "inventory_quantity": v.get("inventoryQuantity", 0),
+                "inventory_item_id": inv_item.get("legacyResourceId") or _graphql_legacy_id(inv_item.get("id")),
+                "cost": unit_cost,
+                "image_url": variant_img or featured_url,
+            })
+        return {
+            "id": node.get("legacyResourceId") or _graphql_legacy_id(node.get("id")),
+            "title": node.get("title") or "",
+            "product_type": node.get("productType") or "Uncategorized",
+            "created_at": node.get("createdAt"),
+            "featured_image": featured_url,
+            "variants": variants,
+        }
+
+    def fetch_orders(self, limit: int = 50, status: str = "any", max_pages: int = 40) -> list[dict]:
+        """Siparişleri GraphQL Admin API üzerinden getir (gerçek veya mock)"""
         if self.config.use_mock:
             print("📦 [MOCK] Sipariş verisi üretiliyor...")
             return self.mock_gen.generate_orders(self.config.mock_order_count)
 
-        print("🔗 [API] Shopify'dan siparişler çekiliyor...")
+        print("🔗 [GraphQL] Shopify'dan siparişler çekiliyor...")
         all_orders = []
-        params = {"limit": limit, "status": status, "order": "created_at desc"}
+        cursor = None
+        page_size = min(max(int(limit), 1), 100)
 
-        pages = 0
-        while pages < max_pages:
-            response = self._get("orders", params)
-            data = response.json()
-            orders = data.get("orders", [])
-            all_orders.extend(orders)
-            pages += 1
-
-            next_url = response.links.get("next", {}).get("url")
-            if not next_url:
+        for _ in range(max_pages):
+            data = self._graphql(_FETCH_ORDERS_QUERY, {"first": page_size, "after": cursor})
+            orders_conn = data.get("orders") or {}
+            nodes = orders_conn.get("nodes") or []
+            all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
+            page_info = orders_conn.get("pageInfo") or {}
+            if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
-            match = re.search(r"[?&]page_info=([^&]+)", next_url)
-            if not match:
-                break
-            params = {"limit": limit, "page_info": match.group(1)}
+            cursor = page_info["endCursor"]
 
         return all_orders
 
-    def fetch_products(self, max_pages: int = 20) -> list[dict]:
-        """Ürünleri getir (gerçek veya mock)"""
+    def fetch_products(self, max_pages: int = 40) -> list[dict]:
+        """Ürünleri ve envanter maliyetlerini GraphQL Admin API üzerinden getir (gerçek veya mock)"""
         if self.config.use_mock:
             print("🛍️ [MOCK] Ürün verisi üretiliyor...")
             return self.mock_gen.generate_products()
 
-        print("🔗 [API] Shopify'dan ürünler çekiliyor...")
+        print("🔗 [GraphQL] Shopify'dan ürünler çekiliyor...")
         all_products = []
-        params = {"limit": 250}
+        cursor = None
+        include_cost = True
         pages = 0
+
         while pages < max_pages:
-            response = self._get("products", params)
-            data = response.json()
-            all_products.extend(data.get("products", []))
-            pages += 1
-            next_url = response.links.get("next", {}).get("url")
-            if not next_url:
-                break
-            match = re.search(r"[?&]page_info=([^&]+)", next_url)
-            if not match:
-                break
-            params = {"limit": 250, "page_info": match.group(1)}
-        variants = [v for p in all_products for v in p.get("variants", [])]
-        ids = list(dict.fromkeys(str(v["inventory_item_id"]) for v in variants if v.get("inventory_item_id")))
-        costs = {}
-        for offset in range(0, len(ids), 100):
             try:
-                inventory = self._get("inventory_items", {"ids": ",".join(ids[offset:offset + 100]), "limit": 100})
-                costs.update({str(i["id"]): i.get("cost") for i in inventory.json().get("inventory_items", [])})
-            except requests.RequestException:
-                # Missing inventory permission must not fabricate costs or hide orders.
+                data = self._graphql(_build_fetch_products_query(include_cost), {"first": 50, "after": cursor})
+            except requests.HTTPError as exc:
+                if include_cost and "GraphQL error" in str(exc):
+                    # Missing inventory permission must not fabricate costs or hide products.
+                    include_cost = False
+                    data = self._graphql(_build_fetch_products_query(False), {"first": 50, "after": cursor})
+                else:
+                    raise
+            products_conn = data.get("products") or {}
+            nodes = products_conn.get("nodes") or []
+            all_products.extend(self._map_product(n) for n in nodes if isinstance(n, dict))
+            pages += 1
+            page_info = products_conn.get("pageInfo") or {}
+            if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
-        for variant in variants:
-            variant["cost"] = costs.get(str(variant.get("inventory_item_id")))
+            cursor = page_info["endCursor"]
+
         return all_products
 
 

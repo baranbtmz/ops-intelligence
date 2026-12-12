@@ -152,10 +152,39 @@ def test_zero_cost_is_distinct_from_missing():
 
 def test_inventory_cost_fetch(monkeypatch):
     c = ShopifyClient(ShopifyConfig(shop_domain='test.myshopify.com', access_token='test', use_mock=False))
-    product = Mock(links={}); product.json.return_value = {'products': [{'variants': [{'inventory_item_id': 42}]}]}
-    costs = Mock(); costs.json.return_value = {'inventory_items': [{'id': 42, 'cost': '12.50'}]}
-    monkeypatch.setattr(c, '_get', Mock(side_effect=[product, costs]))
-    assert c.fetch_products()[0]['variants'][0]['cost'] == '12.50'
+    graphql_page = {
+        'products': {
+            'pageInfo': {'hasNextPage': False, 'endCursor': None},
+            'nodes': [{
+                'id': 'gid://shopify/Product/1',
+                'legacyResourceId': '1',
+                'title': 'Test Serum',
+                'productType': 'Skincare',
+                'createdAt': '2026-01-01T00:00:00Z',
+                'featuredMedia': None,
+                'variants': {
+                    'nodes': [{
+                        'id': 'gid://shopify/ProductVariant/11',
+                        'legacyResourceId': '11',
+                        'title': 'Default Title',
+                        'sku': 'SKU-1',
+                        'price': '49.00',
+                        'inventoryQuantity': 15,
+                        'media': {'nodes': []},
+                        'inventoryItem': {
+                            'id': 'gid://shopify/InventoryItem/42',
+                            'legacyResourceId': '42',
+                            'unitCost': {'amount': '12.50'},
+                        },
+                    }]
+                },
+            }],
+        }
+    }
+    monkeypatch.setattr(c, '_graphql', Mock(return_value=graphql_page))
+    products = c.fetch_products()
+    assert products[0]['variants'][0]['cost'] == '12.50'
+    assert products[0]['variants'][0]['inventory_item_id'] == '42'
 
 
 def test_token_refresh_persists_new_pair_before_use(monkeypatch):

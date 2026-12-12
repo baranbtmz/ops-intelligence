@@ -557,8 +557,15 @@ def build_shopify_app_pricing_url(shop: str) -> str:
     )
 
 
+PAID_PLANS = ("starter", "growth", "pro", "scale")
+
+
 def plan_from_shopify_handle(value: str) -> str:
     normalized = (value or "").strip().lower()
+    if "scale" in normalized:
+        return "scale"
+    if "growth" in normalized:
+        return "growth"
     if "pro" in normalized:
         return "pro"
     if "starter" in normalized:
@@ -574,8 +581,6 @@ def shopify_billing_fallback_response(shop: str, app_token: str, message: str) -
             "detail": message,
         },
     )
-
-
 def connected_shopify_stores(stores: list) -> list[dict]:
     if not isinstance(stores, list):
         return []
@@ -593,7 +598,7 @@ def active_shopify_billing_store(stores: list) -> Optional[dict]:
         if (
             store.get("billing_provider") == "shopify"
             and store.get("billing_status") == "active"
-            and store.get("billing_plan") in ("starter", "pro")
+            and store.get("billing_plan") in PAID_PLANS
         ):
             return store
     return None
@@ -619,7 +624,7 @@ def get_user_billing_state(email: str) -> dict:
         if shopify_plan != plan:
             db.table("users").update({"plan": shopify_plan}).eq("email", email).execute()
             plan = shopify_plan
-    provider = "shopify" if active_shopify else ("stripe" if plan in ("starter", "pro") else "none")
+    provider = "shopify" if active_shopify else ("stripe" if plan in PAID_PLANS else "none")
     billing_shop = active_shopify or (shopify_stores[0] if shopify_stores else None)
 
     pricing_url = ""
@@ -689,7 +694,7 @@ def render_shopify_session_bootstrap(shop: str) -> HTMLResponse:
     <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
     <title>Opening OPS</title><style>body{{font:16px system-ui;background:#f6f5f0;color:#18251f;display:grid;place-items:center;min-height:90vh}}main{{max-width:520px;padding:32px}}button,a{{padding:12px 18px;display:inline-block}}</style></head>
     <body><main><h1>Opening your operations workspace</h1><p id="status" role="status">Verifying your Shopify session…</p>
-    <button onclick="connect()">Retry connection</button><a href="{FRONTEND_PUBLIC_URL}/app.html" target="_top">Open OPS and connect your store</a></main>
+    <button onclick="connect()">Retry connection</button><a href="https://admin.shopify.com" target="_top">Open from Shopify Admin</a></main>
     <script>async function connect(){{try{{
       if(!window.shopify?.idToken) throw new Error('Open this app from Shopify Admin to continue.');
       const token=await shopify.idToken();
@@ -782,9 +787,8 @@ def render_shopify_missing_shop() -> HTMLResponse:
     <section class="card">
       <div class="k">Shopify app URL ready</div>
       <h1>Open OPS from a Shopify store.</h1>
-      <p>This endpoint is healthy, but Shopify did not provide a <code>shop</code> parameter. Install or open OPS from Shopify Admin so the app can identify the merchant store and sync live orders, products, inventory, fulfillment, and locations.</p>
-      <p>Expected format: <code>/shopify/app?shop=your-store.myshopify.com</code></p>
-      <a href="{FRONTEND_PUBLIC_URL}/app.html" target="_top">Open OPS web workspace</a>
+      <p>This endpoint is healthy, but Shopify did not provide a store context. Install or open OPS from Shopify Admin so the app can identify your store and sync live orders, products, inventory, fulfillment, and locations.</p>
+      <a href="https://admin.shopify.com" target="_top">Open Shopify Admin</a>
     </section>
   </div>
 </body>
@@ -817,13 +821,30 @@ def verify_shopify_embedded_token(token: str, shop: str) -> dict:
 
 
 def fetch_shop_profile(shop: str, access_token: str) -> dict:
-    response = requests.get(
-        f"https://{shop}/admin/api/{SHOPIFY_API_VERSION}/shop.json",
+    query = """
+    query FetchShopProfile {
+      shop {
+        id
+        name
+        myshopifyDomain
+        primaryDomain {
+          url
+        }
+        currencyCode
+      }
+    }
+    """
+    response = requests.post(
+        f"https://{shop}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
         headers={"X-Shopify-Access-Token": access_token, "Content-Type": "application/json"},
+        json={"query": query},
         timeout=20,
     )
     response.raise_for_status()
-    return response.json().get("shop", {})
+    payload = response.json()
+    if payload.get("errors"):
+        return {}
+    return ((payload.get("data") or {}).get("shop")) or {}
 
 
 def find_shopify_store_by_domain(shop: str) -> Optional[dict]:
@@ -950,7 +971,7 @@ def refresh_shopify_store(email: str, store: dict) -> dict:
 
 
 def mark_shopify_billing(email: str, shop: str, plan: str, status: str = "active") -> None:
-    if plan not in ("starter", "pro"):
+    if plan not in PAID_PLANS:
         raise HTTPException(status_code=400, detail="Invalid Shopify billing plan.")
 
     shop_domain = normalize_shop_domain(shop)
@@ -1012,7 +1033,7 @@ def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> N
 
 
 def mark_shopify_billing_intent(email: str, shop: str, plan: str) -> None:
-    if plan not in ("starter", "pro"):
+    if plan not in PAID_PLANS:
         raise HTTPException(status_code=400, detail="Invalid Shopify billing plan.")
 
     shop_domain = normalize_shop_domain(shop)
@@ -1039,6 +1060,46 @@ def mark_shopify_billing_intent(email: str, shop: str, plan: str) -> None:
             break
 
     db.table("users").update({"stores": stores}).eq("email", email).execute()
+
+
+def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -> str:
+    """Verify current Shopify subscription state via Admin GraphQL without trusting return URLs."""
+    if not access_token:
+        return ""
+    query = """
+    query CurrentAppSubscriptions {
+      currentAppInstallation {
+        activeSubscriptions {
+          id
+          name
+          status
+          test
+          currentPeriodEnd
+        }
+      }
+    }
+    """
+    response = requests.post(
+        f"https://{shop}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
+        headers={"X-Shopify-Access-Token": access_token, "Content-Type": "application/json"},
+        json={"query": query},
+        timeout=20,
+    )
+    response.raise_for_status()
+    body = response.json()
+    if body.get("errors"):
+        return ""
+    subs = (((body.get("data") or {}).get("currentAppInstallation") or {}).get("activeSubscriptions")) or []
+    for sub in subs:
+        if not isinstance(sub, dict):
+            continue
+        if str(sub.get("status") or "").strip().upper() == "ACTIVE":
+            plan = plan_from_shopify_handle(sub.get("name", ""))
+            if plan in PAID_PLANS:
+                mark_shopify_billing(email, shop, plan, "active")
+                return plan
+    clear_shopify_billing(email, shop, "inactive")
+    return "free"
 
 
 def connected_store_count(stores: list, platform: str = "shopify") -> int:
@@ -1180,7 +1241,7 @@ def get_connected_shop(email: str, requested_shop: Optional[str] = None) -> Opti
 
 
 def set_user_plan(email: str, plan: str) -> None:
-    if plan not in ("free", "starter", "pro"):
+    if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Invalid plan.")
     db = get_supabase()
     db.table("users").update({"plan": plan}).eq("email", email).execute()
@@ -1568,6 +1629,14 @@ async def shopify_app_home(request: Request):
         raise HTTPException(status_code=403, detail="Store does not belong to this session.")
 
     try:
+        if params.get("billing_return") == "1" and connected["store"].get("access_token"):
+            await run_in_threadpool(
+                sync_shopify_active_subscription,
+                connected["user"]["email"],
+                shop,
+                connected["store"]["access_token"],
+            )
+            connected = find_shopify_store_by_domain(shop) or connected
         if await run_in_threadpool(reconcile_sandbox_growth, shop, connected):
             connected = find_shopify_store_by_domain(shop) or connected
     except Exception as exc:
@@ -1744,12 +1813,12 @@ async def shopify_app_home(request: Request):
         </div>
       </section>
       <section class="card">
-        <div class="card-head"><div><h2>Plans & Shopify Billing</h2><div class="small muted">Upgrade path stays inside the Shopify-owned billing flow.</div></div><span class="pill">Billing</span></div>
-        <div class="plan-grid">
+        <div class="card-head"><div><h2>Plans & Shopify Billing</h2><div class="small muted">All upgrades, downgrades, and cancellations stay inside Shopify Billing.</div></div><span class="pill">Billing</span></div>
+        <div class="plan-grid" style="grid-template-columns:repeat(2,1fr)">
           <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
           <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
           <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
-        <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
         </div>
         <p class="small muted" style="margin-top:16px">Billing status: {billing_status}. Paid plan buttons open Shopify-hosted plan selection when the app has Partner-owned pricing configured; if Shopify pricing is unavailable, try again or contact support.</p>
       </section>
@@ -1870,10 +1939,7 @@ async def shopify_app_home(request: Request):
         }});
         const data=await res.json().catch(()=>({{}}));
         if(!res.ok){{
-          const fallbackUrl = readFallbackUrl(data);
-          const msg = readApiError(data,'Billing failed');
-
-          throw new Error(msg);
+          throw new Error(readApiError(data,'Billing failed'));
         }}
         leaveShopifyFrame(data.confirmation_url);
       }}catch(e){{
@@ -2026,7 +2092,7 @@ async def shopify_embedded_billing(
     if not connected:
         raise HTTPException(status_code=404, detail="Connected Shopify store not found.")
 
-    if req.plan not in ("starter", "growth", "scale"):
+    if req.plan not in PAID_PLANS:
         raise HTTPException(status_code=400, detail="Select Starter, Growth, or Scale in Shopify.")
 
     if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
@@ -2049,8 +2115,9 @@ async def shopify_embedded_billing(
             "Shopify App Pricing is unavailable. Please try again later or contact support.",
         )
 
-    amount = 29.0 if req.plan == "starter" else 79.0
-    name = "OPS Starter" if req.plan == "starter" else "OPS Pro"
+    plan_cfg = PLANS[req.plan]
+    amount = float(plan_cfg["price"])
+    name = f"OPS {plan_cfg['name']}"
     return_url = f"{BACKEND_PUBLIC_URL}/shopify/billing/return?shop={quote(shop)}&plan={quote(req.plan)}"
     mutation = """
     mutation AppSubscriptionCreate($name: String!, $returnUrl: URL!, $test: Boolean!, $lineItems: [AppSubscriptionLineItemInput!]!) {
@@ -2067,7 +2134,7 @@ async def shopify_embedded_billing(
         "lineItems": [{
             "plan": {
                 "appRecurringPricingDetails": {
-                    "price": {"amount": amount, "currencyCode": "EUR"},
+                    "price": {"amount": amount, "currencyCode": "USD"},
                     "interval": "EVERY_30_DAYS",
                 }
             }
@@ -2118,8 +2185,19 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
 
     shop_domain = normalize_shop_domain(shop_value)
     # A return URL and its query parameters do not prove payment or subscription
-    # status. Entitlements change only through the signed Shopify webhook (or a
-    # future server-to-server subscription verification), never on this GET.
+    # status. Entitlements change only after server-to-server verification or a
+    # signed Shopify webhook, never from URL query parameters.
+    connected = find_shopify_store_by_domain(shop_domain)
+    if connected and connected.get("store", {}).get("access_token"):
+        try:
+            await run_in_threadpool(
+                sync_shopify_active_subscription,
+                connected["user"]["email"],
+                shop_domain,
+                connected["store"]["access_token"],
+            )
+        except Exception as exc:
+            logger.warning("Shopify subscription sync on return failed: %s", type(exc).__name__)
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
 
 
@@ -2202,6 +2280,10 @@ async def shopify_callback(request: Request):
             )
         except HTTPException as e:
             return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error={quote(str(e.detail))}")
+        if SHOPIFY_API_KEY:
+            return RedirectResponse(
+                f"https://admin.shopify.com/store/{quote(shopify_store_handle(shop))}/apps/{quote(SHOPIFY_API_KEY)}"
+            )
         session = create_shopify_embedded_token(account["email"], shop)
         return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?" + urlencode({"shop": shop, "session": session}))
 
@@ -2286,7 +2368,7 @@ async def shopify_app_subscription_update(request: Request):
         or subscription.get("plan_handle")
         or store.get("billing_pending_plan", "")
     )
-    if status_value in ("active", "accepted") and plan in ("starter", "pro"):
+    if status_value in ("active", "accepted") and plan in PAID_PLANS:
         mark_shopify_billing(connected["user"]["email"], shop, plan, "active")
     elif status_value in ("cancelled", "canceled", "declined", "expired", "frozen", "inactive"):
         clear_shopify_billing(connected["user"]["email"], shop, status_value or "cancelled")

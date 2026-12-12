@@ -2368,7 +2368,7 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
             <div class="ops-premium-title">Connect once. Let OPS brief the business.</div>
             <div class="ops-premium-copy">Start with Shopify OAuth for the cleanest live setup, or use a labeled demo/upload path when you only want to preview the operating brief.</div>
             <div class="ops-premium-actions">
-              <button class="btn btn-gold" onclick="document.getElementById('connect-domain')?.focus()">Connect Shopify</button>
+              <button class="btn btn-gold" onclick="switchSource('shopify');document.getElementById('src-shopify')?.scrollIntoView({behavior:'smooth'})">Connect Shopify</button>
               <button class="btn btn-outline" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18)" onclick="startDemo()">Preview Demo Brief</button>
             </div>
             <div class="ops-premium-badges">
@@ -2391,39 +2391,31 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
           <div class="ops-premium-grid">
             <div class="ops-premium-card">
               <div class="ops-premium-card-title">Shopify Store</div>
-              <div class="ops-premium-card-copy">Enter the permanent Shopify domain. OPS opens the install flow, verifies access, then keeps the resulting brief source-labeled.</div>
+              <div class="ops-premium-card-copy">Install OPS directly from the Shopify App Store or Shopify Admin. Once installed, return here or open OPS inside Shopify Admin to run your live brief.</div>
               <div id="shopify-connection-status" class="connect-state warn">
                 <span class="connect-dot"></span>
-                <div><strong style="color:var(--ink)">Not connected</strong><div>Connect with Shopify OAuth to read live orders, products, inventory, and customers.</div></div>
+                <div><strong style="color:var(--ink)">Not connected</strong><div>Install OPS from the Shopify App Store to connect via Shopify OAuth and read live orders, products, inventory, and fulfillment signals.</div></div>
               </div>
               <div class="connect-form-stack">
-                <div class="field"><label>Store Domain</label><input type="text" id="connect-domain" placeholder="storename.myshopify.com" autocomplete="off"></div>
                 <div class="connect-primary-actions">
-                  <button class="btn btn-ink" style="justify-content:center" onclick="connectShopifyApp()">
+                  <a class="btn btn-ink" style="justify-content:center;text-decoration:none" href="https://apps.shopify.com" target="_blank" rel="noopener noreferrer">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
-                    Open Shopify Install
-                  </button>
+                    Install from Shopify App Store
+                  </a>
                   <button class="btn btn-outline" style="justify-content:center" onclick="analyzeConnectedShopify()">Run Brief</button>
                 </div>
               </div>
-              <details class="ops-quiet-details" style="margin-top:14px">
-                <summary>Manual token fallback</summary>
-                <div style="margin-top:12px">
-                  <div class="field"><label>Admin API Token</label><input type="password" id="connect-token" placeholder="shpat_..." autocomplete="off"></div>
-                  <button class="btn btn-outline" onclick="saveAndAnalyze()">Analyze with manual token</button>
-                </div>
-              </details>
               <div class="connect-secondary-actions">
                 <button class="btn btn-outline" onclick="startDemo()">Try Demo</button>
               </div>
-              <div class="connect-note"><strong>Tip:</strong> use the exact <code>.myshopify.com</code> domain. Custom storefront domains usually redirect during install.</div>
+              <div class="connect-note"><strong>Note:</strong> Shopify connections must be initiated directly from Shopify Admin or the Shopify App Store.</div>
             </div>
             <div class="ops-premium-card soft">
               <div class="ops-premium-card-title">Connection flow</div>
               <div class="ops-premium-card-copy">Three steps, one operating brief. Everything else stays quiet until it is needed.</div>
               <div class="ops-premium-stack">
-                <div class="ops-premium-row"><div class="ops-premium-num">1</div><div><strong>Enter store domain</strong><span>Use the permanent <code>.myshopify.com</code> domain.</span></div></div>
-                <div class="ops-premium-row"><div class="ops-premium-num">2</div><div><strong>Approve install</strong><span>Shopify handles the permission screen for the merchant.</span></div></div>
+                <div class="ops-premium-row"><div class="ops-premium-num">1</div><div><strong>Install from Shopify</strong><span>Add OPS from the Shopify App Store or your Shopify Admin.</span></div></div>
+                <div class="ops-premium-row"><div class="ops-premium-num">2</div><div><strong>Approve install</strong><span>Shopify handles the OAuth permission screen automatically.</span></div></div>
                 <div class="ops-premium-row"><div class="ops-premium-num">3</div><div><strong>Run the brief</strong><span>OPS reads commerce signals and turns them into founder-ready actions.</span></div></div>
               </div>
               <div class="ops-premium-badges" style="margin-top:18px">
@@ -2549,16 +2541,14 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
 
             <div class="ops-choice">
               <div>
-                <div class="ops-choice-k">Fallback path</div>
+                <div class="ops-choice-k">Connected Shopify</div>
                 <div class="ops-choice-title">Shopify Live Data</div>
-                <div class="ops-choice-copy">Use manual token analysis only when OAuth is unavailable. OPS labels this path separately.</div>
+                <div class="ops-choice-copy">Run a live operating brief using your Shopify OAuth connection installed from Shopify Admin.</div>
               </div>
               <div style="margin-top:18px">
-                <div class="field"><label>Store Domain</label><input type="text" id="shopify-domain" placeholder="storename.myshopify.com"></div>
-                <div class="field"><label>Admin API Token</label><input type="password" id="shopify-token" placeholder="shpat_..."></div>
-                <button class="btn btn-ink" onclick="saveAndAnalyze()">
+                <button class="btn btn-ink" onclick="analyzeConnectedShopify()">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                  Connect &amp; Analyze
+                  Analyze Connected Store
                 </button>
               </div>
             </div>
@@ -2706,17 +2696,17 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
         </div>
 
         <div class="tab-content" id="tab-churn" style="display:none">
-          <div id="churn-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">AI</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">Churn Prediction</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Identify at-risk customers. Pro plan only.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade to Pro →</button></div></div>
+          <div id="churn-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">AI</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">Churn Prediction</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Identify at-risk customers. Growth or Scale plan required.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade Plan →</button></div></div>
           <div class="card"><div class="card-title">Customer Churn Prediction</div><div class="card-sub" style="margin-bottom:16px">AI analysis of at-risk customers.</div><div id="r-churn-summary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px"></div><div id="r-churn-segments" style="margin-bottom:20px"></div><div id="r-churn-table"></div></div>
         </div>
 
         <div class="tab-content" id="tab-pricing" style="display:none">
-          <div id="pricing-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">€</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">Price Elasticity</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Find which products can handle a price increase. Pro plan.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade to Pro →</button></div></div>
+          <div id="pricing-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">$</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">Price Elasticity</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Find which products can handle a price increase. Growth or Scale plan required.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade Plan →</button></div></div>
           <div class="card"><div class="card-title">Price Elasticity Analysis</div><div class="card-sub" style="margin-bottom:16px">Where are you leaving money on the table?</div><div id="r-pricing-insight" style="margin-bottom:16px"></div><div id="r-pricing-table"></div></div>
         </div>
 
         <div class="tab-content" id="tab-forecast" style="display:none">
-          <div id="forecast-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">30</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">30-Day Forecast</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Predict your next 30 days. Pro plan only.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade to Pro →</button></div></div>
+          <div id="forecast-lock" class="pro-lock" style="display:none"><div class="pro-lock-inner"><div class="pro-lock-mark">30</div><div style="font-size:18px;font-weight:850;margin-bottom:8px">30-Day Forecast</div><div style="font-size:14px;color:var(--muted);margin:0 auto 20px;max-width:320px">Predict your next 30 days. Growth or Scale plan required.</div><button class="btn btn-gold" onclick="nav('plans')">Upgrade Plan →</button></div></div>
           <div class="card"><div class="card-title">30-Day Revenue Forecast</div><div class="card-sub" style="margin-bottom:16px">Based on historical trends and seasonal patterns.</div><div id="r-forecast-summary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px"></div><div id="r-forecast-insight" style="margin-bottom:16px"></div></div>
         </div>
 
@@ -2761,10 +2751,10 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
         <div class="pg-header">
           <div><div class="pg-title">Plans &amp; Billing</div><div class="pg-sub">Choose what fits — upgrade or downgrade anytime.</div></div>
         </div>
-        <div class="plan-grid">
+        <div class="plan-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
           <div class="plan-card">
             <div class="plan-name">Free</div>
-            <div class="plan-price">€0</div>
+            <div class="plan-price">$0</div>
             <div class="plan-period">/ month, forever</div>
             <div class="plan-divider"></div>
             <ul class="plan-features">
@@ -2778,10 +2768,9 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
             </ul>
             <button class="plan-btn" id="pb-free" onclick="selectPlan('free')">Select</button>
           </div>
-          <div class="plan-card featured">
-            <div class="plan-popular">Most Popular</div>
+          <div class="plan-card">
             <div class="plan-name">Starter</div>
-            <div class="plan-price">€29</div>
+            <div class="plan-price">$19</div>
             <div class="plan-period">/ month</div>
             <div class="plan-divider"></div>
             <ul class="plan-features">
@@ -2796,25 +2785,41 @@ button:focus-visible,a:focus-visible,.nav-item:focus-visible{outline:3px solid #
               <li class="off"><span class="cx">×</span> Price Elasticity</li>
               <li class="off"><span class="cx">×</span> 30-Day Forecast</li>
             </ul>
-            <button class="plan-btn white" id="pb-starter" onclick="selectPlan('starter')">Get Starter</button>
+            <button class="plan-btn" id="pb-starter" onclick="selectPlan('starter')">Get Starter</button>
+          </div>
+          <div class="plan-card featured">
+            <div class="plan-popular">Most Popular</div>
+            <div class="plan-name">Growth</div>
+            <div class="plan-price">$49</div>
+            <div class="plan-period">/ month</div>
+            <div class="plan-divider"></div>
+            <ul class="plan-features">
+              <li><span class="chk">✓</span> 2 store connections</li>
+              <li><span class="chk">✓</span> 5,000 orders / month</li>
+              <li><span class="chk">✓</span> Everything in Starter</li>
+              <li><span class="chk">✓</span> Churn Prediction</li>
+              <li><span class="chk">✓</span> Price Elasticity Analysis</li>
+              <li><span class="chk">✓</span> 30-Day Revenue Forecast</li>
+              <li><span class="chk">✓</span> Full Competitor Benchmarking</li>
+            </ul>
+            <button class="plan-btn white" id="pb-growth" onclick="selectPlan('growth')">Get Growth</button>
           </div>
           <div class="plan-card">
-            <div class="plan-name">Pro</div>
-            <div class="plan-price">€79</div>
+            <div class="plan-name">Scale</div>
+            <div class="plan-price">$99</div>
             <div class="plan-period">/ month</div>
-            <div style="background:rgba(201,150,58,.1);border:1px solid rgba(201,150,58,.25);border-radius:8px;padding:6px 12px;margin:10px 0;font-size:11px;color:var(--gold);text-align:center;font-weight:500">7-day free trial included</div>
             <div class="plan-divider"></div>
             <ul class="plan-features">
               <li><span class="chk">✓</span> 3 store connections from one account</li>
               <li><span class="chk">✓</span> 10,000 orders / month</li>
-              <li><span class="chk">✓</span> Everything in Starter</li>
+              <li><span class="chk">✓</span> Everything in Growth</li>
               <li><span class="chk">✓</span> Churn Prediction</li>
               <li><span class="chk">✓</span> Price Elasticity Analysis</li>
               <li><span class="chk">✓</span> 30-Day Revenue Forecast</li>
               <li><span class="chk">✓</span> Full Competitor Benchmarking</li>
               <li><span class="chk">✓</span> Priority support</li>
             </ul>
-            <button class="plan-btn" id="pb-pro" onclick="selectPlan('pro')">Start Free Trial →</button>
+            <button class="plan-btn" id="pb-scale" onclick="selectPlan('scale')">Get Scale</button>
           </div>
         </div>
         <div id="cancel-section" style="display:none">
@@ -3161,8 +3166,8 @@ const I18N = {
     homeSub:'Store performance, operating costs, and your next action in one place.', last30:'Latest analysis', buildBrief:'Build Brief',
     askSub:'Natural-language operating intelligence for refund risk, product issues, revenue leaks, and next actions.', askDemo:'Try demo context', askTitle:'Your AI operations analyst.', askCopy:'Ask why a metric moved, which SKU is risky, what to fix first, or where profit is leaking. OPS answers with cause, consequence, confidence, and next action.', askMemoryLabel:'AI memory', askConfidenceLabel:'Confidence', askModeLabel:'Mode', founderMode:'Founder Mode', investorMode:'Investor Mode', askReady:'Ask me about refunds, stockouts, fulfillment drag, revenue leaks, product risk, or what to fix first. I will use the latest OPS brief as context.', opsReady:'OPS ready', askPlaceholder:'Ask OPS a question...', askButton:'Ask OPS →',
     presets:{fix_first:'What should I fix first?', revenue_leak:'Where is revenue leaking?', risky_products:'Which products are risky?', refunds:'Why did refunds increase?'},
-    connectTitle:'Connect Store', connectSub:'Choose a data source, connect it, then run one operating brief. Keep this screen focused on the next action.', startHere:'Start here', connectHeroTitle:'Connect the store, then run the brief.', connectHeroCopy:'Use Shopify OAuth for the cleanest setup. If you only want to test the product flow, run the demo instead. Uploaded files stay available for marketplace exports.', connectSteps:['1. Pick source','2. Connect access','3. Run brief'], shopifySetup:'Shopify setup', shopifyStore:'Shopify Store', shopifyCopy:'Enter the permanent Shopify domain, approve the install, then run the live brief.', notConnected:'Not connected', notConnectedCopy:'Connect with Shopify OAuth to read live orders, products, inventory, and customers.', storeDomain:'Store Domain', openInstall:'Open Shopify Install', runBrief:'Run Brief', manualFallback:'Manual token fallback', adminToken:'Admin API Token', analyzeManual:'Analyze with manual token', tryDemo:'Try Demo', connectTip:'Tip:', connectTipCopy:'use the exact .myshopify.com domain. Custom storefront domains usually redirect during install.', whatNext:'What to do next', whatNextCopy:'Follow these in order. No extra setup is needed before the first live brief.', flow1:'Enter store domain', flow1Copy:'Example: brand-name.myshopify.com.', flow2:'Approve install', flow2Copy:'Shopify opens its permission screen for the merchant.', flow3:'Run brief', flow3Copy:'OPS reads the latest commerce signals and builds the results page.', readOnly:'Access is read-only', readOnlyCopy:'OPS uses the connection to analyze orders, products, inventory, and customer signals.', liveLabeled:'Live data is labeled', liveLabeledCopy:'The report shows source and coverage so demo data does not mix with live findings.', manualOptional:'Manual token is optional', manualOptionalCopy:'Only use it if Shopify install is blocked.',
-    analysisTitle:'Build Operator Brief', analysisSub:'Connect your store or try a demo.', demoAnalysis:'Demo Analysis', demoAnalysisCopy:'Use realistic sample data to preview the OPS experience. Demo outputs stay visibly separated from production runs and never overwrite live labels.', runDemo:'Run Demo Analysis', productionRules:'Production Analysis Rules', productionRulesCopy:'OPS keeps live analysis strict so result pages stay credible in operator, founder, board, and investor conversations.', liveConnectors:'Live connectors', liveConnectorsCopy:'Use Shopify OAuth or WooCommerce REST for production runs.', demoIsolation:'Demo isolation', demoIsolationCopy:'Sample overlays only appear in demo mode and stay labeled as demo.', resultContext:'Result context', resultContextCopy:'Every run shows source, timestamp, and model label on the results page.', shopifyLive:'Shopify Live Data', shopifyLiveCopy:'Use this only when OAuth is unavailable. Result pages will label this path separately from the preferred Shopify OAuth connection.', connectAnalyze:'Connect & Analyze',
+    connectTitle:'Connect Store', connectSub:'Choose a data source, connect it, then run one operating brief. Keep this screen focused on the next action.', startHere:'Start here', connectHeroTitle:'Connect the store, then run the brief.', connectHeroCopy:'Install OPS from the Shopify App Store for the cleanest setup. If you only want to test the product flow, run the demo instead. Uploaded files stay available for marketplace exports.', connectSteps:['1. Pick source','2. Connect access','3. Run brief'], shopifySetup:'Shopify setup', shopifyStore:'Shopify Store', shopifyCopy:'Install OPS directly from the Shopify App Store or Shopify Admin. Once installed, return here or open OPS inside Shopify Admin to run your live brief.', notConnected:'Not connected', notConnectedCopy:'Install OPS from the Shopify App Store to connect via Shopify OAuth and read live orders, products, inventory, and fulfillment signals.', openInstall:'Install from Shopify App Store', runBrief:'Run Brief', tryDemo:'Try Demo', connectTip:'Note:', connectTipCopy:'Shopify connections must be initiated directly from Shopify Admin or the Shopify App Store.', whatNext:'What to do next', whatNextCopy:'Follow these in order. No extra setup is needed before the first live brief.', flow1:'Install from Shopify', flow1Copy:'Add OPS from the Shopify App Store or your Shopify Admin.', flow2:'Approve install', flow2Copy:'Shopify handles the OAuth permission screen automatically.', flow3:'Run brief', flow3Copy:'OPS reads the latest commerce signals and builds the results page.', readOnly:'Access is read-only', readOnlyCopy:'OPS uses the connection to analyze orders, products, inventory, and fulfillment signals.', liveLabeled:'Live data is labeled', liveLabeledCopy:'The report shows source and coverage so demo data does not mix with live findings.', demoSafe:'Demo safe', demoSafeCopy:'Sample runs stay isolated from live store data.',
+    analysisTitle:'Build Operator Brief', analysisSub:'Connect your store or try a demo.', demoAnalysis:'Demo Analysis', demoAnalysisCopy:'Use realistic sample data to preview the OPS experience. Demo outputs stay visibly separated from production runs and never overwrite live labels.', runDemo:'Run Demo Analysis', productionRules:'Production Analysis Rules', productionRulesCopy:'OPS keeps live analysis strict so result pages stay credible in operator, founder, board, and investor conversations.', liveConnectors:'Live connectors', liveConnectorsCopy:'Use Shopify OAuth or WooCommerce REST for production runs.', demoIsolation:'Demo isolation', demoIsolationCopy:'Sample overlays only appear in demo mode and stay labeled as demo.', resultContext:'Result context', resultContextCopy:'Every run shows source, timestamp, and model label on the results page.', shopifyLive:'Shopify Live Data', shopifyLiveCopy:'Run a live operating brief using your Shopify OAuth connection installed from Shopify Admin.', connectAnalyze:'Analyze Connected Store',
     loadingTitle:'Preparing your operating brief', loadingSub:'OPS is reading your commerce signals and building a source-labeled action report.',
     resultsTitle:'OPS Operator Brief', refresh:'Refresh', waitingAnalysis:'Waiting for analysis', waitingCopy:'OPS will label live and sample runs separately.', sourceDetails:'Source details appear here after a run.', connector:'Connector', waiting:'Waiting', coverage:'Coverage', engine:'Analysis engine', scoreLabel:'Store Health Score / 100',
     findings:'Findings', revenue:'Revenue', inventory:'Inventory', actions:'Actions', pricing:'Pricing', forecast:'Forecast', benchmark:'Benchmark', products:'Products', downloadPdf:'Download PDF',
@@ -3173,7 +3178,7 @@ const I18N = {
     revenueLeaks:'Revenue Leaks', revenueLeaksSub:'Estimated monthly loss OPS would investigate first.', noMajorLeak:'No major leak detected', monitor:'Monitor', highestImpactActions:'Highest Impact Actions', highestImpactSub:'Consulting-grade action queue with consequence and confidence.', confidenceHigh:'High', confidenceMedium:'Medium', whyItMatters:'Why it matters',
     storeHealthBreakdown:'Store Health Breakdown', storeHealthSub:'The headline score split into operator-readable systems.', nextFocus:'Next focus', strongestSignal:'Strongest signal', useAdvantage:'Use this advantage while fixing the weaker operating system.', ordersRead:'Orders read', productsRead:'Products', leakSignal:'Leak signal', operationalTimeline:'Operational Timeline', operationalTimelineSub:'Live-feeling monitoring events and smart alert severity.', weeklyFounderBrief:'Weekly Founder Brief',
     criticalToday:'Critical today', criticalTitle:'OPS found {count} operating signals worth acting on now.', criticalCopy:'Start here before reading the full brief: what matters, why it matters, and what to do next.', estProfitImpact:'Estimated profit impact', profitLeakDetail:'Potential leakage across cancellations, stock pressure, churn risk, and operating drag.', protectMargin:'Protect margin first', highestRisk:'Highest-risk signal', operationalRisk:'Operational risk detected', riskFallback:'OPS found a signal that should be reviewed before secondary reporting.', reviewCause:'Review cause', recommendedNext:'Recommended next action', actionNeedsAttention:'{count} products need attention', oneActionOwner:'1 action needs an owner', weeklyActionReady:'Weekly action ready', assignWeek:'Assign this week',
-    revenueUnderReview:'Revenue under review', aovLeverage:'AOV leverage', fulfillmentDrag:'Fulfillment drag', cancellationRisk:'Cancellation risk', target:'Target', median:'Median', current:'Current', select:'Select', getStarter:'Get Starter', getPro:'Get Pro', community:'Community', emailSupport:'Email', prioritySupport:'Priority'
+    revenueUnderReview:'Revenue under review', aovLeverage:'AOV leverage', fulfillmentDrag:'Fulfillment drag', cancellationRisk:'Cancellation risk', target:'Target', median:'Median', current:'Current', select:'Select', getStarter:'Get Starter', getGrowth:'Get Growth', getScale:'Get Scale', getPro:'Get Pro', community:'Community', emailSupport:'Email', prioritySupport:'Priority'
   },
   tr: {
     loginLoader:'Çalışma alanın hazırlanıyor',
@@ -3186,8 +3191,8 @@ const I18N = {
     homeSub:'Mağaza performansı, operasyon maliyetleri ve sonraki adımın tek yerde.', last30:'Son analiz', buildBrief:'Özet Oluştur',
     askSub:'İade riski, ürün sorunları, gelir kaçakları ve sonraki aksiyonlar için doğal dilde operasyon zekası.', askDemo:'Demo bağlamını dene', askTitle:'Yapay zeka operasyon analistin.', askCopy:'Bir metrik neden değişti, hangi SKU riskli, önce ne düzeltilmeli veya kâr nerede kaçıyor diye sor. OPS neden, sonuç, güven ve sonraki aksiyonla cevaplar.', askMemoryLabel:'AI hafızası', askConfidenceLabel:'Güven', askModeLabel:'Mod', founderMode:'Kurucu Modu', investorMode:'Yatırımcı Modu', askReady:'İadeler, stok tükenmesi, teslimat gecikmesi, gelir kaçağı, ürün riski veya önce neyi düzeltmen gerektiğini sor. En son OPS özetini bağlam olarak kullanacağım.', opsReady:'OPS hazır', askPlaceholder:'OPS’e bir soru sor...', askButton:'OPS’e Sor →',
     presets:{fix_first:'Önce neyi düzeltmeliyim?', revenue_leak:'Gelir nerede kaçıyor?', risky_products:'Hangi ürünler riskli?', refunds:'İadeler neden arttı?'},
-    connectTitle:'Mağaza Bağla', connectSub:'Veri kaynağını seç, bağla ve tek bir operasyon özeti çalıştır. Bu ekran sadece sıradaki aksiyona odaklanır.', startHere:'Buradan başla', connectHeroTitle:'Mağazayı bağla, sonra özeti çalıştır.', connectHeroCopy:'En temiz kurulum için Shopify OAuth kullan. Sadece ürün akışını denemek istersen demo çalıştır. Marketplace dışa aktarımları için dosya yükleme seçeneği durur.', connectSteps:['1. Kaynak seç','2. Erişimi bağla','3. Özeti çalıştır'], shopifySetup:'Shopify kurulumu', shopifyStore:'Shopify Mağazası', shopifyCopy:'Kalıcı Shopify domainini gir, kurulumu onayla, sonra canlı özeti çalıştır.', notConnected:'Bağlı değil', notConnectedCopy:'Canlı sipariş, ürün, stok ve müşteri sinyallerini okumak için Shopify OAuth ile bağlan.', storeDomain:'Mağaza Domaini', openInstall:'Shopify Kurulumunu Aç', runBrief:'Özeti Çalıştır', manualFallback:'Manuel token yedeği', adminToken:'Admin API Token', analyzeManual:'Manuel token ile analiz et', tryDemo:'Demo Dene', connectTip:'İpucu:', connectTipCopy:'tam .myshopify.com domainini kullan. Özel vitrin domainleri kurulumda yönlendirme yapabilir.', whatNext:'Sırada ne var?', whatNextCopy:'Bu adımları sırayla izle. İlk canlı özetten önce ekstra kurulum gerekmez.', flow1:'Mağaza domainini gir', flow1Copy:'Örnek: brand-name.myshopify.com.', flow2:'Kurulumu onayla', flow2Copy:'Shopify satıcı için izin ekranını açar.', flow3:'Özeti çalıştır', flow3Copy:'OPS en güncel ticaret sinyallerini okur ve sonuç sayfasını oluşturur.', readOnly:'Erişim salt okunur', readOnlyCopy:'OPS bağlantıyı sipariş, ürün, stok ve müşteri sinyallerini analiz etmek için kullanır.', liveLabeled:'Canlı veri etiketlenir', liveLabeledCopy:'Rapor kaynak ve kapsamı gösterir; demo veri canlı bulgulara karışmaz.', manualOptional:'Manuel token opsiyonel', manualOptionalCopy:'Sadece Shopify kurulumu engellenirse kullan.',
-    analysisTitle:'Operasyon Özeti Oluştur', analysisSub:'Mağazanı bağla veya demo dene.', demoAnalysis:'Demo Analizi', demoAnalysisCopy:'OPS deneyimini görmek için gerçekçi örnek veri kullan. Demo çıktıları canlı etiketlerin üstüne yazmaz ve ayrı görünür.', runDemo:'Demo Analizini Çalıştır', productionRules:'Canlı Analiz Kuralları', productionRulesCopy:'OPS canlı analizleri sıkı tutar; sonuçlar operatör, kurucu, yönetim ve yatırımcı görüşmelerinde güvenilir kalır.', liveConnectors:'Canlı bağlantılar', liveConnectorsCopy:'Canlı çalışmalar için Shopify OAuth veya WooCommerce REST kullan.', demoIsolation:'Demo ayrımı', demoIsolationCopy:'Örnek görseller sadece demo modunda görünür ve demo olarak etiketlenir.', resultContext:'Sonuç bağlamı', resultContextCopy:'Her çalışma kaynak, zaman ve model etiketini sonuç sayfasında gösterir.', shopifyLive:'Shopify Canlı Veri', shopifyLiveCopy:'Bunu yalnızca OAuth kullanılamadığında kullan. Sonuçlar bu yolu Shopify OAuth bağlantısından ayrı etiketler.', connectAnalyze:'Bağla & Analiz Et',
+    connectTitle:'Mağaza Bağla', connectSub:'Veri kaynağını seç, bağla ve tek bir operasyon özeti çalıştır. Bu ekran sadece sıradaki aksiyona odaklanır.', startHere:'Buradan başla', connectHeroTitle:'Mağazayı bağla, sonra özeti çalıştır.', connectHeroCopy:'En temiz kurulum için OPS’i Shopify App Store üzerinden kur. Sadece ürün akışını denemek istersen demo çalıştır. Marketplace dışa aktarımları için dosya yükleme seçeneği durur.', connectSteps:['1. Kaynak seç','2. Erişimi bağla','3. Özeti çalıştır'], shopifySetup:'Shopify kurulumu', shopifyStore:'Shopify Mağazası', shopifyCopy:'OPS’i doğrudan Shopify App Store veya Shopify Admin üzerinden kur. Kurulumdan sonra canlı özeti buradan ya da Shopify Admin içinden çalıştırabilirsin.', notConnected:'Bağlı değil', notConnectedCopy:'Canlı sipariş, ürün, stok ve teslimat sinyallerini okumak için OPS’i Shopify App Store üzerinden kur.', openInstall:'Shopify App Store’dan Kur', runBrief:'Özeti Çalıştır', tryDemo:'Demo Dene', connectTip:'Not:', connectTipCopy:'Shopify bağlantıları doğrudan Shopify Admin veya Shopify App Store üzerinden başlatılmalıdır.', whatNext:'Sırada ne var?', whatNextCopy:'Bu adımları sırayla izle. İlk canlı özetten önce ekstra kurulum gerekmez.', flow1:'Shopify üzerinden kur', flow1Copy:'OPS’i Shopify App Store veya Shopify Admin üzerinden ekle.', flow2:'Kurulumu onayla', flow2Copy:'Shopify OAuth izin ekranını otomatik olarak yönetir.', flow3:'Özeti çalıştır', flow3Copy:'OPS en güncel ticaret sinyallerini okur ve sonuç sayfasını oluşturur.', readOnly:'Erişim salt okunur', readOnlyCopy:'OPS bağlantıyı sipariş, ürün, stok ve teslimat sinyallerini analiz etmek için kullanır.', liveLabeled:'Canlı veri etiketlenir', liveLabeledCopy:'Rapor kaynak ve kapsamı gösterir; demo veri canlı bulgulara karışmaz.', demoSafe:'Demo güvenli', demoSafeCopy:'Örnek çalışmalar canlı mağaza verisinden ayrı tutulur.',
+    analysisTitle:'Operasyon Özeti Oluştur', analysisSub:'Mağazanı bağla veya demo dene.', demoAnalysis:'Demo Analizi', demoAnalysisCopy:'OPS deneyimini görmek için gerçekçi örnek veri kullan. Demo çıktıları canlı etiketlerin üstüne yazmaz ve ayrı görünür.', runDemo:'Demo Analizini Çalıştır', productionRules:'Canlı Analiz Kuralları', productionRulesCopy:'OPS canlı analizleri sıkı tutar; sonuçlar operatör, kurucu, yönetim ve yatırımcı görüşmelerinde güvenilir kalır.', liveConnectors:'Canlı bağlantılar', liveConnectorsCopy:'Canlı çalışmalar için Shopify OAuth veya WooCommerce REST kullan.', demoIsolation:'Demo ayrımı', demoIsolationCopy:'Örnek görseller sadece demo modunda görünür ve demo olarak etiketlenir.', resultContext:'Sonuç bağlamı', resultContextCopy:'Her çalışma kaynak, zaman ve model etiketini sonuç sayfasında gösterir.', shopifyLive:'Shopify Canlı Veri', shopifyLiveCopy:'Shopify Admin üzerinden kurulu Shopify OAuth bağlantınızla canlı operasyon özeti çalıştırın.', connectAnalyze:'Bağlı Mağazayı Analiz Et',
     loadingTitle:'Operasyon özetin hazırlanıyor', loadingSub:'OPS ticaret sinyallerini okuyor ve kaynak etiketli aksiyon raporu oluşturuyor.',
     resultsTitle:'OPS Operasyon Özeti', refresh:'Yenile', waitingAnalysis:'Analiz bekleniyor', waitingCopy:'OPS canlı ve örnek çalışmaları ayrı etiketleyecek.', sourceDetails:'Çalışma sonrası kaynak detayları burada görünür.', connector:'Bağlantı', waiting:'Bekleniyor', coverage:'Kapsam', engine:'Analiz motoru', scoreLabel:'Mağaza Sağlık Skoru / 100',
     findings:'Bulgular', revenue:'Gelir', inventory:'Stok', actions:'Aksiyonlar', pricing:'Fiyatlama', forecast:'Tahmin', benchmark:'Kıyaslama', products:'Ürünler', downloadPdf:'PDF İndir',
@@ -3198,7 +3203,7 @@ const I18N = {
     revenueLeaks:'Gelir Kaçakları', revenueLeaksSub:'OPS’in önce inceleyeceği tahmini aylık kayıp.', noMajorLeak:'Büyük kaçak tespit edilmedi', monitor:'İzle', highestImpactActions:'En Yüksek Etkili Aksiyonlar', highestImpactSub:'Sonuç ve güven seviyesiyle aksiyon kuyruğu.', confidenceHigh:'Yüksek', confidenceMedium:'Orta', whyItMatters:'Neden önemli',
     storeHealthBreakdown:'Mağaza Sağlık Dağılımı', storeHealthSub:'Ana skorun okunabilir operasyon sistemlerine ayrılmış hali.', nextFocus:'Sıradaki odak', strongestSignal:'En güçlü sinyal', useAdvantage:'Zayıf sistemi düzeltirken bu avantajı kullan.', ordersRead:'Okunan sipariş', productsRead:'Ürünler', leakSignal:'Kaçak sinyali', operationalTimeline:'Operasyon Zaman Çizgisi', operationalTimelineSub:'Akıllı alarm önceliğiyle izleme olayları.', weeklyFounderBrief:'Haftalık Kurucu Özeti',
     criticalToday:'Bugün kritik', criticalTitle:'OPS şu anda aksiyon gerektiren {count} operasyon sinyali buldu.', criticalCopy:'Tüm özeti okumadan önce buradan başla: ne önemli, neden önemli ve sırada ne var.', estProfitImpact:'Tahmini kâr etkisi', profitLeakDetail:'İptaller, stok baskısı, churn riski ve operasyonel gecikmelerde potansiyel kaçak.', protectMargin:'Önce marjı koru', highestRisk:'En riskli sinyal', operationalRisk:'Operasyonel risk tespit edildi', riskFallback:'OPS, ikincil raporlamadan önce incelenmesi gereken bir sinyal buldu.', reviewCause:'Nedeni incele', recommendedNext:'Önerilen sonraki aksiyon', actionNeedsAttention:'{count} ürün dikkat istiyor', oneActionOwner:'1 aksiyona sorumlu atanmalı', weeklyActionReady:'Haftalık aksiyon hazır', assignWeek:'Bu hafta ata',
-    revenueUnderReview:'İncelenen gelir', aovLeverage:'AOV kaldıraç alanı', fulfillmentDrag:'Teslimat sürtünmesi', cancellationRisk:'İptal riski', target:'Hedef', median:'Medyan', current:'Mevcut', select:'Seç', getStarter:'Starter Al', getPro:'Pro Al', community:'Topluluk', emailSupport:'Email', prioritySupport:'Öncelikli'
+    revenueUnderReview:'İncelenen gelir', aovLeverage:'AOV kaldıraç alanı', fulfillmentDrag:'Teslimat sürtünmesi', cancellationRisk:'İptal riski', target:'Hedef', median:'Medyan', current:'Mevcut', select:'Seç', getStarter:'Starter Al', getGrowth:'Growth Al', getScale:'Scale Al', getPro:'Pro Al', community:'Topluluk', emailSupport:'Email', prioritySupport:'Öncelikli'
   }
 };
 
@@ -3290,19 +3295,16 @@ function applyLanguage() {
   setText('.connect-card-sub', L.shopifyCopy);
   setAllText('#shopify-connection-status strong', [L.notConnected]);
   const connStatusCopy=document.querySelector('#shopify-connection-status strong + div'); if(connStatusCopy) connStatusCopy.textContent=L.notConnectedCopy;
-  setAllText('#src-shopify .field label', [L.storeDomain, L.adminToken]);
   const installBtn=document.querySelector('.connect-primary-actions .btn-ink'); if(installBtn) installBtn.lastChild.textContent=' '+L.openInstall;
   const runBtn=document.querySelector('.connect-primary-actions .btn-outline'); if(runBtn) runBtn.textContent=L.runBrief;
-  const summary=document.querySelector('#src-shopify summary'); if(summary) summary.textContent=L.manualFallback;
-  const manualBtn=document.querySelector('#src-shopify details .btn'); if(manualBtn) manualBtn.textContent=L.analyzeManual;
   const demoBtn=document.querySelector('.connect-secondary-actions .btn'); if(demoBtn) demoBtn.textContent=L.tryDemo;
   const note=document.querySelector('#src-shopify .connect-note'); if(note) note.innerHTML=`<strong>${L.connectTip}</strong> ${L.connectTipCopy}`;
   setText('.flow-title', L.whatNext);
   setText('.flow-sub', L.whatNextCopy);
   setAllText('.flow-step strong', [L.flow1,L.flow2,L.flow3]);
   setAllText('.flow-step span', [L.flow1Copy,L.flow2Copy,L.flow3Copy]);
-  setAllText('.connect-check strong', [L.readOnly,L.liveLabeled,L.manualOptional]);
-  setAllText('.connect-check span', [L.readOnlyCopy,L.liveLabeledCopy,L.manualOptionalCopy]);
+  setAllText('.connect-check strong', [L.readOnly,L.liveLabeled,L.demoSafe]);
+  setAllText('.connect-check span', [L.readOnlyCopy,L.liveLabeledCopy,L.demoSafeCopy]);
   setText('#sec-analysis .pg-title', L.analysisTitle);
   setText('#analysis-shop-name', L.analysisSub);
   setAllText('#sec-analysis .card-title', [L.demoAnalysis,L.productionRules,L.shopifyLive]);
@@ -3310,7 +3312,7 @@ function applyLanguage() {
   const demoAnalysisBtn=document.querySelector('#sec-analysis .card .btn-ink'); if(demoAnalysisBtn) demoAnalysisBtn.lastChild.textContent=' '+L.runDemo;
   setAllText('#sec-analysis .trust-point strong', [L.liveConnectors,L.demoIsolation,L.resultContext]);
   setAllText('#sec-analysis .trust-point span', [L.liveConnectorsCopy,L.demoIsolationCopy,L.resultContextCopy]);
-  const liveBtn=document.querySelector('#sec-analysis .btn-gold'); if(liveBtn) liveBtn.lastChild.textContent=' '+L.connectAnalyze;
+  const liveBtn=document.querySelector('#sec-analysis .ops-choice:last-child .btn-ink'); if(liveBtn) liveBtn.lastChild.textContent=' '+L.connectAnalyze;
   setText('.loading-title', L.loadingTitle);
   setText('.loading-sub', L.loadingSub);
   setText('#sec-results .pg-title', L.resultsTitle);
@@ -3335,7 +3337,7 @@ function applyLanguage() {
 function updateUsageMeter() {
   if(!user) return;
   const used=user.analyses_this_month||0;
-  const limit={free:1,starter:10,pro:100}[user.plan]||1;
+  const limit={free:1,starter:10,growth:50,pro:100,scale:100}[user.plan]||1;
   const pct=Math.min(100,Math.round((used/limit)*100));
   document.getElementById('usage-label').textContent=`${used} / ${limit} analyses`;
   document.getElementById('usage-pct').textContent=`${pct}%`;
@@ -3355,6 +3357,11 @@ window.onload = () => {
   if(params.has('shopify_connected') || params.has('shopify_error')) {
     resumeAfterShopifyCallback(params);
     return;
+  }
+  const returnedPlan = params.get('plan_success');
+  if(returnedPlan) {
+    history.replaceState({}, document.title, window.location.pathname);
+    setTimeout(() => showToast('✅ Plan updated. Syncing subscription access...'), 300);
   }
   token=localStorage.getItem('ops_token');
   if(token)fetchMe();else showPage('auth');
@@ -3666,7 +3673,7 @@ function showApp() {
     document.getElementById('sb-email').textContent=user.email||'—';
 
     const planEl=document.getElementById('sb-plan');
-    const planNames={free:'Free Plan',starter:'Starter',pro:'Pro'};
+    const planNames={free:'Free Plan',starter:'Starter',growth:'Growth',pro:'Pro',scale:'Scale'};
     planEl.textContent=planNames[user.plan]||'Free Plan';
     planEl.className='sb-plan-badge plan-'+(user.plan||'free');
 
@@ -3690,7 +3697,7 @@ function showApp() {
     else nav('home');
     applyLanguage();
     const launch=getLaunchParams();
-    if(launch.get('section')==='connect'){nav('connect');const shop=launch.get('shop');if(shop && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop))document.getElementById('connect-domain').value=shop;}
+    if(launch.get('section')==='connect'){nav('connect');}
   }
 }
 
@@ -3727,18 +3734,19 @@ function nav(section) {
 // ── PLAN FEATURES
 function renderPlanFeatures(plan) {
   const L=I18N[currentLang]||I18N.en;
+  const isAdvanced = ['growth','pro','scale'].includes(plan);
   const feats=[
-    [currentLang==='tr'?'Mağaza bağlantıları':'Store Connections',`${currentLang==='tr'?'Maks':'Max'} ${{free:1,starter:1,pro:3}[plan]||1}`,true],
-    [currentLang==='tr'?'Aylık sipariş':'Monthly Orders',`${{free:100,starter:1000,pro:10000}[plan]||100}`,true],
+    [currentLang==='tr'?'Mağaza bağlantıları':'Store Connections',`${currentLang==='tr'?'Maks':'Max'} ${{free:1,starter:1,growth:2,pro:3,scale:3}[plan]||1}`,true],
+    [currentLang==='tr'?'Aylık sipariş':'Monthly Orders',`${{free:100,starter:1000,growth:5000,pro:10000,scale:10000}[plan]||100}`,true],
     [currentLang==='tr'?'AI analiz raporu':'AI Analysis Report','GPT-6 Astra powered',plan!=='free'],
     [currentLang==='tr'?'PDF dışa aktarım':'PDF Export',currentLang==='tr'?'Profesyonel rapor':'Professional report',plan!=='free'],
     ['Meta Ads + ROAS',currentLang==='tr'?'Kampanya analizi':'Campaign analysis',plan!=='free'],
     [currentLang==='tr'?'SWOT analizi':'SWOT Analysis',currentLang==='tr'?'AI tarafından oluşturulur':'AI-generated',plan!=='free'],
-    [currentLang==='tr'?'Rakip kıyaslama':'Competitor Benchmarking',plan==='pro'?(currentLang==='tr'?'Tam (5 metrik)':'Full (5 metrics)'):(currentLang==='tr'?'Özet (2 metrik)':'Summary (2 metrics)'),plan!=='free'],
-    [currentLang==='tr'?'Churn tahmini':'Churn Prediction','RFM AI model',plan==='pro'],
-    [currentLang==='tr'?'Fiyat esnekliği':'Price Elasticity',currentLang==='tr'?'Gelir optimizasyonu':'Revenue optimization',plan==='pro'],
-    [currentLang==='tr'?'30 günlük tahmin':'30-Day Forecast',currentLang==='tr'?'Sezonsal tahmin':'Seasonal prediction',plan==='pro'],
-    [currentLang==='tr'?'Destek':'Support',{free:L.community,starter:L.emailSupport,pro:L.prioritySupport}[plan]||L.community,true],
+    [currentLang==='tr'?'Rakip kıyaslama':'Competitor Benchmarking',isAdvanced?(currentLang==='tr'?'Tam (5 metrik)':'Full (5 metrics)'):(currentLang==='tr'?'Özet (2 metrik)':'Summary (2 metrics)'),plan!=='free'],
+    [currentLang==='tr'?'Churn tahmini':'Churn Prediction','RFM AI model',isAdvanced],
+    [currentLang==='tr'?'Fiyat esnekliği':'Price Elasticity',currentLang==='tr'?'Gelir optimizasyonu':'Revenue optimization',isAdvanced],
+    [currentLang==='tr'?'30 günlük tahmin':'30-Day Forecast',currentLang==='tr'?'Sezonsal tahmin':'Seasonal prediction',isAdvanced],
+    [currentLang==='tr'?'Destek':'Support',{free:L.community,starter:L.emailSupport,growth:L.emailSupport,pro:L.prioritySupport,scale:L.prioritySupport}[plan]||L.community,true],
   ];
   document.getElementById('plan-features').innerHTML='<div style="margin-top:4px">'+feats.map(function(row){
     var n=row[0],d=row[1],a=row[2];
@@ -3757,11 +3765,12 @@ function renderPlanFeatures(plan) {
 
 function updatePlanBtns(plan) {
   const L=I18N[currentLang]||I18N.en;
-  ['free','starter','pro'].forEach(p=>{
+  const labels={free:L.select,starter:L.getStarter,growth:L.getGrowth,pro:L.getPro,scale:L.getScale};
+  ['free','starter','growth','pro','scale'].forEach(p=>{
     const b=document.getElementById(`pb-${p}`);
     if(!b)return;
     if(p===plan){b.textContent='✓ '+L.current;b.classList.add('current');}
-    else{b.classList.remove('current');b.textContent=p==='free'?L.select:p==='starter'?L.getStarter:L.getPro;}
+    else{b.classList.remove('current');b.textContent=labels[p]||L.select;}
   });
   const cancelSection=document.getElementById('cancel-section');
   if(cancelSection) cancelSection.style.display=(plan==='free')?'none':'block';
@@ -4001,13 +4010,10 @@ function renderShopifyStatus() {
     el.innerHTML='<span class="connect-dot"></span><div><strong style="color:var(--ink)">Connected: '+active.domain+'</strong>'+
       '<div style="margin-top:5px;font-size:11px;color:var(--muted)">'+(currentLang==='tr'?'Kayıtlı izinler (erişim analiz sırasında doğrulanır): ':'Saved scopes (access is checked during analysis): ')+(active.scope||'orders, products, inventory')+'</div>'+
       '<div style="margin-top:5px;font-size:11px;color:var(--muted)">'+(currentLang==='tr'?'Kullanılan mağaza hakkı: ':'Store slots used: ')+storeLimit.used+' / '+storeLimit.max+'. '+(currentLang==='tr'?'Başka mağaza eklemek için yükselt veya ayrı hesap kullan.':'Add another store by upgrading or using a separate account.')+'</div></div>';
-    if(document.getElementById('connect-domain') && !document.getElementById('connect-domain').value) {
-      document.getElementById('connect-domain').value=active.domain;
-    }
   } else {
     const last=connectedShops[0];
     el.className='connect-state warn';
-    el.innerHTML='<span class="connect-dot"></span><div><strong style="color:var(--ink)">'+(last ? (currentLang==='tr'?'İzinler doğrulanmadı: ':'Permissions not verified: ')+last.domain : t('notConnected'))+'</strong><div>'+(currentLang==='tr'?'Canlı sipariş, ürün, stok, churn, fiyatlama ve tahmin analizi için OPS’i Shopify OAuth ile kur.':'Install OPS through Shopify OAuth to unlock live orders, products, inventory, churn, pricing, and forecast analysis.')+'</div>'+
+    el.innerHTML='<span class="connect-dot"></span><div><strong style="color:var(--ink)">'+(last ? (currentLang==='tr'?'İzinler doğrulanmadı: ':'Permissions not verified: ')+last.domain : t('notConnected'))+'</strong><div>'+(currentLang==='tr'?'Canlı sipariş, ürün, stok, churn, fiyatlama ve tahmin analizi için OPS’i Shopify App Store veya Shopify Admin üzerinden kur.':'Install OPS from the Shopify App Store or Shopify Admin to unlock live orders, products, inventory, churn, pricing, and forecast analysis.')+'</div>'+
       '<div style="margin-top:5px;font-size:11px;color:var(--muted)">'+(currentLang==='tr'?'Mevcut hesap limiti: ':'Current account limit: ')+storeLimit.max+' Shopify '+(currentLang==='tr'?'mağazası':'store'+(storeLimit.max===1?'':'s'))+'.</div></div>';
   }
 }
@@ -4037,7 +4043,7 @@ async function loadShopifyStatus() {
     connectedShops=d.stores||[];
     storeLimit={
       plan:d.plan || user?.plan || 'free',
-      max:d.max_stores || ({free:1,starter:1,pro:3}[user?.plan]||1),
+      max:d.max_stores || ({free:1,starter:1,growth:2,pro:3,scale:3}[user?.plan]||1),
       used:d.connected_count ?? connectedShops.filter(s=>s.status==='connected').length,
       canAdd:d.can_add_store !== false
     };
@@ -4048,64 +4054,15 @@ async function loadShopifyStatus() {
   }
 }
 
-async function connectShopifyApp() {
-  const raw=document.getElementById('connect-domain').value.trim() || document.getElementById('shopify-domain').value.trim();
-  const shop=normalizeShopInput(raw);
-  if(!shop){showToast('Please enter your Shopify store domain.');return;}
-  if(!token){showToast('Please sign in first.');return;}
-  await loadShopifyStatus();
-  if(!canUseShopSlot(shop)){
-    showStoreLimitMessage();
-    return;
-  }
-  try {
-    const r=await fetch(`${API}/shopify/connect/start`,{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
-      body:JSON.stringify({shop})
-    });
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){
-      showToast('❌ '+(d.detail||'Could not start Shopify connection.'));
-      if(r.status===402) setTimeout(()=>nav('plans'),900);
-      return;
-    }
-    sessionStorage.setItem('ops_pending_shopify_shop', shop);
-    showToast('Opening Shopify permission screen...');
-    window.location.assign(d.install_url);
-  } catch(e) {
-    showToast('❌ Could not start Shopify connection: '+e.message);
-  }
-}
-
 async function analyzeConnectedShopify() {
   await loadShopifyStatus();
-  const shop=normalizeShopInput(document.getElementById('connect-domain').value.trim());
-  const active=(shop && connectedShops.find(s=>s.domain===shop && s.status==='connected')) || connectedShops.find(s=>s.status==='connected');
+  const active = connectedShops.find(s=>s.status==='connected');
   if(!active){
-    showToast('Install OPS on Shopify first. OPS will only analyze after active Shopify permissions are verified.');
+    showToast('Install OPS from Shopify Admin or the Shopify App Store first.');
     return;
   }
-  document.getElementById('connect-domain').value=active.domain;
-  document.getElementById('shopify-domain').value=active.domain;
   nav('analysis');
   runAnalysis(false,active.domain,'',active.domain,'shopify');
-}
-
-async function saveAndAnalyze() {
-  var domain=(document.getElementById('connect-domain').value.trim()||document.getElementById('shopify-domain').value.trim());
-  var st=(document.getElementById('connect-token').value.trim()||document.getElementById('shopify-token').value.trim());
-  if(!domain||!st){showToast('Please enter your store domain and API token.');return;}
-  domain=normalizeShopInput(domain);
-  await loadShopifyStatus();
-  if(!canUseShopSlot(domain)){
-    showStoreLimitMessage();
-    return;
-  }
-  document.getElementById('connect-domain').value=domain;document.getElementById('shopify-domain').value=domain;
-  document.getElementById('connect-token').value=st;document.getElementById('shopify-token').value=st;
-  nav('analysis');
-  runAnalysis(false,domain,st,'','shopify');
 }
 
 async function runAnalysis(mock=true,domain='',shopToken='',connectedShop='',platform='shopify') {
@@ -5104,7 +5061,8 @@ function renderResults(data) {
       </div>`;
     }).join('')}</div>`;
 
-  const isPro=isDemoResult||(data.user_plan==='pro')||(user&&user.plan==='pro');
+  const activePlan = data.user_plan || (user && user.plan) || 'free';
+  const isPro = isDemoResult || ['growth','pro','scale'].includes(activePlan);
   ['churn','pricing','forecast'].forEach(feature=>{
     const lockEl=document.getElementById(`${feature}-lock`); if(lockEl) lockEl.style.display=isPro?'none':'flex';
   });
