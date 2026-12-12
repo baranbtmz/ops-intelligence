@@ -3345,7 +3345,7 @@ async def request_or_process_refund(req: RefundRequest, payload: dict = Depends(
     email = payload["sub"]
     reason = (req.reason or "").strip()[:500]
     billing = get_user_billing_state(email)
-    if billing.get("shopify_billing_active") or billing.get("is_locked_to_shopify"):
+    if billing.get("shopify_billing_active"):
         return {
             "success": False,
             "billing_provider": "shopify",

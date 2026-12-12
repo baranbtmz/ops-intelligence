@@ -20,7 +20,7 @@
       custAll:'Tümü',custSearch:'Müşteri ara…',
       custSegVip:'★ VIP & Sadık Müşteri',custSegRepeat:'↻ 2. Sipariş Kampanyası',custSegWinback:'✦ Kayıp Müşteriyi Geri Kazan',
       insForecastSub:'Son kayıtlar ve kâr marjınıza göre 30 günlük büyüme yol haritası.',
-      custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',custSubject:'E-posta Konusu',custSms:'Kısa SMS / WhatsApp',custEmail:'E-posta Metni',
+      custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',custCopyHtml:'</> HTML Taslak Kopyala',custCopiedHtml:'HTML Kopyalandı ✓',custOpenMail:'✉ E-posta Uygulamasında Aç',custSubject:'E-posta Konusu',custSms:'Kısa SMS / WhatsApp',custEmail:'E-posta Metni',
       insForecastBtn:'📈 AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
       insAdTitle:'🎯 AI Reklam Bütçesi & Kanal ROAS Koçu',insAdSub:'Mevcut kâr marjınıza göre Meta, Google ve E-posta bütçe dağılımını optimize edin.',insAdBtn:'✦ Kanal Dağılımı Üret',insTargetRoas:'Hedef ROAS',
       insRiskTitle:'🛡️ AI Anomali & Kâr Risk Radarı',insRiskSub:'Kâr erimesi, tek kanala bağımlılık ve gider yoğunlaşma sinyallerini erkenden yakalayın.',insRiskBtn:'✦ Risk Taraması Başlat',
@@ -63,7 +63,7 @@
       custAll:'All',custSearch:'Search customer…',
       custSegVip:'★ VIP & Loyal Tier',custSegRepeat:'↻ 2nd-Order Nudge',custSegWinback:'✦ Win-Back Inactive',
       insForecastSub:'30-day revenue projection and top growth levers from your data.',
-      custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',custSubject:'Email Subject',custSms:'SMS / WhatsApp Copy',custEmail:'Email Body',
+      custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',custCopyHtml:'</> Copy HTML Draft',custCopiedHtml:'HTML Copied ✓',custOpenMail:'✉ Open in Email App',custSubject:'Email Subject',custSms:'SMS / WhatsApp Copy',custEmail:'Email Body',
       insForecastBtn:'📈 AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
       insAdTitle:'🎯 AI Ad Budget & Channel ROAS Coach',insAdSub:'Allocate Meta, Google Shopping, and Retention spend based on real margins.',insAdBtn:'✦ Build Channel Split',insTargetRoas:'Target ROAS',
       insRiskTitle:'🛡️ AI Anomaly & Margin Risk Radar',insRiskSub:'Spot margin erosion, channel concentration, and expense spikes early.',insRiskBtn:'✦ Run Risk Scan',
@@ -106,7 +106,7 @@
       custAll:'Alle',custSearch:'Kunde suchen…',
       custSegVip:'★ VIP & Stammkunden',custSegRepeat:'↻ 2.-Bestellung-Impuls',custSegWinback:'✦ Rückgewinnung',
       insForecastSub:'30-Tage-Umsatzprognose und wichtigste Wachstumshebel.',
-      custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',custSubject:'Betreff',custSms:'SMS / WhatsApp',custEmail:'E-Mail-Text',
+      custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',custCopyHtml:'</> HTML-Entwurf kopieren',custCopiedHtml:'HTML kopiert ✓',custOpenMail:'✉ In E-Mail-App öffnen',custSubject:'Betreff',custSms:'SMS / WhatsApp',custEmail:'E-Mail-Text',
       insForecastBtn:'📈 KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
       insAdTitle:'🎯 KI-Werbebudget- & ROAS-Coach',insAdSub:'Optimieren Sie Meta, Google & E-Mail anhand Ihrer Marge.',insAdBtn:'✦ Budgetverteilung erstellen',insTargetRoas:'Ziel-ROAS',
       insRiskTitle:'🛡️ KI-Anomalie- & Risikoradar',insRiskSub:'Erkennen Sie Margenverluste und Kostenrisiken frühzeitig.',insRiskBtn:'✦ Risikoscan starten',
@@ -258,11 +258,28 @@
     return `<div class="ops-ai-box"><strong>${esc(title)}</strong><ul style="margin:8px 0 0;padding-left:18px;line-height:1.6">${arr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
   }
 
-  function bindCopy(btn,text){
+  function bindCopy(btn,text,doneLabel){
     if(!btn)return;
     btn.onclick=async ()=>{
-      try{await navigator.clipboard.writeText(text||'');btn.textContent=w().custCopied;}catch{}
+      try{await navigator.clipboard.writeText(text||'');btn.textContent=doneLabel||w().custCopied;}catch{}
     };
+  }
+
+  function buildEmailHtml(subject,bodyText){
+    const paragraphs=String(bodyText||'').split(/\n{2,}/).map(p=>`<p style="margin:0 0 14px;line-height:1.6;color:#2c2a25">${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
+    return `<!doctype html><html><body style="margin:0;padding:24px;background:#fbfaf7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:28px"><div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#9a702a;font-weight:700;margin-bottom:8px">${esc(subject)}</div>${paragraphs}</div></body></html>`;
+  }
+
+  function emailActionsHtml(prefix,subject,plainBody){
+    const l=w();
+    const mailHref=`mailto:?subject=${encodeURIComponent(subject||'')}&body=${encodeURIComponent(plainBody||'')}`;
+    return `<div class="ops-ai-actions-row" style="margin-top:12px"><button type="button" class="secondary" id="${prefix}-copy">${esc(l.custCopy)}</button><button type="button" class="secondary" id="${prefix}-html">${esc(l.custCopyHtml)}</button><a class="primary" style="text-decoration:none" href="${esc(mailHref)}">${esc(l.custOpenMail)}</a></div>`;
+  }
+
+  function bindEmailActions(prefix,subject,plainBody,copyText){
+    const l=w();
+    bindCopy(document.getElementById(prefix+'-copy'),copyText??plainBody,l.custCopied);
+    bindCopy(document.getElementById(prefix+'-html'),buildEmailHtml(subject,plainBody),l.custCopiedHtml);
   }
 
   // 1. Overview: AI Daily Executive Brief + Weekly Founder Action Plan
@@ -598,6 +615,7 @@
       box.innerHTML=`<p class="muted" style="margin-top:10px">${esc(l.finWorking)}</p>`;
       try{
         const res=await postAI('customer_outreach',row);
+        const subj=`${row.name} · ${res.segment||l.custTitle}`;
         box.innerHTML=`
           <div class="ops-ai-card">
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -606,10 +624,10 @@
             </div>
             <p class="muted" style="margin:8px 0">${esc(res.next_action||'')}</p>
             <div class="ops-ai-msg-box">${esc(res.message||'')}</div>
-            <button type="button" class="secondary" id="ops-cust-copy" style="margin-top:10px">${esc(l.custCopy)}</button>
+            ${emailActionsHtml('ops-cust',subj,res.message||'')}
           </div>
         `;
-        bindCopy(document.getElementById('ops-cust-copy'),res.message);
+        bindEmailActions('ops-cust',subj,res.message||'',res.message||'');
       }catch(err){box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
     }
 
@@ -623,22 +641,24 @@
           return {name:c[0]?.querySelector('strong')?.textContent?.trim()||c[0]?.textContent?.trim(),orders:c[1]?.textContent?.trim(),spent:c[2]?.textContent?.trim(),status:c[3]?.textContent?.trim()};
         });
         const res=await postAI('cohort_campaign',{segment:segmentKey,customers:rows,...currentLedgerContext()});
-        const combined=`${l.custSubject}: ${res.subject||''}\n\n${res.email_copy||''}\n\nSMS: ${res.sms_copy||''}`;
+        const subj=res.subject||res.segment_name||segmentKey;
+        const emailBody=res.email_copy||res.sms_copy||'';
+        const combined=`${l.custSubject}: ${subj}\n\n${res.email_copy||''}\n\nSMS: ${res.sms_copy||''}`;
         box.innerHTML=`
           <div class="ops-ai-card">
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <strong>${esc(res.segment_name||segmentKey)}</strong>
               <span class="tag">${esc(res.offer_hook||'')}</span>
             </div>
-            <p style="margin:10px 0 4px"><strong>${esc(l.custSubject)}:</strong> ${esc(res.subject||'')}</p>
+            <p style="margin:10px 0 4px"><strong>${esc(l.custSubject)}:</strong> ${esc(subj)}</p>
             <div class="ops-ai-grid">
               <div class="ops-ai-box"><strong>${esc(l.custSms)}</strong><p style="margin:8px 0 0;white-space:pre-wrap">${esc(res.sms_copy||'')}</p></div>
               <div class="ops-ai-box"><strong>${esc(l.custEmail)}</strong><p style="margin:8px 0 0;white-space:pre-wrap">${esc(res.email_copy||'')}</p></div>
             </div>
-            <button type="button" class="secondary" id="ops-seg-copy" style="margin-top:12px">${esc(l.custCopy)}</button>
+            ${emailActionsHtml('ops-seg',subj,emailBody)}
           </div>
         `;
-        bindCopy(document.getElementById('ops-seg-copy'),combined);
+        bindEmailActions('ops-seg',subj,emailBody,combined);
       }catch(err){box.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
       finally{btn.disabled=false;btn.textContent=orig;}
     }

@@ -713,6 +713,22 @@ def test_downgrade_plan_and_14_day_refund_flows(monkeypatch):
     refund_mock.assert_called_once()
     cancel_mock.assert_called_once_with("sub_1")
 
+    # Even if a Stripe subscriber later connected a Shopify store (without Shopify Billing active), Stripe refund still works
+    monkeypatch.setattr(main, "get_user_billing_state", lambda _email: {
+        "plan": "starter",
+        "billing_provider": "stripe",
+        "shopify_billing_active": False,
+        "is_locked_to_shopify": True,
+        "has_shopify_store": True,
+    })
+    stripe.Subscription.list = Mock(side_effect=[
+        SimpleNamespace(data=[sub_obj], has_more=False),
+        SimpleNamespace(data=[], has_more=False),
+    ])
+    r_hybrid = client.post("/payments/refund", json={"reason": "Hybrid refund"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_hybrid.status_code == 200
+    assert r_hybrid.json()["refunded"] is True
+
 
 def test_workspace_ai_parse_entry_returns_structured_json(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
