@@ -1000,6 +1000,16 @@ def refresh_shopify_store(email: str, store: dict) -> dict:
         try:
             response = requests.post(f"https://{store['domain']}/admin/oauth/access_token", data=data, timeout=20)
             if response.status_code in (400, 401, 403):
+                # If a legacy non-expiring offline token cannot be exchanged, verify if it still works directly on GraphQL.
+                if not current.get("refresh_token") and not current.get("token_expires_at") and current.get("access_token"):
+                    probe = requests.post(
+                        f"https://{store['domain']}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
+                        headers={"X-Shopify-Access-Token": current["access_token"], "Content-Type": "application/json"},
+                        json={"query": "{ shop { id } }"},
+                        timeout=15,
+                    )
+                    if probe.status_code == 200 and not (probe.json() or {}).get("errors"):
+                        return current
                 raise HTTPException(status_code=409, detail="Shopify authorization expired. Reconnect this store from Connections.")
             response.raise_for_status()
             tokens = response.json()

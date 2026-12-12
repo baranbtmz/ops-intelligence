@@ -473,3 +473,21 @@ def test_admin_customers_requires_admin_and_returns_metrics(monkeypatch):
     assert by_email["merchant@example.com"]["tenure_days"] >= 0
     assert by_email["stripeuser@example.com"]["billing_channel"] == "stripe"
     assert by_email["stripeuser@example.com"]["purchased_at"] == "2026-11-20T00:00:00Z"
+
+
+def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
+    store = {"platform": "shopify", "domain": "legacy.myshopify.com", "access_token": "shpat_legacy_valid", "status": "connected"}
+    monkeypatch.setattr(main, "get_supabase", lambda: _db_with_user({"email": "owner@example.com", "plan": "growth", "stores": [store]}))
+
+    def _fake_post(url, **_kwargs):
+        if "/admin/oauth/access_token" in url:
+            resp = Mock(status_code=400)
+            resp.json.return_value = {"error": "invalid_request"}
+            return resp
+        resp = Mock(status_code=200)
+        resp.json.return_value = {"data": {"shop": {"id": "gid://shopify/Shop/1"}}}
+        return resp
+
+    monkeypatch.setattr(main.requests, "post", _fake_post)
+    result = main.refresh_shopify_store("owner@example.com", store)
+    assert result["access_token"] == "shpat_legacy_valid"
