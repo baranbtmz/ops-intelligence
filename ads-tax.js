@@ -1,0 +1,746 @@
+(() => {
+  const API_BASE = 'https://ops-intelligence-production.up.railway.app';
+
+  const WORDS = {
+    tr: {
+      navAds: 'Reklamlar & ROAS',
+      navTax: 'Vergi & Muhasebe Kasası',
+      adsEyebrow: 'Performans Pazarlama & Kanal Giderleri',
+      adsTitle: 'Reklam giderleri, CPC ve ROAS tek yerde.',
+      adsSub: 'Meta Ads hesabınızı bağlayarak canlı kampanya CPC ve ROAS metriklerini çekin ya da Google, TikTok ve Organik kanal giderlerinizi ekleyip izleyin.',
+      kpiSpend: 'Toplam Reklam Gideri',
+      kpiRev: 'Reklam Kaynaklı Gelir',
+      kpiRoas: 'Genel ROAS',
+      kpiCpc: 'Ort. CPC / CTR',
+      metaTitle: 'Canlı Meta Ads Bağlantısı (CPC, ROAS, CTR)',
+      metaSub: 'Meta Business Manager Reklam Hesabı ID (act_...) ve Access Token bilgilerinizi girerek son 30 günün kampanya giderlerini ve getirilerini canlı çekin.',
+      metaActLbl: 'Meta Ad Account ID',
+      metaTokLbl: 'Meta Graph API Access Token',
+      metaSyncBtn: 'Canlı Meta Verilerini Çek (CPC & ROAS)',
+      manualTitle: 'Kanal / Reklam Gideri Ekle (Meta, Google, Organik vb.)',
+      chLbl: 'Kanal',
+      channels: { meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads', organic: 'Organik / SEO & İçerik', influencer: 'Influencer / Affiliate', other: 'Diğer' },
+      campNameLbl: 'Kampanya / Gider Adı',
+      campNamePh: 'Örn. Google Search Marka Kampanyası',
+      spendLbl: 'Harcama',
+      revLbl: 'Getiri (Satış)',
+      clicksLbl: 'Tıklama',
+      imprLbl: 'Gösterim',
+      curLbl: 'Para Birimi',
+      syncLedgerCheck: 'Bu harcamayı Gelir & Gider defterine de gider olarak kaydet',
+      addAdBtn: 'Reklam Giderini Kaydet',
+      chartSplitTitle: 'Kanal Bazlı Harcama Dağılımı',
+      chartRoasTitle: 'Kanal Harcaması vs Getiri',
+      tblTitle: 'Kampanyalar & Reklam Giderleri',
+      tblEmpty: 'Henüz reklam veya kanal kaydı yok. Yukarıdan Meta Ads bağlayabilir veya manuel ekleyebilirsiniz.',
+      colCamp: 'Kampanya',
+      colCh: 'Kanal',
+      colSpend: 'Harcama',
+      colRev: 'Getiri',
+      colCpc: 'CPC / CTR',
+      colRoas: 'ROAS',
+      colAct: 'İşlem',
+      srcLive: 'Canlı Meta',
+      srcManual: 'Manuel',
+      delBtn: 'Sil',
+      taxEyebrow: 'Accountant & Akıllı Vergi Planlayıcı',
+      taxTitle: 'Vergi birikim kasası, muafiyet eşiği ve ödeme tarihleri.',
+      taxSub: 'Tahmini vergi matrahınızı, vergiye tabi olacağınız eşiği, yaklaşan ödeme tarihlerini ve ayırmanız gereken nakit rezervi tek ekranda takip edin.',
+      vaultTitle: 'Vergi Birikim Kasası',
+      vaultSaved: 'Kasada Ayrılan',
+      vaultTarget: 'Tahmini Vergi',
+      vaultGap: 'Kalan İhtiyaç',
+      vaultDeltaPh: 'Tutar ekle (Örn. 2500)',
+      vaultAddBtn: '+ Kasaya Ayır',
+      vaultMatchBtn: 'Hedefe Tamamla',
+      profTitle: 'Vergi Profili & Gelir Eşiği Hesabı',
+      countryLbl: 'Ülke Mevzuatı',
+      countries: { TR: 'Türkiye (GİB Rehber)', DE: 'Almanya (Finanzamt)', US: 'ABD (IRS)', UK: 'İngiltere (HMRC)' },
+      btypeLbl: 'İşletme Türü',
+      btypes: { ecommerce_micro: 'Genç Girişimci / Mikro Muafiyet', sole: 'Şahıs İşletmesi', ltd: 'Limited / A.Ş.' },
+      revYtdLbl: 'Yıllık Toplam Gelir',
+      expYtdLbl: 'Yıllık Toplam Gider (Reklam Dahil)',
+      fillLedgerBtn: 'Panel Defterinden Doldur',
+      saveTaxBtn: 'Hesapla & Profili Kaydet',
+      threshTitle: 'Vergiye Tabi Eşik & Dilim Özeti',
+      netProfitLbl: 'Vergi Öncesi Net Kâr',
+      exemptionLbl: 'Muafiyet / İstisna Sınırı',
+      remThreshLbl: 'Vergi Eşiği Kalan Alan',
+      taxRateLbl: 'Tahmini Efektif Oran',
+      datesTitle: 'Yaklaşan Vergi Ödeme & Beyan Tarihleri',
+      daysLeftSuffix: 'gün kaldı',
+      guideTitle: 'Akıllı Muhasebe & Yönlendirme Notları',
+      working: 'İşleniyor…',
+      loginReq: 'Bu verileri kaydetmek için oturum açmanız gerekiyor.',
+    },
+    en: {
+      navAds: 'Ads & ROAS',
+      navTax: 'Tax & Accountant Vault',
+      adsEyebrow: 'Performance Marketing & Channel Spend',
+      adsTitle: 'Ad spend, CPC, and ROAS in one view.',
+      adsSub: 'Connect your Meta Ads account for live CPC & ROAS metrics or log Google, TikTok, and Organic marketing expenses.',
+      kpiSpend: 'Total Ad Spend',
+      kpiRev: 'Attributed Revenue',
+      kpiRoas: 'Blended ROAS',
+      kpiCpc: 'Avg CPC / CTR',
+      metaTitle: 'Live Meta Ads Connection (CPC, ROAS, CTR)',
+      metaSub: 'Enter your Meta Ad Account ID (act_...) and Access Token to pull last 30 days campaign spend, CPC, and ROAS live.',
+      metaActLbl: 'Meta Ad Account ID',
+      metaTokLbl: 'Meta Graph API Access Token',
+      metaSyncBtn: 'Fetch Live Meta Data (CPC & ROAS)',
+      manualTitle: 'Add Channel / Ad Expense (Meta, Google, Organic)',
+      chLbl: 'Channel',
+      channels: { meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads', organic: 'Organic / Content', influencer: 'Influencer', other: 'Other' },
+      campNameLbl: 'Campaign / Expense Name',
+      campNamePh: 'e.g. Google Search Brand Campaign',
+      spendLbl: 'Spend',
+      revLbl: 'Attributed Revenue',
+      clicksLbl: 'Clicks',
+      imprLbl: 'Impressions',
+      curLbl: 'Currency',
+      syncLedgerCheck: 'Also record this spend as an expense in Revenue & Expenses ledger',
+      addAdBtn: 'Save Ad Entry',
+      chartSplitTitle: 'Spend Share by Channel',
+      chartRoasTitle: 'Channel Spend vs Revenue',
+      tblTitle: 'Campaigns & Marketing Spend',
+      tblEmpty: 'No ad entries yet. Connect Meta Ads above or add a channel spend manually.',
+      colCamp: 'Campaign',
+      colCh: 'Channel',
+      colSpend: 'Spend',
+      colRev: 'Revenue',
+      colCpc: 'CPC / CTR',
+      colRoas: 'ROAS',
+      colAct: 'Action',
+      srcLive: 'Meta Live',
+      srcManual: 'Manual',
+      delBtn: 'Delete',
+      taxEyebrow: 'Accountant & Smart Tax Planner',
+      taxTitle: 'Tax reserve vault, thresholds, and due dates.',
+      taxSub: 'Track estimated taxable profit, remaining exemption headroom, upcoming tax deadlines, and your cash tax reserve.',
+      vaultTitle: 'Tax Reserve Vault',
+      vaultSaved: 'Saved in Vault',
+      vaultTarget: 'Estimated Tax',
+      vaultGap: 'Remaining Gap',
+      vaultDeltaPh: 'Add amount (e.g. 500)',
+      vaultAddBtn: '+ Reserve Cash',
+      vaultMatchBtn: 'Fill to Target',
+      profTitle: 'Tax Profile & Threshold Calculator',
+      countryLbl: 'Jurisdiction',
+      countries: { TR: 'Türkiye', DE: 'Germany', US: 'United States', UK: 'United Kingdom' },
+      btypeLbl: 'Entity Type',
+      btypes: { ecommerce_micro: 'Micro / Startup Exemption', sole: 'Sole Proprietor', ltd: 'LLC / Corporation' },
+      revYtdLbl: 'YTD Gross Revenue',
+      expYtdLbl: 'YTD Deductible Expenses',
+      fillLedgerBtn: 'Fill from Workspace Ledger',
+      saveTaxBtn: 'Calculate & Save Profile',
+      threshTitle: 'Taxable Threshold & Rate Breakdown',
+      netProfitLbl: 'Pre-Tax Net Profit',
+      exemptionLbl: 'Exemption Threshold',
+      remThreshLbl: 'Tax-Free Headroom Left',
+      taxRateLbl: 'Estimated Effective Rate',
+      datesTitle: 'Upcoming Tax Filing & Payment Dates',
+      daysLeftSuffix: 'days left',
+      guideTitle: 'Smart Accountant Guidance',
+      working: 'Working…',
+      loginReq: 'Please sign in to save these records.',
+    },
+    de: {
+      navAds: 'Werbung & ROAS',
+      navTax: 'Steuern & Rücklage',
+      adsEyebrow: 'Performance-Marketing & Werbekosten',
+      adsTitle: 'Werbekosten, CPC und ROAS an einem Ort.',
+      adsSub: 'Verbinden Sie Meta Ads für Live-CPC & ROAS oder erfassen Sie Google, TikTok und organische Marketingausgaben.',
+      kpiSpend: 'Werbeausgaben',
+      kpiRev: 'Umsatz aus Werbung',
+      kpiRoas: 'Gesamt-ROAS',
+      kpiCpc: 'Ø CPC / CTR',
+      metaTitle: 'Live Meta Ads Verbindung (CPC, ROAS, CTR)',
+      metaSub: 'Geben Sie Ihre Meta Ad Account ID (act_...) und Access Token ein, um Kampagnendaten der letzten 30 Tage abzurufen.',
+      metaActLbl: 'Meta Ad Account ID',
+      metaTokLbl: 'Meta Access Token',
+      metaSyncBtn: 'Live Meta-Daten abrufen',
+      manualTitle: 'Werbeausgabe hinzufügen',
+      chLbl: 'Kanal',
+      channels: { meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads', organic: 'Organisch / SEO', influencer: 'Influencer', other: 'Sonstiges' },
+      campNameLbl: 'Kampagne / Bezeichnung',
+      campNamePh: 'z.B. Google Search Brand',
+      spendLbl: 'Ausgaben',
+      revLbl: 'Umsatz',
+      clicksLbl: 'Klicks',
+      imprLbl: 'Impressionen',
+      curLbl: 'Währung',
+      syncLedgerCheck: 'Ausgabe auch im Bereich Einnahmen & Ausgaben buchen',
+      addAdBtn: 'Speichern',
+      chartSplitTitle: 'Ausgaben nach Kanal',
+      chartRoasTitle: 'Kanalausgaben vs. Umsatz',
+      tblTitle: 'Kampagnen & Werbekosten',
+      tblEmpty: 'Noch keine Werbekosten erfasst.',
+      colCamp: 'Kampagne',
+      colCh: 'Kanal',
+      colSpend: 'Ausgaben',
+      colRev: 'Umsatz',
+      colCpc: 'CPC / CTR',
+      colRoas: 'ROAS',
+      colAct: 'Aktion',
+      srcLive: 'Meta Live',
+      srcManual: 'Manuell',
+      delBtn: 'Löschen',
+      taxEyebrow: 'Steuerplaner & Rücklagen-Tresor',
+      taxTitle: 'Steuerrücklage, Freibetrag & Fristen.',
+      taxSub: 'Behalten Sie steuerpflichtigen Gewinn, Freibetrag, kommende Fristen und Ihre gebildete Rücklage im Blick.',
+      vaultTitle: 'Steuer-Rücklagen-Tresor',
+      vaultSaved: 'Angespart',
+      vaultTarget: 'Geschätzte Steuer',
+      vaultGap: 'Restbedarf',
+      vaultDeltaPh: 'Betrag (z.B. 500)',
+      vaultAddBtn: '+ Zurücklegen',
+      vaultMatchBtn: 'Ziel auffüllen',
+      profTitle: 'Steuerprofil & Freibetrag',
+      countryLbl: 'Steuerland',
+      countries: { TR: 'Türkei', DE: 'Deutschland', US: 'USA', UK: 'Großbritannien' },
+      btypeLbl: 'Rechtsform',
+      btypes: { ecommerce_micro: 'Kleinunternehmer / Mikro', sole: 'Einzelunternehmen', ltd: 'GmbH / Kapitalgesellschaft' },
+      revYtdLbl: 'Jahresumsatz (YTD)',
+      expYtdLbl: 'Abzugsfähige Kosten (YTD)',
+      fillLedgerBtn: 'Aus Buchungen übernehmen',
+      saveTaxBtn: 'Berechnen & Speichern',
+      threshTitle: 'Freibetrag & Steuersatz',
+      netProfitLbl: 'Gewinn vor Steuern',
+      exemptionLbl: 'Freibetrag / Grenze',
+      remThreshLbl: 'Verbleibender Freibetrag',
+      taxRateLbl: 'Geschätzter Steuersatz',
+      datesTitle: 'Nächste Steuertermine',
+      daysLeftSuffix: 'Tage übrig',
+      guideTitle: 'Steuer- & Buchhaltungshinweise',
+      working: 'Wird verarbeitet…',
+      loginReq: 'Bitte melden Sie sich an.',
+    },
+  };
+
+  function w() {
+    return WORDS[localStorage.getItem('ops-language') || 'tr'] || WORDS.tr;
+  }
+  function getToken() {
+    return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  async function apiCall(path, body, method) {
+    const tok = getToken();
+    if (!tok) throw new Error(w().loginReq);
+    const r = await fetch(`${API_BASE}${path}`, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: { Authorization: `Bearer ${tok}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || w().loginReq);
+    return d;
+  }
+
+  const st = {
+    ads: { campaigns: [], channels: [], summary: { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 } },
+    adsMsg: null,
+    tax: null,
+    taxMsg: null,
+  };
+
+  function injectCss() {
+    if (document.getElementById('ops-adstax-css')) return;
+    const s = document.createElement('style');
+    s.id = 'ops-adstax-css';
+    s.textContent = `
+      .ops-at-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+      .ops-at-kpi{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:16px 18px}
+      .ops-at-kpi span{display:block;font-size:11.5px;font-weight:700;color:#786f60;text-transform:uppercase;letter-spacing:.05em}
+      .ops-at-kpi strong{display:block;font-size:24px;margin-top:6px;color:#171510}
+      .ops-at-badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}
+      .ops-at-badge.live{background:#edf7ed;color:#1b5e20}
+      .ops-at-badge.manual{background:#fbf6e9;color:#6e5018}
+      @media(max-width:950px){.ops-at-kpis{grid-template-columns:repeat(2,1fr)}}
+      @media(max-width:560px){.ops-at-kpis{grid-template-columns:1fr}}
+    `;
+    document.head.appendChild(s);
+  }
+
+  function ensureNavAndSections() {
+    const nav = document.querySelector('aside .nav') || document.querySelector('.nav');
+    const content = document.querySelector('main .content') || document.querySelector('.content') || document.querySelector('main');
+    if (!nav || !content) return;
+    const l = w();
+    const bind = (id, icon, lbl) => {
+      let btn = nav.querySelector(`[data-page="${id}"]`);
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.page = id;
+        const connBtn = nav.querySelector('[data-page="connections"]');
+        if (connBtn && connBtn.nextSibling) nav.insertBefore(btn, connBtn.nextSibling);
+        else nav.appendChild(btn);
+      }
+      btn.innerHTML = `<span style="width:18px;display:inline-block;text-align:center">${icon}</span><span>${esc(lbl)}</span>`;
+      btn.onclick = () => {
+        if (typeof window.go === 'function') window.go(id);
+        else {
+          document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+          document.querySelectorAll('[data-page]').forEach((b) => b.classList.remove('active'));
+          document.getElementById(id)?.classList.add('active');
+          btn.classList.add('active');
+        }
+        if (id === 'ads') refreshAds();
+        if (id === 'tax') refreshTax();
+      };
+    };
+    bind('ads', '📣', l.navAds);
+    bind('tax', '🧾', l.navTax);
+
+    ['ads', 'tax'].forEach((id) => {
+      if (!document.getElementById(id)) {
+        const sec = document.createElement('section');
+        sec.id = id;
+        sec.className = 'section';
+        content.appendChild(sec);
+      }
+    });
+  }
+
+  async function refreshAds() {
+    if (!getToken()) return renderAds();
+    try {
+      st.ads = await apiCall('/ads/overview');
+    } catch {}
+    renderAds();
+  }
+
+  function renderAds() {
+    const sec = document.getElementById('ads');
+    if (!sec) return;
+    const l = w();
+    const sm = st.ads.summary || {};
+    const chs = Array.isArray(st.ads.channels) ? st.ads.channels : [];
+    const camps = Array.isArray(st.ads.campaigns) ? st.ads.campaigns : [];
+    const maxCh = Math.max(1, ...chs.map((c) => Math.max(Number(c.spend || 0), Number(c.revenue || 0))));
+    const colors = { meta: '#171510', google: '#2563eb', tiktok: '#c9963a', organic: '#2f6b3e', influencer: '#7c3aed', other: '#6b7280' };
+
+    const totalSpend = Math.max(1, Number(sm.total_spend || 0));
+    let offset = 0;
+    const circ = 2 * Math.PI * 40;
+    const arcs = chs.filter((c) => c.spend > 0).map((c) => {
+      const len = (c.spend / totalSpend) * circ;
+      const arc = `<circle cx="52" cy="52" r="40" fill="none" stroke="${colors[c.channel] || '#999'}" stroke-width="14" stroke-dasharray="${len.toFixed(1)} ${(circ - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" transform="rotate(-90 52 52)"/>`;
+      offset += len;
+      return arc;
+    }).join('');
+
+    sec.innerHTML = `
+      <div class="ops-cb-wrap">
+        <div class="ops-cb-hero">
+          <div>
+            <div class="ops-cb-eyebrow">${esc(l.adsEyebrow)}</div>
+            <h2>${esc(l.adsTitle)}</h2>
+            <p>${esc(l.adsSub)}</p>
+          </div>
+          <div class="ops-cb-pill">
+            <span>${esc(l.kpiRoas)}</span>
+            <strong>${Number(sm.roas || 0).toFixed(2)}×</strong>
+          </div>
+        </div>
+
+        ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.adsMsg.text)}</div>` : ''}
+
+        <div class="ops-at-kpis">
+          <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>$${Number(sm.total_spend || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiRev)}</span><strong>$${Number(sm.total_revenue || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${Number(sm.roas || 0).toFixed(2)}×</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiCpc)}</span><strong>$${Number(sm.cpc || 0).toFixed(2)} · %${Number(sm.ctr || 0).toFixed(2)}</strong></div>
+        </div>
+
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-card">
+            <h3>${esc(l.chartSplitTitle)}</h3>
+            <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px">
+              <svg viewBox="0 0 104 104" style="width:104px;height:104px;flex:0 0 104px" aria-hidden="true">
+                <circle cx="52" cy="52" r="40" fill="none" stroke="#efe9dd" stroke-width="14"/>
+                ${arcs}
+                <text x="52" y="56" text-anchor="middle" font-size="13" font-weight="800" fill="#171510">${Number(sm.roas || 0).toFixed(1)}×</text>
+              </svg>
+              <div style="display:grid;gap:6px;flex:1;font-size:12.5px">
+                ${chs.map((c) => `
+                  <div style="display:flex;justify-content:space-between;gap:8px">
+                    <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${colors[c.channel]};margin-right:6px"></i>${esc(l.channels[c.channel] || c.channel)}</span>
+                    <b>$${Number(c.spend || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}</b>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="ops-cb-card">
+            <h3>${esc(l.chartRoasTitle)}</h3>
+            <div style="display:grid;gap:8px;margin-top:12px">
+              ${chs.map((c) => {
+                const spW = Math.round((Number(c.spend || 0) / maxCh) * 100);
+                const rvW = Math.round((Number(c.revenue || 0) / maxCh) * 100);
+                return `
+                  <div style="display:grid;gap:3px">
+                    <div style="display:flex;justify-content:space-between;font-size:12px">
+                      <b>${esc(l.channels[c.channel] || c.channel)}</b>
+                      <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC $${Number(c.cpc || 0).toFixed(2)}</span>
+                    </div>
+                    <div style="display:grid;gap:2px">
+                      <div style="height:6px;background:#efe9dd;border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
+                      <div style="height:6px;background:#edf7ed;border-radius:99px"><div style="height:100%;width:${rvW}%;background:#2f6b3e;border-radius:99px"></div></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-card">
+            <h3>${esc(l.metaTitle)}</h3>
+            <p class="ops-cb-muted">${esc(l.metaSub)}</p>
+            <div class="ops-cb-field">
+              <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
+              <input id="ops-meta-act" type="text" placeholder="act_1234567890">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
+              <input id="ops-meta-tok" type="password" placeholder="EAAB...">
+            </div>
+            <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+          </div>
+
+          <div class="ops-cb-card">
+            <h3>${esc(l.manualTitle)}</h3>
+            <div class="ops-cb-grid2" style="margin-top:10px">
+              <div class="ops-cb-field">
+                <label for="ops-ad-ch">${esc(l.chLbl)}</label>
+                <select id="ops-ad-ch">${Object.entries(l.channels).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
+              </div>
+              <div class="ops-cb-field">
+                <label for="ops-ad-cur">${esc(l.curLbl)}</label>
+                <select id="ops-ad-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select>
+              </div>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-ad-name">${esc(l.campNameLbl)}</label>
+              <input id="ops-ad-name" type="text" placeholder="${esc(l.campNamePh)}">
+            </div>
+            <div class="ops-cb-grid2">
+              <div class="ops-cb-field"><label for="ops-ad-spend">${esc(l.spendLbl)}</label><input id="ops-ad-spend" type="number" min="0" step="0.01" value="150"></div>
+              <div class="ops-cb-field"><label for="ops-ad-rev">${esc(l.revLbl)}</label><input id="ops-ad-rev" type="number" min="0" step="0.01" value="480"></div>
+              <div class="ops-cb-field"><label for="ops-ad-clicks">${esc(l.clicksLbl)}</label><input id="ops-ad-clicks" type="number" min="0" step="1" value="320"></div>
+              <div class="ops-cb-field"><label for="ops-ad-impr">${esc(l.imprLbl)}</label><input id="ops-ad-impr" type="number" min="0" step="1" value="14000"></div>
+            </div>
+            <label class="ops-cb-toggle" style="margin-bottom:12px">
+              <span style="font-size:12.5px">${esc(l.syncLedgerCheck)}</span>
+              <input type="checkbox" id="ops-ad-sync-ledger" checked>
+            </label>
+            <button type="button" class="ops-cb-btn" id="ops-ad-save">${esc(l.addAdBtn)}</button>
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(l.tblTitle)}</h3>
+          ${camps.length ? `
+            <div style="overflow-x:auto;margin-top:10px">
+              <table class="table" style="margin-top:0">
+                <thead><tr><th>${esc(l.colCamp)}</th><th>${esc(l.colCh)}</th><th>${esc(l.colSpend)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCpc)}</th><th>${esc(l.colRoas)}</th><th>${esc(l.colAct)}</th></tr></thead>
+                <tbody>
+                  ${camps.map((c) => `
+                    <tr>
+                      <td><strong>${esc(c.campaign_name)}</strong><div><span class="ops-at-badge ${c.source === 'meta_live' ? 'live' : 'manual'}">${c.source === 'meta_live' ? esc(l.srcLive) : esc(l.srcManual)}</span></div></td>
+                      <td>${esc(l.channels[c.channel] || c.channel)}</td>
+                      <td>${Number(c.spend || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
+                      <td>${Number(c.revenue || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
+                      <td>$${Number(c.cpc || 0).toFixed(2)} · %${Number(c.ctr || 0).toFixed(2)}</td>
+                      <td><strong>${Number(c.roas || 0).toFixed(2)}×</strong></td>
+                      <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-ad="${esc(c.id)}">${esc(l.delBtn)}</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `<p class="ops-cb-muted" style="margin:8px 0 0">${esc(l.tblEmpty)}</p>`}
+        </div>
+      </div>
+    `;
+
+    sec.querySelector('#ops-meta-sync').onclick = async () => {
+      const ad_account_id = sec.querySelector('#ops-meta-act').value.trim();
+      const access_token = sec.querySelector('#ops-meta-tok').value.trim();
+      if (!ad_account_id || access_token.length < 12) {
+        st.adsMsg = { text: 'Geçerli bir Meta Ad Account ID ve Access Token girin.', ok: false };
+        return renderAds();
+      }
+      const btn = sec.querySelector('#ops-meta-sync');
+      btn.disabled = true; btn.textContent = l.working;
+      try {
+        const res = await apiCall('/ads/meta/connect', { ad_account_id, access_token, days: 30 });
+        st.ads = res;
+        st.adsMsg = { text: `Meta Ads senkronizasyonu tamamlandı! (${res.synced_campaigns || 0} kampanya güncellendi)`, ok: true };
+        renderAds();
+      } catch (err) {
+        st.adsMsg = { text: err.message, ok: false };
+        renderAds();
+      }
+    };
+
+    sec.querySelector('#ops-ad-save').onclick = async () => {
+      const channel = sec.querySelector('#ops-ad-ch').value;
+      const currency = sec.querySelector('#ops-ad-cur').value;
+      const campaign_name = sec.querySelector('#ops-ad-name').value.trim();
+      const spend = Number(sec.querySelector('#ops-ad-spend').value || 0);
+      const revenue = Number(sec.querySelector('#ops-ad-rev').value || 0);
+      const clicks = Number(sec.querySelector('#ops-ad-clicks').value || 0);
+      const impressions = Number(sec.querySelector('#ops-ad-impr').value || 0);
+      const syncLedger = !!sec.querySelector('#ops-ad-sync-ledger').checked;
+      if (campaign_name.length < 2) {
+        st.adsMsg = { text: 'Lütfen kampanya veya gider adı yazın.', ok: false };
+        return renderAds();
+      }
+      const btn = sec.querySelector('#ops-ad-save');
+      btn.disabled = true; btn.textContent = l.working;
+      try {
+        const res = await apiCall('/ads/entry', { channel, campaign_name, spend, revenue, clicks, impressions, currency });
+        if (syncLedger && spend > 0 && typeof window.opsAddLedgerItem === 'function') {
+          window.opsAddLedgerItem({
+            description: `${l.channels[channel] || channel}: ${campaign_name}`,
+            type: 'expense',
+            amount: spend,
+            currency,
+            date: new Date().toLocaleDateString('tr-TR'),
+          });
+        }
+        st.ads = res;
+        st.adsMsg = { text: 'Reklam gideri kaydedildi ve metrikler güncellendi.', ok: true };
+        renderAds();
+      } catch (err) {
+        st.adsMsg = { text: err.message, ok: false };
+        renderAds();
+      }
+    };
+
+    sec.querySelectorAll('[data-del-ad]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiCall(`/ads/entry/${b.dataset.delAd}`, undefined, 'DELETE');
+          await refreshAds();
+        } catch (err) {
+          st.adsMsg = { text: err.message, ok: false };
+          renderAds();
+        }
+      };
+    });
+  }
+
+  async function refreshTax() {
+    if (!getToken()) return renderTax();
+    try {
+      st.tax = await apiCall('/tax/overview');
+    } catch {}
+    renderTax();
+  }
+
+  function renderTax() {
+    const sec = document.getElementById('tax');
+    if (!sec) return;
+    const l = w();
+    const tx = st.tax || {
+      profile: { country: 'TR', business_type: 'sole', revenue_ytd: 248500, expenses_ytd: 142800, reserve_saved: 0, currency: 'TRY' },
+      calculations: { net_profit: 105700, exemption_limit: 0, remaining_until_taxable: 0, taxable_profit: 105700, effective_rate_pct: 15, estimated_tax_due: 15855, reserve_gap: 15855, reserve_progress_pct: 0 },
+      upcoming_dates: [],
+      guidance_notes: [],
+      disclaimer: '',
+    };
+    const p = tx.profile || {};
+    const c = tx.calculations || {};
+    const dates = Array.isArray(tx.upcoming_dates) ? tx.upcoming_dates : [];
+    const notes = Array.isArray(tx.guidance_notes) ? tx.guidance_notes : [];
+    const cur = p.currency || 'TRY';
+    const pct = Math.max(0, Math.min(100, Number(c.reserve_progress_pct || 0)));
+    const ringLen = (pct / 100) * (2 * Math.PI * 36);
+    const threshPct = c.exemption_limit > 0
+      ? Math.min(100, Math.round((Math.max(0, c.exemption_limit - c.remaining_until_taxable) / c.exemption_limit) * 100))
+      : 100;
+
+    sec.innerHTML = `
+      <div class="ops-cb-wrap">
+        <div class="ops-cb-hero">
+          <div>
+            <div class="ops-cb-eyebrow">${esc(l.taxEyebrow)}</div>
+            <h2>${esc(l.taxTitle)}</h2>
+            <p>${esc(l.taxSub)}</p>
+          </div>
+          <div class="ops-cb-pill">
+            <span>${esc(l.vaultSaved)}</span>
+            <strong>${Number(p.reserve_saved || 0).toLocaleString('tr-TR')} ${esc(cur)}</strong>
+          </div>
+        </div>
+
+        ${st.taxMsg ? `<div class="ops-cb-msg ${st.taxMsg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.taxMsg.text)}</div>` : ''}
+
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-card">
+            <h3>${esc(l.vaultTitle)}</h3>
+            <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:12px 0">
+              <svg viewBox="0 0 92 92" style="width:92px;height:92px;flex:0 0 92px" aria-hidden="true">
+                <circle cx="46" cy="46" r="36" fill="none" stroke="#efe9dd" stroke-width="11"/>
+                <circle cx="46" cy="46" r="36" fill="none" stroke="${pct >= 99 ? '#2f6b3e' : '#c9963a'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ringLen.toFixed(1)} ${(226.2 - ringLen).toFixed(1)}" transform="rotate(-90 46 46)"/>
+                <text x="46" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#171510">%${Math.round(pct)}</text>
+              </svg>
+              <div style="display:grid;gap:5px;font-size:13px;flex:1">
+                <div><b>${esc(l.vaultSaved)}:</b> ${Number(p.reserve_saved || 0).toLocaleString('tr-TR')} ${esc(cur)}</div>
+                <div><b>${esc(l.vaultTarget)}:</b> ${Number(c.estimated_tax_due || 0).toLocaleString('tr-TR')} ${esc(cur)} (%${c.effective_rate_pct})</div>
+                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? '#a02f2f' : '#1b5e20'};font-weight:700">${Number(c.reserve_gap || 0).toLocaleString('tr-TR')} ${esc(cur)}</span></div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input id="ops-tax-delta" type="number" min="1" step="10" placeholder="${esc(l.vaultDeltaPh)}" style="flex:1;min-width:150px;padding:9px 11px;border:1px solid #d9d1c2;border-radius:9px">
+              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-tax-add">${esc(l.vaultAddBtn)}</button>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-fill">${esc(l.vaultMatchBtn)}</button>
+            </div>
+          </div>
+
+          <div class="ops-cb-card">
+            <h3>${esc(l.threshTitle)}</h3>
+            <div style="display:grid;gap:8px;margin-top:12px;font-size:13px">
+              <div><b>${esc(l.netProfitLbl)}:</b> ${Number(c.net_profit || 0).toLocaleString('tr-TR')} ${esc(cur)}</div>
+              <div><b>${esc(l.exemptionLbl)}:</b> ${c.exemption_limit > 0 ? `${Number(c.exemption_limit).toLocaleString('tr-TR')} ${esc(cur)}` : '0 (İlk kârdan itibaren tabi)'}</div>
+              <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:#2f6b3e;font-weight:700">${Number(c.remaining_until_taxable || 0).toLocaleString('tr-TR')} ${esc(cur)}</span></div>
+              <div><b>${esc(l.taxRateLbl)}:</b> %${c.effective_rate_pct}</div>
+            </div>
+            ${c.exemption_limit > 0 ? `
+              <div style="margin-top:12px">
+                <div style="height:10px;background:#efe9dd;border-radius:99px;overflow:hidden"><div style="height:100%;width:${threshPct}%;background:${threshPct >= 100 ? '#a02f2f' : '#c9963a'}"></div></div>
+                <small style="color:#787063">Muafiyet kullanımı: %${threshPct}</small>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <h3>${esc(l.profTitle)}</h3>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-from-ledger">${esc(l.fillLedgerBtn)}</button>
+          </div>
+          <div class="ops-cb-grid2" style="margin-top:12px">
+            <div class="ops-cb-field">
+              <label for="ops-tx-country">${esc(l.countryLbl)}</label>
+              <select id="ops-tx-country">${Object.entries(l.countries).map(([k, v]) => `<option value="${esc(k)}"${p.country === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-tx-btype">${esc(l.btypeLbl)}</label>
+              <select id="ops-tx-btype">${Object.entries(l.btypes).map(([k, v]) => `<option value="${esc(k)}"${p.business_type === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+            </div>
+            <div class="ops-cb-field"><label for="ops-tx-rev">${esc(l.revYtdLbl)}</label><input id="ops-tx-rev" type="number" min="0" step="10" value="${esc(p.revenue_ytd || 0)}"></div>
+            <div class="ops-cb-field"><label for="ops-tx-exp">${esc(l.expYtdLbl)}</label><input id="ops-tx-exp" type="number" min="0" step="10" value="${esc(p.expenses_ytd || 0)}"></div>
+          </div>
+          <button type="button" class="ops-cb-btn" id="ops-tax-save">${esc(l.saveTaxBtn)}</button>
+        </div>
+
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-card">
+            <h3>${esc(l.datesTitle)}</h3>
+            <div class="ops-cb-toggle-list" style="margin-top:10px">
+              ${dates.map((d) => `
+                <div class="ops-vote-row">
+                  <div><h4>${esc(d.title)}</h4><p>${esc(d.due_date)} · ${esc(d.kind)}</p></div>
+                  <span class="ops-mt-reward">${d.days_left} ${esc(l.daysLeftSuffix)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="ops-cb-card">
+            <h3>${esc(l.guideTitle)}</h3>
+            <ul style="margin:10px 0 12px;padding-left:18px;font-size:13px;line-height:1.6;color:#3f392f">
+              ${notes.map((n) => `<li>${esc(n)}</li>`).join('')}
+            </ul>
+            ${tx.disclaimer ? `<div class="ops-cb-msg ok" style="background:#fbf6e9;color:#6d572e;border-color:#e5d3ad;margin:0">${esc(tx.disclaimer)}</div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const currentPayload = () => {
+      const cntry = sec.querySelector('#ops-tx-country')?.value || 'TR';
+      return {
+        country: cntry,
+        business_type: sec.querySelector('#ops-tx-btype')?.value || 'sole',
+        revenue_ytd: Number(sec.querySelector('#ops-tx-rev')?.value || 0),
+        expenses_ytd: Number(sec.querySelector('#ops-tx-exp')?.value || 0),
+        currency: cntry === 'TR' ? 'TRY' : cntry === 'DE' ? 'EUR' : cntry === 'UK' ? 'GBP' : 'USD',
+      };
+    };
+
+    sec.querySelector('#ops-tax-from-ledger').onclick = () => {
+      const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
+      let inc = 0, exp = 0;
+      const curTarget = currentPayload().currency;
+      items.forEach((it) => {
+        const val = window.opsFx ? Number(window.opsFx.convert(Number(it.amount || 0), it.currency || 'TRY', curTarget) || 0) : Number(it.amount || 0);
+        if (it.type === 'income') inc += val;
+        else exp += val;
+      });
+      sec.querySelector('#ops-tx-rev').value = Math.round(inc);
+      sec.querySelector('#ops-tx-exp').value = Math.round(exp);
+    };
+
+    sec.querySelector('#ops-tax-save').onclick = async () => {
+      const btn = sec.querySelector('#ops-tax-save');
+      btn.disabled = true; btn.textContent = l.working;
+      try {
+        st.tax = await apiCall('/tax/profile', currentPayload());
+        st.taxMsg = { text: 'Vergi profili ve eşik hesabı güncellendi.', ok: true };
+        renderTax();
+      } catch (err) {
+        st.taxMsg = { text: err.message, ok: false };
+        renderTax();
+      }
+    };
+
+    sec.querySelector('#ops-tax-add').onclick = async () => {
+      const delta = Number(sec.querySelector('#ops-tax-delta')?.value || 0);
+      if (delta <= 0) return;
+      try {
+        st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_delta: delta });
+        st.taxMsg = { text: `Vergi kasasına +${delta} eklendi.`, ok: true };
+        renderTax();
+      } catch (err) {
+        st.taxMsg = { text: err.message, ok: false };
+        renderTax();
+      }
+    };
+
+    sec.querySelector('#ops-tax-fill').onclick = async () => {
+      try {
+        st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_saved: Number(c.estimated_tax_due || 0) });
+        st.taxMsg = { text: 'Vergi kasası tahmini hedef tutara tamamlandı.', ok: true };
+        renderTax();
+      } catch (err) {
+        st.taxMsg = { text: err.message, ok: false };
+        renderTax();
+      }
+    };
+  }
+
+  function init() {
+    injectCss();
+    ensureNavAndSections();
+    renderAds();
+    renderTax();
+    refreshAds();
+    refreshTax();
+  }
+
+  window.addEventListener('ops-language-change', () => setTimeout(() => { ensureNavAndSections(); renderAds(); renderTax(); }, 40));
+  window.addEventListener('ops-auth-changed', () => setTimeout(() => { refreshAds(); refreshTax(); }, 80));
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

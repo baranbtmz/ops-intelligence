@@ -1340,3 +1340,172 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
     assert ver_body["revenue_band"] == "25k_100k"
     stored = [r for r in tables["store_benchmarks"] if r["user_email"] == "shop1@example.com"][0]
     assert stored["refund_rate"] == 4.2 and stored["repeat_rate"] == 31.0
+
+
+def test_ads_expenses_and_live_meta_graph_sync(monkeypatch):
+    import requests as req_lib
+    from types import SimpleNamespace
+
+    tables = {"ad_campaigns_expenses": []}
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._inserts = None
+            self._delete = False
+
+        def select(self, *_a):
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def delete(self):
+            self._delete = True
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def order(self, *_a, **_kw):
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def execute(self):
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            return SimpleNamespace(data=[dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    tok = main.create_token("ads@example.com", "growth")
+    client = TestClient(main.app)
+
+    # Manual Google Ads + Organic entries compute CPC / ROAS / blended summary
+    r1 = client.post(
+        "/ads/entry",
+        json={"channel": "google", "campaign_name": "Google Brand", "spend": 200, "revenue": 700, "clicks": 400, "impressions": 10000, "currency": "USD"},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["created"]["cpc"] == 0.5
+    assert r1.json()["created"]["roas"] == 3.5
+
+    # Invalid Meta token must fail cleanly without fake fallback data
+    monkeypatch.setattr(req_lib, "get", lambda *_a, **_kw: SimpleNamespace(status_code=400, json=lambda: {"error": {"message": "Invalid OAuth access token"}}))
+    r_bad = client.post("/ads/meta/connect", json={"ad_account_id": "act_123", "access_token": "bad_token_value_1234"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_bad.status_code == 400 and "Meta API" in r_bad.json()["detail"]
+
+    # Valid Meta Graph API response syncs live CPC, CTR, ROAS campaigns
+    meta_payload = {
+        "data": [
+            {
+                "campaign_name": "Meta Rose Serum Prospecting",
+                "spend": "300.00",
+                "impressions": "15000",
+                "clicks": "600",
+                "cpc": "0.50",
+                "ctr": "4.0",
+                "action_values": [{"action_type": "purchase", "value": "1200.00"}],
+            }
+        ]
+    }
+    monkeypatch.setattr(req_lib, "get", lambda *_a, **_kw: SimpleNamespace(status_code=200, json=lambda: meta_payload))
+    r_meta = client.post("/ads/meta/connect", json={"ad_account_id": "12345", "access_token": "live_valid_token_xyz"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_meta.status_code == 200
+    m_body = r_meta.json()
+    assert m_body["synced_campaigns"] == 1
+    assert m_body["summary"]["has_live_meta"] is True
+    assert m_body["summary"]["total_spend"] == 500.0
+    assert m_body["summary"]["total_revenue"] == 1900.0
+    assert m_body["summary"]["roas"] == 3.8
+
+
+def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
+    from types import SimpleNamespace
+
+    tables = {"tax_profiles": []}
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._inserts = None
+            self._updates = None
+
+        def select(self, *_a):
+            return self
+
+        def insert(self, p):
+            self._inserts = p
+            return self
+
+        def update(self, u):
+            self._updates = u
+            return self
+
+        def eq(self, col, val):
+            self._filters[col] = val
+            return self
+
+        def limit(self, *_a):
+            return self
+
+        def execute(self):
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._updates is not None:
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                return SimpleNamespace(data=lst)
+            return SimpleNamespace(data=[dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    tok = main.create_token("tax@example.com", "growth")
+    client = TestClient(main.app)
+
+    # TR micro exemption threshold (330k) calculation
+    r1 = client.post(
+        "/tax/profile",
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "currency": "TRY"},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r1.status_code == 200
+    c1 = r1.json()["calculations"]
+    assert c1["net_profit"] == 400000.0
+    assert c1["exemption_limit"] == 330000.0
+    assert c1["taxable_profit"] == 70000.0
+    assert c1["estimated_tax_due"] == 10500.0
+    assert len(r1.json()["upcoming_dates"]) >= 3
+
+    # Reserve delta adds into the tax vault cleanly
+    r2 = client.post(
+        "/tax/profile",
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "reserve_delta": 3500, "currency": "TRY"},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["profile"]["reserve_saved"] == 3500.0
+    assert r2.json()["calculations"]["reserve_gap"] == 7000.0

@@ -5425,6 +5425,433 @@ async def report_community_item(req: CommunityReportRequest, payload: dict = Dep
 
 
 # ─────────────────────────────────────────────
+# REKLAM GİDERLERİ (META LIVE GRAPH API, GOOGLE, ORGANİK)
+# ─────────────────────────────────────────────
+
+class AdEntryRequest(BaseModel):
+    channel: str = "meta"
+    campaign_name: str
+    spend: float = 0.0
+    revenue: float = 0.0
+    clicks: int = 0
+    impressions: int = 0
+    currency: str = "USD"
+    period_date: Optional[str] = ""
+
+
+class MetaConnectRequest(BaseModel):
+    ad_account_id: str
+    access_token: str
+    days: int = 30
+
+
+def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    total_spend = 0.0
+    total_rev = 0.0
+    total_clicks = 0
+    total_impr = 0
+    by_channel: Dict[str, Dict[str, Any]] = {}
+    for ch in ("meta", "google", "tiktok", "organic", "influencer", "other"):
+        by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": 0.0, "cpc": 0.0}
+
+    for r in rows:
+        ch = (r.get("channel") or "other").lower()
+        if ch not in by_channel:
+            ch = "other"
+        sp = float(r.get("spend") or 0.0)
+        rv = float(r.get("revenue") or 0.0)
+        cl = int(r.get("clicks") or 0)
+        im = int(r.get("impressions") or 0)
+        total_spend += sp
+        total_rev += rv
+        total_clicks += cl
+        total_impr += im
+        by_channel[ch]["spend"] += sp
+        by_channel[ch]["revenue"] += rv
+        by_channel[ch]["clicks"] += cl
+        by_channel[ch]["impressions"] += im
+
+    for ch, item in by_channel.items():
+        item["spend"] = round(item["spend"], 2)
+        item["revenue"] = round(item["revenue"], 2)
+        item["roas"] = round(item["revenue"] / item["spend"], 2) if item["spend"] > 0 else 0.0
+        item["cpc"] = round(item["spend"] / item["clicks"], 2) if item["clicks"] > 0 else 0.0
+
+    return {
+        "campaigns": rows,
+        "channels": list(by_channel.values()),
+        "summary": {
+            "total_spend": round(total_spend, 2),
+            "total_revenue": round(total_rev, 2),
+            "total_clicks": total_clicks,
+            "total_impressions": total_impr,
+            "roas": round(total_rev / total_spend, 2) if total_spend > 0 else 0.0,
+            "cpc": round(total_spend / total_clicks, 2) if total_clicks > 0 else 0.0,
+            "ctr": round((total_clicks / total_impr) * 100.0, 2) if total_impr > 0 else 0.0,
+            "has_live_meta": any(r.get("source") == "meta_live" for r in rows),
+        },
+    }
+
+
+@app.get("/ads/overview")
+async def get_ads_overview(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+        rows = res.data or []
+    except Exception:
+        rows = []
+    return _build_ads_overview(rows)
+
+
+@app.post("/ads/entry")
+async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    channel = (req.channel or "other").strip().lower()
+    if channel not in ("meta", "google", "tiktok", "organic", "influencer", "other"):
+        channel = "other"
+    name = (req.campaign_name or "").strip()[:120]
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Kampanya veya gider adı en az 2 karakter olmalıdır.")
+    spend = max(0.0, float(req.spend or 0.0))
+    revenue = max(0.0, float(req.revenue or 0.0))
+    clicks = max(0, int(req.clicks or 0))
+    impr = max(0, int(req.impressions or 0))
+    cpc = round(spend / clicks, 2) if clicks > 0 else 0.0
+    roas = round(revenue / spend, 2) if spend > 0 else 0.0
+    ctr = round((clicks / impr) * 100.0, 2) if impr > 0 else 0.0
+
+    db = get_supabase()
+    row_data = {
+        "user_email": email,
+        "channel": channel,
+        "campaign_name": name,
+        "spend": round(spend, 2),
+        "revenue": round(revenue, 2),
+        "clicks": clicks,
+        "impressions": impr,
+        "cpc": cpc,
+        "roas": roas,
+        "ctr": ctr,
+        "currency": (req.currency or "USD").strip().upper()[:6],
+        "source": "manual",
+        "period_date": (req.period_date or datetime.utcnow().strftime("%Y-%m-%d"))[:20],
+    }
+    ins = db.table("ad_campaigns_expenses").insert(row_data).execute()
+    res = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+    out = _build_ads_overview(res.data or [])
+    out["success"] = True
+    out["created"] = ins.data[0] if ins.data else row_data
+    return out
+
+
+@app.delete("/ads/entry/{entry_id}")
+async def delete_ad_entry(entry_id: int, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    db.table("ad_campaigns_expenses").delete().eq("id", entry_id).eq("user_email", email).execute()
+    return {"success": True}
+
+
+def _extract_meta_purchase_revenue(action_values: Any) -> float:
+    if not isinstance(action_values, list):
+        return 0.0
+    for av in action_values:
+        if not isinstance(av, dict):
+            continue
+        at = str(av.get("action_type") or "").lower()
+        if at in ("purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"):
+            try:
+                return float(av.get("value") or 0.0)
+            except Exception:
+                pass
+    return 0.0
+
+
+def _fetch_live_meta_insights(ad_account_id: str, access_token: str, days: int) -> List[Dict[str, Any]]:
+    import requests as req_lib
+    act = ad_account_id.strip()
+    if not act.startswith("act_"):
+        act = f"act_{act}"
+    d_clamped = max(7, min(90, int(days or 30)))
+    since = (datetime.utcnow() - timedelta(days=d_clamped)).strftime("%Y-%m-%d")
+    until = datetime.utcnow().strftime("%Y-%m-%d")
+    url = f"https://graph.facebook.com/v20.0/{act}/insights"
+    resp = req_lib.get(
+        url,
+        params={
+            "access_token": access_token.strip(),
+            "level": "campaign",
+            "fields": "campaign_name,spend,impressions,clicks,cpc,ctr,action_values",
+            "time_range": json.dumps({"since": since, "until": until}),
+            "limit": 50,
+        },
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        err_msg = "Meta Ads bağlantısı doğrulanamadı."
+        try:
+            err_msg = ((resp.json() or {}).get("error") or {}).get("message") or err_msg
+        except Exception:
+            pass
+        raise HTTPException(status_code=400 if resp.status_code < 500 else 502, detail=f"Meta API: {err_msg}")
+    data = (resp.json() or {}).get("data") or []
+    return data if isinstance(data, list) else []
+
+
+@app.post("/ads/meta/connect")
+async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    act = (req.ad_account_id or "").strip()
+    tok = (req.access_token or "").strip()
+    if not act or len(tok) < 12:
+        raise HTTPException(status_code=400, detail="Geçerli bir Meta Reklam Hesabı ID (act_...) ve Access Token girin.")
+
+    raw_rows = await run_in_threadpool(_fetch_live_meta_insights, act, tok, req.days)
+    db = get_supabase()
+    try:
+        db.table("ad_campaigns_expenses").delete().eq("user_email", email).eq("source", "meta_live").execute()
+    except Exception:
+        pass
+
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    inserted = 0
+    for row in raw_rows:
+        sp = round(float(row.get("spend") or 0.0), 2)
+        im = int(float(row.get("impressions") or 0))
+        cl = int(float(row.get("clicks") or 0))
+        rv = round(_extract_meta_purchase_revenue(row.get("action_values")), 2)
+        cpc = round(float(row.get("cpc") or (sp / cl if cl > 0 else 0.0)), 2)
+        ctr = round(float(row.get("ctr") or ((cl / im) * 100.0 if im > 0 else 0.0)), 2)
+        roas = round(rv / sp, 2) if sp > 0 else 0.0
+        db.table("ad_campaigns_expenses").insert({
+            "user_email": email,
+            "channel": "meta",
+            "campaign_name": str(row.get("campaign_name") or "Meta Campaign")[:120],
+            "spend": sp,
+            "revenue": rv,
+            "clicks": cl,
+            "impressions": im,
+            "cpc": cpc,
+            "roas": roas,
+            "ctr": ctr,
+            "currency": "USD",
+            "source": "meta_live",
+            "period_date": today_str,
+        }).execute()
+        inserted += 1
+
+    all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+    out = _build_ads_overview(all_rows.data or [])
+    out["success"] = True
+    out["synced_campaigns"] = inserted
+    return out
+
+
+# ─────────────────────────────────────────────
+# VERGİLENDİRME, EŞİK TAKİBİ & MUHASEBE KASASI (ACCOUNTANT)
+# ─────────────────────────────────────────────
+
+class TaxProfileRequest(BaseModel):
+    country: str = "TR"
+    business_type: str = "sole"
+    revenue_ytd: float = 0.0
+    expenses_ytd: float = 0.0
+    reserve_saved: Optional[float] = None
+    reserve_delta: Optional[float] = None
+    currency: str = "TRY"
+
+
+def _upcoming_tax_dates(country: str) -> List[Dict[str, Any]]:
+    from datetime import date as _date
+    today = _date.today()
+    y = today.year
+
+    def _next_monthly(day: int, title: str, kind: str) -> Dict[str, Any]:
+        m = today.month
+        yr = y
+        if today.day > day:
+            m += 1
+            if m > 12:
+                m = 1
+                yr += 1
+        dt = _date(yr, m, day)
+        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
+
+    def _next_quarterly(months_days: List[tuple], title: str, kind: str) -> Dict[str, Any]:
+        cands = []
+        for yr in (y, y + 1):
+            for mo, dy in months_days:
+                dt = _date(yr, mo, dy)
+                if dt >= today:
+                    cands.append(dt)
+        dt = min(cands)
+        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
+
+    if country == "DE":
+        return sorted([
+            _next_monthly(10, "Umsatzsteuer-Voranmeldung (USt)", "Aylık / Çeyreklik"),
+            _next_quarterly([(3, 10), (6, 10), (9, 10), (12, 10)], "Einkommensteuer / Gewerbesteuer Vorauszahlung", "Üç Aylık Peşin"),
+            _next_quarterly([(7, 31)], "Yıllık Einkommensteuererklärung", "Yıllık Beyan"),
+        ], key=lambda x: x["days_left"])
+    if country in ("US", "UK"):
+        if country == "UK":
+            return sorted([
+                _next_quarterly([(1, 31), (7, 31)], "HMRC Self Assessment / Payment on Account", "Dönemsel"),
+                _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "UK VAT Return", "Çeyreklik"),
+            ], key=lambda x: x["days_left"])
+        return sorted([
+            _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax", "Çeyreklik"),
+            _next_quarterly([(4, 15)], "Annual Federal Tax Filing", "Yıllık"),
+        ], key=lambda x: x["days_left"])
+    return sorted([
+        _next_monthly(26, "Muhtasar ve Prim Hizmet Beyannamesi (Stopaj)", "Aylık"),
+        _next_monthly(28, "KDV Beyannamesi & Ödemesi", "Aylık"),
+        _next_quarterly([(2, 17), (5, 17), (8, 17), (11, 17)], "Geçici Vergi Beyannamesi & Ödemesi", "Üç Aylık"),
+        _next_quarterly([(3, 31)], "Yıllık Gelir / Kurumlar Vergisi Beyanı", "Yıllık"),
+    ], key=lambda x: x["days_left"])
+
+
+def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
+    country = (profile.get("country") or "TR").upper()
+    if country not in ("TR", "DE", "US", "UK"):
+        country = "TR"
+    btype = (profile.get("business_type") or "sole").lower()
+    if btype not in ("sole", "ltd", "ecommerce_micro"):
+        btype = "sole"
+    rev = max(0.0, float(profile.get("revenue_ytd") or 0.0))
+    exp = max(0.0, float(profile.get("expenses_ytd") or 0.0))
+    saved = max(0.0, float(profile.get("reserve_saved") or 0.0))
+    currency = (profile.get("currency") or ("TRY" if country == "TR" else "EUR" if country == "DE" else "USD")).upper()
+    net_profit = max(0.0, rev - exp)
+
+    exemption_limit = 0.0
+    effective_rate = 0.20
+    vat_note = ""
+    guidance: List[str] = []
+
+    if country == "TR":
+        if btype == "ecommerce_micro":
+            exemption_limit = 330000.0
+            taxable_profit = max(0.0, net_profit - exemption_limit)
+            effective_rate = 0.15 if taxable_profit <= 158000 else (0.20 if taxable_profit <= 330000 else 0.27)
+            vat_note = "Genç Girişimci / mikro istisna sınırı rehberi (~330.000 TL kâr istisnası); KDV yükümlülüğü fatura türüne göre ayrıca takip edilmelidir."
+        elif btype == "ltd":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.25
+            vat_note = "Limited/A.Ş. şirketlerde %25 Kurumlar Vergisi + aylık KDV (%20) mahsuplaşması uygulanır."
+        else:
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.15 if net_profit <= 158000 else (0.20 if net_profit <= 330000 else (0.27 if net_profit <= 800000 else 0.35))
+            vat_note = "Şahıs işletmesinde artan oranlı gelir vergisi (%15'ten başlar) + aylık KDV ve 3 aylık geçici vergi geçerlidir."
+        guidance = [
+            f"Her satıştan gelen net kârın yaklaşık %{round(effective_rate * 100)}'ini vergi kasasına ayırmanız nakit sıkışmasını önler.",
+            "Reklam faturalarınızı (Meta/Google) ve kargo/tedarikçi giderlerinizi düzenli deftere işleyerek vergi matrahını düşürün.",
+            vat_note,
+        ]
+    elif country == "DE":
+        exemption_limit = 25000.0 if btype == "ecommerce_micro" else 24500.0
+        taxable_profit = max(0.0, (rev if btype == "ecommerce_micro" else net_profit) - exemption_limit)
+        effective_rate = 0.19 if btype == "ecommerce_micro" else (0.30 if btype == "ltd" else 0.24)
+        guidance = [
+            f"Kleinunternehmer / Gewerbesteuer referans eşiği (~€{int(exemption_limit):,}) takip ediliyor.",
+            "Meta/Google reklam faturalarında Reverse-Charge (USt-IdNr.) ve Vorsteuer indirimini muhasebecinizle doğrulayın.",
+        ]
+    else:
+        exemption_limit = 14600.0 if country == "US" else 12570.0
+        taxable_profit = max(0.0, net_profit - exemption_limit)
+        effective_rate = 0.22 if btype == "ltd" else 0.24
+        guidance = [
+            "Tahmini eyalet/federal vergi karşılığı için her ödemeden belirlenen yüzdeyi ayrı vergi hesabına aktarın.",
+            "Dijital reklam ve yazılım giderleri vergi matrahından düşülebilir; fatura arşivini düzenli tutun.",
+        ]
+
+    est_tax = round(taxable_profit * effective_rate, 2)
+    remaining_exemption = round(max(0.0, exemption_limit - (rev if (country == "DE" and btype == "ecommerce_micro") else net_profit)), 2)
+    reserve_gap = round(max(0.0, est_tax - saved), 2)
+    reserve_pct = round(min(100.0, (saved / est_tax) * 100.0), 1) if est_tax > 0 else 100.0
+
+    return {
+        "profile": {
+            "country": country,
+            "business_type": btype,
+            "revenue_ytd": round(rev, 2),
+            "expenses_ytd": round(exp, 2),
+            "reserve_saved": round(saved, 2),
+            "currency": currency,
+        },
+        "calculations": {
+            "net_profit": round(net_profit, 2),
+            "exemption_limit": exemption_limit,
+            "remaining_until_taxable": remaining_exemption,
+            "taxable_profit": round(taxable_profit, 2),
+            "effective_rate_pct": round(effective_rate * 100, 1),
+            "estimated_tax_due": est_tax,
+            "reserve_gap": reserve_gap,
+            "reserve_progress_pct": reserve_pct,
+        },
+        "upcoming_dates": _upcoming_tax_dates(country),
+        "guidance_notes": guidance,
+        "disclaimer": "Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci onayı esas alınmalıdır.",
+    }
+
+
+@app.get("/tax/overview")
+async def get_tax_overview(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    profile: Dict[str, Any] = {}
+    try:
+        res = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
+        if res.data:
+            profile = res.data[0]
+    except Exception:
+        profile = {}
+    return _compute_tax_summary(profile)
+
+
+@app.post("/tax/profile")
+async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    existing_rows = []
+    try:
+        existing_rows = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute().data or []
+    except Exception:
+        existing_rows = []
+    cur_saved = float(existing_rows[0].get("reserve_saved") or 0.0) if existing_rows else 0.0
+    if req.reserve_saved is not None:
+        next_saved = max(0.0, float(req.reserve_saved))
+    elif req.reserve_delta is not None:
+        next_saved = max(0.0, cur_saved + float(req.reserve_delta))
+    else:
+        next_saved = cur_saved
+
+    row_data = {
+        "user_email": email,
+        "country": (req.country or "TR").strip().upper()[:6],
+        "business_type": (req.business_type or "sole").strip().lower()[:30],
+        "revenue_ytd": max(0.0, float(req.revenue_ytd or 0.0)),
+        "expenses_ytd": max(0.0, float(req.expenses_ytd or 0.0)),
+        "reserve_saved": round(next_saved, 2),
+        "currency": (req.currency or "TRY").strip().upper()[:6],
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    }
+    if existing_rows:
+        db.table("tax_profiles").update(row_data).eq("user_email", email).execute()
+    else:
+        db.table("tax_profiles").insert(row_data).execute()
+
+    out = _compute_tax_summary(row_data)
+    out["success"] = True
+    return out
+
+
+# ─────────────────────────────────────────────
 # SAĞLIK KONTROLÜ
 # ─────────────────────────────────────────────
 
