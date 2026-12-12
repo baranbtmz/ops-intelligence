@@ -826,7 +826,7 @@
     if(!nav||!content||document.getElementById('plans'))return;
 
     const navBtn=document.createElement('button');
-    navBtn.dataset.page='plans';navBtn.innerHTML='<i>✦</i> <span></span>';
+    navBtn.dataset.page='plans';navBtn.innerHTML='<i><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></i> <span></span>';
     nav.append(navBtn);
 
     const section=document.createElement('section');

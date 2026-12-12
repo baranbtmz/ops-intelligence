@@ -1076,7 +1076,7 @@
         if (plansBtn && plansBtn.nextSibling) nav.insertBefore(btn, plansBtn.nextSibling);
         else nav.appendChild(btn);
       }
-      btn.innerHTML = `<span style="width:18px;display:inline-block;text-align:center">${icon}</span><span>${esc(label)}</span>`;
+      btn.innerHTML = `<i>${icon}</i><span>${esc(label)}</span>`;
       btn.onclick = () => {
         if (typeof window.go === 'function') window.go(id);
         else {
@@ -1092,9 +1092,12 @@
       };
     };
 
-    bindNavBtn('personalize', '⚙', words.navPersonalize);
-    bindNavBtn('benchmark', '🏆', words.navBenchmark);
-    bindNavBtn('cobuild', '⚑', words.navCobuild);
+    const svgPers = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+    const svgBench = '<svg viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z"/><path d="M12 16v5"/><path d="M8 21h8"/></svg>';
+    const svgFlag = '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
+    bindNavBtn('personalize', svgPers, words.navPersonalize);
+    bindNavBtn('benchmark', svgBench, words.navBenchmark);
+    bindNavBtn('cobuild', svgFlag, words.navCobuild);
 
     ['personalize', 'benchmark', 'cobuild'].forEach((id) => {
       if (!document.getElementById(id)) {

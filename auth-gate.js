@@ -284,6 +284,7 @@
     .ops-top-admin-btn:hover { background: #29251b; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(23,21,16,.16); }
     .ops-nav-admin { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid rgba(232, 184, 75, .36); background: rgba(232, 184, 75, .11); color: #f2cf80 !important; padding: 11px 14px; border-radius: 9px; font-size: 13.5px; font-weight: 700; text-decoration: none; margin-top: 6px; box-sizing: border-box; transition: background .2s ease, color .2s ease; }
     .ops-nav-admin:hover { background: #e8b84b !important; color: #171510 !important; }
+    .ops-nav-admin i { color: inherit !important; }
     @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-showcase { display: none; } }
     @media(max-width: 700px) { header.top { padding: 10px 14px !important; } header.top .topright { gap: 6px !important; flex-wrap: wrap !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } .ops-auth-gate { padding: 16px 14px 36px; } .ops-auth-top { flex-wrap: wrap; gap: 10px; margin-bottom: 14px; } .ops-auth-logo { width: 88px; height: 32px; } .ops-auth-back { font-size: 13px; padding: 5px 9px; } }
     @media(max-width: 520px) { .ops-auth-card { padding: 20px 16px; border-radius: 16px; } .ops-auth-orb { display: none; } }
@@ -506,7 +507,7 @@
         const topAdm=document.createElement('a');
         topAdm.href='admin.html';
         topAdm.className='ops-top-admin-btn';
-        topAdm.textContent='★ '+w.adminLink;
+        topAdm.innerHTML=`<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;vertical-align:-2px;margin-right:5px"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>${escHtml(w.adminLink)}`;
         topWrap.append(topAdm);
       }
       topWrap.append(trigger,pop);
@@ -520,7 +521,7 @@
         const navAdm=document.createElement('a');
         navAdm.href='admin.html';
         navAdm.className='ops-nav-admin';
-        navAdm.innerHTML=`<i>★</i> ${escHtml(w.adminLink)}`;
+        navAdm.innerHTML=`<i><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></i> <span>${escHtml(w.adminLink)}</span>`;
         sideNav.append(navAdm);
       }
     }

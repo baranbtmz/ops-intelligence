@@ -290,7 +290,7 @@
         if (connBtn && connBtn.nextSibling) nav.insertBefore(btn, connBtn.nextSibling);
         else nav.appendChild(btn);
       }
-      btn.innerHTML = `<span style="width:18px;display:inline-block;text-align:center">${icon}</span><span>${esc(lbl)}</span>`;
+      btn.innerHTML = `<i>${icon}</i><span>${esc(lbl)}</span>`;
       btn.onclick = () => {
         if (typeof window.go === 'function') window.go(id);
         else {
@@ -303,8 +303,10 @@
         if (id === 'tax') refreshTax();
       };
     };
-    bind('ads', '📣', l.navAds);
-    bind('tax', '🧾', l.navTax);
+    const svgAds = '<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 8.8a5 5 0 0 1 0 6.4"/><path d="M19 6a9 9 0 0 1 0 12"/></svg>';
+    const svgTax = '<svg viewBox="0 0 24 24"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2V2l-3 2-3-2-3 2-3-2-3 2z"/><path d="M8 10h8"/><path d="M8 14h5"/></svg>';
+    bind('ads', svgAds, l.navAds);
+    bind('tax', svgTax, l.navTax);
 
     ['ads', 'tax'].forEach((id) => {
       if (!document.getElementById(id)) {
