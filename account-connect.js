@@ -31,8 +31,11 @@
         ['WooCommerce / Trendyol','Yakında','Diğer satış kanallarınızı tek panelde birleştirme desteği hazırlanıyor.','soon'],
         ['Excel / Tablo İçe Aktarma','Planlanan','Ürün maliyeti ve reklam giderlerini toplu yükleyin.','soon']
       ],
-      scopeNames:{read_orders:'Siparişler',read_products:'Ürünler',read_inventory:'Stok',read_fulfillments:'Teslimat',read_locations:'Lokasyonlar'},
-      aiHeading:'Yapay Zekâ İşletme Özeti',
+      scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
+      statusLabels:{connected:'Live & Connected',disconnected:'Disconnected'},
+      addStoreTitle:'Connect Another Store',
+      addStoreSub:'Authorize an additional Shopify store in one click to sync orders and inventory.',
+      aiHeading:'Live AI Operations Brief',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
       aiRunLedger:'Kayıtlı Verilerle AI İçgörüsü Üret',
@@ -72,7 +75,10 @@
         ['WooCommerce / Trendyol','Coming soon','Multi-channel order and profitability feeds are on the way.','soon'],
         ['Spreadsheet Import','Planned','Upload product costs and ad spend in bulk.','soon']
       ],
-      scopeNames:{read_orders:'Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations'},
+      scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
+      statusLabels:{connected:'Live & Connected',disconnected:'Disconnected'},
+      addStoreTitle:'Connect Another Store',
+      addStoreSub:'Authorize an additional Shopify store in one click to sync orders and inventory.',
       aiHeading:'Live AI Operations Brief',
       aiSubReady:'Real-time AI analysis connected to your live store and workspace numbers.',
       aiRunShopify:'Run Live Shopify AI Analysis',
@@ -113,7 +119,10 @@
         ['WooCommerce / Trendyol','Demnächst','Mehrkanal-Bestellungen und Margen in Vorbereitung.','soon'],
         ['Tabellen-Import','Geplant','Import von Produktkosten und Werbeausgaben.','soon']
       ],
-      scopeNames:{read_orders:'Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte'},
+      scopeNames:{read_orders:'Bestellungen',read_all_orders:'Alle Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte',read_customers:'Kunden',read_analytics:'Analysen'},
+      statusLabels:{connected:'Live & Verbunden',disconnected:'Getrennt'},
+      addStoreTitle:'Weiteren Shop verbinden',
+      addStoreSub:'Autorisieren Sie einen weiteren Shopify-Shop mit einem Klick für Live-Daten.',
       aiHeading:'Live-KI-Analyse',
       aiSubReady:'Echtzeit-KI-Analyse verbunden mit Ihrem Shop und Ihren Arbeitsbereichsdaten.',
       aiRunShopify:'Live-Shopify-KI-Analyse starten',
@@ -155,42 +164,53 @@
     .ops-beacon{width:8px;height:8px;border-radius:50%;background:#46c478;animation:opsBeacon 2s infinite}
     .ops-conn-hero h2{margin:0 0 6px;color:#fff;font-size:22px}
     .ops-conn-hero p{margin:0;color:#d6cbb8;font-size:13px;line-height:1.55;max-width:62ch}
-    .ops-account{max-width:1050px;margin-bottom:20px;padding:24px}
+    .ops-account{max-width:none;width:100%;margin-bottom:20px;padding:0;background:transparent!important;border:0!important;box-shadow:none!important}
+    .ops-conn-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:14px 18px;margin-bottom:14px;box-shadow:0 6px 20px rgba(68,53,27,.05)}
+    .ops-conn-grid{display:grid;grid-template-columns:1.35fr .85fr;gap:16px;align-items:start}
+    .ops-conn-card{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:22px;box-shadow:0 8px 26px rgba(68,53,27,.06)}
     .ops-account label{display:block;margin:12px 0;font-weight:600}
-    .ops-account label span{display:block;margin-bottom:6px}
-    .ops-account input{max-width:440px}
+    .ops-account label span{display:block;margin-bottom:6px;font-size:13px}
+    .ops-account input{width:100%;max-width:none}
     .ops-account [hidden]{display:none!important}
-    .ops-account-state{min-height:1.4em;margin:12px 0;font-size:13px;line-height:1.5;color:#705c3d}
+    .ops-account-state{min-height:0;margin:0 0 12px;font-size:13px;line-height:1.5;color:#705c3d}
+    .ops-account-state:empty{display:none}
     .ops-account-state.err{background:#fdf3f2;border:1px solid #ecc6c1;color:#8c2d2d;padding:12px 14px;border-radius:10px}
-    .ops-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
-    .ops-account-stores{display:grid;gap:12px;margin:16px 0}
-    .ops-store-card{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px;border:1px solid #e4ddd2;border-radius:14px;background:#faf8f4;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
+    .ops-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .ops-account-stores{display:grid;gap:12px;margin:0}
+    .ops-store-card{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid #e4ddd2;border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
     .ops-store-card:hover{transform:translateY(-2px);border-color:#d5b474;box-shadow:0 12px 26px rgba(68,53,27,.08)}
+    .ops-store-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
     .ops-store-meta{min-width:0;flex:1}
-    .ops-store-title{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;color:#171510}
-    .ops-store-scopes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-    .ops-scope-chip{font-size:11px;padding:3px 8px;border-radius:99px;background:#efe8da;color:#6e5833;font-weight:600}
-    .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap}
+    .ops-store-title{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;color:#171510}
+    .ops-store-pill{background:#e8f5eb;color:#2f6b3e;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700}
+    .ops-store-scopes{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+    .ops-scope-chip{font-size:11.5px;padding:4px 10px;border-radius:99px;background:#efe8da;color:#624d2b;font-weight:600}
+    .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #ece3d2}
     .ops-loading-bar{height:6px;border-radius:99px;background:linear-gradient(90deg,#eee6d7 25%,#e8b84b 50%,#eee6d7 75%);background-size:200% 100%;animation:opsShimmer 1.3s linear infinite;margin:12px 0}
     .ops-analysis-card{background:#171611;color:#fff;border-radius:14px;padding:20px;margin-top:14px;border:1px solid #3c3322;animation:opsFadeSlide .4s ease both}
     .ops-analysis-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
     .ops-analysis-stat{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px}
     .ops-analysis-stat span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#c5b696;margin-bottom:4px}
     .ops-analysis-stat b{font-size:18px;color:#fff}
-    .ops-eco-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+    .ops-eco-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
     .ops-eco-card{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease;animation:opsFadeSlide .5s ease both}
     .ops-eco-card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(68,53,27,.08);border-color:#d3a64c}
     .ops-eco-card.active{background:linear-gradient(180deg,#fffdf8 0%,#f8f2e4 100%);border-color:#d8b878}
     .ops-eco-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:4px 9px;border-radius:99px;margin-bottom:10px}
     .ops-eco-badge.active{background:#e8f5eb;color:#2f6b3e}
     .ops-eco-badge.soon{background:#f2eee6;color:#786f60}
-    .ops-ins-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px}
-    .ops-ins-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    #insights .notice{max-width:none!important;width:100%}
+    .ops-ins-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+    .ops-ins-actions{display:flex;gap:8px;flex-wrap:wrap}
     .ops-finding{padding:13px 15px;border-radius:10px;border:1px solid #ece5d8;background:#faf8f4;margin-top:10px;border-left:4px solid #c9963a;animation:opsFadeSlide .35s ease both}
     .ops-finding.critical{border-left-color:#b65f5b;background:#fdf6f5}
     .ops-finding.warning{border-left-color:#d3a64c;background:#fcf8ee}
     .ops-finding-sev{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8a6a2a;margin-bottom:4px}
-    .ops-ins-text{white-space:pre-wrap;line-height:1.65;background:#f8f6f1;border:1px solid #e8e0d2;border-radius:12px;padding:16px;margin-top:14px}
+    .ops-ins-structured{display:grid;gap:10px;margin-top:14px}
+    .ops-ins-item{background:#faf8f3;border:1px solid #e8e0d2;border-left:3px solid #c9963a;border-radius:11px;padding:13px 15px;line-height:1.6}
+    .ops-ins-item strong{display:block;color:#171510;margin-bottom:4px;font-size:14px}
+    .ops-ins-item p{margin:0;color:#4a4439;font-size:13.5px}
+    @media(max-width:950px){.ops-conn-grid{grid-template-columns:1fr}}
     @media(max-width:850px){.ops-analysis-grid,.ops-eco-grid{grid-template-columns:1fr 1fr}}
     @media(max-width:560px){.ops-analysis-grid,.ops-eco-grid{grid-template-columns:1fr}}
     @media(prefers-reduced-motion:reduce){.ops-conn-hero,.ops-conn-orb,.ops-beacon,.ops-store-card,.ops-eco-card,.ops-loading-bar,.ops-analysis-card,.ops-finding{animation:none!important;transition:none!important}}
@@ -205,24 +225,34 @@
   heroBanner.innerHTML=`<div class="ops-conn-orb"></div><div class="ops-conn-pill"><span class="ops-beacon"></span><span data-text="connPill"></span></div><h2 data-text="title"></h2><p data-text="description"></p>`;
 
   const box=document.createElement('div');
-  box.className='card panel ops-account';
+  box.className='ops-account';
   box.innerHTML=`
-    <div class="ops-account-summary"></div>
+    <div class="ops-conn-topbar">
+      <div class="ops-account-summary" style="font-weight:600;color:#2c2a25"></div>
+      <button class="secondary ops-refresh" type="button" data-text="refresh"></button>
+    </div>
     <p class="ops-account-state" role="status"></p>
     <div class="ops-loading-bar" id="ops-conn-loader" hidden></div>
     <div class="ops-account-active" hidden>
-      <div class="ops-account-stores"></div>
-      <div class="ops-analysis-result" aria-live="polite"></div>
-      <form class="ops-connect" style="margin-top:18px;padding-top:16px;border-top:1px solid #eee7da">
-        <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
-        <div class="ops-account-actions">
-          <button class="primary" type="submit" data-text="connect"></button>
-          <button class="secondary ops-refresh" type="button" data-text="refresh"></button>
+      <div class="ops-conn-grid">
+        <div class="ops-conn-card">
+          <div class="ops-account-stores"></div>
+          <div class="ops-analysis-result" aria-live="polite"></div>
         </div>
-      </form>
-      <p class="muted" style="margin-top:14px;font-size:13px" data-text="analysisInfo"></p>
+        <div class="ops-conn-card">
+          <strong style="font-size:16px;display:block;margin-bottom:4px" data-text="addStoreTitle"></strong>
+          <p class="muted" style="font-size:13px;margin:0 0 12px;line-height:1.5" data-text="addStoreSub"></p>
+          <form class="ops-connect">
+            <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
+            <div class="ops-account-actions">
+              <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
+            </div>
+          </form>
+          <p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5" data-text="analysisInfo"></p>
+        </div>
+      </div>
     </div>
-    <form class="ops-login" hidden>
+    <form class="ops-conn-card ops-login" hidden>
       <label><span data-text="email"></span><input type="email" name="email" required autocomplete="email"></label>
       <label><span data-text="password"></span><input type="password" name="password" required autocomplete="current-password" minlength="6"></label>
       <button class="primary" type="submit" data-text="login"></button>
@@ -334,45 +364,55 @@
   function displayStores(){
     const t=w();
     storeBox.replaceChildren();
-    if(!stores.length){storeBox.textContent=t.none;return;}
+    if(!stores.length){
+      const empty=document.createElement('p');
+      empty.className='muted';
+      empty.textContent=t.none;
+      storeBox.append(empty);
+      return;
+    }
     const heading=document.createElement('strong');
+    heading.style.cssText='font-size:16px;display:block;margin-bottom:4px';
     heading.textContent=t.connected;
     storeBox.append(heading);
     for(const store of stores){
       const card=document.createElement('div');
       card.className='ops-store-card';
-      const meta=document.createElement('div');
-      meta.className='ops-store-meta';
-      const title=document.createElement('div');
-      title.className='ops-store-title';
-      title.innerHTML=`<span class="ops-beacon"></span><span>${esc(store.domain)}</span><span class="pill" style="padding:4px 9px;font-size:11px">${esc(store.status)}</span>`;
-      meta.append(title);
+      const head=document.createElement('div');
+      head.className='ops-store-head';
+      const statusTxt=(t.statusLabels&&t.statusLabels[store.status])||store.status;
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span>${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
+      card.append(head);
+
       if(store.scope){
         const scopesWrap=document.createElement('div');
         scopesWrap.className='ops-store-scopes';
-        for(const sc of String(store.scope).split(',').map(x=>x.trim()).filter(Boolean).slice(0,5)){
+        const seen=new Set();
+        for(const sc of String(store.scope).split(',').map(x=>x.trim()).filter(Boolean)){
+          const label=(t.scopeNames&&t.scopeNames[sc])||sc;
+          if(seen.has(label))continue;
+          seen.add(label);
           const chip=document.createElement('span');
           chip.className='ops-scope-chip';
-          chip.textContent=(t.scopeNames&&t.scopeNames[sc])||sc;
+          chip.textContent=label;
           scopesWrap.append(chip);
         }
-        meta.append(scopesWrap);
+        card.append(scopesWrap);
       }
-      card.append(meta);
 
-      const btns=document.createElement('div');
-      btns.className='ops-store-btns';
       if(store.status==='connected'){
+        const btns=document.createElement('div');
+        btns.className='ops-store-btns';
         const runBtn=document.createElement('button');
         runBtn.type='button';runBtn.className='primary';
-        runBtn.dataset.domain=store.domain;runBtn.textContent=t.analysis;
+        runBtn.dataset.domain=store.domain;runBtn.textContent='⚡ '+t.analysis;
         const reconBtn=document.createElement('button');
         reconBtn.type='button';reconBtn.className='secondary';
         reconBtn.textContent=t.reconnect;
         reconBtn.onclick=()=>startOAuth(store.domain);
         btns.append(runBtn,reconBtn);
+        card.append(btns);
       }
-      card.append(btns);
       storeBox.append(card);
     }
   }
@@ -424,6 +464,26 @@
     if(jump&&typeof window.go==='function')jump.onclick=()=>window.go('insights');
   }
 
+  function cleanPlain(s){return String(s||'').replace(/\*\*(.*?)\*\*/g,'$1').replace(/__(.*?)__/g,'$1').trim();}
+
+  function formatAiStructured(raw){
+    const lines=String(raw||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const items=[];
+    let intro='';
+    for(const line of lines){
+      const m=line.match(/^(\d+[\.\)]\s*|\-\s*)\*\*(.+?)\*\*[:\s\-]*(.*)$/);
+      if(m){items.push([m[1]+m[2],cleanPlain(m[3])]);}
+      else if(/^\d+[\.\)]\s+/.test(line)){
+        const parts=cleanPlain(line).split(':');
+        if(parts.length>1)items.push([parts[0],parts.slice(1).join(':').trim()]);
+        else items.push(['',cleanPlain(line)]);
+      }else if(!items.length){intro+=(intro?' ':'')+cleanPlain(line);}
+      else{items[items.length-1][1]+=' '+cleanPlain(line);}
+    }
+    if(!items.length)return `<div class="ops-ins-item"><p>${esc(cleanPlain(raw))}</p></div>`;
+    return `${intro?`<p class="muted" style="margin:12px 0 6px">${esc(intro)}</p>`:''}<div class="ops-ins-structured">${items.map(([h,b])=>`<div class="ops-ins-item">${h?`<strong>${esc(h)}</strong>`:''}<p>${esc(b)}</p></div>`).join('')}</div>`;
+  }
+
   function updateOverviewInsightCard(payload){
     const ideaBox=document.querySelector('#overview .insight .idea');
     const titleEl=document.querySelector('#overview .insight h2');
@@ -432,10 +492,11 @@
     if(payload.kind==='shopify'&&payload.data){
       const an=payload.data.analysis||{};
       if(titleEl&&an.overall_health_score!==undefined)titleEl.textContent=`${payload.shop} · ${t.health}: ${an.overall_health_score}/100`;
-      ideaBox.innerHTML=`<b>${esc(t.aiShopifyTag)}</b>${esc(an.executive_summary||'')}`;
+      ideaBox.innerHTML=`<b>${esc(t.aiShopifyTag)}</b>${esc(cleanPlain(an.executive_summary||''))}`;
     }else if(payload.kind==='ledger'&&payload.answer){
       if(titleEl)titleEl.textContent=t.aiHeading;
-      ideaBox.innerHTML=`<b>${esc(t.aiLedgerTag)}</b>${esc(String(payload.answer).slice(0,220))}${payload.answer.length>220?'…':''}`;
+      const cleanAns=cleanPlain(payload.answer);
+      ideaBox.innerHTML=`<b>${esc(t.aiLedgerTag)}</b>${esc(cleanAns.slice(0,220))}${cleanAns.length>220?'…':''}`;
     }
   }
 
@@ -486,7 +547,7 @@
         ${wins.length?`<h3 style="margin:20px 0 8px">${esc(t.aiQuickWins)}</h3><ul style="margin:0;padding-left:20px;line-height:1.75">${wins.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
       `;
     }else if(saved&&saved.kind==='ledger'&&saved.answer){
-      bodyHtml=`<div class="ops-ins-text"><strong style="display:block;margin-bottom:8px;color:#9a702a">${esc(t.aiLedgerTag)}</strong>${esc(saved.answer)}</div>`;
+      bodyHtml=`<div style="margin-top:16px"><span class="tag">${esc(t.aiLedgerTag)}</span>${formatAiStructured(saved.answer)}</div>`;
     }else{
       bodyHtml=`<p class="muted" style="margin-top:14px">${esc(t.aiNeedStore)}</p>`;
     }
@@ -497,10 +558,10 @@
           <h2 style="margin:0 0 6px">✳ ${esc(t.aiHeading)}</h2>
           <p class="muted" style="margin:0">${esc(t.aiSubReady)}</p>
         </div>
-      </div>
-      <div class="ops-ins-actions">
-        ${hasShopify?`<button type="button" class="primary" id="ops-ins-shopify">${esc(t.aiRunShopify)} (${esc(connectedShop)})</button>`:''}
-        <button type="button" class="${hasShopify?'secondary':'primary'}" id="ops-ins-ledger">${esc(t.aiRunLedger)}</button>
+        <div class="ops-ins-actions">
+          ${hasShopify?`<button type="button" class="primary" id="ops-ins-shopify">${esc(t.aiRunShopify)} (${esc(connectedShop)})</button>`:''}
+          <button type="button" class="${hasShopify?'secondary':'primary'}" id="ops-ins-ledger">${esc(t.aiRunLedger)}</button>
+        </div>
       </div>
       <div id="ops-ins-status"></div>
       ${bodyHtml}

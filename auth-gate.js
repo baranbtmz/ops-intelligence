@@ -234,13 +234,13 @@
     .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: #ead7ac; color: #171510; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
     .ops-acct-trigger-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ops-acct-chev { font-size: 10px; color: #8a8071; margin-left: 2px; }
-    .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 270px; background: #fff; border: 1px solid #e4ddd2; border-radius: 14px; box-shadow: 0 18px 48px rgba(23,21,16,.16); padding: 10px; z-index: 200; }
+    .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; max-width: calc(100vw - 24px); overflow: hidden; background: #fff; border: 1px solid #e4ddd2; border-radius: 14px; box-shadow: 0 18px 48px rgba(23,21,16,.16); padding: 10px; z-index: 200; }
     .ops-acct-popover[hidden] { display: none !important; }
     .ops-pop-head { padding: 6px 8px 10px; border-bottom: 1px solid #f0ebe1; }
     .ops-pop-name { font-weight: 700; font-size: 14px; color: #171510; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ops-pop-mail { font-size: 12px; color: #746d60; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-    .ops-pop-list { display: grid; gap: 3px; padding: 8px 0; border-bottom: 1px solid #f0ebe1; }
-    .ops-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 500; color: #292720; text-align: left; cursor: pointer; }
+    .ops-pop-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 8px 0; border-bottom: 1px solid #f0ebe1; }
+    .ops-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; overflow: hidden; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 500; color: #292720; text-align: left; cursor: pointer; box-sizing: border-box; }
     .ops-pop-item:hover { background: #f7f4ed; }
     .ops-pop-item.active { background: #f6efe2; font-weight: 700; color: #171510; }
     .ops-pop-item-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -432,7 +432,9 @@
           item.type='button';
           item.className='ops-pop-item'+(isAct?' active':'');
           const cStore=acc.store?acc.store.replace(/\.myshopify\.com$/,''):'';
-          const lbl=cStore?`${acc.name} (${cStore})`:(acc.name||acc.email);
+          const cleanName=(acc.name&&acc.name!==acc.store)?acc.name:'';
+          const lbl=(cStore&&cleanName)?`${cleanName} (${cStore})`:(cStore||cleanName||acc.email);
+          item.title=lbl;
           item.innerHTML=`<span class="ops-pop-item-text">${escHtml(lbl)}</span><span>${isAct?'✓':''}</span>`;
           item.onclick=()=>switchToAccount(acc.email);
           list.append(item);
@@ -504,13 +506,6 @@
         aside.insertBefore(sideAcctBox,sideBottom);
       }
       sideAcctBox.replaceChildren();
-      if(isAdmin){
-        const admSide=document.createElement('a');
-        admSide.href='admin.html';
-        admSide.className='ops-side-admin';
-        admSide.textContent=w.adminLink;
-        sideAcctBox.append(admSide);
-      }
       const outSide=document.createElement('button');
       outSide.type='button';
       outSide.className='ops-side-logout';

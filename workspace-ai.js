@@ -16,7 +16,10 @@
       simMargin:'Birim Kâr Marjı',simRoas:'Başabaş ROAS',simRec:'Önerilen Fiyat',simBundle:'Paket / Bundle Önerisi',
       custCol:'AI Aksiyon',custBtn:'✦ AI Teklif',custTitle:'✦ Yapay Zekâ Müşteri Stratejisi & Kampanya Üretici',
       custSub:'Tek tek müşteriler için "AI Teklif"e basın veya segment bazlı hazır SMS + E-posta kampanyası üretin.',
+      custKpis:['Toplam Müşteri','Tekrar Alım Oranı','Ort. Sipariş / Kişi','Ort. Müşteri Değeri (LTV)'],
+      custAll:'Tümü',custSearch:'Müşteri ara…',
       custSegVip:'★ VIP & Sadık Müşteri',custSegRepeat:'↻ 2. Sipariş Kampanyası',custSegWinback:'✦ Kayıp Müşteriyi Geri Kazan',
+      insForecastSub:'Son kayıtlar ve kâr marjınıza göre 30 günlük büyüme yol haritası.',
       custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',custSubject:'E-posta Konusu',custSms:'Kısa SMS / WhatsApp',custEmail:'E-posta Metni',
       insForecastBtn:'📈 AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
       insAdTitle:'🎯 AI Reklam Bütçesi & Kanal ROAS Koçu',insAdSub:'Mevcut kâr marjınıza göre Meta, Google ve E-posta bütçe dağılımını optimize edin.',insAdBtn:'✦ Kanal Dağılımı Üret',insTargetRoas:'Hedef ROAS',
@@ -55,7 +58,10 @@
       simMargin:'Unit Margin',simRoas:'Break-Even ROAS',simRec:'Suggested Price',simBundle:'Bundle Idea',
       custCol:'AI Action',custBtn:'✦ AI Offer',custTitle:'✦ AI Customer Strategy & Campaign Studio',
       custSub:'Click "AI Offer" for a single customer or generate ready-to-send SMS + Email campaigns per segment.',
+      custKpis:['Total Customers','Repeat Purchase Rate','Avg. Orders / Customer','Avg. Lifetime Value (LTV)'],
+      custAll:'All',custSearch:'Search customer…',
       custSegVip:'★ VIP & Loyal Tier',custSegRepeat:'↻ 2nd-Order Nudge',custSegWinback:'✦ Win-Back Inactive',
+      insForecastSub:'30-day revenue projection and top growth levers from your data.',
       custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',custSubject:'Email Subject',custSms:'SMS / WhatsApp Copy',custEmail:'Email Body',
       insForecastBtn:'📈 AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
       insAdTitle:'🎯 AI Ad Budget & Channel ROAS Coach',insAdSub:'Allocate Meta, Google Shopping, and Retention spend based on real margins.',insAdBtn:'✦ Build Channel Split',insTargetRoas:'Target ROAS',
@@ -94,7 +100,10 @@
       simMargin:'Stückmarge',simRoas:'Break-Even ROAS',simRec:'Preisempfehlung',simBundle:'Bundle-Idee',
       custCol:'KI-Aktion',custBtn:'✦ KI-Angebot',custTitle:'✦ KI-Kundenstrategie & Kampagnenstudio',
       custSub:'Erstellen Sie Einzelangebote oder komplette SMS- & E-Mail-Kampagnen je Kundensegment.',
+      custKpis:['Kunden gesamt','Wiederkaufrate','Ø Bestellungen / Kunde','Ø Kundenwert (LTV)'],
+      custAll:'Alle',custSearch:'Kunde suchen…',
       custSegVip:'★ VIP & Stammkunden',custSegRepeat:'↻ 2.-Bestellung-Impuls',custSegWinback:'✦ Rückgewinnung',
+      insForecastSub:'30-Tage-Umsatzprognose und wichtigste Wachstumshebel.',
       custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',custSubject:'Betreff',custSms:'SMS / WhatsApp',custEmail:'E-Mail-Text',
       insForecastBtn:'📈 KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
       insAdTitle:'🎯 KI-Werbebudget- & ROAS-Coach',insAdSub:'Optimieren Sie Meta, Google & E-Mail anhand Ihrer Marge.',insAdBtn:'✦ Budgetverteilung erstellen',insTargetRoas:'Ziel-ROAS',
@@ -151,8 +160,27 @@
     .ops-status-msg{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5}
     .ops-status-msg.ok{background:#e8f5eb;color:#245932;border:1px solid #c5e3cc}
     .ops-status-msg.err{background:#fdf3f2;color:#8c2d2d;border:1px solid #ecc6c1}
-    @media(max-width:1050px){.ops-plans-grid{grid-template-columns:repeat(2,1fr)}.ops-ai-sim-grid,.ops-ai-grid-3{grid-template-columns:1fr 1fr}}
-    @media(max-width:650px){.ops-ai-grid,.ops-ai-grid-3,.ops-ai-sim-grid,.ops-plans-grid{grid-template-columns:1fr}}
+    .ops-cust-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+    .ops-cust-kpi{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px;box-shadow:0 6px 20px rgba(68,53,27,.04)}
+    .ops-cust-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:#8a8071}
+    .ops-cust-kpi strong{display:block;font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em;color:#171510}
+    .ops-cust-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px}
+    .ops-seg-tabs{display:flex;gap:6px;flex-wrap:wrap}
+    .ops-seg-pill{border:1px solid #e2d9ca;background:#faf8f4;color:#5d5344;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .16s ease}
+    .ops-seg-pill.active{background:#171611;color:#fff;border-color:#171611}
+    .ops-cust-search{max-width:240px;padding:8px 12px!important;border-radius:99px!important;font-size:13px}
+    .ops-cust-person{display:flex;align-items:center;gap:10px}
+    .ops-cust-avatar{width:32px;height:32px;border-radius:50%;background:#efe4cb;color:#624718;font-weight:700;font-size:12px;display:grid;place-items:center;flex:0 0 32px}
+    .ops-status-pill{display:inline-block;padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:700}
+    .ops-status-pill.loyal{background:#e8f5eb;color:#2f6b3e}
+    .ops-status-pill.active{background:#f5eedb;color:#8b641e}
+    .ops-status-pill.new{background:#f1eee8;color:#6f685d}
+    .ops-ins-tools-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:stretch;margin-top:18px}
+    .ops-ins-tools-grid .ops-ai-bar{margin:0!important;display:flex;flex-direction:column;justify-content:space-between}
+    .ops-ins-tools-grid .ops-ai-bar.is-open{grid-column:1 / -1}
+    .ops-ins-tools-grid .ops-ai-bar-head{align-items:flex-start}
+    @media(max-width:1100px){.ops-plans-grid,.ops-cust-kpis{grid-template-columns:repeat(2,1fr)}.ops-ins-tools-grid{grid-template-columns:1fr}.ops-ai-sim-grid,.ops-ai-grid-3{grid-template-columns:1fr 1fr}}
+    @media(max-width:650px){.ops-ai-grid,.ops-ai-grid-3,.ops-ai-sim-grid,.ops-plans-grid,.ops-cust-kpis{grid-template-columns:1fr}}
   `;
   document.head.append(style);
 
@@ -412,7 +440,7 @@
     document.addEventListener('ops-language-change',renderFinTools);
   }
 
-  // 3. Customers: Per-customer AI Retention + Segment Campaign Studio
+  // 3. Customers: Customer Intelligence KPIs, Segment Filter, Polished Table + AI Campaign Studio
   function setupCustomersAI(){
     const custSec=document.getElementById('customers');
     if(!custSec||custSec.querySelector('#ops-cust-ai-box'))return;
@@ -420,27 +448,88 @@
     const table=panel?.querySelector('table');
     if(!table)return;
 
+    const kpiStrip=document.createElement('div');
+    kpiStrip.id='ops-cust-kpis';
+    kpiStrip.className='ops-cust-kpis';
+    panel.before(kpiStrip);
+
+    const filterBar=document.createElement('div');
+    filterBar.id='ops-cust-toolbar';
+    filterBar.className='ops-cust-toolbar';
+    table.before(filterBar);
+
     const headRow=table.querySelector('thead tr');
     if(headRow){
       const th=document.createElement('th');th.id='ops-cust-ai-th';th.textContent=w().custCol;headRow.append(th);
     }
-    table.querySelectorAll('tbody tr').forEach(tr=>{
+    const rows=Array.from(table.querySelectorAll('tbody tr'));
+    rows.forEach((tr,idx)=>{
+      const cells=tr.querySelectorAll('td');
+      const rawName=cells[0]?.textContent?.trim()||'';
+      const initials=rawName.split(/\s+/).map(p=>p[0]).join('').slice(0,2).toUpperCase()||'M';
+      if(cells[0]&&!cells[0].querySelector('.ops-cust-person')){
+        cells[0].innerHTML=`<div class="ops-cust-person"><span class="ops-cust-avatar">${esc(initials)}</span><strong>${esc(rawName)}</strong></div>`;
+      }
+      if(cells[3]){
+        const cls=idx===0?'loyal':(idx===1?'active':'new');
+        cells[3].dataset.segKey=cls;
+        if(!cells[3].querySelector('.ops-status-pill')){
+          cells[3].innerHTML=`<span class="ops-status-pill ${cls}">${esc(cells[3].textContent.trim())}</span>`;
+        }
+      }
       const td=document.createElement('td');
       const b=document.createElement('button');
       b.type='button';b.className='secondary ops-cust-ai-trigger';
-      b.style.cssText='padding:7px 11px;font-size:12px';
+      b.style.cssText='padding:7px 11px;font-size:12px;white-space:nowrap';
       b.textContent=w().custBtn;
       b.onclick=()=>{
-        const cells=tr.querySelectorAll('td');
+        const c=tr.querySelectorAll('td');
         runCustomerAI({
-          name:cells[0]?.textContent?.trim()||'',
-          orders:cells[1]?.textContent?.trim()||'',
-          spent:cells[2]?.textContent?.trim()||'',
-          status:cells[3]?.textContent?.trim()||''
+          name:c[0]?.textContent?.trim()||'',
+          orders:c[1]?.textContent?.trim()||'',
+          spent:c[2]?.textContent?.trim()||'',
+          status:c[3]?.textContent?.trim()||''
         });
       };
       td.append(b);tr.append(td);
     });
+
+    let activeSeg='all',searchQ='';
+    function applyFilter(){
+      rows.forEach(tr=>{
+        const seg=tr.querySelector('td:nth-child(4)')?.dataset.segKey||'';
+        const txt=(tr.textContent||'').toLowerCase();
+        const okSeg=activeSeg==='all'||seg===activeSeg;
+        const okQ=!searchQ||txt.includes(searchQ);
+        tr.hidden=!(okSeg&&okQ);
+      });
+    }
+
+    function renderKpisAndFilters(){
+      const l=w();
+      const totalCount=rows.length;
+      const repeatCount=rows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
+      const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
+      const avgOrders=totalCount?(rows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
+      const ltvVal=window.opsFx?.format?.(window.opsFx.convert(4807,'TRY',window.opsFx.currency()),window.opsFx.currency())||'₺4.807';
+      kpiStrip.innerHTML=`
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${repeatPct}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${avgOrders}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
+      `;
+
+      const segLabels={all:l.custAll,loyal:rows[0]?.querySelectorAll('td')[3]?.textContent?.trim()||'Sadık',active:rows[1]?.querySelectorAll('td')[3]?.textContent?.trim()||'Aktif',new:rows[2]?.querySelectorAll('td')[3]?.textContent?.trim()||'Yeni'};
+      filterBar.innerHTML=`
+        <div class="ops-seg-tabs">
+          ${['all','loyal','active','new'].map(k=>`<button type="button" class="ops-seg-pill ${activeSeg===k?'active':''}" data-cust-filter="${k}">${esc(segLabels[k])}</button>`).join('')}
+        </div>
+        <input type="search" class="ops-cust-search" id="ops-cust-search" value="${esc(searchQ)}" placeholder="${esc(l.custSearch)}">
+      `;
+      filterBar.querySelectorAll('[data-cust-filter]').forEach(btn=>btn.onclick=()=>{activeSeg=btn.dataset.custFilter;renderKpisAndFilters();applyFilter();});
+      const inp=filterBar.querySelector('#ops-cust-search');
+      if(inp)inp.oninput=()=>{searchQ=inp.value.trim().toLowerCase();applyFilter();};
+    }
 
     const outCard=document.createElement('div');
     outCard.id='ops-cust-ai-box';outCard.className='ops-ai-bar';outCard.style.marginTop='18px';
@@ -451,6 +540,7 @@
       const th=document.getElementById('ops-cust-ai-th');
       if(th)th.textContent=l.custCol;
       custSec.querySelectorAll('.ops-cust-ai-trigger').forEach(b=>b.textContent=l.custBtn);
+      renderKpisAndFilters();
       outCard.innerHTML=`
         <div class="ops-ai-bar-head">
           <div><strong>${esc(l.custTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.custSub)}</div></div>
@@ -464,6 +554,11 @@
       `;
       outCard.querySelectorAll('[data-seg]').forEach(btn=>btn.onclick=()=>runSegmentCampaign(btn.dataset.seg,btn));
     }
+
+    document.addEventListener('ops-fx-change',()=>{
+      const ltvEl=kpiStrip.querySelector('[data-cust-ltv]');
+      if(ltvEl&&window.opsFx)ltvEl.textContent=window.opsFx.format(window.opsFx.convert(4807,'TRY',window.opsFx.currency()),window.opsFx.currency());
+    });
 
     async function runCustomerAI(row){
       const l=w(),box=document.getElementById('ops-cust-ai-result');
@@ -520,26 +615,29 @@
     document.addEventListener('ops-language-change',renderIdle);
   }
 
-  // 4. Insights: 30-Day Forecast + Ad & ROAS Coach + Risk Radar
+  // 4. Insights: 30-Day Forecast + Ad & ROAS Coach + Risk Radar in a clean symmetrical grid
   function setupInsightsAI(){
     const insSec=document.getElementById('insights');
     if(!insSec||insSec.querySelector('#ops-ins-forecast'))return;
 
+    const toolsGrid=document.createElement('div');
+    toolsGrid.className='ops-ins-tools-grid';
     const box=document.createElement('div');
-    box.id='ops-ins-forecast';box.className='ops-ai-bar';box.style.marginTop='18px';
+    box.id='ops-ins-forecast';box.className='ops-ai-bar';
     const adBox=document.createElement('div');
-    adBox.id='ops-ins-ad';adBox.className='ops-ai-bar';adBox.style.marginTop='18px';
+    adBox.id='ops-ins-ad';adBox.className='ops-ai-bar';
     const riskBox=document.createElement('div');
-    riskBox.id='ops-ins-risk';riskBox.className='ops-ai-bar';riskBox.style.marginTop='18px';
-    insSec.append(box,adBox,riskBox);
+    riskBox.id='ops-ins-risk';riskBox.className='ops-ai-bar';
+    toolsGrid.append(box,adBox,riskBox);
+    insSec.append(toolsGrid);
 
     function renderAll(){
       const l=w();
       box.innerHTML=`
-        <div class="ops-ai-bar-head" style="margin-bottom:0">
-          <div><strong style="font-size:15px">${esc(l.insForecastTitle)}</strong></div>
-          <button type="button" class="secondary" id="ops-forecast-btn">${esc(l.insForecastBtn)}</button>
+        <div class="ops-ai-bar-head">
+          <div><strong style="font-size:15px">${esc(l.insForecastTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.insForecastSub)}</div></div>
         </div>
+        <button type="button" class="secondary" id="ops-forecast-btn" style="align-self:flex-start">${esc(l.insForecastBtn)}</button>
         <div id="ops-forecast-out"></div>
       `;
       box.querySelector('#ops-forecast-btn').onclick=async ()=>{
@@ -548,16 +646,17 @@
         try{
           const res=await postAI('forecast',currentLedgerContext());
           const levers=Array.isArray(res.levers)?res.levers:[];
+          box.classList.add('is-open');
           out.innerHTML=`<div class="ops-ai-card"><strong>${esc(res.headline||'')}</strong><p class="muted" style="margin:8px 0">${esc(res.projected_note||'')}</p><ul style="margin:8px 0 0;padding-left:18px;line-height:1.7">${levers.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
         }catch(err){out.innerHTML=`<div class="ops-status-msg err">${esc(err.message)}</div>`;}
         finally{btn.disabled=false;btn.textContent=l.insForecastBtn;}
       };
 
       adBox.innerHTML=`
-        <div class="ops-ai-bar-head" style="margin-bottom:0">
-          <div><strong style="font-size:15px">${esc(l.insAdTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.insAdSub)}</div></div>
-          <button type="button" class="secondary" id="ops-ad-btn">${esc(l.insAdBtn)}</button>
+        <div class="ops-ai-bar-head">
+          <div><strong style="font-size:15px">${esc(l.insAdTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.insAdSub)}</div></div>
         </div>
+        <button type="button" class="secondary" id="ops-ad-btn" style="align-self:flex-start">${esc(l.insAdBtn)}</button>
         <div id="ops-ad-out"></div>
       `;
       adBox.querySelector('#ops-ad-btn').onclick=async ()=>{
@@ -567,6 +666,7 @@
           const res=await postAI('ad_roas_coach',currentLedgerContext());
           const split=Array.isArray(res.split)?res.split:[];
           const angles=Array.isArray(res.creative_angles)?res.creative_angles:[];
+          adBox.classList.add('is-open');
           out.innerHTML=`
             <div class="ops-ai-card">
               <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -582,10 +682,10 @@
       };
 
       riskBox.innerHTML=`
-        <div class="ops-ai-bar-head" style="margin-bottom:0">
-          <div><strong style="font-size:15px">${esc(l.insRiskTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.insRiskSub)}</div></div>
-          <button type="button" class="secondary" id="ops-risk-btn">${esc(l.insRiskBtn)}</button>
+        <div class="ops-ai-bar-head">
+          <div><strong style="font-size:15px">${esc(l.insRiskTitle)}</strong><div class="muted" style="font-size:13px;margin-top:4px">${esc(l.insRiskSub)}</div></div>
         </div>
+        <button type="button" class="secondary" id="ops-risk-btn" style="align-self:flex-start">${esc(l.insRiskBtn)}</button>
         <div id="ops-risk-out"></div>
       `;
       riskBox.querySelector('#ops-risk-btn').onclick=async ()=>{
@@ -593,6 +693,7 @@
         btn.disabled=true;btn.textContent=l.finWorking;
         try{
           const res=await postAI('risk_radar',currentLedgerContext());
+          riskBox.classList.add('is-open');
           out.innerHTML=`
             <div class="ops-ai-card">
               <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
