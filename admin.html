@@ -3,67 +3,101 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OPS Intelligence | Yönetici Paneli</title>
+  <title>OPS Intelligence | Yönetici Kontrol Merkezi</title>
   <link rel="icon" type="image/png" href="/ops-logo.png">
   <style>
     :root{--cream:#fbfaf7;--sand:#f4f1eb;--ink:#171510;--ink2:#171611;--muted:#746d60;--line:#e4ddd2;--gold:#c9963a;--gold2:#e8b84b;--green:#2f6b3e;--err:#a02f2f}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--cream);color:var(--ink);font-family:system-ui,-apple-system,'DM Sans',sans-serif;font-size:14px}
+    body{margin:0;background:radial-gradient(circle at 8% 10%,#f4ebd7 0%,transparent 38%),var(--cream);color:var(--ink);font-family:system-ui,-apple-system,'DM Sans',sans-serif;font-size:14px}
     a{color:inherit;text-decoration:none}
     button,input,select{font:inherit}
-    .top{background:#fff;border-bottom:1px solid var(--line);padding:14px 5%;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+    .top{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 5%;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
     .brand{display:flex;align-items:center;gap:12px}
     .logo{display:block;width:108px;height:38px;background:transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat}
-    .badge-admin{background:#171611;color:#e8b84b;padding:5px 10px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+    .badge-admin{background:#171611;color:#e8b84b;padding:5px 11px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
     .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .btn{border:1px solid #dcd3c4;background:#fff;color:var(--ink);border-radius:8px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
-    .btn:hover{background:#f8f5ef}
+    .btn{border:1px solid #dcd3c4;background:#fff;color:var(--ink);border-radius:9px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:transform .16s ease,background .16s ease,box-shadow .16s ease}
+    .btn:hover{background:#f8f5ef;transform:translateY(-1px)}
+    .btn:disabled{opacity:.6;cursor:wait;transform:none}
     .btn.dark{background:#171611;color:#fff;border-color:#171611}
+    .btn.dark:hover{background:#29261d}
     .btn.gold{background:var(--gold2);color:var(--ink);border-color:var(--gold2)}
+    .btn.gold:hover{background:#dca93a}
     .btn.danger{color:var(--err);border-color:#ebd3cf;background:#fdf7f6}
-    .wrap{max-width:1360px;margin:0 auto;padding:28px 5% 60px}
-    .login-card{max-width:430px;margin:60px auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;box-shadow:0 24px 60px #44351b14}
-    .login-card h1{margin:6px 0 8px;font-size:24px}
+    .wrap{max-width:1380px;margin:0 auto;padding:28px 5% 64px}
+    .login-card{max-width:460px;margin:48px auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:30px;box-shadow:0 24px 60px #44351b14}
+    .login-card h1{margin:6px 0 8px;font-size:26px;letter-spacing:-.02em}
     .eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#9a702a;font-weight:700}
-    .muted{color:var(--muted);line-height:1.5}
+    .muted{color:var(--muted);line-height:1.55}
     .login-card label{display:block;margin:12px 0 6px;font-size:13px;font-weight:600}
     .login-card input{width:100%;padding:11px 12px;border:1px solid #d7d1c7;border-radius:9px}
     .login-card .btn{width:100%;margin-top:16px;padding:12px}
+    .guide-box{margin-top:18px;padding:14px 16px;border-radius:12px;background:#f8f4ea;border:1px solid #e7d8ba;font-size:12.5px;line-height:1.6;color:#5a4929}
+    .guide-box strong{display:block;color:#171510;margin-bottom:4px}
     .msg{margin-top:12px;font-size:13px;color:var(--err);min-height:1.2em}
-    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
-    .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 6px 20px #44351b08}
+    .msg.ok{color:var(--green)}
+    .hero-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+    .hero-head h1{margin:6px 0 4px;font-size:30px;letter-spacing:-.03em}
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}
+    .kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 6px 20px #44351b08}
+    .kpi.dark{background:#171611;color:#fff;border-color:#171611}
+    .kpi.dark span{color:#c9bca4}
+    .kpi.dark small{color:#d8c496}
     .kpi span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);font-weight:700}
-    .kpi strong{display:block;font-size:28px;margin-top:8px;letter-spacing:-.02em}
+    .kpi strong{display:block;font-size:30px;margin-top:8px;letter-spacing:-.025em}
     .kpi small{display:block;margin-top:4px;color:var(--muted);font-size:12px}
-    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
+    .panel-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;margin-bottom:20px}
+    .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 8px 26px #44351b08}
+    .box-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+    .box h2{margin:0;font-size:17px}
+    .dist-bar{height:12px;border-radius:99px;background:#efe9dd;overflow:hidden;display:flex;margin:14px 0 10px}
+    .dist-seg{height:100%;transition:width .35s ease}
+    .seg-scale{background:#171611}.seg-growth{background:#c9963a}.seg-starter{background:#7e9f76}.seg-free{background:#d7cfc1}
+    .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:#5c5344}
+    .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+    .ai-result{margin-top:12px;background:#faf7ef;border:1px solid #e6d9bd;border-radius:12px;padding:14px;font-size:13px;line-height:1.55}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 14px;border-bottom:1px solid var(--line);padding-bottom:10px}
+    .tab-btn{border:1px solid transparent;background:transparent;color:var(--muted);padding:9px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+    .tab-btn.active{background:#171611;color:#fff}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
     .filters{display:flex;gap:8px;flex-wrap:wrap;flex:1}
-    .filters input{min-width:240px;flex:1;max-width:340px;padding:9px 12px;border:1px solid #d7d1c7;border-radius:8px;background:#fff}
-    .filters select{padding:9px 12px;border:1px solid #d7d1c7;border-radius:8px;background:#fff}
+    .filters input{min-width:220px;flex:1;max-width:340px;padding:9px 12px;border:1px solid #d7d1c7;border-radius:9px;background:#fff}
+    .filters select{padding:9px 12px;border:1px solid #d7d1c7;border-radius:9px;background:#fff}
     .card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 8px 28px #44351b09}
     .table-wrap{overflow-x:auto}
     table{width:100%;min-width:980px;border-collapse:collapse;text-align:left}
     th{background:#f8f6f1;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#82745e;padding:13px 14px;border-bottom:1px solid var(--line)}
     td{padding:14px;border-bottom:1px solid #f0ebe1;vertical-align:top;font-size:13px;line-height:1.45}
     tr:last-child td{border-bottom:0}
-    .pill{display:inline-block;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700}
+    tr.cust-row:hover td{background:#fcfaf5}
+    .pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}
     .pill.paid{background:#e8f5eb;color:var(--green)}
     .pill.free{background:#f2eee6;color:#726859}
     .pill.warn{background:#fdf3dc;color:#8c6318}
+    .pill.danger{background:#fbeae8;color:var(--err)}
     .pill.shopify{background:#eaf4ee;color:#1b683b}
     .pill.stripe{background:#eef1ff;color:#2f47a8}
+    dialog.drawer{border:0;border-radius:18px;padding:24px;max-width:560px;width:calc(100% - 28px);box-shadow:0 24px 80px rgba(23,21,16,.28);color:var(--ink)}
+    dialog.drawer::backdrop{background:rgba(17,16,13,.65)}
+    .drawer-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+    .drawer-stat{background:#f8f6f1;border:1px solid #ebe3d5;border-radius:10px;padding:10px 12px}
+    .drawer-stat small{display:block;font-size:11px;color:var(--muted);text-transform:uppercase}
+    .drawer-stat strong{display:block;margin-top:4px;font-size:14px}
+    .drawer-actions{border-top:1px solid #eee7da;margin-top:16px;padding-top:16px;display:grid;gap:10px}
+    .drawer-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     [hidden]{display:none!important}
-    @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:520px){.kpis{grid-template-columns:1fr}}
+    @media(max-width:960px){.kpis{grid-template-columns:repeat(2,1fr)}.panel-grid{grid-template-columns:1fr}}
+    @media(max-width:560px){.kpis,.drawer-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
   <header class="top">
     <div class="brand">
       <a href="index.html" aria-label="OPS Intelligence"><span class="logo"></span></a>
-      <span class="badge-admin">Yönetici Paneli</span>
+      <span class="badge-admin">Yönetici Kontrol Merkezi</span>
     </div>
     <div class="top-actions">
-      <a class="btn" href="app.html">← Müşteri Paneli</a>
+      <a class="btn" href="app.html">← İşletme Paneli</a>
       <button class="btn" id="btn-refresh" hidden>↻ Yenile</button>
       <button class="btn gold" id="btn-csv" hidden>Tablo İndir (.csv)</button>
       <button class="btn danger" id="btn-logout" hidden>Çıkış yap</button>
@@ -74,7 +108,7 @@
     <section class="login-card" id="admin-auth">
       <div class="eyebrow">OPS Founder Control</div>
       <h1>Yönetici Girişi</h1>
-      <p class="muted" id="admin-auth-desc">Tüm müşterileri, satın alma tarihlerini, kullanım sürelerini ve sürüm bilgilerini görmek için yetkili yönetici hesabınızla giriş yapın.</p>
+      <p class="muted">Tüm müşterileri, aylık tekrarlayan geliri (MRR), bağlı Shopify mağazalarını, sürüm bilgilerini ve hesap yönetimini buradan kontrol edin.</p>
       <form id="admin-login-form">
         <label for="adm-email">Yönetici E-posta</label>
         <input id="adm-email" type="email" required autocomplete="email" placeholder="baranbtmz@icloud.com">
@@ -84,54 +118,171 @@
       </form>
       <p class="msg" id="adm-msg" role="alert"></p>
       <button class="btn danger" id="adm-switch" style="width:100%;margin-top:8px" hidden>Farklı Hesapla Giriş Yap</button>
+      <div class="guide-box">
+        <strong>Nasıl giriş yaparım?</strong>
+        1. OPS Intelligence'a kayıt olduğunuz yönetici e-posta ve şifrenizi girin.<br>
+        2. "Bu hesap yönetici yetkisine sahip değil" hatası alırsanız, Railway → <code>ops-intelligence</code> → <b>Variables</b> altındaki <code>ADMIN_EMAILS</code> değerine kendi e-postanızı ekleyin.
+      </div>
     </section>
 
     <section id="admin-view" hidden>
-      <div class="kpis">
-        <div class="kpi"><span>Toplam Müşteri</span><strong id="k-total">—</strong><small id="k-admin-mail"></small></div>
-        <div class="kpi"><span>Ücretli Abone</span><strong id="k-paid">—</strong><small id="k-split"></small></div>
-        <div class="kpi"><span>Bağlı Shopify Mağazası</span><strong id="k-shops">—</strong><small id="k-analyses"></small></div>
-        <div class="kpi"><span>Aktif Uygulama Sürümü</span><strong id="k-ver">—</strong><small id="k-api-ver"></small></div>
-      </div>
-
-      <div class="toolbar">
-        <div class="filters">
-          <input id="f-search" type="search" placeholder="İsim, e-posta veya *.myshopify.com ara…">
-          <select id="f-channel">
-            <option value="all">Tüm Kanallar</option>
-            <option value="shopify">Shopify</option>
-            <option value="stripe">Stripe</option>
-            <option value="free">Ücretsiz</option>
-          </select>
+      <div class="hero-head">
+        <div>
+          <div class="eyebrow">Canlı Platform Özeti</div>
+          <h1>OPS Yönetici Kontrol Merkezi</h1>
+          <div class="muted" id="admin-identity"></div>
         </div>
-        <div class="muted" id="row-count"></div>
+        <div class="top-actions">
+          <a class="btn" href="https://dashboard.stripe.com" target="_blank" rel="noopener">Stripe Dashboard ↗</a>
+          <a class="btn" href="https://partners.shopify.com" target="_blank" rel="noopener">Shopify Partners ↗</a>
+        </div>
       </div>
 
-      <div class="card">
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Müşteri / Şirket</th>
-                <th>Plan & Kanal</th>
-                <th>Satın Alma & Kullanım Süresi</th>
-                <th>Sürüm Bilgisi</th>
-                <th>Bağlı Mağaza (Shopify)</th>
-                <th>Son Kullanım</th>
-              </tr>
-            </thead>
-            <tbody id="cust-rows"></tbody>
-          </table>
+      <div class="kpis">
+        <div class="kpi dark"><span>Aylık Gelir (MRR)</span><strong id="k-mrr">$0 USD</strong><small id="k-arr">Yıllık projeksiyon: $0</small></div>
+        <div class="kpi"><span>Toplam Müşteri</span><strong id="k-total">—</strong><small id="k-conv">Ücretsiz → Ücretli dönüşüm: %0</small></div>
+        <div class="kpi"><span>Ücretli Abone</span><strong id="k-paid">—</strong><small id="k-split">Shopify: 0 · Stripe: 0</small></div>
+        <div class="kpi"><span>Bağlı Shopify Mağazası</span><strong id="k-shops">—</strong><small id="k-analyses">Bu ayki analiz: 0</small></div>
+        <div class="kpi"><span>Ortalama Kullanım & Risk</span><strong id="k-tenure">—</strong><small id="k-risk">İptal / geçmiş tarihli: 0</small></div>
+        <div class="kpi"><span>Aktif Uygulama Sürümü</span><strong id="k-ver">—</strong><small id="k-api-ver">Shopify API: —</small></div>
+      </div>
+
+      <div class="panel-grid">
+        <div class="box">
+          <div class="box-head">
+            <h2>Paket & Kanal Dağılımı</h2>
+            <span class="pill free" id="k-dist-total">0 hesap</span>
+          </div>
+          <div class="muted">Müşterilerin abonelik katmanlarına göre anlık dağılımı.</div>
+          <div class="dist-bar" id="dist-bar"></div>
+          <div class="legend" id="dist-legend"></div>
+        </div>
+
+        <div class="box">
+          <div class="box-head">
+            <h2>✦ AI Kurucu & Büyüme Brifingi</h2>
+            <button class="btn gold" id="btn-ai-brief" type="button">✦ Analiz Oluştur</button>
+          </div>
+          <div class="muted">Platformdaki gerçek abone sayısı, MRR ve iptal risklerine göre yapay zekâ değerlendirmesi alın.</div>
+          <div id="ai-brief-out"></div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="customers">Müşteriler & Abonelikler</button>
+        <button class="tab-btn" data-tab="stores">Bağlı Mağazalar & API Sürümleri</button>
+        <button class="tab-btn" data-tab="revenue">Gelir Dökümü & İptal Riski</button>
+      </div>
+
+      <div id="tab-customers">
+        <div class="toolbar">
+          <div class="filters">
+            <input id="f-search" type="search" placeholder="İsim, e-posta veya *.myshopify.com ara…">
+            <select id="f-plan">
+              <option value="all">Tüm Planlar</option>
+              <option value="scale">Scale ($99)</option>
+              <option value="growth">Growth ($49)</option>
+              <option value="starter">Starter ($19)</option>
+              <option value="free">Ücretsiz Standart</option>
+            </select>
+            <select id="f-channel">
+              <option value="all">Tüm Kanallar</option>
+              <option value="shopify">Shopify</option>
+              <option value="stripe">Stripe</option>
+              <option value="free">Ücretsiz</option>
+            </select>
+          </div>
+          <div class="muted" id="row-count"></div>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Müşteri / Şirket</th>
+                  <th>Plan & Kanal</th>
+                  <th>Satın Alma & Kullanım</th>
+                  <th>Sürüm</th>
+                  <th>Shopify Mağaza</th>
+                  <th>Kullanım & İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="cust-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-stores" hidden>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mağaza Adresi (.myshopify.com)</th>
+                  <th>Sahip / Hesap</th>
+                  <th>Durum & Sağlayıcı</th>
+                  <th>Shopify Planı</th>
+                  <th>API Sürümü</th>
+                  <th>Bağlantı / Güncelleme</th>
+                </tr>
+              </thead>
+              <tbody id="store-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-revenue" hidden>
+        <div class="panel-grid">
+          <div class="box">
+            <h2>Planlara Göre Gelir (MRR)</h2>
+            <div id="rev-tiers" style="margin-top:12px;display:grid;gap:10px"></div>
+          </div>
+          <div class="box">
+            <h2>İptal / Ödeme Riski Taşıyan Hesaplar</h2>
+            <div id="rev-risks" style="margin-top:12px"></div>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
+  <dialog class="drawer" id="cust-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
+      <div>
+        <div class="eyebrow">Müşteri Detayı & Yönetim</div>
+        <h2 id="dr-name" style="margin:4px 0 2px">—</h2>
+        <div class="muted" id="dr-email">—</div>
+      </div>
+      <button class="btn" id="dr-close" type="button">✕</button>
+    </div>
+    <div class="drawer-grid" id="dr-stats"></div>
+    <div id="dr-stores"></div>
+    <div class="drawer-actions">
+      <strong style="font-size:13px">Kurucu İşlemleri</strong>
+      <div class="drawer-row">
+        <select id="dr-plan-sel" style="padding:8px 10px;border:1px solid #d7d1c7;border-radius:8px;background:#fff">
+          <option value="free">Standart (Ücretsiz)</option>
+          <option value="starter">Starter ($19)</option>
+          <option value="growth">Growth ($49)</option>
+          <option value="scale">Scale ($99)</option>
+        </select>
+        <button class="btn dark" id="dr-save-plan" type="button">Planı Güncelle</button>
+        <button class="btn" id="dr-reset-quota" type="button">Analiz Kotasını Sıfırla</button>
+        <button class="btn danger" id="dr-toggle-active" type="button">Pasife Al / Aç</button>
+      </div>
+      <div class="msg" id="dr-msg"></div>
+    </div>
+  </dialog>
+
   <script>
     const API = 'https://ops-intelligence-production.up.railway.app';
     const sessionKey = 'ops_account_session', localKey = 'ops_token';
+    const PLAN_PRICES = { free: 0, starter: 19, growth: 49, scale: 99, pro: 79 };
     let token = sessionStorage.getItem(sessionKey) || localStorage.getItem(localKey) || '';
-    let customers = [];
+    let customers = [], latestSummary = {}, selectedCustomer = null;
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fmtDate = iso => {
@@ -143,8 +294,7 @@
       if (days === null || days === undefined) return '—';
       if (days < 1) return 'Bugün (0 gün)';
       if (days < 30) return `${days} gün`;
-      const months = Math.floor(days / 30);
-      const rem = days % 30;
+      const months = Math.floor(days / 30), rem = days % 30;
       return rem ? `${months} ay ${rem} gün (${days}g)` : `${months} ay (${days}g)`;
     };
 
@@ -158,6 +308,25 @@
       document.getElementById('adm-switch').hidden = !showSwitchBtn;
     }
 
+    function computeLocalMetrics(list, s) {
+      const counts = { free: 0, starter: 0, growth: 0, scale: 0 };
+      let mrr = 0, riskCount = 0, tenSum = 0, tenN = 0;
+      for (const c of list) {
+        const p = (c.plan || 'free').toLowerCase();
+        counts[counts[p] !== undefined ? p : 'free'] += 1;
+        mrr += Number(c.plan_price_usd ?? PLAN_PRICES[p] ?? 0);
+        if (c.cancel_at_period_end || ['canceling','past_due','canceled'].includes(c.billing_status)) riskCount += 1;
+        if (typeof c.tenure_days === 'number') { tenSum += c.tenure_days; tenN += 1; }
+      }
+      return {
+        mrr: s.mrr_usd ?? mrr,
+        arr: s.arr_usd ?? (mrr * 12),
+        counts: s.plan_breakdown || counts,
+        riskCount: s.canceling_count ?? riskCount,
+        avgTenure: s.avg_tenure_days ?? (tenN ? Math.round(tenSum / tenN) : 0)
+      };
+    }
+
     function showDashboard(data) {
       document.getElementById('admin-auth').hidden = true;
       document.getElementById('admin-view').hidden = false;
@@ -166,24 +335,54 @@
       document.getElementById('btn-logout').hidden = false;
 
       const s = data.summary || {};
-      document.getElementById('k-total').textContent = s.total_customers ?? 0;
-      document.getElementById('k-admin-mail').textContent = `Yetkili: ${data.admin || ''}`;
-      document.getElementById('k-paid').textContent = s.paid_customers ?? 0;
+      latestSummary = s;
+      customers = Array.isArray(data.customers) ? data.customers : [];
+      const m = computeLocalMetrics(customers, s);
+      const total = s.total_customers ?? customers.length;
+      const paid = s.paid_customers ?? 0;
+      const conv = total > 0 ? Math.round((paid / total) * 100) : 0;
+
+      document.getElementById('admin-identity').textContent = `Yetkili Kurucu: ${data.admin || ''} · Son güncelleme: ${new Date().toLocaleTimeString('tr-TR')}`;
+      document.getElementById('k-mrr').textContent = `$${m.mrr.toLocaleString('en-US')} USD`;
+      document.getElementById('k-arr').textContent = `Yıllık projeksiyon (ARR): $${m.arr.toLocaleString('en-US')}`;
+      document.getElementById('k-total').textContent = total;
+      document.getElementById('k-conv').textContent = `Ücretsiz → Ücretli dönüşüm: %${conv}`;
+      document.getElementById('k-paid').textContent = paid;
       document.getElementById('k-split').textContent = `Shopify: ${s.shopify_paid ?? 0} · Stripe: ${s.stripe_paid ?? 0}`;
       document.getElementById('k-shops').textContent = s.connected_shops ?? 0;
       document.getElementById('k-analyses').textContent = `Bu ayki analiz: ${s.total_analyses_this_month ?? 0}`;
+      document.getElementById('k-tenure').textContent = `${m.avgTenure} gün ort.`;
+      document.getElementById('k-risk').textContent = `İptal / geçmiş tarihli: ${m.riskCount}`;
       document.getElementById('k-ver').textContent = s.current_app_version || '2026.12';
-      document.getElementById('k-api-ver').textContent = `Shopify sürümü: ${s.shopify_api_version || '2026-01'}`;
+      document.getElementById('k-api-ver').textContent = `Shopify API: ${s.shopify_api_version || '2026-01'}`;
 
-      customers = Array.isArray(data.customers) ? data.customers : [];
-      renderTable();
+      const denom = Math.max(1, total);
+      document.getElementById('k-dist-total').textContent = `${total} hesap`;
+      document.getElementById('dist-bar').innerHTML = [
+        ['seg-scale', m.counts.scale || 0],
+        ['seg-growth', m.counts.growth || 0],
+        ['seg-starter', m.counts.starter || 0],
+        ['seg-free', m.counts.free || 0]
+      ].map(([cls, n]) => `<div class="dist-seg ${cls}" style="width:${(n / denom) * 100}%"></div>`).join('');
+      document.getElementById('dist-legend').innerHTML = `
+        <span><i style="background:#171611"></i>Scale: <b>${m.counts.scale || 0}</b></span>
+        <span><i style="background:#c9963a"></i>Growth: <b>${m.counts.growth || 0}</b></span>
+        <span><i style="background:#7e9f76"></i>Starter: <b>${m.counts.starter || 0}</b></span>
+        <span><i style="background:#d7cfc1"></i>Ücretsiz: <b>${m.counts.free || 0}</b></span>
+      `;
+
+      renderCustomersTable();
+      renderStoresTable();
+      renderRevenueTab(m);
     }
 
-    function renderTable() {
+    function renderCustomersTable() {
       const q = (document.getElementById('f-search').value || '').trim().toLowerCase();
       const ch = document.getElementById('f-channel').value;
+      const pl = document.getElementById('f-plan').value;
       const filtered = customers.filter(c => {
         if (ch !== 'all' && c.billing_channel !== ch) return false;
+        if (pl !== 'all' && (c.plan || 'free').toLowerCase() !== pl) return false;
         if (!q) return true;
         const storesText = (c.stores || []).map(s => s.domain || '').join(' ').toLowerCase();
         return (c.name || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q) || storesText.includes(q);
@@ -196,7 +395,7 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(c => {
+      tbody.innerHTML = filtered.map((c, idx) => {
         const planClass = c.plan && c.plan !== 'free' ? (c.cancel_at_period_end ? 'warn' : 'paid') : 'free';
         const chLabel = c.billing_channel === 'shopify' ? '<span class="pill shopify">Shopify</span>'
           : c.billing_channel === 'stripe' ? '<span class="pill stripe">Stripe</span>'
@@ -205,20 +404,115 @@
           ? c.stores.map(s => `<div><strong>${esc(s.domain)}</strong><div class="muted">${esc(s.status || '')}${s.billing_plan ? ' · ' + esc(s.billing_plan) : ''}</div></div>`).join('')
           : '<span class="muted">Mağaza yok</span>';
         const purchaseLine = c.purchased_at
-          ? `<strong>Satın alma:</strong> ${fmtDate(c.purchased_at)}<div class="muted">Abonelik süresi: ${fmtDuration(c.subscription_age_days)}</div>`
+          ? `<strong>Satın alma:</strong> ${fmtDate(c.purchased_at)}<div class="muted">Abonelik: ${fmtDuration(c.subscription_age_days)}</div>`
           : `<span class="muted">Ücretli satın alma yok</span>`;
         const regLine = `<div class="muted">Kayıt: ${fmtDate(c.created_at)} (${fmtDuration(c.tenure_days)})</div>`;
         const renewLine = c.current_period_end ? `<div class="muted">${c.cancel_at_period_end ? 'Bitiş' : 'Yenileme'}: ${fmtDate(c.current_period_end)}</div>` : '';
 
-        return `<tr>
-          <td><strong>${esc(c.name || '—')}</strong><div class="muted">${esc(c.email)}</div><div>${c.is_active ? '' : '<span class="pill warn">Pasif</span>'}</div></td>
+        return `<tr class="cust-row">
+          <td><strong>${esc(c.name || '—')}</strong><div class="muted">${esc(c.email)}</div><div>${c.is_active ? '' : '<span class="pill danger">Pasif</span>'}</div></td>
           <td><span class="pill ${planClass}">${esc((c.plan || 'free').toUpperCase())}</span> ${chLabel}<div class="muted" style="margin-top:4px">${esc(c.billing_status || '')}</div>${renewLine}</td>
           <td>${purchaseLine}${regLine}</td>
           <td><strong>${esc(c.version_label || '—')}</strong></td>
           <td>${storeHtml}</td>
-          <td><strong>${esc(c.analyses_this_month ?? 0)} analiz</strong><div class="muted">Son: ${fmtDate(c.last_analysis)}</div></td>
+          <td><strong>${esc(c.analyses_this_month ?? 0)} analiz</strong><div class="muted">Son: ${fmtDate(c.last_analysis)}</div><button class="btn" style="margin-top:8px;padding:5px 10px;font-size:12px" data-open-cust="${esc(c.email)}">Detay & Yönet</button></td>
         </tr>`;
       }).join('');
+
+      tbody.querySelectorAll('[data-open-cust]').forEach(btn => {
+        btn.onclick = () => {
+          const found = customers.find(x => x.email === btn.dataset.openCust);
+          if (found) openDrawer(found);
+        };
+      });
+    }
+
+    function renderStoresTable() {
+      const stores = [];
+      for (const c of customers) {
+        for (const s of (c.stores || [])) {
+          stores.push({ ownerName: c.name || '—', ownerEmail: c.email, ...s });
+        }
+      }
+      const tbody = document.getElementById('store-rows');
+      if (!stores.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Henüz bağlı Shopify mağazası yok.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = stores.map(s => `
+        <tr>
+          <td><strong>${esc(s.domain || '—')}</strong></td>
+          <td><strong>${esc(s.ownerName)}</strong><div class="muted">${esc(s.ownerEmail)}</div></td>
+          <td><span class="pill ${s.status === 'connected' ? 'shopify' : 'free'}">${esc(s.status || '—')}</span> <span class="muted">${esc(s.billing_provider || '—')}</span></td>
+          <td>${esc((s.billing_plan || 'free').toUpperCase())} (${esc(s.billing_status || '—')})</td>
+          <td><strong>${esc(s.api_version || '—')}</strong></td>
+          <td>${fmtDate(s.connected_at || s.billing_updated_at)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderRevenueTab(m) {
+      const tiers = [
+        ['Scale', 99, m.counts.scale || 0],
+        ['Growth', 49, m.counts.growth || 0],
+        ['Starter', 19, m.counts.starter || 0],
+        ['Ücretsiz Standart', 0, m.counts.free || 0]
+      ];
+      document.getElementById('rev-tiers').innerHTML = tiers.map(([name, price, cnt]) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #eee7da;border-radius:10px;background:#faf8f4">
+          <div><strong>${name}</strong> <span class="muted">($${price}/ay × ${cnt})</span></div>
+          <strong>$${(price * cnt).toLocaleString('en-US')} USD</strong>
+        </div>
+      `).join('');
+
+      const risks = customers.filter(c => c.cancel_at_period_end || ['canceling','past_due','canceled'].includes(c.billing_status));
+      document.getElementById('rev-risks').innerHTML = risks.length
+        ? risks.map(r => `<div style="padding:10px 12px;border:1px solid #eed6d2;background:#fdf7f6;border-radius:10px;margin-bottom:8px"><strong>${esc(r.name || r.email)}</strong> (${esc((r.plan||'').toUpperCase())})<div class="muted">${esc(r.email)} · ${esc(r.billing_status || 'iptal bekliyor')} ${r.current_period_end ? '· Bitiş: ' + fmtDate(r.current_period_end) : ''}</div></div>`).join('')
+        : '<div class="muted">Şu anda iptal veya ödeme riski görünen abone yok.</div>';
+    }
+
+    function openDrawer(c) {
+      selectedCustomer = c;
+      document.getElementById('dr-name').textContent = c.name || 'İsimsiz Kullanıcı';
+      document.getElementById('dr-email').textContent = c.email;
+      document.getElementById('dr-msg').textContent = '';
+      document.getElementById('dr-msg').className = 'msg';
+      document.getElementById('dr-plan-sel').value = ['free','starter','growth','scale'].includes(c.plan) ? c.plan : 'free';
+      document.getElementById('dr-toggle-active').textContent = c.is_active ? 'Hesabı Pasife Al' : 'Hesabı Aktifleştir';
+      document.getElementById('dr-stats').innerHTML = `
+        <div class="drawer-stat"><small>Aktif Plan / Kanal</small><strong>${esc((c.plan||'free').toUpperCase())} (${esc(c.billing_channel||'free')})</strong></div>
+        <div class="drawer-stat"><small>Durum</small><strong>${esc(c.billing_status||'—')} ${c.cancel_at_period_end ? '· İptal planlı' : ''}</strong></div>
+        <div class="drawer-stat"><small>Kayıt / Kıdem</small><strong>${fmtDate(c.created_at)} (${fmtDuration(c.tenure_days)})</strong></div>
+        <div class="drawer-stat"><small>Satın Alma / Kullanım</small><strong>${c.purchased_at ? fmtDate(c.purchased_at) : 'Yok'} (${c.analyses_this_month ?? 0} analiz)</strong></div>
+      `;
+      document.getElementById('dr-stores').innerHTML = (c.stores || []).length
+        ? `<div class="muted" style="font-size:12px"><b>Bağlı Mağazalar:</b> ${(c.stores || []).map(s => `${esc(s.domain)} (${esc(s.status)})`).join(', ')}</div>`
+        : `<div class="muted" style="font-size:12px">Bağlı Shopify mağazası yok.</div>`;
+      document.getElementById('cust-drawer').showModal();
+    }
+
+    async function manageSelected(payload) {
+      if (!selectedCustomer) return;
+      const msgEl = document.getElementById('dr-msg');
+      msgEl.className = 'msg';
+      msgEl.textContent = 'Güncelleniyor…';
+      try {
+        const res = await fetch(API + '/admin/customers/manage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ email: selectedCustomer.email, ...payload })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(res.status === 404 ? 'Backend güncellemesi için GitHub Desktop üzerinden Push origin yapın.' : (d.detail || 'İşlem başarısız.'));
+        msgEl.className = 'msg ok';
+        msgEl.textContent = 'Müşteri kaydı güncellendi ✓';
+        await loadAdminData();
+        const refreshed = customers.find(x => x.email === selectedCustomer.email);
+        if (refreshed) openDrawer(refreshed);
+      } catch (err) {
+        msgEl.className = 'msg';
+        msgEl.textContent = err.message;
+      }
     }
 
     async function loadAdminData() {
@@ -230,14 +524,12 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) {
-          token = '';
-          sessionStorage.removeItem(sessionKey);
-          localStorage.removeItem(localKey);
+          token = ''; sessionStorage.removeItem(sessionKey); localStorage.removeItem(localKey);
           showAuth('Oturum süresi doldu, lütfen yeniden giriş yapın.', false);
           return;
         }
         if (res.status === 403) {
-          showAuth('Bu hesap yönetici yetkisine sahip değil. Lütfen yetkili kurucu hesabınızla giriş yapın.', true);
+          showAuth('Bu hesap yönetici yetkisine sahip değil. Yetkili kurucu hesabınızla giriş yapın veya Railway ADMIN_EMAILS değişkenine e-postanızı ekleyin.', true);
           return;
         }
         if (!res.ok) throw new Error(data.detail || 'Veriler alınamadı.');
@@ -248,45 +540,78 @@
     }
 
     function logoutAdmin() {
-      token = '';
-      sessionStorage.removeItem(sessionKey);
-      localStorage.removeItem(localKey);
+      token = ''; sessionStorage.removeItem(sessionKey); localStorage.removeItem(localKey);
       showAuth('', false);
     }
 
     document.getElementById('admin-login-form').onsubmit = async e => {
       e.preventDefault();
-      const btn = document.getElementById('adm-submit');
-      const msg = document.getElementById('adm-msg');
-      msg.textContent = '';
-      btn.disabled = true;
+      const btn = document.getElementById('adm-submit'), msg = document.getElementById('adm-msg');
+      msg.textContent = ''; btn.disabled = true;
       try {
         const email = document.getElementById('adm-email').value.trim();
         const password = document.getElementById('adm-pass').value;
         const r = await fetch(API + '/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.token) throw new Error(d.detail || 'E-posta veya şifre hatalı.');
-        token = d.token;
-        sessionStorage.setItem(sessionKey, token);
-        localStorage.setItem(localKey, token);
+        token = d.token; sessionStorage.setItem(sessionKey, token); localStorage.setItem(localKey, token);
         document.getElementById('adm-pass').value = '';
         await loadAdminData();
+      } catch (err) { msg.textContent = err.message; }
+      finally { btn.disabled = false; }
+    };
+
+    document.getElementById('btn-ai-brief').onclick = async () => {
+      const btn = document.getElementById('btn-ai-brief'), out = document.getElementById('ai-brief-out');
+      btn.disabled = true; btn.textContent = 'Analiz ediliyor…';
+      try {
+        const res = await fetch(API + '/admin/ai-brief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ summary: { ...latestSummary, customer_count: customers.length } })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.result) throw new Error(res.status === 404 ? 'AI Yönetici Brifingi için GitHub Desktop üzerinden Push origin yapın.' : (d.detail || 'Brifing alınamadı.'));
+        const r = d.result;
+        out.innerHTML = `
+          <div class="ai-result">
+            <strong>${esc(r.headline || '')}</strong>
+            <p style="margin:6px 0">${esc(r.mrr_note || '')}</p>
+            ${Array.isArray(r.opportunities) ? `<b>Fırsatlar</b><ul style="margin:4px 0 8px;padding-left:18px">${r.opportunities.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            ${Array.isArray(r.churn_watch) ? `<b>Risk Takibi</b><ul style="margin:4px 0 0;padding-left:18px">${r.churn_watch.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          </div>
+        `;
       } catch (err) {
-        msg.textContent = err.message;
+        out.innerHTML = `<div class="ai-result" style="color:var(--err)">${esc(err.message)}</div>`;
       } finally {
-        btn.disabled = false;
+        btn.disabled = false; btn.textContent = '✦ Analiz Oluştur';
       }
     };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        const t = btn.dataset.tab;
+        document.getElementById('tab-customers').hidden = t !== 'customers';
+        document.getElementById('tab-stores').hidden = t !== 'stores';
+        document.getElementById('tab-revenue').hidden = t !== 'revenue';
+      };
+    });
+
+    document.getElementById('dr-close').onclick = () => document.getElementById('cust-drawer').close();
+    document.getElementById('dr-save-plan').onclick = () => manageSelected({ plan: document.getElementById('dr-plan-sel').value });
+    document.getElementById('dr-reset-quota').onclick = () => manageSelected({ reset_analyses: true });
+    document.getElementById('dr-toggle-active').onclick = () => manageSelected({ is_active: !selectedCustomer?.is_active });
 
     document.getElementById('btn-refresh').onclick = loadAdminData;
     document.getElementById('btn-logout').onclick = logoutAdmin;
     document.getElementById('adm-switch').onclick = logoutAdmin;
-    document.getElementById('f-search').oninput = renderTable;
-    document.getElementById('f-channel').onchange = renderTable;
+    document.getElementById('f-search').oninput = renderCustomersTable;
+    document.getElementById('f-channel').onchange = renderCustomersTable;
+    document.getElementById('f-plan').onchange = renderCustomersTable;
     document.getElementById('btn-csv').onclick = () => {
       const headers = ['Ad', 'Email', 'Plan', 'Kanal', 'Durum', 'SatinAlma', 'AbonelikGun', 'KayitTarihi', 'KullanimGun', 'Surum', 'Magaza', 'AnalizSayisi', 'SonAnaliz'];
       const rows = customers.map(c => [

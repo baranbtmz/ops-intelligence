@@ -3887,6 +3887,24 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         })
 
     customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
+    plan_breakdown = {"free": 0, "starter": 0, "growth": 0, "scale": 0}
+    mrr_usd = 0
+    canceling_count = 0
+    tenure_values = []
+    for c in customers:
+        p = c.get("plan") or "free"
+        plan_breakdown[p if p in plan_breakdown else "free"] += 1
+        if p in PAID_PLANS and not c.get("cancel_at_period_end"):
+            mrr_usd += int(PLANS.get(p, {}).get("price", 0))
+        elif p in PAID_PLANS:
+            mrr_usd += int(PLANS.get(p, {}).get("price", 0))
+        if c.get("cancel_at_period_end") or c.get("billing_status") in ("canceling", "past_due", "canceled"):
+            canceling_count += 1
+        if isinstance(c.get("tenure_days"), (int, float)):
+            tenure_values.append(c["tenure_days"])
+        c["plan_price_usd"] = int(PLANS.get(p, {}).get("price", 0))
+    avg_tenure = round(sum(tenure_values) / len(tenure_values), 1) if tenure_values else 0
+
     return {
         "admin": admin_payload["sub"],
         "summary": {
@@ -3896,11 +3914,90 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_paid": shopify_paid,
             "connected_shops": connected_shops,
             "total_analyses_this_month": total_analyses,
+            "mrr_usd": mrr_usd,
+            "arr_usd": mrr_usd * 12,
+            "canceling_count": canceling_count,
+            "avg_tenure_days": avg_tenure,
+            "plan_breakdown": plan_breakdown,
             "current_app_version": APP_RELEASE_VERSION,
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
         "customers": customers,
     }
+
+
+class AdminManageCustomerRequest(BaseModel):
+    email: str
+    plan: Optional[str] = None
+    is_active: Optional[bool] = None
+    reset_analyses: Optional[bool] = False
+
+
+@app.post("/admin/customers/manage")
+async def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: dict = Depends(require_admin)):
+    target_email = (req.email or "").lower().strip()
+    if not target_email:
+        raise HTTPException(status_code=400, detail="Customer email is required.")
+
+    updates: Dict[str, Any] = {}
+    if req.plan is not None:
+        normalized = normalize_plan_key(req.plan)
+        if normalized not in ("free", "starter", "growth", "scale"):
+            raise HTTPException(status_code=400, detail="Unsupported plan.")
+        updates["plan"] = normalized
+    if req.is_active is not None:
+        updates["is_active"] = bool(req.is_active)
+    if req.reset_analyses:
+        updates["analyses_this_month"] = 0
+
+    if not updates:
+        raise HTTPException(status_code=400, detail="No updates provided.")
+
+    db = get_supabase()
+    res = db.table("users").select("email").eq("email", target_email).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+    db.table("users").update(updates).eq("email", target_email).execute()
+    return {"success": True, "email": target_email, "updates": updates, "updated_by": admin_payload["sub"]}
+
+
+class AdminAIBriefRequest(BaseModel):
+    summary: Dict[str, Any]
+
+
+@app.post("/admin/ai-brief")
+async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends(require_admin)):
+    api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
+
+    safe_summary = make_json_safe(req.summary or {})
+    prompt = (
+        "You are an executive SaaS & Shopify app growth advisor writing in Turkish for the OPS Intelligence founder. "
+        "Analyze these aggregate platform KPIs and return JSON ONLY: "
+        "{headline: str, mrr_note: str, opportunities: [str, str, str], churn_watch: [str, str]}."
+    )
+
+    def _run() -> dict:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, timeout=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "30")), max_retries=1)
+        resp = client.chat.completions.create(
+            model=os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini"),
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(safe_summary, ensure_ascii=False)[:3000]},
+            ],
+            max_tokens=450,
+            temperature=0.35,
+        )
+        return json.loads((resp.choices[0].message.content or "{}").strip())
+
+    try:
+        result = await run_in_threadpool(_run)
+        return {"success": True, "result": result, "requested_by": admin_payload["sub"]}
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI kurucu brifingi şu anda oluşturulamadı.")
 
 
 # ─────────────────────────────────────────────

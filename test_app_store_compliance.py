@@ -554,6 +554,63 @@ def test_expanded_plans_and_new_workspace_ai_modes(monkeypatch):
     assert len(called_modes) == 7
 
 
+def test_admin_manage_customer_and_enriched_summary(monkeypatch):
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@example.com")
+
+    updates_made = []
+    users_rows = [
+        {"id": 1, "email": "c1@example.com", "name": "C1", "plan": "growth", "created_at": "2026-11-01T00:00:00Z", "stores": [], "analyses_this_month": 9, "is_active": True}
+    ]
+
+    class _FakeTable:
+        def __init__(self):
+            self._upd = None
+
+        def select(self, *_args):
+            return self
+
+        def eq(self, *_args):
+            return self
+
+        def update(self, payload):
+            self._upd = payload
+            updates_made.append(payload)
+            return self
+
+        def execute(self):
+            return type("Resp", (), {"data": users_rows})()
+
+    class _FakeDB:
+        def table(self, name):
+            assert name == "users"
+            return _FakeTable()
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    monkeypatch.setattr(main, "_fetch_stripe_subscriptions_by_email", lambda: {})
+
+    client = TestClient(main.app)
+    adm_tok = main.create_token("founder@example.com", "scale")
+    usr_tok = main.create_token("c1@example.com", "growth")
+
+    res_summary = client.get("/admin/customers", headers={"Authorization": f"Bearer {adm_tok}"})
+    assert res_summary.status_code == 200
+    s = res_summary.json()["summary"]
+    assert s["mrr_usd"] == 49
+    assert s["plan_breakdown"]["growth"] == 1
+
+    denied = client.post("/admin/customers/manage", headers={"Authorization": f"Bearer {usr_tok}"}, json={"email": "c1@example.com", "plan": "scale"})
+    assert denied.status_code == 403
+
+    ok = client.post(
+        "/admin/customers/manage",
+        headers={"Authorization": f"Bearer {adm_tok}"},
+        json={"email": "c1@example.com", "plan": "scale", "reset_analyses": True, "is_active": False},
+    )
+    assert ok.status_code == 200
+    assert updates_made[-1] == {"plan": "scale", "is_active": False, "analyses_this_month": 0}
+
+
 def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
     store = {"platform": "shopify", "domain": "legacy.myshopify.com", "access_token": "shpat_legacy_valid", "status": "connected"}
     monkeypatch.setattr(main, "get_supabase", lambda: _db_with_user({"email": "owner@example.com", "plan": "growth", "stores": [store]}))
