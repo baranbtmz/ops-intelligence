@@ -2860,6 +2860,7 @@ def has_active_stripe_subscription(stripe_module, email: str) -> bool:
                 return True
     except Exception as exc:
         print(f"Stripe duplicate subscription check warning: {exc.__class__.__name__}")
+        raise HTTPException(status_code=503, detail="Subscription status is temporarily unavailable. Please retry.")
     return False
 
 
@@ -2916,16 +2917,16 @@ async def stripe_webhook(request: Request):
     stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
     webhook_secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Stripe webhook verification is not configured.")
+
     body = await request.body()
     sig = request.headers.get("stripe-signature", "")
 
     try:
-        if webhook_secret:
-            event = stripe.Webhook.construct_event(body, sig, webhook_secret)
-        else:
-            event = stripe.Event.construct_from(body, stripe.api_key)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        event = stripe.Webhook.construct_event(body, sig, webhook_secret)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid Stripe webhook signature.")
 
     if event["type"] == "checkout.session.completed":
         session = event["data"]["object"]
