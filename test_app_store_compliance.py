@@ -310,3 +310,61 @@ def test_forgot_and_reset_password_flow_single_use(monkeypatch):
     new_login = client.post("/auth/login", json={"email": "owner@example.com", "password": "newpassword2"})
     assert new_login.status_code == 200
     assert new_login.json()["token"]
+
+
+def test_public_fx_endpoint_normalizes_and_caches(monkeypatch):
+    monkeypatch.setattr(main, "_FX_CACHE", {"data": None, "fetched_at": 0.0})
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {"base": "EUR", "date": "2026-12-12", "rates": {"USD": 1.08, "TRY": 38.5}}
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            return _FakeResp()
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", _FakeAsyncClient)
+    client = TestClient(main.app)
+    res = client.get("/api/fx")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["date"] == "2026-12-12"
+    assert body["rates"]["USD"] == 1.08
+    assert body["rates"]["TRY"] == 38.5
+
+
+def test_public_chat_endpoint_returns_answer(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    captured = {}
+
+    class _FakeChoice:
+        message = type("Msg", (), {"content": "Starter plan is $19/month."})()
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return type("Resp", (), {"choices": [_FakeChoice()]})()
+
+    class _FakeOpenAI:
+        def __init__(self, **kwargs):
+            self.chat = type("Chat", (), {"completions": _FakeCompletions()})()
+
+    import openai
+    monkeypatch.setattr(openai, "OpenAI", _FakeOpenAI)
+
+    client = TestClient(main.app)
+    res = client.post("/api/chat", json={"messages": [{"role": "user", "content": "What plans exist?"}], "language": "en"})
+    assert res.status_code == 200
+    assert res.json()["answer"] == "Starter plan is $19/month."
+    assert any(m["content"] == "What plans exist?" for m in captured["messages"])

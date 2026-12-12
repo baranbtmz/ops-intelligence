@@ -3210,6 +3210,109 @@ async def update_plan(plan: str, payload: dict = Depends(verify_token)):
     return {"success": True, "token": new_token, "plan": plan}
 
 
+class PublicChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class PublicChatRequest(BaseModel):
+    messages: List[PublicChatMessage]
+    language: Optional[str] = "tr"
+
+
+_FX_CACHE: Dict[str, Any] = {"data": None, "fetched_at": 0.0}
+_FX_TTL_SECONDS = 3600
+
+
+@app.get("/api/fx")
+async def get_public_fx_rates():
+    now = time.time()
+    cached = _FX_CACHE.get("data")
+    if cached and (now - _FX_CACHE.get("fetched_at", 0.0)) < _FX_TTL_SECONDS:
+        return cached
+
+    urls = (
+        "https://api.frankfurter.app/latest?from=EUR&to=USD,TRY",
+        "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD,TRY",
+    )
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        for url in urls:
+            try:
+                res = await client.get(url)
+                if res.status_code != 200:
+                    continue
+                payload = res.json()
+                rates = payload.get("rates") or {}
+                usd = float(rates.get("USD") or 0)
+                try_rate = float(rates.get("TRY") or 0)
+                day = payload.get("date")
+                if usd > 0 and try_rate > 0 and day:
+                    normalized = {"base": "EUR", "date": day, "rates": {"USD": usd, "TRY": try_rate}}
+                    _FX_CACHE["data"] = normalized
+                    _FX_CACHE["fetched_at"] = now
+                    return normalized
+            except Exception:
+                continue
+
+    if cached:
+        return cached
+    raise HTTPException(status_code=503, detail="Exchange rates are temporarily unavailable.")
+
+
+@app.post("/api/chat")
+async def public_assistant_chat(req: PublicChatRequest):
+    api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Assistant is not configured.")
+
+    lang_code = (req.language or "tr").lower()
+    lang_map = {
+        "tr": "Türkçe yanıt ver.",
+        "en": "Respond in English.",
+        "de": "Antworte auf Deutsch.",
+    }
+    lang_instruction = lang_map.get(lang_code, lang_map["tr"])
+    system_prompt = (
+        "You are OPS Assistant for OPS Intelligence, an ecommerce operations & profitability platform. "
+        "Keep answers concise, honest, and helpful (2-4 sentences). "
+        "Plans are billed monthly in USD via Stripe (Starter $19/mo, Growth $49/mo, Scale $99/mo), "
+        "and Shopify store integrations use Shopify Billing when accessed from Shopify Admin. "
+        "Never fabricate live store numbers or claim unverified store access. "
+        + lang_instruction
+    )
+
+    cleaned: List[Dict[str, str]] = []
+    for item in (req.messages or [])[-8:]:
+        role = "assistant" if item.role == "assistant" else "user"
+        text = (item.content or "").strip()[:1200]
+        if text:
+            cleaned.append({"role": role, "content": text})
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+
+    def _call_openai() -> str:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, timeout=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "30")), max_retries=1)
+        model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": system_prompt}, *cleaned],
+            max_tokens=320,
+            temperature=0.5,
+        )
+        return (resp.choices[0].message.content or "").strip()
+
+    try:
+        answer = await run_in_threadpool(_call_openai)
+        if not answer:
+            raise HTTPException(status_code=502, detail="Empty assistant response.")
+        return {"answer": answer}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unable to reach assistant right now.")
+
+
 # ─────────────────────────────────────────────
 # SAĞLIK KONTROLÜ
 # ─────────────────────────────────────────────
