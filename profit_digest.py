@@ -1,0 +1,587 @@
+"""
+OPS Intelligence — SKU Profitability (COGS), Multi-Channel Ads (Google & TikTok),
+Customer LTV / Cohort Engine, and Daily Net Profit & ROAS Digest.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+import math
+import pandas as pd
+import requests as req_lib
+from fastapi import HTTPException
+
+
+DEFAULT_PROFIT_CONFIG = {
+    "default_cogs_pct": 35.0,
+    "shipping_per_order": 0.0,
+    "gateway_fee_pct": 2.9,
+    "gateway_fee_fixed": 0.30,
+    "currency": "USD",
+}
+
+
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    try:
+        num = float(val)
+        return num if math.isfinite(num) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def extract_store_profit_defaults(sku_configs: List[Dict[str, Any]]) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    defaults = dict(DEFAULT_PROFIT_CONFIG)
+    sku_map: Dict[str, Dict[str, Any]] = {}
+    for row in sku_configs or []:
+        key = str(row.get("sku_key") or "").strip()
+        if not key:
+            continue
+        if key == "__STORE_DEFAULTS__":
+            defaults["default_cogs_pct"] = max(0.0, min(100.0, _safe_float(row.get("default_cogs_pct"), 35.0)))
+            defaults["shipping_per_order"] = max(0.0, _safe_float(row.get("shipping_per_order"), 0.0))
+            defaults["gateway_fee_pct"] = max(0.0, min(30.0, _safe_float(row.get("gateway_fee_pct"), 2.9)))
+            defaults["gateway_fee_fixed"] = max(0.0, _safe_float(row.get("gateway_fee_fixed"), 0.30))
+            cur = str(row.get("currency") or "USD").strip().upper()[:6]
+            if cur:
+                defaults["currency"] = cur
+        else:
+            sku_map[key] = {
+                "unit_cost": max(0.0, _safe_float(row.get("unit_cost"), 0.0)),
+                "product_title": str(row.get("product_title") or key)[:160],
+            }
+    return defaults, sku_map
+
+
+def compute_live_profit_and_cohorts(
+    orders_df: Optional[pd.DataFrame],
+    products_df: Optional[pd.DataFrame],
+    sku_configs: List[Dict[str, Any]],
+    ad_rows: List[Dict[str, Any]],
+    shop_domain: str = "",
+) -> Dict[str, Any]:
+    defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
+    default_cogs_ratio = defaults["default_cogs_pct"] / 100.0
+    ship_default = defaults["shipping_per_order"]
+    gw_pct = defaults["gateway_fee_pct"] / 100.0
+    gw_fixed = defaults["gateway_fee_fixed"]
+    currency = defaults["currency"]
+
+    # Build catalog cost / inventory / price map from Shopify products_df
+    catalog: Dict[str, Dict[str, Any]] = {}
+    if products_df is not None and not products_df.empty:
+        for _, p in products_df.iterrows():
+            sku_raw = str(p.get("sku") or "").strip()
+            var_id = str(p.get("variant_id") or p.get("product_id") or "").strip()
+            title = str(p.get("title") or "Product").strip()
+            key = (sku_raw or (f"var_{var_id}" if var_id else title))[:120]
+            p_cost = p.get("cost")
+            has_shopify_cost = p_cost is not None and not (isinstance(p_cost, float) and math.isnan(p_cost)) and _safe_float(p_cost, -1.0) >= 0
+            catalog[key] = {
+                "sku_key": key,
+                "sku": sku_raw or "-",
+                "title": title[:140],
+                "price": round(_safe_float(p.get("price"), 0.0), 2),
+                "shopify_cost": round(_safe_float(p_cost, 0.0), 2) if has_shopify_cost else None,
+                "inventory": int(_safe_float(p.get("inventory"), 0)),
+                "image_url": str(p.get("image_url") or ""),
+            }
+
+    ad_spend = round(sum(_safe_float(r.get("spend"), 0.0) for r in (ad_rows or [])), 2)
+    ad_revenue = round(sum(_safe_float(r.get("revenue"), 0.0) for r in (ad_rows or [])), 2)
+
+    today_utc = datetime.now(timezone.utc).date()
+    yesterday_utc = today_utc - timedelta(days=1)
+
+    gross_rev = 0.0
+    refunded_amt = 0.0
+    total_cogs = 0.0
+    total_shipping = 0.0
+    total_gateway = 0.0
+    active_orders_count = 0
+    refunded_orders_count = 0
+
+    y_gross = 0.0
+    y_refunds = 0.0
+    y_cogs = 0.0
+    y_ship = 0.0
+    y_gw = 0.0
+    y_orders = 0
+
+    sku_stats: Dict[str, Dict[str, Any]] = {}
+    customer_orders: Dict[str, List[Dict[str, Any]]] = {}
+    transactions: List[Dict[str, Any]] = []
+
+    def _resolve_unit_cost(sku_key: str, unit_price: float) -> tuple[float, str]:
+        if sku_key in manual_sku_costs:
+            return manual_sku_costs[sku_key]["unit_cost"], "manual"
+        cat_item = catalog.get(sku_key)
+        if cat_item and cat_item.get("shopify_cost") is not None:
+            return float(cat_item["shopify_cost"]), "shopify"
+        return round(max(0.0, unit_price) * default_cogs_ratio, 2), "estimated"
+
+    if orders_df is not None and not orders_df.empty:
+        # Sort newest first for transactions
+        sorted_df = orders_df.sort_values("created_at", ascending=False) if "created_at" in orders_df.columns else orders_df
+        for _, o in sorted_df.iterrows():
+            fin_st = str(o.get("financial_status") or "").lower()
+            ful_st = str(o.get("fulfillment_status") or "").lower()
+            order_total = max(0.0, _safe_float(o.get("total_price"), 0.0))
+            created_raw = o.get("created_at")
+            if hasattr(created_raw, "to_pydatetime") and not pd.isna(created_raw):
+                order_dt = created_raw.to_pydatetime()
+                if order_dt.tzinfo is None:
+                    order_dt = order_dt.replace(tzinfo=timezone.utc)
+                else:
+                    order_dt = order_dt.astimezone(timezone.utc)
+            else:
+                order_dt = datetime.now(timezone.utc)
+            order_date_str = order_dt.strftime("%d.%m.%Y")
+            is_yesterday = order_dt.date() == yesterday_utc
+
+            is_refunded = fin_st in ("refunded", "voided") or ful_st == "cancelled"
+            if is_refunded:
+                refunded_amt += order_total
+                refunded_orders_count += 1
+                if is_yesterday:
+                    y_refunds += order_total
+                if len(transactions) < 35:
+                    transactions.append({
+                        "description": f"İade / İptal · #{o.get('order_number') or o.get('order_id')}",
+                        "type": "expense",
+                        "amount": round(order_total, 2),
+                        "currency": currency,
+                        "date": order_date_str,
+                        "source": "shopify",
+                    })
+                continue
+
+            active_orders_count += 1
+            gross_rev += order_total
+            order_ship = _safe_float(o.get("shipping_cost"), 0.0)
+            if order_ship <= 0:
+                order_ship = ship_default
+            order_gw = round((order_total * gw_pct) + (gw_fixed if order_total > 0 else 0.0), 2)
+            total_shipping += order_ship
+            total_gateway += order_gw
+
+            line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
+            order_cogs = 0.0
+            if line_items:
+                item_grosses = []
+                for it in line_items:
+                    qty = max(1, int(_safe_float(it.get("quantity"), 1)))
+                    u_price = max(0.0, _safe_float(it.get("price"), 0.0))
+                    disc = max(0.0, _safe_float(it.get("total_discount"), 0.0))
+                    l_gross = max(0.0, (u_price * qty) - disc)
+                    item_grosses.append((it, qty, u_price, l_gross))
+                sum_l_gross = sum(g for _, _, _, g in item_grosses) or order_total or 1.0
+                for it, qty, u_price, l_gross in item_grosses:
+                    s_raw = str(it.get("sku") or "").strip()
+                    v_raw = str(it.get("variant_id") or "").strip()
+                    title = str(it.get("title") or o.get("product_title") or "Product").strip()
+                    s_key = (s_raw or (f"var_{v_raw}" if v_raw else title))[:120]
+                    unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
+                    l_cogs = unit_cost * qty
+                    share = l_gross / sum_l_gross
+                    l_ship = order_ship * share
+                    l_gw = order_gw * share
+                    order_cogs += l_cogs
+
+                    rec = sku_stats.setdefault(s_key, {
+                        "sku_key": s_key,
+                        "sku": s_raw or (catalog.get(s_key, {}).get("sku") or "-"),
+                        "title": (catalog.get(s_key, {}).get("title") or title)[:140],
+                        "price": round(u_price or catalog.get(s_key, {}).get("price", 0.0), 2),
+                        "unit_cost": round(unit_cost, 2),
+                        "cost_source": cost_src,
+                        "inventory": catalog.get(s_key, {}).get("inventory", 0),
+                        "units_sold": 0,
+                        "gross_revenue": 0.0,
+                        "total_cogs": 0.0,
+                        "shipping_alloc": 0.0,
+                        "gateway_alloc": 0.0,
+                    })
+                    rec["units_sold"] += qty
+                    rec["gross_revenue"] += l_gross
+                    rec["total_cogs"] += l_cogs
+                    rec["shipping_alloc"] += l_ship
+                    rec["gateway_alloc"] += l_gw
+            else:
+                order_cogs = round(order_total * default_cogs_ratio, 2)
+
+            total_cogs += order_cogs
+            if is_yesterday:
+                y_orders += 1
+                y_gross += order_total
+                y_cogs += order_cogs
+                y_ship += order_ship
+                y_gw += order_gw
+
+            if len(transactions) < 35:
+                prod_lbl = str(o.get("product_title") or o.get("product_titles") or "").strip()
+                desc = f"Shopify Sipariş #{o.get('order_number') or o.get('order_id')}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
+                transactions.append({
+                    "description": desc,
+                    "type": "income",
+                    "amount": round(order_total, 2),
+                    "currency": currency,
+                    "date": order_date_str,
+                    "source": "shopify",
+                })
+
+            raw_email = str(o.get("customer_email") or "").strip().lower()
+            cust_key = raw_email if (raw_email and not raw_email.endswith("@unknown.local")) else f"anon_{o.get('order_id')}"
+            customer_orders.setdefault(cust_key, []).append({
+                "dt": order_dt,
+                "amount": order_total,
+                "is_anon": cust_key.startswith("anon_"),
+            })
+
+    # Include catalog SKUs with 0 sales so merchant can set their unit costs too
+    for s_key, cat_item in catalog.items():
+        if s_key not in sku_stats:
+            u_cost, cost_src = _resolve_unit_cost(s_key, cat_item["price"])
+            sku_stats[s_key] = {
+                "sku_key": s_key,
+                "sku": cat_item["sku"],
+                "title": cat_item["title"],
+                "price": cat_item["price"],
+                "unit_cost": round(u_cost, 2),
+                "cost_source": cost_src,
+                "inventory": cat_item["inventory"],
+                "units_sold": 0,
+                "gross_revenue": 0.0,
+                "total_cogs": 0.0,
+                "shipping_alloc": 0.0,
+                "gateway_alloc": 0.0,
+            }
+
+    # Add ad campaign expenses to recent ledger feed
+    for ad in (ad_rows or [])[:15]:
+        sp = _safe_float(ad.get("spend"), 0.0)
+        if sp > 0:
+            transactions.append({
+                "description": f"Reklam ({str(ad.get('channel') or 'ad').upper()}) · {str(ad.get('campaign_name') or '')[:32]}",
+                "type": "expense",
+                "amount": round(sp, 2),
+                "currency": str(ad.get("currency") or currency)[:6],
+                "date": str(ad.get("period_date") or today_utc.strftime("%Y-%m-%d")),
+                "source": "ads",
+            })
+
+    sku_list: List[Dict[str, Any]] = []
+    for rec in sku_stats.values():
+        g_rev = round(rec["gross_revenue"], 2)
+        c_tot = round(rec["total_cogs"], 2)
+        sh_tot = round(rec["shipping_alloc"], 2)
+        gw_tot = round(rec["gateway_alloc"], 2)
+        net_p = round(g_rev - c_tot - sh_tot - gw_tot, 2)
+        margin_pct = round((net_p / g_rev) * 100.0, 1) if g_rev > 0 else (
+            round(((rec["price"] - rec["unit_cost"]) / rec["price"]) * 100.0, 1) if rec["price"] > 0 else 0.0
+        )
+        status = "losing" if (g_rev > 0 and net_p < 0) else ("low_margin" if margin_pct < 15.0 else "profitable")
+        sku_list.append({
+            "sku_key": rec["sku_key"],
+            "sku": rec["sku"],
+            "title": rec["title"],
+            "price": rec["price"],
+            "unit_cost": rec["unit_cost"],
+            "cost_source": rec["cost_source"],
+            "inventory": rec["inventory"],
+            "units_sold": rec["units_sold"],
+            "gross_revenue": g_rev,
+            "total_cogs": c_tot,
+            "shipping_alloc": sh_tot,
+            "gateway_alloc": gw_tot,
+            "net_profit": net_p,
+            "net_margin_pct": margin_pct,
+            "status": status,
+        })
+    sku_list.sort(key=lambda x: (x["gross_revenue"], x["units_sold"], x["price"]), reverse=True)
+
+    # Customer list + LTV & Cohort Retention Matrix
+    customers_list: List[Dict[str, Any]] = []
+    cohort_buckets: Dict[str, Dict[str, Any]] = {}
+    for cust_key, c_ords in customer_orders.items():
+        c_ords.sort(key=lambda x: x["dt"])
+        cnt = len(c_ords)
+        spent = round(sum(x["amount"] for x in c_ords), 2)
+        first_dt = c_ords[0]["dt"]
+        last_dt = c_ords[-1]["dt"]
+        seg = "Sadık müşteri" if cnt >= 3 else ("Aktif" if cnt == 2 else "Yeni müşteri")
+        display_name = "Misafir Müşteri" if c_ords[0]["is_anon"] else cust_key
+        if not c_ords[0]["is_anon"]:
+            customers_list.append({
+                "email": display_name,
+                "orders": cnt,
+                "total_spent": spent,
+                "aov": round(spent / cnt, 2) if cnt else 0.0,
+                "first_order": first_dt.strftime("%Y-%m-%d"),
+                "last_order": last_dt.strftime("%Y-%m-%d"),
+                "segment": seg,
+            })
+
+            c_month = first_dt.strftime("%Y-%m")
+            bucket = cohort_buckets.setdefault(c_month, {
+                "cohort_month": c_month,
+                "customers": 0,
+                "repeat_customers": 0,
+                "m0_rev": 0.0,
+                "m1_rev": 0.0,
+                "m2_rev": 0.0,
+                "total_rev": 0.0,
+            })
+            bucket["customers"] += 1
+            if cnt >= 2:
+                bucket["repeat_customers"] += 1
+            for ord_item in c_ords:
+                months_diff = (ord_item["dt"].year - first_dt.year) * 12 + (ord_item["dt"].month - first_dt.month)
+                amt = ord_item["amount"]
+                bucket["total_rev"] += amt
+                if months_diff <= 0:
+                    bucket["m0_rev"] += amt
+                elif months_diff == 1:
+                    bucket["m1_rev"] += amt
+                else:
+                    bucket["m2_rev"] += amt
+
+    customers_list.sort(key=lambda x: (x["total_spent"], x["orders"]), reverse=True)
+    cohorts_list: List[Dict[str, Any]] = []
+    for c_month in sorted(cohort_buckets.keys(), reverse=True)[:8]:
+        b = cohort_buckets[c_month]
+        cust_n = max(1, b["customers"])
+        cohorts_list.append({
+            "cohort_month": c_month,
+            "customers": b["customers"],
+            "repeat_customers": b["repeat_customers"],
+            "repeat_rate_pct": round((b["repeat_customers"] / cust_n) * 100.0, 1),
+            "m0_rev": round(b["m0_rev"], 2),
+            "m1_rev": round(b["m1_rev"], 2),
+            "m2_rev": round(b["m2_rev"], 2),
+            "total_rev": round(b["total_rev"], 2),
+            "avg_ltv": round(b["total_rev"] / cust_n, 2),
+        })
+
+    net_sales = round(gross_rev, 2)
+    net_profit = round(net_sales - total_cogs - total_shipping - total_gateway - ad_spend, 2)
+    net_margin_pct = round((net_profit / net_sales) * 100.0, 1) if net_sales > 0 else 0.0
+    blended_roas = round(net_sales / ad_spend, 2) if ad_spend > 0 else 0.0
+    channel_roas = round(ad_revenue / ad_spend, 2) if ad_spend > 0 else 0.0
+
+    # Yesterday PnL (pro-rata ad spend if yesterday campaign entries aren't isolated by date)
+    y_ad_spend = round(
+        sum(_safe_float(r.get("spend"), 0.0) for r in (ad_rows or []) if str(r.get("period_date") or "") == yesterday_utc.isoformat()),
+        2,
+    )
+    if y_ad_spend <= 0 and ad_spend > 0:
+        y_ad_spend = round(ad_spend / 30.0, 2)
+    y_net_profit = round(y_gross - y_cogs - y_ship - y_gw - y_ad_spend, 2)
+    y_roas = round(y_gross / y_ad_spend, 2) if y_ad_spend > 0 else 0.0
+
+    estimated_sku_count = sum(1 for s in sku_list if s["cost_source"] == "estimated")
+
+    return {
+        "shop_domain": shop_domain,
+        "currency": currency,
+        "config": defaults,
+        "pnl": {
+            "orders": active_orders_count,
+            "refunded_orders": refunded_orders_count,
+            "gross_revenue": round(gross_rev + refunded_amt, 2),
+            "refunded_amount": round(refunded_amt, 2),
+            "net_sales": net_sales,
+            "total_cogs": round(total_cogs, 2),
+            "total_shipping": round(total_shipping, 2),
+            "total_gateway": round(total_gateway, 2),
+            "ad_spend": ad_spend,
+            "ad_revenue": ad_revenue,
+            "net_profit": net_profit,
+            "net_margin_pct": net_margin_pct,
+            "blended_roas": blended_roas,
+            "channel_roas": channel_roas,
+        },
+        "yesterday_pnl": {
+            "date": yesterday_utc.isoformat(),
+            "orders": y_orders,
+            "net_sales": round(y_gross, 2),
+            "refunded_amount": round(y_refunds, 2),
+            "total_cogs": round(y_cogs, 2),
+            "shipping_and_fees": round(y_ship + y_gw, 2),
+            "ad_spend": y_ad_spend,
+            "net_profit": y_net_profit,
+            "roas": y_roas,
+        },
+        "skus": sku_list[:100],
+        "estimated_sku_count": estimated_sku_count,
+        "customers": customers_list[:60],
+        "cohorts": cohorts_list,
+        "ltv_summary": {
+            "total_unique_customers": len(customers_list),
+            "repeat_rate_pct": round(sum(1 for c in customers_list if c["orders"] >= 2) / max(1, len(customers_list)) * 100.0, 1) if customers_list else 0.0,
+            "avg_ltv": round(sum(c["total_spent"] for c in customers_list) / max(1, len(customers_list)), 2) if customers_list else 0.0,
+        },
+        "transactions": transactions[:40],
+    }
+
+
+def build_daily_digest_html(
+    user_name: str,
+    shop_domain: str,
+    pnl: Dict[str, Any],
+    yesterday_pnl: Dict[str, Any],
+    top_skus: List[Dict[str, Any]],
+    currency: str = "USD",
+) -> str:
+    cur = currency or "USD"
+    y_profit = _safe_float(yesterday_pnl.get("net_profit"), 0.0)
+    y_color = "#1b5e20" if y_profit >= 0 else "#9e2a2b"
+    n_profit = _safe_float(pnl.get("net_profit"), 0.0)
+    n_color = "#1b5e20" if n_profit >= 0 else "#9e2a2b"
+
+    sku_rows = ""
+    for s in (top_skus or [])[:3]:
+        sp_color = "#1b5e20" if _safe_float(s.get("net_profit"), 0.0) >= 0 else "#9e2a2b"
+        sku_rows += (
+            f"<tr><td style='padding:8px;border-bottom:1px solid #eee'>{s.get('title','')[:45]}</td>"
+            f"<td style='padding:8px;border-bottom:1px solid #eee'>{s.get('units_sold',0)}</td>"
+            f"<td style='padding:8px;border-bottom:1px solid #eee;color:{sp_color};font-weight:700'>"
+            f"{_safe_float(s.get('net_profit'),0):.2f} {cur} (%{ _safe_float(s.get('net_margin_pct'),0):.1f})</td></tr>"
+        )
+    if not sku_rows:
+        sku_rows = "<tr><td colspan='3' style='padding:8px;color:#786f60'>Henüz SKU satış verisi yok.</td></tr>"
+
+    first = (user_name or "Merhaba").split()[0]
+    shop_lbl = shop_domain or "OPS Çalışma Alanı"
+    return f"""
+    <div style="font-family:'DM Sans',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e4ddd2;border-radius:12px;overflow:hidden">
+      <div style="background:#171510;padding:24px 28px;color:#ffffff">
+        <div style="font-size:22px;font-weight:700;letter-spacing:-0.02em">OPS<span style="color:#c9963a">.</span> Intelligence</div>
+        <div style="font-size:12px;color:#d6c7a8;margin-top:4px">Günlük Net Kâr &amp; ROAS Özeti · {shop_lbl}</div>
+      </div>
+      <div style="padding:26px 28px">
+        <p style="margin:0 0 14px;font-size:15px;color:#171510">Merhaba {first},</p>
+        <p style="margin:0 0 18px;font-size:13.5px;color:#62594b"><strong>{yesterday_pnl.get('date','')}</strong> günü ve son 30 günlük mağaza net kârlılık özetiniz:</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px">
+          <div style="flex:1;min-width:220px;background:#fbf9f4;border:1px solid #e4ddd2;border-radius:10px;padding:14px">
+            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">Dünkü Net Kâr ({yesterday_pnl.get('orders',0)} Sipariş)</div>
+            <div style="font-size:24px;font-weight:800;color:{y_color};margin-top:4px">{y_profit:,.2f} {cur}</div>
+            <div style="font-size:12px;color:#62594b;margin-top:6px">Ciro: {_safe_float(yesterday_pnl.get('net_sales'),0):,.2f} · Reklam: {_safe_float(yesterday_pnl.get('ad_spend'),0):,.2f} · ROAS: {_safe_float(yesterday_pnl.get('roas'),0):.2f}x</div>
+          </div>
+          <div style="flex:1;min-width:220px;background:#fbf9f4;border:1px solid #e4ddd2;border-radius:10px;padding:14px">
+            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">Dönem Net Kârı (COGS + Kargo + Reklam Sonrası)</div>
+            <div style="font-size:24px;font-weight:800;color:{n_color};margin-top:4px">{n_profit:,.2f} {cur}</div>
+            <div style="font-size:12px;color:#62594b;margin-top:6px">Net Marj: %{_safe_float(pnl.get('net_margin_pct'),0):.1f} · Blended ROAS: {_safe_float(pnl.get('blended_roas'),0):.2f}x</div>
+          </div>
+        </div>
+        <h3 style="margin:0 0 8px;font-size:14px;color:#171510">Öne Çıkan SKU Kârlılığı</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+          <thead><tr style="background:#f5efe2;text-align:left"><th style="padding:8px">Ürün / SKU</th><th style="padding:8px">Adet</th><th style="padding:8px">Net Kâr</th></tr></thead>
+          <tbody>{sku_rows}</tbody>
+        </table>
+        <div style="margin-top:24px;text-align:center">
+          <a href="https://opsintelligence.org/app.html" style="display:inline-block;padding:12px 26px;background:#171510;color:#ffffff;text-decoration:none;border-radius:999px;font-size:13.5px;font-weight:700">Paneli Aç &amp; Detayları Gör →</a>
+        </div>
+      </div>
+    </div>
+    """
+
+
+def fetch_tiktok_ads_insights(advertiser_id: str, access_token: str, days: int = 30) -> List[Dict[str, Any]]:
+    adv_id = advertiser_id.strip()
+    tok = access_token.strip()
+    if not adv_id or len(tok) < 10:
+        raise HTTPException(status_code=400, detail="Geçerli bir TikTok Advertiser ID ve Access Token girin.")
+    end_dt = datetime.now(timezone.utc).date()
+    start_dt = end_dt - timedelta(days=max(1, min(int(days or 30), 365)))
+    resp = req_lib.get(
+        "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/",
+        headers={"Access-Token": tok},
+        params={
+            "advertiser_id": adv_id,
+            "report_type": "BASIC",
+            "dimensions": '["campaign_id"]',
+            "data_level": "AUCTION_CAMPAIGN",
+            "metrics": '["campaign_name","spend","impressions","clicks","cpc","ctr","total_complete_payment_rate","complete_payment","value_per_complete_payment"]',
+            "start_date": start_dt.isoformat(),
+            "end_date": end_dt.isoformat(),
+            "page_size": 50,
+        },
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=400 if resp.status_code < 500 else 502, detail="TikTok Ads API bağlantısı doğrulanamadı.")
+    body = resp.json() or {}
+    if int(body.get("code", -1)) != 0:
+        raise HTTPException(status_code=400, detail=f"TikTok API: {body.get('message') or 'Bilinmeyen hata'}")
+    items = ((body.get("data") or {}).get("list") or [])
+    rows: List[Dict[str, Any]] = []
+    for item in items:
+        m = item.get("metrics") or {}
+        d = item.get("dimensions") or {}
+        sp = round(_safe_float(m.get("spend"), 0.0), 2)
+        cl = int(_safe_float(m.get("clicks"), 0))
+        im = int(_safe_float(m.get("impressions"), 0))
+        conv = _safe_float(m.get("complete_payment"), 0.0)
+        val_per = _safe_float(m.get("value_per_complete_payment"), 0.0)
+        rv = round(conv * val_per, 2)
+        rows.append({
+            "campaign_name": str(m.get("campaign_name") or f"TikTok #{d.get('campaign_id','')}")[:120],
+            "spend": sp,
+            "revenue": rv,
+            "clicks": cl,
+            "impressions": im,
+            "cpc": round(_safe_float(m.get("cpc"), sp / cl if cl > 0 else 0.0), 2),
+            "ctr": round(_safe_float(m.get("ctr"), (cl / im) * 100.0 if im > 0 else 0.0), 2),
+        })
+    return rows
+
+
+def fetch_google_ads_insights(customer_id: str, access_token: str, developer_token: str, days: int = 30) -> List[Dict[str, Any]]:
+    cid = "".join(ch for ch in customer_id if ch.isdigit())
+    tok = access_token.strip()
+    dev = developer_token.strip()
+    if not cid or len(tok) < 12 or not dev:
+        raise HTTPException(status_code=400, detail="Google Ads Customer ID, OAuth Access Token ve Developer Token gereklidir.")
+    days_clamped = max(1, min(int(days or 30), 365))
+    query = (
+        f"SELECT campaign.id, campaign.name, metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions_value "
+        f"FROM campaign WHERE segments.date DURING LAST_{'7' if days_clamped <= 7 else ('30' if days_clamped <= 30 else '90')}_DAYS"
+    )
+    resp = req_lib.post(
+        f"https://googleads.googleapis.com/v18/customers/{cid}/googleAds:searchStream",
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "developer-token": dev,
+            "Content-Type": "application/json",
+        },
+        json={"query": query},
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        err_msg = "Google Ads API doğrulanamadı."
+        try:
+            err_msg = (((resp.json() or [{}])[0].get("error") or {}).get("message")) or err_msg
+        except Exception:
+            pass
+        raise HTTPException(status_code=400 if resp.status_code < 500 else 502, detail=f"Google Ads API: {err_msg}")
+    chunks = resp.json() if isinstance(resp.json(), list) else [resp.json()]
+    rows: List[Dict[str, Any]] = []
+    for chunk in chunks:
+        for res in (chunk.get("results") or []):
+            camp = res.get("campaign") or {}
+            met = res.get("metrics") or {}
+            sp = round(_safe_float(met.get("costMicros"), 0.0) / 1_000_000.0, 2)
+            cl = int(_safe_float(met.get("clicks"), 0))
+            im = int(_safe_float(met.get("impressions"), 0))
+            rv = round(_safe_float(met.get("conversionsValue"), 0.0), 2)
+            rows.append({
+                "campaign_name": str(camp.get("name") or f"Google #{camp.get('id','')}")[:120],
+                "spend": sp,
+                "revenue": rv,
+                "clicks": cl,
+                "impressions": im,
+                "cpc": round(sp / cl if cl > 0 else 0.0, 2),
+                "ctr": round((cl / im) * 100.0 if im > 0 else 0.0, 2),
+            })
+    return rows

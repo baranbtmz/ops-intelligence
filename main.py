@@ -49,6 +49,14 @@ from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
 from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
+import asyncio
+from profit_digest import (
+    DEFAULT_PROFIT_CONFIG,
+    build_daily_digest_html,
+    compute_live_profit_and_cohorts,
+    fetch_google_ads_insights,
+    fetch_tiktok_ads_insights,
+)
 
 def load_local_env_file(filename: str = ".env.local"):
     """Load local development env values without requiring an extra dependency."""
@@ -6121,6 +6129,622 @@ async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(ver
     out = _compute_tax_summary(row_data)
     out["success"] = True
     return out
+
+
+# ─────────────────────────────────────────────
+# SKU KÂRLILIK (COGS), COHORT/LTV, ÇOKLU REKLAM & GÜNLÜK ÖZET MAİLİ
+# ─────────────────────────────────────────────
+
+_LIVE_SHOPIFY_PROFIT_CACHE: Dict[str, tuple[float, dict]] = {}
+
+
+class ProfitDefaultsRequest(BaseModel):
+    shop_domain: Optional[str] = ""
+    default_cogs_pct: float = 35.0
+    shipping_per_order: float = 0.0
+    gateway_fee_pct: float = 2.9
+    gateway_fee_fixed: float = 0.30
+    currency: str = "USD"
+
+
+class ProfitSkuCostRequest(BaseModel):
+    shop_domain: Optional[str] = ""
+    sku_key: str
+    product_title: Optional[str] = ""
+    unit_cost: float
+
+
+class GoogleAdsConnectRequest(BaseModel):
+    customer_id: str
+    access_token: str
+    developer_token: Optional[str] = ""
+    days: int = 30
+    currency: str = "USD"
+
+
+class TikTokAdsConnectRequest(BaseModel):
+    advertiser_id: str
+    access_token: str
+    days: int = 30
+    currency: str = "USD"
+
+
+class DailyDigestSettingsRequest(BaseModel):
+    enabled: bool = True
+    recipient_email: Optional[str] = ""
+    send_hour_utc: int = 6
+    shop_domain: Optional[str] = ""
+
+
+def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    cache_key = f"{email}::{shop_domain}"
+    now_ts = time.time()
+    if not force_refresh and cache_key in _LIVE_SHOPIFY_PROFIT_CACHE:
+        ts, cached_report = _LIVE_SHOPIFY_PROFIT_CACHE[cache_key]
+        if now_ts - ts < 300:
+            return cached_report.get("orders_df"), cached_report.get("products_df"), ""
+
+    try:
+        report = run_shopify_live_pipeline(
+            ShopifyConfig(
+                shop_domain=shop_domain,
+                access_token=access_token,
+                api_version=SHOPIFY_API_VERSION,
+                use_mock=False,
+                mock_order_count=200,
+            ),
+            allow_partial=True,
+        )
+        _LIVE_SHOPIFY_PROFIT_CACHE[cache_key] = (now_ts, report)
+        return report.get("orders_df"), report.get("products_df"), ""
+    except Exception as exc:
+        return None, None, str(exc)
+
+
+def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
+    try:
+        sku_cfg_rows = db.table("profit_sku_configs").select("*").eq("user_email", email).limit(300).execute().data or []
+    except Exception:
+        sku_cfg_rows = []
+    try:
+        ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute().data or []
+    except Exception:
+        ad_rows = []
+
+    store = get_connected_shop(email, shop)
+    if not store:
+        payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="")
+        payload["connected"] = False
+        payload["sync_error"] = ""
+        return payload
+
+    shop_dom = store["domain"]
+    filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or r.get("shop_domain") == shop_dom]
+    orders_df, products_df, sync_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
+    payload = compute_live_profit_and_cohorts(orders_df, products_df, filtered_cfg, ad_rows, shop_domain=shop_dom)
+    payload["connected"] = not bool(sync_err)
+    payload["sync_error"] = sync_err
+    return payload
+
+
+@app.get("/profit/overview")
+async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    res = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop, bool(refresh))
+    return make_json_safe(res)
+
+
+@app.post("/profit/config")
+async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    shop_dom = (req.shop_domain or "").strip()
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    row_data = {
+        "user_email": email,
+        "shop_domain": shop_dom,
+        "sku_key": "__STORE_DEFAULTS__",
+        "product_title": "Store Profit Defaults",
+        "unit_cost": 0.0,
+        "default_cogs_pct": max(0.0, min(100.0, float(req.default_cogs_pct))),
+        "shipping_per_order": max(0.0, float(req.shipping_per_order)),
+        "gateway_fee_pct": max(0.0, min(30.0, float(req.gateway_fee_pct))),
+        "gateway_fee_fixed": max(0.0, float(req.gateway_fee_fixed)),
+        "currency": (req.currency or "USD").strip().upper()[:6],
+        "updated_at": now_iso,
+    }
+    try:
+        existing = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", "__STORE_DEFAULTS__").limit(1).execute().data or []
+        if existing:
+            db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", "__STORE_DEFAULTS__").execute()
+        else:
+            db.table("profit_sku_configs").insert(row_data).execute()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Kâr ayarları kaydedilemedi: {exc}")
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out["success"] = True
+    return make_json_safe(out)
+
+
+@app.post("/profit/sku")
+async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    s_key = (req.sku_key or "").strip()[:120]
+    if not s_key or s_key == "__STORE_DEFAULTS__":
+        raise HTTPException(status_code=400, detail="Geçerli bir SKU anahtarı girin.")
+    db = get_supabase()
+    shop_dom = (req.shop_domain or "").strip()
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    row_data = {
+        "user_email": email,
+        "shop_domain": shop_dom,
+        "sku_key": s_key,
+        "product_title": (req.product_title or s_key).strip()[:160],
+        "unit_cost": max(0.0, round(float(req.unit_cost), 2)),
+        "updated_at": now_iso,
+    }
+    try:
+        existing = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", s_key).limit(1).execute().data or []
+        if existing:
+            db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
+        else:
+            db.table("profit_sku_configs").insert(row_data).execute()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"SKU maliyeti kaydedilemedi: {exc}")
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out["success"] = True
+    return make_json_safe(out)
+
+
+def _google_ads_oauth_cfg() -> tuple[str, str, str, str]:
+    cid = os.environ.get("GOOGLE_ADS_CLIENT_ID", "").strip()
+    csec = os.environ.get("GOOGLE_ADS_CLIENT_SECRET", "").strip()
+    dev_tok = os.environ.get("GOOGLE_ADS_DEVELOPER_TOKEN", "").strip()
+    redir = os.environ.get("GOOGLE_ADS_REDIRECT_URI", f"{BACKEND_PUBLIC_URL}/ads/google/callback").strip()
+    return cid, csec, dev_tok, redir
+
+
+def _tiktok_ads_oauth_cfg() -> tuple[str, str, str]:
+    aid = os.environ.get("TIKTOK_APP_ID", "").strip()
+    asec = os.environ.get("TIKTOK_APP_SECRET", "").strip()
+    redir = os.environ.get("TIKTOK_OAUTH_REDIRECT_URI", f"{BACKEND_PUBLIC_URL}/ads/tiktok/callback").strip()
+    return aid, asec, redir
+
+
+@app.get("/ads/channels/status")
+async def get_all_ad_channels_status(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    meta_id, meta_sec, _ = _meta_oauth_config()
+    g_cid, g_sec, g_dev, _ = _google_ads_oauth_cfg()
+    t_aid, t_sec, _ = _tiktok_ads_oauth_cfg()
+
+    meta_conn = None
+    ch_conns: Dict[str, dict] = {}
+    try:
+        m_res = db.table("meta_connections").select("ad_account_id,ad_account_name,last_synced_at").eq("user_email", email).limit(1).execute()
+        meta_conn = m_res.data[0] if m_res.data else None
+    except Exception:
+        pass
+    try:
+        c_res = db.table("ad_channel_connections").select("channel,account_id,account_name,currency,last_synced_at").eq("user_email", email).execute()
+        for r in (c_res.data or []):
+            ch_conns[str(r.get("channel") or "").lower()] = r
+    except Exception:
+        pass
+
+    g_row = ch_conns.get("google") or {}
+    t_row = ch_conns.get("tiktok") or {}
+    return {
+        "meta": {
+            "oauth_configured": bool(meta_id and meta_sec),
+            "connected": bool(meta_conn and meta_conn.get("ad_account_id")),
+            "account_id": (meta_conn or {}).get("ad_account_id", ""),
+            "account_name": (meta_conn or {}).get("ad_account_name", ""),
+        },
+        "google": {
+            "oauth_configured": bool(g_cid and g_sec and g_dev),
+            "connected": bool(g_row.get("account_id")),
+            "account_id": g_row.get("account_id", ""),
+            "account_name": g_row.get("account_name", ""),
+            "currency": g_row.get("currency", "USD"),
+            "last_synced_at": g_row.get("last_synced_at"),
+        },
+        "tiktok": {
+            "oauth_configured": bool(t_aid and t_sec),
+            "connected": bool(t_row.get("account_id")),
+            "account_id": t_row.get("account_id", ""),
+            "account_name": t_row.get("account_name", ""),
+            "currency": t_row.get("currency", "USD"),
+            "last_synced_at": t_row.get("last_synced_at"),
+        },
+    }
+
+
+def _upsert_ad_channel_conn(db, email: str, channel: str, account_id: str, account_name: str, access_token: str, currency: str = "USD", refresh_token: str = "") -> None:
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    row_data = {
+        "user_email": email,
+        "channel": channel,
+        "account_id": account_id,
+        "account_name": account_name or account_id,
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "currency": currency[:6],
+        "last_synced_at": now_iso,
+        "updated_at": now_iso,
+    }
+    try:
+        ex = db.table("ad_channel_connections").select("id").eq("user_email", email).eq("channel", channel).limit(1).execute().data or []
+        if ex:
+            db.table("ad_channel_connections").update(row_data).eq("user_email", email).eq("channel", channel).execute()
+        else:
+            db.table("ad_channel_connections").insert(row_data).execute()
+    except Exception:
+        pass
+
+
+def _replace_channel_live_rows(db, email: str, channel: str, source_tag: str, rows: List[Dict[str, Any]], currency: str = "USD") -> int:
+    try:
+        db.table("ad_campaigns_expenses").delete().eq("user_email", email).eq("channel", channel).eq("source", source_tag).execute()
+    except Exception:
+        pass
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    inserted = 0
+    for r in rows:
+        sp = round(float(r.get("spend") or 0.0), 2)
+        rv = round(float(r.get("revenue") or 0.0), 2)
+        cl = int(r.get("clicks") or 0)
+        im = int(r.get("impressions") or 0)
+        cpc = round(float(r.get("cpc") or (sp / cl if cl > 0 else 0.0)), 2)
+        ctr = round(float(r.get("ctr") or ((cl / im) * 100.0 if im > 0 else 0.0)), 2)
+        roas = round(rv / sp, 2) if sp > 0 else 0.0
+        db.table("ad_campaigns_expenses").insert({
+            "user_email": email,
+            "channel": channel,
+            "campaign_name": str(r.get("campaign_name") or f"{channel.title()} Campaign")[:120],
+            "spend": sp,
+            "revenue": rv,
+            "clicks": cl,
+            "impressions": im,
+            "cpc": cpc,
+            "roas": roas,
+            "ctr": ctr,
+            "currency": currency[:6],
+            "source": source_tag,
+            "period_date": today_str,
+        }).execute()
+        inserted += 1
+    return inserted
+
+
+@app.get("/ads/google/login")
+async def google_ads_oauth_login(payload: dict = Depends(verify_token)):
+    cid, csec, dev_tok, redir = _google_ads_oauth_cfg()
+    if not cid or not csec or not dev_tok:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Ads OAuth için GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET ve GOOGLE_ADS_DEVELOPER_TOKEN env değişkenleri tanımlanmalıdır.",
+        )
+    state = jwt.encode(
+        {"sub": payload["sub"].lower().strip(), "purpose": "google_ads_oauth", "exp": datetime.utcnow() + timedelta(minutes=20)},
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    qs = urlencode({
+        "client_id": cid,
+        "redirect_uri": redir,
+        "response_type": "code",
+        "scope": "https://www.googleapis.com/auth/adwords",
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    })
+    return {"auth_url": f"https://accounts.google.com/o/oauth2/v2/auth?{qs}"}
+
+
+@app.get("/ads/google/callback")
+async def google_ads_oauth_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    if error or not code or not state:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote((error or 'Google Ads bağlantısı iptal edildi.')[:120])}")
+    try:
+        st_payload = jwt.decode(state, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        if st_payload.get("purpose") != "google_ads_oauth":
+            raise ValueError("Invalid purpose")
+        email = st_payload["sub"].lower().strip()
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Oturum süresi doldu.')}")
+
+    cid, csec, dev_tok, redir = _google_ads_oauth_cfg()
+    try:
+        tok_r = req_lib.post(
+            "https://oauth2.googleapis.com/token",
+            data={"code": code, "client_id": cid, "client_secret": csec, "redirect_uri": redir, "grant_type": "authorization_code"},
+            timeout=15,
+        )
+        tok_j = tok_r.json() if tok_r.status_code == 200 else {}
+        access_tok = tok_j.get("access_token", "")
+        if not access_tok:
+            return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Google OAuth token alınamadı.')}")
+        cust_r = req_lib.get(
+            "https://googleads.googleapis.com/v18/customers:listAccessibleCustomers",
+            headers={"Authorization": f"Bearer {access_tok}", "developer-token": dev_tok},
+            timeout=15,
+        )
+        res_names = (cust_r.json() or {}).get("resourceNames") or [] if cust_r.status_code == 200 else []
+        first_cid = str(res_names[0]).split("/")[-1] if res_names else ""
+        db = get_supabase()
+        _upsert_ad_channel_conn(db, email, "google", first_cid, f"Google Ads {first_cid}" if first_cid else "Google Ads", access_tok, "USD", tok_j.get("refresh_token", ""))
+        if first_cid:
+            rows = await run_in_threadpool(fetch_google_ads_insights, first_cid, access_tok, dev_tok, 30)
+            _replace_channel_live_rows(db, email, "google", "google_live", rows, "USD")
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#google_connected=1")
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Google Ads verisi alınırken hata oluştu.')}")
+
+
+@app.post("/ads/google/connect")
+async def connect_google_ads(req: GoogleAdsConnectRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    dev_tok = (req.developer_token or "").strip() or os.environ.get("GOOGLE_ADS_DEVELOPER_TOKEN", "").strip()
+    rows = await run_in_threadpool(fetch_google_ads_insights, req.customer_id, req.access_token, dev_tok, req.days)
+    db = get_supabase()
+    cid = "".join(ch for ch in req.customer_id if ch.isdigit())
+    _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), req.currency)
+    inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, req.currency)
+    all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+    out = _build_ads_overview(all_rows.data or [])
+    out["success"] = True
+    out["synced_campaigns"] = inserted
+    return out
+
+
+@app.post("/ads/google/disconnect")
+async def disconnect_google_ads(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        db.table("ad_channel_connections").delete().eq("user_email", email).eq("channel", "google").execute()
+    except Exception:
+        pass
+    return {"success": True}
+
+
+@app.get("/ads/tiktok/login")
+async def tiktok_ads_oauth_login(payload: dict = Depends(verify_token)):
+    aid, asec, redir = _tiktok_ads_oauth_cfg()
+    if not aid or not asec:
+        raise HTTPException(
+            status_code=503,
+            detail="TikTok Ads OAuth için TIKTOK_APP_ID ve TIKTOK_APP_SECRET env değişkenleri tanımlanmalıdır.",
+        )
+    state = jwt.encode(
+        {"sub": payload["sub"].lower().strip(), "purpose": "tiktok_ads_oauth", "exp": datetime.utcnow() + timedelta(minutes=20)},
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    qs = urlencode({"app_id": aid, "redirect_uri": redir, "state": state})
+    return {"auth_url": f"https://business-api.tiktok.com/portal/auth?{qs}"}
+
+
+@app.get("/ads/tiktok/callback")
+async def tiktok_ads_oauth_callback(auth_code: Optional[str] = None, state: Optional[str] = None):
+    if not auth_code or not state:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok Ads bağlantısı iptal edildi.')}")
+    try:
+        st_payload = jwt.decode(state, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        if st_payload.get("purpose") != "tiktok_ads_oauth":
+            raise ValueError("Invalid purpose")
+        email = st_payload["sub"].lower().strip()
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Oturum süresi doldu.')}")
+
+    aid, asec, _ = _tiktok_ads_oauth_cfg()
+    try:
+        tr = req_lib.post(
+            "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/",
+            json={"app_id": aid, "secret": asec, "auth_code": auth_code},
+            timeout=15,
+        )
+        tj = (tr.json() or {}).get("data") or {}
+        tok = tj.get("access_token", "")
+        advs = tj.get("advertiser_ids") or []
+        adv_id = str(advs[0]) if advs else ""
+        if not tok or not adv_id:
+            return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok Advertiser ID veya Token alınamadı.')}")
+        db = get_supabase()
+        _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, "USD")
+        rows = await run_in_threadpool(fetch_tiktok_ads_insights, adv_id, tok, 30)
+        _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, "USD")
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#tiktok_connected=1")
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok verileri çekilirken hata oluştu.')}")
+
+
+@app.post("/ads/tiktok/connect")
+async def connect_tiktok_ads(req: TikTokAdsConnectRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    rows = await run_in_threadpool(fetch_tiktok_ads_insights, req.advertiser_id, req.access_token, req.days)
+    db = get_supabase()
+    adv_id = req.advertiser_id.strip()
+    _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), req.currency)
+    inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, req.currency)
+    all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+    out = _build_ads_overview(all_rows.data or [])
+    out["success"] = True
+    out["synced_campaigns"] = inserted
+    return out
+
+
+@app.post("/ads/tiktok/disconnect")
+async def disconnect_tiktok_ads(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        db.table("ad_channel_connections").delete().eq("user_email", email).eq("channel", "tiktok").execute()
+    except Exception:
+        pass
+    return {"success": True}
+
+
+@app.get("/digest/settings")
+async def get_daily_digest_settings(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    row = None
+    try:
+        res = db.table("daily_digest_settings").select("*").eq("user_email", email).limit(1).execute()
+        row = res.data[0] if res.data else None
+    except Exception:
+        row = None
+    return {
+        "enabled": bool((row or {}).get("enabled", False)),
+        "recipient_email": (row or {}).get("recipient_email") or email,
+        "send_hour_utc": int((row or {}).get("send_hour_utc") if (row or {}).get("send_hour_utc") is not None else 6),
+        "shop_domain": (row or {}).get("shop_domain", ""),
+        "last_sent_date": (row or {}).get("last_sent_date", ""),
+        "last_sent_at": (row or {}).get("last_sent_at"),
+        "email_configured": bool(os.environ.get("RESEND_API_KEY", "").strip()),
+    }
+
+
+@app.post("/digest/settings")
+async def save_daily_digest_settings(req: DailyDigestSettingsRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    recip = (req.recipient_email or email).strip().lower()
+    if "@" not in recip:
+        raise HTTPException(status_code=400, detail="Geçerli bir alıcı e-posta adresi girin.")
+    hour_utc = max(0, min(23, int(req.send_hour_utc)))
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    db = get_supabase()
+    row_data = {
+        "user_email": email,
+        "enabled": bool(req.enabled),
+        "recipient_email": recip,
+        "send_hour_utc": hour_utc,
+        "shop_domain": (req.shop_domain or "").strip(),
+        "updated_at": now_iso,
+    }
+    try:
+        ex = db.table("daily_digest_settings").select("id").eq("user_email", email).limit(1).execute().data or []
+        if ex:
+            db.table("daily_digest_settings").update(row_data).eq("user_email", email).execute()
+        else:
+            db.table("daily_digest_settings").insert(row_data).execute()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Özet ayarları kaydedilemedi: {exc}")
+    return {"success": True, **row_data}
+
+
+async def _send_digest_for_email(db, email: str, recipient_override: str = "") -> Dict[str, Any]:
+    u_rows = []
+    try:
+        u_rows = db.table("users").select("name,email").eq("email", email).limit(1).execute().data or []
+    except Exception:
+        pass
+    user_name = (u_rows[0].get("name") if u_rows else "") or email
+    recip = (recipient_override or email).strip()
+    profit_data = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+    html = build_daily_digest_html(
+        user_name=user_name,
+        shop_domain=profit_data.get("shop_domain", ""),
+        pnl=profit_data.get("pnl") or {},
+        yesterday_pnl=profit_data.get("yesterday_pnl") or {},
+        top_skus=profit_data.get("skus") or [],
+        currency=profit_data.get("currency", "USD"),
+    )
+    y_pnl = profit_data.get("yesterday_pnl") or {}
+    cur = profit_data.get("currency", "USD")
+    subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · Net Kâr: {float(y_pnl.get('net_profit') or 0):,.2f} {cur} · ROAS: {float(y_pnl.get('roas') or 0):.2f}x"
+    sent = await send_email(recip, subj, html)
+    if sent:
+        try:
+            today_str = datetime.utcnow().strftime("%Y-%m-%d")
+            now_iso = datetime.utcnow().isoformat() + "Z"
+            db.table("daily_digest_settings").update({"last_sent_date": today_str, "last_sent_at": now_iso}).eq("user_email", email).execute()
+        except Exception:
+            pass
+    return {"success": True, "email_sent": bool(sent), "recipient": recip, "subject": subj, "preview_html": html, "yesterday_pnl": y_pnl}
+
+
+@app.post("/digest/send-now")
+async def send_digest_now(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    recip = email
+    try:
+        res = db.table("daily_digest_settings").select("recipient_email").eq("user_email", email).limit(1).execute()
+        if res.data and res.data[0].get("recipient_email"):
+            recip = res.data[0]["recipient_email"]
+    except Exception:
+        pass
+    return await _send_digest_for_email(db, email, recipient_override=recip)
+
+
+@app.post("/digest/run-daily")
+async def run_due_daily_digests(request: Request):
+    cron_secret = os.environ.get("CRON_SECRET", "").strip()
+    hdr_secret = (request.headers.get("x-cron-secret") or "").strip()
+    authorized = bool(cron_secret and hdr_secret and hmac.compare_digest(cron_secret, hdr_secret))
+    if not authorized:
+        auth_hdr = (request.headers.get("authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            try:
+                pl = jwt.decode(auth_hdr.split(" ", 1)[1].strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM])
+                if pl.get("sub", "").lower().strip() in get_admin_emails():
+                    authorized = True
+            except Exception:
+                pass
+    if not authorized:
+        raise HTTPException(status_code=403, detail="Unauthorized digest run.")
+
+    db = get_supabase()
+    now_utc = datetime.utcnow()
+    today_str = now_utc.strftime("%Y-%m-%d")
+    due_rows = []
+    try:
+        due_rows = db.table("daily_digest_settings").select("*").eq("enabled", True).execute().data or []
+    except Exception:
+        due_rows = []
+
+    sent_count = 0
+    checked = 0
+    for row in due_rows:
+        if str(row.get("last_sent_date") or "") == today_str:
+            continue
+        if now_utc.hour < int(row.get("send_hour_utc") or 6):
+            continue
+        checked += 1
+        res = await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""))
+        if res.get("email_sent"):
+            sent_count += 1
+    return {"success": True, "checked": checked, "sent": sent_count}
+
+
+async def _daily_digest_scheduler_loop():
+    while True:
+        try:
+            await asyncio.sleep(1800)
+            db = get_supabase()
+            now_utc = datetime.utcnow()
+            today_str = now_utc.strftime("%Y-%m-%d")
+            rows = db.table("daily_digest_settings").select("*").eq("enabled", True).execute().data or []
+            for row in rows:
+                if str(row.get("last_sent_date") or "") == today_str:
+                    continue
+                if now_utc.hour >= int(row.get("send_hour_utc") or 6):
+                    await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""))
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            pass
+
+
+@app.on_event("startup")
+async def _start_digest_scheduler():
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        asyncio.create_task(_daily_digest_scheduler_loop())
 
 
 # ─────────────────────────────────────────────

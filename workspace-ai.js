@@ -556,8 +556,9 @@
     });
 
     let activeSeg='all',searchQ='';
+    function liveRows(){return Array.from(table.querySelectorAll('tbody tr'));}
     function applyFilter(){
-      rows.forEach(tr=>{
+      liveRows().forEach(tr=>{
         const seg=tr.querySelector('td:nth-child(4)')?.dataset.segKey||'';
         const txt=(tr.textContent||'').toLowerCase();
         const okSeg=activeSeg==='all'||seg===activeSeg;
@@ -568,10 +569,11 @@
 
     function renderKpisAndFilters(){
       const l=w();
-      const totalCount=rows.length;
-      const repeatCount=rows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
+      const curRows=liveRows();
+      const totalCount=curRows.length;
+      const repeatCount=curRows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
       const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
-      const avgOrders=totalCount?(rows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
+      const avgOrders=totalCount?(curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
       const ltvVal=window.opsFx?.format?.(window.opsFx.convert(4807,'TRY',window.opsFx.currency()),window.opsFx.currency())||'₺4.807';
       kpiStrip.innerHTML=`
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
@@ -580,7 +582,7 @@
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
       `;
 
-      const segLabels={all:l.custAll,loyal:rows[0]?.querySelectorAll('td')[3]?.textContent?.trim()||'Sadık',active:rows[1]?.querySelectorAll('td')[3]?.textContent?.trim()||'Aktif',new:rows[2]?.querySelectorAll('td')[3]?.textContent?.trim()||'Yeni'};
+      const segLabels={all:l.custAll,loyal:curRows[0]?.querySelectorAll('td')[3]?.textContent?.trim()||'Sadık',active:curRows[1]?.querySelectorAll('td')[3]?.textContent?.trim()||'Aktif',new:curRows[2]?.querySelectorAll('td')[3]?.textContent?.trim()||'Yeni'};
       filterBar.innerHTML=`
         <div class="ops-seg-tabs">
           ${['all','loyal','active','new'].map(k=>`<button type="button" class="ops-seg-pill ${activeSeg===k?'active':''}" data-cust-filter="${k}">${esc(segLabels[k])}</button>`).join('')}
@@ -591,6 +593,9 @@
       const inp=filterBar.querySelector('#ops-cust-search');
       if(inp)inp.oninput=()=>{searchQ=inp.value.trim().toLowerCase();applyFilter();};
     }
+
+    document.addEventListener('ops-customer-ai',e=>{if(e.detail)runCustomerAI(e.detail);});
+    document.addEventListener('ops-customers-updated',()=>{renderKpisAndFilters();applyFilter();});
 
     const outCard=document.createElement('div');
     outCard.id='ops-cust-ai-box';outCard.className='ops-ai-bar';outCard.style.marginTop='18px';

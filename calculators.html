@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="OPS Intelligence ücretsiz e-ticaret Net Kâr, Başabaş ROAS (Break-Even ROAS) ve Vergi Yükü hesaplayıcıları.">
+  <title>Ücretsiz E-Ticaret Hesaplayıcılar · OPS Intelligence</title>
+  <link rel="icon" type="image/png" href="/ops-logo.png">
+  <link rel="stylesheet" href="/premium.css">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#fbfaf7;color:#171510;font-family:'DM Sans',system-ui,-apple-system,sans-serif}
+    a{text-decoration:none;color:inherit}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 6%;border-bottom:1px solid #eee8dd;background:#ffffffeb;backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}
+    .logo{display:flex;flex-direction:column;align-items:flex-start}
+    .ops-logo-mark{display:block;width:112px;height:40px;background:transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat}
+    .logo small{margin-top:-3px;align-self:center;letter-spacing:2px;font-size:8px;font-weight:700}
+    .navlinks{display:flex;gap:28px;color:#6f685d;font-size:14px}
+    .navlinks a.active{color:#171510;font-weight:700}
+    .navright{display:flex;gap:12px;align-items:center}
+    .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:99px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer;transition:transform .2s}
+    .btn:hover{transform:translateY(-2px)}
+    .btn.black{background:#11100d;color:#fff}
+    .btn.gold{background:#e8b84b;color:#171510}
+    .wrap{max-width:1200px;margin:0 auto;padding:48px 24px 72px}
+    .eyebrow{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:#9a702a;font-weight:700}
+    h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(38px,5vw,60px);line-height:1.05;margin:12px 0 14px;letter-spacing:-.02em}
+    h1 em{color:#c9963a;font-style:italic}
+    .sub{color:#6f685d;font-size:16px;line-height:1.65;max-width:680px;margin:0 0 32px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+    .card{background:#fff;border:1px solid #e4ddd2;border-radius:18px;padding:26px;box-shadow:0 12px 30px rgba(34,27,16,.04)}
+    .card h2{margin:0 0 6px;font-size:20px}
+    .card p.muted{margin:0 0 18px;font-size:13.5px;color:#786f60;line-height:1.55}
+    .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .field{display:grid;gap:5px;margin-bottom:12px}
+    .field label{font-size:12px;font-weight:700;color:#5c5346}
+    .field input,.field select{width:100%;padding:10px 12px;border:1px solid #dcd3c4;border-radius:10px;font:inherit;font-size:14px;background:#fcfbf8;color:#171510}
+    .resbox{background:#171510;color:#fff;border-radius:14px;padding:20px;margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .resbox .rk span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#bfb6a6}
+    .resbox .rk strong{display:block;font-size:22px;margin-top:4px;color:#e8b84b}
+    .resbox .rk strong.good{color:#7ee081}
+    .resbox .rk strong.bad{color:#ff8a8a}
+    .cta-box{margin-top:36px;background:#171510;color:#fff;border-radius:20px;padding:38px 32px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+    .cta-box h3{margin:0 0 8px;font-size:24px}
+    .cta-box p{margin:0;color:#ccc3b3;max-width:600px;line-height:1.6;font-size:14.5px}
+    @media(max-width:860px){.grid2{grid-template-columns:1fr}.navlinks{display:none}}
+    @media(max-width:540px){.fgrid,.resbox{grid-template-columns:1fr}.wrap{padding:32px 16px}}
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a href="index.html" class="logo" aria-label="OPS Intelligence"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><small>INTELLIGENCE</small></a>
+    <nav class="navlinks">
+      <a href="index.html#ozellikler" data-t="navFeatures">Özellikler</a>
+      <a href="index.html#nasil" data-t="navHow">Nasıl çalışır?</a>
+      <a href="calculators.html" class="active" data-t="navCalc">Ücretsiz Hesaplayıcılar</a>
+    </nav>
+    <div class="navright">
+      <select id="calc-lang" aria-label="Language" style="border:1px solid #e0d8cc;background:#fff;border-radius:8px;padding:7px;font-size:13px">
+        <option value="tr">TR</option><option value="en">EN</option><option value="de">DE</option>
+      </select>
+      <a class="btn black" href="app.html?auth=register" data-t="ctaBtn">Ücretsiz Başla</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="eyebrow" data-t="eyebrow">Ücretsiz E-Ticaret Araçları</div>
+    <h1 data-t="heroTitle">Gerçek kârınızı ve <em>başabaş ROAS</em>'ınızı saniyeler içinde hesaplayın.</h1>
+    <p class="sub" data-t="heroSub">Reklam açmadan veya fiyat belirlemeden önce ürün maliyeti (COGS), kargo, ödeme komisyonu, iade ve vergi yükünü düşerek gerçek başabaş noktanızı görün.</p>
+
+    <div class="grid2">
+      <!-- Calculator 1: Net Profit & Break-Even ROAS -->
+      <section class="card">
+        <h2 data-t="c1Title">Net Kâr &amp; Başabaş (Break-Even) ROAS Hesaplayıcı</h2>
+        <p class="muted" data-t="c1Sub">Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.</p>
+        <div class="fgrid">
+          <div class="field"><label data-t="priceLbl">Ürün Satış Fiyatı</label><input id="c1-price" type="number" min="1" step="0.5" value="850"></div>
+          <div class="field"><label data-t="curLbl">Para Birimi</label><select id="c1-cur"><option value="₺">₺ TRY</option><option value="$">$ USD</option><option value="€">€ EUR</option></select></div>
+          <div class="field"><label data-t="cogsLbl">Ürün Maliyeti (COGS)</label><input id="c1-cogs" type="number" min="0" step="0.5" value="260"></div>
+          <div class="field"><label data-t="shipLbl">Ortalama Kargo</label><input id="c1-ship" type="number" min="0" step="0.5" value="75"></div>
+          <div class="field"><label data-t="gwLbl">Ödeme Komisyonu (%)</label><input id="c1-gw" type="number" min="0" max="25" step="0.1" value="2.9"></div>
+          <div class="field"><label data-t="refLbl">Tahmini İade Oranı (%)</label><input id="c1-ref" type="number" min="0" max="60" step="0.5" value="6"></div>
+          <div class="field"><label data-t="vatLbl">KDV / Satış Vergisi (%)</label><input id="c1-vat" type="number" min="0" max="40" step="1" value="20"></div>
+          <div class="field"><label data-t="adCpaLbl">Hedef Sipariş Başı Reklam (CPA)</label><input id="c1-cpa" type="number" min="0" step="1" value="180"></div>
+        </div>
+        <div class="resbox">
+          <div class="rk"><span data-t="rBeRoas">Başabaş ROAS (Min.)</span><strong id="r1-beroas">0.00×</strong></div>
+          <div class="rk"><span data-t="rMaxCpa">Maks. Kârlı CPA</span><strong id="r1-maxcpa">₺0</strong></div>
+          <div class="rk"><span data-t="rUnitNet">Sipariş Başı Net Kâr (CPA Sonrası)</span><strong id="r1-net">₺0</strong></div>
+          <div class="rk"><span data-t="rMonth100">Aylık 300 Siparişte Net Kâr</span><strong id="r1-m300">₺0</strong></div>
+        </div>
+      </section>
+
+      <!-- Calculator 2: E-Commerce Tax & Reserve -->
+      <section class="card">
+        <h2 data-t="c2Title">E-Ticaret Vergi Yükü &amp; Kasa Rezervi Hesaplayıcı</h2>
+        <p class="muted" data-t="c2Sub">Yıllık veya aylık kârınıza göre tahmini gelir vergisi yükünü ve her ay ayırmanız gereken nakit rezervi görün.</p>
+        <div class="fgrid">
+          <div class="field"><label data-t="countryLbl">Ülke Mevzuatı</label><select id="c2-country"><option value="TR">Türkiye (GİB Rehber)</option><option value="DE">Almanya (Finanzamt)</option><option value="US">ABD (IRS)</option><option value="UK">İngiltere (HMRC)</option></select></div>
+          <div class="field"><label data-t="btypeLbl">Şirket Türü</label><select id="c2-btype"><option value="sole">Şahıs Şirketi</option><option value="ecommerce_micro">Genç Girişimci / Mikro</option><option value="ltd">Limited / A.Ş. / LLC</option></select></div>
+          <div class="field"><label data-t="mRevLbl">Aylık Ortalama Ciro</label><input id="c2-rev" type="number" min="0" step="100" value="180000"></div>
+          <div class="field"><label data-t="mExpLbl">Aylık Gider (COGS + Reklam + Kargo)</label><input id="c2-exp" type="number" min="0" step="100" value="125000"></div>
+        </div>
+        <div class="resbox">
+          <div class="rk"><span data-t="rYtdProfit">Yıllık Tahmini Vergi Matrahı</span><strong id="r2-matrah">₺0</strong></div>
+          <div class="rk"><span data-t="rRate">Tahmini Efektif Oran</span><strong id="r2-rate">%0</strong></div>
+          <div class="rk"><span data-t="rMonthReserve">Her Ay Vergi Kasasına Ayrılacak</span><strong id="r2-reserve">₺0</strong></div>
+          <div class="rk"><span data-t="rExempt">Muafiyet / İstisna Durumu</span><strong id="r2-exempt" style="font-size:15px">—</strong></div>
+        </div>
+        <p style="margin:14px 0 0;font-size:12px;color:#81776a;line-height:1.55" data-t="taxWarn">Bilgilendirme amaçlı rehber tahmindir; kesin vergi beyanı için mali müşavirinize danışın.</p>
+      </section>
+    </div>
+
+    <section class="cta-box">
+      <div>
+        <h3 data-t="ctaTitle">Bu hesapları her gün Excel'de elle yapmayı bırakın.</h3>
+        <p data-t="ctaSub">Shopify mağazanızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.</p>
+      </div>
+      <a class="btn gold" href="app.html?auth=register" data-t="ctaBig">Ücretsiz Paneli Başlat →</a>
+    </section>
+  </main>
+
+  <script>
+    const DICT = {
+      tr: { navFeatures:'Özellikler', navHow:'Nasıl çalışır?', navCalc:'Ücretsiz Hesaplayıcılar', ctaBtn:'Ücretsiz Başla', eyebrow:'Ücretsiz E-Ticaret Araçları', heroTitle:'Gerçek kârınızı ve <em>başabaş ROAS</em>\'ınızı saniyeler içinde hesaplayın.', heroSub:'Reklam açmadan veya fiyat belirlemeden önce ürün maliyeti (COGS), kargo, ödeme komisyonu, iade ve vergi yükünü düşerek gerçek başabaş noktanızı görün.', c1Title:'Net Kâr & Başabaş (Break-Even) ROAS Hesaplayıcı', c1Sub:'Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.', priceLbl:'Ürün Satış Fiyatı', curLbl:'Para Birimi', cogsLbl:'Ürün Maliyeti (COGS)', shipLbl:'Ortalama Kargo', gwLbl:'Ödeme Komisyonu (%)', refLbl:'Tahmini İade Oranı (%)', vatLbl:'KDV / Satış Vergisi (%)', adCpaLbl:'Hedef Sipariş Başı Reklam (CPA)', rBeRoas:'Başabaş ROAS (Min.)', rMaxCpa:'Maks. Kârlı CPA', rUnitNet:'Sipariş Başı Net Kâr (CPA Sonrası)', rMonth100:'Aylık 300 Siparişte Net Kâr', c2Title:'E-Ticaret Vergi Yükü & Kasa Rezervi Hesaplayıcı', c2Sub:'Aylık ciro ve giderinize göre tahmini vergi diliminizi ve her ay ayırmanız gereken nakit rezervi görün.', countryLbl:'Ülke Mevzuatı', btypeLbl:'Şirket Türü', mRevLbl:'Aylık Ortalama Ciro', mExpLbl:'Aylık Gider (COGS + Reklam + Kargo)', rYtdProfit:'Yıllık Tahmini Matrah', rRate:'Tahmini Efektif Oran', rMonthReserve:'Her Ay Vergi Kasasına Ayrılacak', rExempt:'Muafiyet / İstisna', taxWarn:'Bilgilendirme amaçlı rehber tahmindir; kesin beyan için mali müşavirinize danışın.', ctaTitle:'Bu hesapları her gün Excel\'de elle yapmayı bırakın.', ctaSub:'Shopify mağazanızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence\'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.', ctaBig:'Ücretsiz Paneli Başlat →' },
+      en: { navFeatures:'Features', navHow:'How it works', navCalc:'Free Calculators', ctaBtn:'Start Free', eyebrow:'Free E-Commerce Tools', heroTitle:'Calculate true net profit & <em>Break-Even ROAS</em> in seconds.', heroSub:'Factor in COGS, shipping, payment fees, returns, and VAT before scaling ads.', c1Title:'Net Profit & Break-Even ROAS Calculator', c1Sub:'Minimum ROAS and maximum profitable CPA before launching campaigns.', priceLbl:'Product Selling Price', curLbl:'Currency', cogsLbl:'Product Cost (COGS)', shipLbl:'Avg Shipping Cost', gwLbl:'Gateway Fee (%)', refLbl:'Refund Rate (%)', vatLbl:'VAT / Sales Tax (%)', adCpaLbl:'Target Ad CPA', rBeRoas:'Break-Even ROAS', rMaxCpa:'Max Profitable CPA', rUnitNet:'Net Profit / Order (After CPA)', rMonth100:'Monthly Profit (300 Orders)', c2Title:'E-Commerce Tax & Reserve Calculator', c2Sub:'Estimate your effective annual tax bracket and monthly cash reserve target.', countryLbl:'Country Regime', btypeLbl:'Business Type', mRevLbl:'Monthly Revenue', mExpLbl:'Monthly Expenses (COGS + Ads + Ship)', rYtdProfit:'Annual Estimated Taxable Profit', rRate:'Estimated Effective Rate', rMonthReserve:'Set Aside Monthly for Tax Vault', rExempt:'Exemption Status', taxWarn:'Informational estimate only; consult a certified accountant for final filings.', ctaTitle:'Stop calculating unit economics manually in spreadsheets.', ctaSub:'Connect Shopify and Meta/Google/TikTok Ads to OPS Intelligence for automatic SKU profit & daily ROAS digests.', ctaBig:'Open Free Workspace →' },
+      de: { navFeatures:'Funktionen', navHow:'So funktioniert es', navCalc:'Kostenlose Rechner', ctaBtn:'Kostenlos starten', eyebrow:'Kostenlose E-Commerce-Tools', heroTitle:'Nettogewinn & <em>Break-Even-ROAS</em> in Sekunden berechnen.', heroSub:'Berechnen Sie COGS, Versand, Gebühren, Retouren und MwSt. vor dem Skalieren Ihrer Anzeigen.', c1Title:'Nettogewinn & Break-Even-ROAS Rechner', c1Sub:'Mindest-ROAS und maximaler profitabler CPA für Ihre Kampagnen.', priceLbl:'Verkaufspreis', curLbl:'Währung', cogsLbl:'Einkaufspreis (COGS)', shipLbl:'Versandkosten', gwLbl:'Zahlungsgebühr (%)', refLbl:'Retourenquote (%)', vatLbl:'MwSt. (%)', adCpaLbl:'Ziel-CPA', rBeRoas:'Break-Even-ROAS', rMaxCpa:'Max. profitabler CPA', rUnitNet:'Nettogewinn / Bestellung', rMonth100:'Monatsgewinn (300 Best.)', c2Title:'Steuer- & Rücklagenrechner', c2Sub:'Schätzen Sie Ihre effektive Steuerquote und monatliche Rücklage.', countryLbl:'Steuerland', btypeLbl:'Rechtsform', mRevLbl:'Monatsumsatz', mExpLbl:'Monatsausgaben', rYtdProfit:'Jahresgewinn (geschätzt)', rRate:'Effektiver Steuersatz', rMonthReserve:'Monatliche Rücklage', rExempt:'Freibetrag', taxWarn:'Unverbindliche Orientierung; wenden Sie sich an einen Steuerberater.', ctaTitle:'Schluss mit manuellen Excel-Rechnungen.', ctaSub:'Verbinden Sie Shopify und Ihre Werbekanäle mit OPS Intelligence.', ctaBig:'Kostenlos testen →' }
+    };
+
+    function calc() {
+      const p = Number(document.getElementById('c1-price').value || 0);
+      const cur = document.getElementById('c1-cur').value || '₺';
+      const cogs = Number(document.getElementById('c1-cogs').value || 0);
+      const ship = Number(document.getElementById('c1-ship').value || 0);
+      const gw = Number(document.getElementById('c1-gw').value || 0) / 100;
+      const ref = Number(document.getElementById('c1-ref').value || 0) / 100;
+      const vat = Number(document.getElementById('c1-vat').value || 0) / 100;
+      const cpa = Number(document.getElementById('c1-cpa').value || 0);
+
+      const exVat = p / (1 + vat);
+      const netBeforeRef = exVat - cogs - ship - (p * gw);
+      const maxCpa = Math.max(0, netBeforeRef * (1 - ref));
+      const beRoas = maxCpa > 0 ? (p / maxCpa) : 0;
+      const netUnit = maxCpa - cpa;
+      const m300 = netUnit * 300;
+
+      document.getElementById('r1-beroas').textContent = beRoas > 0 ? `${beRoas.toFixed(2)}×` : '—';
+      document.getElementById('r1-maxcpa').textContent = `${cur}${maxCpa.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+      const netEl = document.getElementById('r1-net');
+      netEl.textContent = `${cur}${netUnit.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+      netEl.className = netUnit >= 0 ? 'good' : 'bad';
+      const mEl = document.getElementById('r1-m300');
+      mEl.textContent = `${cur}${m300.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+      mEl.className = m300 >= 0 ? 'good' : 'bad';
+
+      const cntry = document.getElementById('c2-country').value;
+      const btype = document.getElementById('c2-btype').value;
+      const mRev = Number(document.getElementById('c2-rev').value || 0);
+      const mExp = Number(document.getElementById('c2-exp').value || 0);
+      const yrProfit = Math.max(0, (mRev - mExp) * 12);
+      const c2Cur = cntry === 'TR' ? '₺' : cntry === 'DE' ? '€' : cntry === 'UK' ? '£' : '$';
+      const exempt = btype === 'ecommerce_micro' ? (cntry === 'TR' ? 230000 : 12000) : (cntry === 'DE' ? 24500 : 0);
+      const taxable = Math.max(0, yrProfit - exempt);
+      const rate = btype === 'ltd' ? (cntry === 'TR' ? 25 : cntry === 'DE' ? 30 : 21) : (taxable > 500000 ? 27 : taxable > 150000 ? 20 : 15);
+      const yrTax = taxable * (rate / 100);
+      const mRes = yrTax / 12;
+
+      document.getElementById('r2-matrah').textContent = `${c2Cur}${yrProfit.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+      document.getElementById('r2-rate').textContent = `%${yrProfit > 0 ? ((yrTax / yrProfit) * 100).toFixed(1) : '0.0'}`;
+      document.getElementById('r2-reserve').textContent = `${c2Cur}${mRes.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+      document.getElementById('r2-exempt').textContent = exempt > 0 ? `${c2Cur}${exempt.toLocaleString('en-US')}` : 'Yok';
+    }
+
+    function applyLang(lang) {
+      const d = DICT[lang] || DICT.tr;
+      localStorage.setItem('ops-language', lang);
+      document.querySelectorAll('[data-t]').forEach((el) => {
+        const k = el.getAttribute('data-t');
+        if (d[k]) el.innerHTML = d[k];
+      });
+    }
+
+    document.querySelectorAll('input,select').forEach((el) => {
+      if (el.id !== 'calc-lang') el.addEventListener('input', calc);
+    });
+    const langSel = document.getElementById('calc-lang');
+    const savedLang = localStorage.getItem('ops-language') || 'tr';
+    langSel.value = savedLang;
+    langSel.onchange = () => applyLang(langSel.value);
+    applyLang(savedLang);
+    calc();
+  </script>
+</body>
+</html>

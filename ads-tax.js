@@ -251,6 +251,7 @@
   const st = {
     ads: { campaigns: [], channels: [], summary: { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 } },
     metaOAuth: { configured: false, connected: false, ad_account_id: '', ad_account_name: '', available_accounts: [], last_synced_at: null },
+    adChannels: { meta: {}, google: {}, tiktok: {} },
     metaPreset: 'last_30d',
     adsMsg: null,
     tax: null,
@@ -331,6 +332,7 @@
     await Promise.all([
       apiCall('/ads/overview').then((d) => { st.ads = d; }).catch(() => {}),
       apiCall('/ads/meta/oauth-status').then((d) => { st.metaOAuth = d; }).catch(() => {}),
+      apiCall('/ads/channels/status').then((d) => { st.adChannels = d; }).catch(() => {}),
     ]);
     renderAds();
   }
@@ -580,6 +582,49 @@
           </div>
         </div>
 
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>Google Ads Bağlantısı</h3>
+              <span class="ops-at-badge ${st.adChannels.google?.connected ? 'live' : 'manual'}">${st.adChannels.google?.connected ? '✓ Google Ads Bağlı' : (st.adChannels.google?.oauth_configured ? 'OAuth Hazır' : 'Token / Customer ID')}</span>
+            </div>
+            <p class="ops-cb-muted" style="margin-top:6px">Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.</p>
+            ${st.adChannels.google?.connected ? `
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">Google Bağlantısını Kes</button>
+            ` : `
+              ${st.adChannels.google?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">Google Ads ile Bağlan →</button></div>' : ''}
+              <div class="ops-cb-grid2" style="gap:8px">
+                <div class="ops-cb-field"><label>Customer ID</label><input id="ops-gads-cid" type="text" placeholder="123-456-7890"></div>
+                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-gads-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+              </div>
+              <div class="ops-cb-field"><label>OAuth Access Token</label><input id="ops-gads-tok" type="password" placeholder="ya29..."></div>
+              <div class="ops-cb-field"><label>Developer Token (Opsiyonel / Env yoksa)</label><input id="ops-gads-dev" type="password" placeholder="Developer Token"></div>
+              <button type="button" class="ops-cb-btn-ghost" id="ops-gads-connect">Google Ads Verilerini Çek</button>
+            `}
+          </div>
+
+          <div class="ops-cb-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>TikTok Ads Bağlantısı</h3>
+              <span class="ops-at-badge ${st.adChannels.tiktok?.connected ? 'live' : 'manual'}">${st.adChannels.tiktok?.connected ? '✓ TikTok Ads Bağlı' : (st.adChannels.tiktok?.oauth_configured ? 'OAuth Hazır' : 'Token / Advertiser ID')}</span>
+            </div>
+            <p class="ops-cb-muted" style="margin-top:6px">TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.</p>
+            ${st.adChannels.tiktok?.connected ? `
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">TikTok Bağlantısını Kes</button>
+            ` : `
+              ${st.adChannels.tiktok?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">TikTok Ads ile Bağlan →</button></div>' : ''}
+              <div class="ops-cb-grid2" style="gap:8px">
+                <div class="ops-cb-field"><label>Advertiser ID</label><input id="ops-tt-adv" type="text" placeholder="7123456789"></div>
+                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-tt-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+              </div>
+              <div class="ops-cb-field"><label>TikTok Marketing Access Token</label><input id="ops-tt-tok" type="password" placeholder="Access Token"></div>
+              <button type="button" class="ops-cb-btn-ghost" id="ops-tt-connect">TikTok Ads Verilerini Çek</button>
+            `}
+          </div>
+        </div>
+
         <div class="ops-cb-card">
           <h3>${esc(l.tblTitle)}</h3>
           ${camps.length ? `
@@ -727,6 +772,49 @@
         renderAds();
       }
     };
+
+    const gOauth = sec.querySelector('#ops-gads-oauth');
+    if (gOauth) gOauth.onclick = async () => {
+      try { const d = await apiCall('/ads/google/login'); if (d.auth_url) window.location.assign(d.auth_url); }
+      catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
+    };
+    const gConn = sec.querySelector('#ops-gads-connect');
+    if (gConn) gConn.onclick = async () => {
+      const customer_id = sec.querySelector('#ops-gads-cid')?.value.trim() || '';
+      const access_token = sec.querySelector('#ops-gads-tok')?.value.trim() || '';
+      const developer_token = sec.querySelector('#ops-gads-dev')?.value.trim() || '';
+      const currency = sec.querySelector('#ops-gads-cur')?.value || 'USD';
+      gConn.disabled = true; gConn.textContent = l.working;
+      try {
+        const res = await apiCall('/ads/google/connect', { customer_id, access_token, developer_token, days: 30, currency });
+        st.ads = res;
+        st.adsMsg = { text: `Google Ads bağlantısı kaydedildi (${res.synced_campaigns || 0} kampanya).`, ok: true };
+        await refreshAds();
+      } catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
+    };
+    const gDisc = sec.querySelector('#ops-gads-disc');
+    if (gDisc) gDisc.onclick = async () => { await apiCall('/ads/google/disconnect', {}); st.adsMsg = { text: 'Google Ads bağlantısı kaldırıldı.', ok: true }; await refreshAds(); };
+
+    const tOauth = sec.querySelector('#ops-tt-oauth');
+    if (tOauth) tOauth.onclick = async () => {
+      try { const d = await apiCall('/ads/tiktok/login'); if (d.auth_url) window.location.assign(d.auth_url); }
+      catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
+    };
+    const tConn = sec.querySelector('#ops-tt-connect');
+    if (tConn) tConn.onclick = async () => {
+      const advertiser_id = sec.querySelector('#ops-tt-adv')?.value.trim() || '';
+      const access_token = sec.querySelector('#ops-tt-tok')?.value.trim() || '';
+      const currency = sec.querySelector('#ops-tt-cur')?.value || 'USD';
+      tConn.disabled = true; tConn.textContent = l.working;
+      try {
+        const res = await apiCall('/ads/tiktok/connect', { advertiser_id, access_token, days: 30, currency });
+        st.ads = res;
+        st.adsMsg = { text: `TikTok Ads bağlantısı kaydedildi (${res.synced_campaigns || 0} kampanya).`, ok: true };
+        await refreshAds();
+      } catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
+    };
+    const tDisc = sec.querySelector('#ops-tt-disc');
+    if (tDisc) tDisc.onclick = async () => { await apiCall('/ads/tiktok/disconnect', {}); st.adsMsg = { text: 'TikTok Ads bağlantısı kaldırıldı.', ok: true }; await refreshAds(); };
 
     sec.querySelectorAll('[data-del-ad]').forEach((b) => {
       b.onclick = async () => {

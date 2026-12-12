@@ -1644,3 +1644,205 @@ def test_meta_oauth_one_click_connect_sync_and_disconnect(monkeypatch):
     assert len(tables["meta_connections"]) == 1 and tables["meta_connections"][0]["ad_account_id"] == "act_999"
     r_resync = client.post("/ads/meta/sync", json={"ad_account_id": "act_999", "date_preset": "maximum"}, headers={"Authorization": f"Bearer {tok}"})
     assert r_resync.status_code == 200 and r_resync.json()["synced_campaigns"] == 1
+
+
+def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
+    import pandas as pd
+
+    tables = {
+        "users": [{"email": "profit@example.com", "name": "Baran", "plan": "growth"}],
+        "profit_sku_configs": [],
+        "ad_campaigns_expenses": [
+            {"id": 1, "user_email": "profit@example.com", "channel": "meta", "campaign_name": "Meta Scale", "spend": 100.0, "revenue": 450.0, "currency": "TRY", "period_date": "2026-12-12"},
+        ],
+        "daily_digest_settings": [],
+    }
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._inserts = None
+            self._updates = None
+            self._delete = False
+
+        def select(self, *_a): return self
+        def insert(self, p): self._inserts = p; return self
+        def update(self, p): self._updates = p; return self
+        def delete(self): self._delete = True; return self
+        def eq(self, col, val): self._filters[col] = val; return self
+        def order(self, *_a, **_kw): return self
+        def limit(self, *_a): return self
+
+        def execute(self):
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            if self._updates is not None:
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                return SimpleNamespace(data=lst)
+            return SimpleNamespace(data=[dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    orders_df = pd.DataFrame([
+        {
+            "order_id": 101,
+            "order_number": "1001",
+            "created_at": pd.Timestamp("2026-11-05T10:00:00Z"),
+            "financial_status": "paid",
+            "fulfillment_status": "fulfilled",
+            "total_price": 500.0,
+            "shipping_cost": 40.0,
+            "line_items": [{"sku": "SKU-SERUM", "title": "Rose Serum", "quantity": 2, "price": "250.0", "total_discount": "0"}],
+            "product_title": "Rose Serum",
+            "product_titles": "Rose Serum",
+            "customer_email": "alice@shop.com",
+        },
+        {
+            "order_id": 102,
+            "order_number": "1002",
+            "created_at": pd.Timestamp("2026-12-10T11:00:00Z"),
+            "financial_status": "paid",
+            "fulfillment_status": "fulfilled",
+            "total_price": 250.0,
+            "shipping_cost": 40.0,
+            "line_items": [{"sku": "SKU-SERUM", "title": "Rose Serum", "quantity": 1, "price": "250.0", "total_discount": "0"}],
+            "product_title": "Rose Serum",
+            "product_titles": "Rose Serum",
+            "customer_email": "alice@shop.com",
+        },
+    ])
+    products_df = pd.DataFrame([
+        {"product_id": 1, "variant_id": 11, "sku": "SKU-SERUM", "title": "Rose Serum", "price": 250.0, "cost": None, "inventory": 25},
+    ])
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    monkeypatch.setattr(main, "get_connected_shop", lambda *_a: {"domain": "aurevia.myshopify.com", "access_token": "shpat_test"})
+    monkeypatch.setattr(main, "_get_live_shopify_dfs", lambda *_a, **_kw: (orders_df, products_df, ""))
+
+    sent_emails = []
+    async def _fake_send_email(to, subject, html):
+        sent_emails.append((to, subject, html))
+        return True
+    monkeypatch.setattr(main, "send_email", _fake_send_email)
+
+    tok = main.create_token("profit@example.com", "growth")
+    client = TestClient(main.app)
+
+    r1 = client.get("/profit/overview", headers={"Authorization": f"Bearer {tok}"})
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["connected"] is True
+    assert d1["pnl"]["net_sales"] == 750.0
+    assert d1["pnl"]["ad_spend"] == 100.0
+    assert len(d1["cohorts"]) == 1 and d1["cohorts"][0]["repeat_rate_pct"] == 100.0
+    assert d1["ltv_summary"]["avg_ltv"] == 750.0
+
+    # Save exact SKU unit cost -> overrides default 35% estimate
+    r2 = client.post("/profit/sku", json={"shop_domain": "aurevia.myshopify.com", "sku_key": "SKU-SERUM", "product_title": "Rose Serum", "unit_cost": 60.0}, headers={"Authorization": f"Bearer {tok}"})
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["skus"][0]["cost_source"] == "manual"
+    assert d2["pnl"]["total_cogs"] == 180.0
+
+    # Save digest settings and send summary now
+    r3 = client.post("/digest/settings", json={"enabled": True, "recipient_email": "owner@aurevia.com", "send_hour_utc": 6}, headers={"Authorization": f"Bearer {tok}"})
+    assert r3.status_code == 200
+    r4 = client.post("/digest/send-now", json={}, headers={"Authorization": f"Bearer {tok}"})
+    assert r4.status_code == 200 and r4.json()["email_sent"] is True
+    assert len(sent_emails) == 1 and sent_emails[0][0] == "owner@aurevia.com"
+
+
+def test_multichannel_google_and_tiktok_ads_connectors(monkeypatch):
+    import requests as req_lib
+
+    tables = {"ad_channel_connections": [], "ad_campaigns_expenses": [], "meta_connections": []}
+
+    class _FakeTable:
+        def __init__(self, name):
+            self._name = name
+            self._filters = {}
+            self._inserts = None
+            self._updates = None
+            self._delete = False
+
+        def select(self, *_a): return self
+        def insert(self, p): self._inserts = p; return self
+        def update(self, p): self._updates = p; return self
+        def delete(self): self._delete = True; return self
+        def eq(self, col, val): self._filters[col] = val; return self
+        def order(self, *_a, **_kw): return self
+        def limit(self, *_a): return self
+
+        def execute(self):
+            lst = tables[self._name]
+            if self._inserts is not None:
+                row = {"id": len(lst) + 1, **self._inserts}
+                lst.append(row)
+                return SimpleNamespace(data=[dict(row)])
+            if self._delete:
+                tables[self._name] = [r for r in lst if not all(r.get(k) == v for k, v in self._filters.items())]
+                return SimpleNamespace(data=[])
+            if self._updates is not None:
+                for r in lst:
+                    if all(r.get(k) == v for k, v in self._filters.items()):
+                        r.update(self._updates)
+                return SimpleNamespace(data=lst)
+            return SimpleNamespace(data=[dict(r) for r in lst if all(r.get(k) == v for k, v in self._filters.items())])
+
+    class _FakeDB:
+        def table(self, name):
+            return _FakeTable(name)
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
+    monkeypatch.delenv("GOOGLE_ADS_CLIENT_ID", raising=False)
+    monkeypatch.delenv("TIKTOK_APP_ID", raising=False)
+
+    tok = main.create_token("multiads@example.com", "growth")
+    client = TestClient(main.app)
+
+    r_st = client.get("/ads/channels/status", headers={"Authorization": f"Bearer {tok}"})
+    assert r_st.status_code == 200
+    assert r_st.json()["google"]["oauth_configured"] is False
+    assert r_st.json()["tiktok"]["oauth_configured"] is False
+    assert client.get("/ads/google/login", headers={"Authorization": f"Bearer {tok}"}).status_code == 503
+    assert client.get("/ads/tiktok/login", headers={"Authorization": f"Bearer {tok}"}).status_code == 503
+
+    monkeypatch.setattr(
+        req_lib,
+        "get",
+        lambda *_a, **_kw: SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "code": 0,
+                "data": {"list": [{"dimensions": {"campaign_id": "99"}, "metrics": {"campaign_name": "TT UGC Prospecting", "spend": "120", "clicks": "300", "impressions": "9000", "complete_payment": "6", "value_per_complete_payment": "80"}}]},
+            },
+        ),
+    )
+    r_tt = client.post("/ads/tiktok/connect", json={"advertiser_id": "71234", "access_token": "tt_token_abcdef_123", "currency": "USD"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_tt.status_code == 200 and r_tt.json()["synced_campaigns"] == 1
+    assert tables["ad_channel_connections"][0]["channel"] == "tiktok"
+
+    monkeypatch.setattr(
+        req_lib,
+        "post",
+        lambda *_a, **_kw: SimpleNamespace(
+            status_code=200,
+            json=lambda: [{"results": [{"campaign": {"id": "55", "name": "Google Brand Search"}, "metrics": {"costMicros": "80000000", "clicks": "160", "impressions": "4000", "conversionsValue": "320"}}]}],
+        ),
+    )
+    r_ga = client.post("/ads/google/connect", json={"customer_id": "123-456-7890", "access_token": "ya29.google_tok_1234", "developer_token": "dev_tok_xyz"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_ga.status_code == 200 and r_ga.json()["synced_campaigns"] == 1
+    assert r_ga.json()["summary"]["total_spend"] == 200.0
+    assert r_ga.json()["summary"]["total_revenue"] == 800.0
+    assert r_ga.json()["summary"]["roas"] == 4.0
