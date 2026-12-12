@@ -1571,7 +1571,12 @@ async def register(req: RegisterRequest):
     return {
         "success": True,
         "token": token,
-        "user": {"email": email, "name": req.name, "plan": "free"},
+        "user": {
+            "email": email,
+            "name": req.name,
+            "plan": "free",
+            "is_admin": email in get_admin_emails(),
+        },
     }
 
 
@@ -1603,6 +1608,7 @@ def login(req: LoginRequest):
             "plan": effective_plan,
             "analyses_this_month": user.get("analyses_this_month", 0),
             "billing": billing_state,
+            "is_admin": email in get_admin_emails(),
         },
     }
 

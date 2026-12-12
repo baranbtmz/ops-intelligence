@@ -475,6 +475,49 @@ def test_admin_customers_requires_admin_and_returns_metrics(monkeypatch):
     assert by_email["stripeuser@example.com"]["purchased_at"] == "2026-11-20T00:00:00Z"
 
 
+def test_login_returns_is_admin_flag(monkeypatch):
+    monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@example.com")
+
+    pw_hash = main.hash_password("StrongPass123!")
+    rows_by_email = {
+        "founder@example.com": {"email": "founder@example.com", "name": "Founder", "plan": "scale", "password_hash": pw_hash, "is_active": True, "stores": []},
+        "merchant@example.com": {"email": "merchant@example.com", "name": "Merchant", "plan": "free", "password_hash": pw_hash, "is_active": True, "stores": []},
+    }
+
+    class _FakeLoginTable:
+        def __init__(self):
+            self._email = ""
+
+        def select(self, *_args):
+            return self
+
+        def eq(self, col, val):
+            if col == "email":
+                self._email = val
+            return self
+
+        def execute(self):
+            row = rows_by_email.get(self._email)
+            return type("Resp", (), {"data": [row] if row else []})()
+
+    class _FakeLoginDB:
+        def table(self, name):
+            assert name == "users"
+            return _FakeLoginTable()
+
+    monkeypatch.setattr(main, "get_supabase", lambda: _FakeLoginDB())
+
+    client = TestClient(main.app)
+    res_admin = client.post("/auth/login", json={"email": "founder@example.com", "password": "StrongPass123!"})
+    assert res_admin.status_code == 200
+    assert res_admin.json()["user"]["is_admin"] is True
+
+    res_user = client.post("/auth/login", json={"email": "merchant@example.com", "password": "StrongPass123!"})
+    assert res_user.status_code == 200
+    assert res_user.json()["user"]["is_admin"] is False
+
+
 def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
     store = {"platform": "shopify", "domain": "legacy.myshopify.com", "access_token": "shpat_legacy_valid", "status": "connected"}
     monkeypatch.setattr(main, "get_supabase", lambda: _db_with_user({"email": "owner@example.com", "plan": "growth", "stores": [store]}))

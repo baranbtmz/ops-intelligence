@@ -256,8 +256,12 @@
     .ops-side-admin { background: #e8b84b; color: #171510; border: 0; }
     .ops-side-logout { border: 1px solid #3f382c; background: transparent; color: #d8cfc0; }
     .ops-side-logout:hover { background: #2c261c; color: #fff; }
+    .ops-top-admin-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 99px; background: #171611; color: #e8b84b; border: 1px solid #c9963a; font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .ops-top-admin-btn:hover { background: #29251b; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(23,21,16,.16); }
+    .ops-nav-admin { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid rgba(232, 184, 75, .36); background: rgba(232, 184, 75, .11); color: #f2cf80 !important; padding: 11px 14px; border-radius: 9px; font-size: 13.5px; font-weight: 700; text-decoration: none; margin-top: 6px; box-sizing: border-box; transition: background .2s ease, color .2s ease; }
+    .ops-nav-admin:hover { background: #e8b84b !important; color: #171510 !important; }
     @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-showcase { display: none; } }
-    @media(max-width: 700px) { header.top { padding: 10px 16px !important; } header.top .topright { gap: 6px !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } }
+    @media(max-width: 700px) { header.top { padding: 10px 16px !important; } header.top .topright { gap: 6px !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } }
     @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } }
   `;
   document.head.append(style);
@@ -466,7 +470,27 @@
         pop.hidden=!popoverOpen;
         trigger.setAttribute('aria-expanded',String(popoverOpen));
       };
+      if(currentUser&&currentUser.is_admin){
+        const topAdm=document.createElement('a');
+        topAdm.href='admin.html';
+        topAdm.className='ops-top-admin-btn';
+        topAdm.textContent='★ '+w.adminLink;
+        topWrap.append(topAdm);
+      }
       topWrap.append(trigger,pop);
+    }
+
+    const sideNav=document.querySelector('aside nav.nav');
+    if(sideNav){
+      const oldAdm=sideNav.querySelector('.ops-nav-admin');
+      if(oldAdm)oldAdm.remove();
+      if(currentUser&&currentUser.is_admin){
+        const navAdm=document.createElement('a');
+        navAdm.href='admin.html';
+        navAdm.className='ops-nav-admin';
+        navAdm.innerHTML=`<i>★</i> ${escHtml(w.adminLink)}`;
+        sideNav.append(navAdm);
+      }
     }
 
     const sideBottom=document.querySelector('aside .side-bottom');
@@ -544,6 +568,19 @@
       avatar.textContent=((currentUser.name||currentUser.email||'O').trim()[0]||'O').toUpperCase();
     }
     renderWorkspaceControls();
+    if(token&&(!currentUser||typeof currentUser.is_admin!=='boolean')){
+      fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+        .then(r=>r.ok?r.json():null)
+        .then(d=>{
+          if(d&&d.user){
+            currentUser=d.user;
+            saveCurrentAccount(currentUser,token);
+            renderWorkspaceControls();
+            document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
+          }
+        })
+        .catch(()=>{});
+    }
     if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
   }
