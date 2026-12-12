@@ -147,7 +147,7 @@ def test_shopify_embedded_billing_never_returns_external_fallback(monkeypatch):
         json={"shop": "test-shop.myshopify.com", "plan": "growth", "app_token": app_token},
         headers={"Authorization": "Bearer " + session_token},
     )
-    assert response.status_code == 503
+    assert response.status_code == 409
     assert "fallback_url" not in response.text
 
 
