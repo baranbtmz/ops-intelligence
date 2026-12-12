@@ -67,8 +67,9 @@ def compute_live_profit_and_cohorts(
     gw_fixed = defaults["gateway_fee_fixed"]
     currency = defaults["currency"]
 
-    # Build catalog cost / inventory / price map from Shopify products_df
+    # Build catalog cost / inventory / price / photo map from Shopify products_df
     catalog: Dict[str, Dict[str, Any]] = {}
+    catalog_by_title: Dict[str, Dict[str, Any]] = {}
     if products_df is not None and not products_df.empty:
         for _, p in products_df.iterrows():
             sku_raw = str(p.get("sku") or "").strip()
@@ -77,15 +78,19 @@ def compute_live_profit_and_cohorts(
             key = (sku_raw or (f"var_{var_id}" if var_id else title))[:120]
             p_cost = p.get("cost")
             has_shopify_cost = p_cost is not None and not (isinstance(p_cost, float) and math.isnan(p_cost)) and _safe_float(p_cost, -1.0) >= 0
-            catalog[key] = {
+            entry = {
                 "sku_key": key,
                 "sku": sku_raw or "-",
                 "title": title[:140],
+                "category": str(p.get("category") or "Genel")[:60],
                 "price": round(_safe_float(p.get("price"), 0.0), 2),
                 "shopify_cost": round(_safe_float(p_cost, 0.0), 2) if has_shopify_cost else None,
                 "inventory": int(_safe_float(p.get("inventory"), 0)),
                 "image_url": str(p.get("image_url") or ""),
             }
+            catalog[key] = entry
+            if title:
+                catalog_by_title.setdefault(title.lower(), entry)
 
     ad_spend = round(sum(_safe_float(r.get("spend"), 0.0) for r in (ad_rows or [])), 2)
     ad_revenue = round(sum(_safe_float(r.get("revenue"), 0.0) for r in (ad_rows or [])), 2)
@@ -188,14 +193,18 @@ def compute_live_profit_and_cohorts(
                     l_gw = order_gw * share
                     order_cogs += l_cogs
 
+                    cat_match = catalog.get(s_key) or catalog_by_title.get(title.lower()) or {}
                     rec = sku_stats.setdefault(s_key, {
                         "sku_key": s_key,
-                        "sku": s_raw or (catalog.get(s_key, {}).get("sku") or "-"),
-                        "title": (catalog.get(s_key, {}).get("title") or title)[:140],
-                        "price": round(u_price or catalog.get(s_key, {}).get("price", 0.0), 2),
+                        "sku": s_raw or (cat_match.get("sku") or "-"),
+                        "title": (cat_match.get("title") or title)[:140],
+                        "category": cat_match.get("category") or "Genel",
+                        "image_url": cat_match.get("image_url") or "",
+                        "price": round(u_price or cat_match.get("price", 0.0), 2),
                         "unit_cost": round(unit_cost, 2),
                         "cost_source": cost_src,
-                        "inventory": catalog.get(s_key, {}).get("inventory", 0),
+                        "shopify_cost": cat_match.get("shopify_cost"),
+                        "inventory": cat_match.get("inventory", 0),
                         "units_sold": 0,
                         "gross_revenue": 0.0,
                         "total_cogs": 0.0,
@@ -246,9 +255,12 @@ def compute_live_profit_and_cohorts(
                 "sku_key": s_key,
                 "sku": cat_item["sku"],
                 "title": cat_item["title"],
+                "category": cat_item.get("category") or "Genel",
+                "image_url": cat_item.get("image_url") or "",
                 "price": cat_item["price"],
                 "unit_cost": round(u_cost, 2),
                 "cost_source": cost_src,
+                "shopify_cost": cat_item.get("shopify_cost"),
                 "inventory": cat_item["inventory"],
                 "units_sold": 0,
                 "gross_revenue": 0.0,
@@ -281,12 +293,17 @@ def compute_live_profit_and_cohorts(
             round(((rec["price"] - rec["unit_cost"]) / rec["price"]) * 100.0, 1) if rec["price"] > 0 else 0.0
         )
         status = "losing" if (g_rev > 0 and net_p < 0) else ("low_margin" if margin_pct < 15.0 else "profitable")
+        unit_profit = round(rec["price"] - rec["unit_cost"], 2)
         sku_list.append({
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
             "title": rec["title"],
+            "category": rec.get("category") or "Genel",
+            "image_url": rec.get("image_url") or "",
             "price": rec["price"],
             "unit_cost": rec["unit_cost"],
+            "unit_profit": unit_profit,
+            "shopify_cost": rec.get("shopify_cost"),
             "cost_source": rec["cost_source"],
             "inventory": rec["inventory"],
             "units_sold": rec["units_sold"],

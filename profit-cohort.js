@@ -3,7 +3,7 @@
 
   const WORDS = {
     tr: {
-      navProfit: 'SKU & Net Kâr',
+      navProfit: 'Ürünler & Net Kâr',
       eyebrow: 'Birim Ekonomisi & Gerçek Net Kâr',
       title: 'COGS, kargo ve reklam sonrası gerçek net kârınız.',
       sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify siparişleri ve Meta/Google/TikTok reklamlarıyla net kârı canlı görün.',
@@ -168,10 +168,22 @@
   const st = {
     profit: null,
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false },
+    skuView: 'table',
+    skuFilter: 'all',
+    skuQuery: '',
     msg: null,
     digestMsg: null,
     digestPreview: '',
   };
+
+  function thumbHtml(url, title, size) {
+    const px = size || 48;
+    const clean = String(url || '').trim();
+    if (clean && /^https?:\/\//i.test(clean)) {
+      return `<img src="${esc(clean)}" alt="${esc(title)}" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;flex:0 0 ${px}px" onerror="this.outerHTML='<div style=\\'width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px\\'>Ürün</div>'">`;
+    }
+    return `<div style="width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px">Ürün</div>`;
+  }
 
   function ensureProfitNavAndSection() {
     const nav = document.querySelector('aside .nav') || document.querySelector('.nav');
@@ -450,34 +462,120 @@
         </div>
 
         <div class="ops-cb-card">
-          <h3>${esc(l.skuTitle)}</h3>
-          ${skus.length ? `
-            <div style="overflow-x:auto;margin-top:10px">
-              <table class="table" style="margin-top:0">
-                <thead><tr><th>${esc(l.colSku)}</th><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
-                <tbody>
-                  ${skus.map((s) => `
-                    <tr>
-                      <td><strong>${esc(s.title)}</strong><div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div></td>
-                      <td>${Number(s.units_sold || 0)}</td>
-                      <td>${fmt(s.gross_revenue || 0)}</td>
-                      <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:96px;padding:6px 8px;border:1px solid #dcd3c4;border-radius:7px"><div style="font-size:10.5px;color:#8a8071">${s.cost_source === 'manual' ? 'Kayıtlı COGS' : (s.cost_source === 'shopify' ? 'Shopify COGS' : 'Tahmini %')}</div></td>
-                      <td>${fmt(Number(s.shipping_alloc || 0) + Number(s.gateway_alloc || 0))}</td>
-                      <td style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'};font-weight:700">${fmt(s.net_profit || 0)}</td>
-                      <td><span class="ops-at-badge ${s.status === 'profitable' ? 'live' : 'manual'}">%${Number(s.net_margin_pct || 0).toFixed(1)}</span></td>
-                      <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button></td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0">${esc(l.skuTitle)} (${skus.length} Ürün)</h3>
+              <p class="ops-cb-muted" style="margin:4px 0 0">Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve net kâr marjları.</p>
             </div>
-          ` : '<p class="ops-cb-muted" style="margin:8px 0 0">Shopify mağazanız bağlandığında ürünler ve SKU kârlılıkları burada otomatik listelenir.</p>'}
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="${st.skuView === 'cards' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-cards">Galeri / Kartlar</button>
+              <button type="button" class="${st.skuView === 'table' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-table">Maliyet Tablosu</button>
+            </div>
+          </div>
+          ${skus.length ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">Tümü (${skus.length})</button>
+                <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">Maliyeti Tahmini (${skus.filter((x) => x.cost_source === 'estimated').length})</button>
+                <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">Düşük Marj / Zarar (${skus.filter((x) => x.status !== 'profitable').length})</button>
+              </div>
+              <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" placeholder="Ürün adı veya SKU ara…" style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
+            </div>
+            ${(() => {
+              const q = (st.skuQuery || '').trim().toLowerCase();
+              const filteredSkus = skus.filter((s) => {
+                if (st.skuFilter === 'estimated' && s.cost_source !== 'estimated') return false;
+                if (st.skuFilter === 'risk' && s.status === 'profitable') return false;
+                if (q && !`${s.title} ${s.sku} ${s.category || ''}`.toLowerCase().includes(q)) return false;
+                return true;
+              });
+              if (!filteredSkus.length) return '<p class="ops-cb-muted" style="margin:14px 0 0">Filtreye uyan ürün bulunamadı.</p>';
+              if (st.skuView === 'cards') {
+                return `
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px">
+                    ${filteredSkus.map((s) => `
+                      <div style="border:1px solid #e4ddd2;border-radius:14px;padding:14px;background:#fcfbf8;display:grid;gap:10px">
+                        <div style="display:flex;gap:12px;align-items:center">
+                          ${thumbHtml(s.image_url, s.title, 64)}
+                          <div style="min-width:0">
+                            <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
+                            <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
+                          </div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#fff;border:1px solid #eee7da;border-radius:10px;padding:10px">
+                          <div><span style="color:#786f60;display:block">Satış Fiyatı</span><strong>${fmt(s.price || 0)}</strong></div>
+                          <div><span style="color:#786f60;display:block">Birim Kâr</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
+                          <div><span style="color:#786f60;display:block">Satılan Adet</span><strong>${Number(s.units_sold || 0)}</strong></div>
+                          <div><span style="color:#786f60;display:block">Top. Net Kâr</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center">
+                          <div style="flex:1">
+                            <div style="font-size:11px;color:#786f60;margin-bottom:3px">${s.cost_source === 'manual' ? 'Kayıtlı COGS' : (s.cost_source === 'shopify' ? 'Shopify Maliyeti' : 'Tahmini % COGS')}</div>
+                            <input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:100%;padding:7px 9px;border:1px solid #dcd3c4;border-radius:8px">
+                          </div>
+                          <button type="button" class="ops-cb-btn ops-cb-btn-sm" style="margin-top:16px" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
+              return `
+                <div style="overflow-x:auto;margin-top:12px">
+                  <table class="table" style="margin-top:0">
+                    <thead><tr><th>${esc(l.colSku)}</th><th>Fiyat</th><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
+                    <tbody>
+                      ${filteredSkus.map((s) => `
+                        <tr>
+                          <td>
+                            <div style="display:flex;align-items:center;gap:10px;min-width:210px">
+                              ${thumbHtml(s.image_url, s.title, 46)}
+                              <div>
+                                <strong>${esc(s.title)}</strong>
+                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>${fmt(s.price || 0)}</td>
+                          <td>${Number(s.units_sold || 0)}</td>
+                          <td>${fmt(s.gross_revenue || 0)}</td>
+                          <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:92px;padding:6px 8px;border:1px solid #dcd3c4;border-radius:7px"><div style="font-size:10.5px;color:#8a8071">${s.cost_source === 'manual' ? 'Kayıtlı COGS' : (s.cost_source === 'shopify' ? 'Shopify Maliyeti' : 'Tahmini %')}</div></td>
+                          <td>${fmt(Number(s.shipping_alloc || 0) + Number(s.gateway_alloc || 0))}</td>
+                          <td style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'};font-weight:700">${fmt(s.net_profit || 0)}</td>
+                          <td><span class="ops-at-badge ${s.status === 'profitable' ? 'live' : 'manual'}">%${Number(s.net_margin_pct || 0).toFixed(1)}</span></td>
+                          <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button></td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `;
+            })()}
+          ` : '<p class="ops-cb-muted" style="margin:8px 0 0">Shopify mağazanız bağlandığında ürünleriniz, fotoğrafları ve maliyetleri burada otomatik listelenir.</p>'}
         </div>
       </div>
     `;
 
     const connBtn = sec.querySelector('#ops-pr-go-conn');
     if (connBtn) connBtn.onclick = () => { if (typeof window.go === 'function') window.go('connections'); };
+
+    const vCards = sec.querySelector('#ops-sku-view-cards');
+    const vTable = sec.querySelector('#ops-sku-view-table');
+    if (vCards) vCards.onclick = () => { st.skuView = 'cards'; renderProfit(); };
+    if (vTable) vTable.onclick = () => { st.skuView = 'table'; renderProfit(); };
+    sec.querySelectorAll('[data-sku-flt]').forEach((fb) => {
+      fb.onclick = () => { st.skuFilter = fb.getAttribute('data-sku-flt') || 'all'; renderProfit(); };
+    });
+    const skuSearchInp = sec.querySelector('#ops-sku-search');
+    if (skuSearchInp) {
+      skuSearchInp.oninput = () => {
+        st.skuQuery = skuSearchInp.value;
+        const pos = skuSearchInp.selectionStart || st.skuQuery.length;
+        renderProfit();
+        const nextInp = document.querySelector('#sku-profit #ops-sku-search');
+        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch {} }
+      };
+    }
 
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };

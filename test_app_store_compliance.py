@@ -1723,7 +1723,7 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
         },
     ])
     products_df = pd.DataFrame([
-        {"product_id": 1, "variant_id": 11, "sku": "SKU-SERUM", "title": "Rose Serum", "price": 250.0, "cost": None, "inventory": 25},
+        {"product_id": 1, "variant_id": 11, "sku": "SKU-SERUM", "title": "Rose Serum", "category": "Skincare", "price": 250.0, "cost": None, "inventory": 25, "image_url": "https://cdn.shopify.com/rose.jpg"},
     ])
 
     monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
@@ -1745,6 +1745,8 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
     assert d1["connected"] is True
     assert d1["pnl"]["net_sales"] == 750.0
     assert d1["pnl"]["ad_spend"] == 100.0
+    assert d1["skus"][0]["image_url"] == "https://cdn.shopify.com/rose.jpg"
+    assert d1["skus"][0]["unit_profit"] == 162.5
     assert len(d1["cohorts"]) == 1 and d1["cohorts"][0]["repeat_rate_pct"] == 100.0
     assert d1["ltv_summary"]["avg_ltv"] == 750.0
 
