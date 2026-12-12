@@ -5,8 +5,16 @@
     tr:{
       back:'← Ana sayfa',eyebrow:'OPS Hesabı',title:'Panele devam etmek için oturum açın',
       sub:'Hesabınıza giriş yapın, yeni bir hesap oluşturun veya şifrenizi sıfırlayın.',
-      login:'Giriş yap',register:'Hesap oluştur',forgot:'Şifremi unuttum',
+      login:'Giriş yap',register:'Hesap oluştur',
+      forgotTitle:'Şifrenizi mi unuttunuz?',forgotSub:'Kayıtlı e-posta adresinizi girin, size hemen güvenli bir sıfırlama bağlantısı gönderelim.',
       resetTitle:'Yeni şifre belirle',resetSub:'Hesabınız için yeni bir şifre girin.',
+      heroBadge:'Canlı mağaza zekâsı',
+      heroTitle:'Mağazanızı net görün.',heroTitleEm:'Daha hızlı büyüyün.',
+      heroSub:'Shopify siparişleriniz, kâr marjınız ve yapay zekâ önerileriniz tek bir çalışma alanında buluşur.',
+      sparkLabel:'Aylık net kâr ivmesi',sparkVal:'+34,8%',sparkNote:'Canlı senkronizasyon hazır',
+      feat1Title:'Tek tıkla Shopify analizi',feat1Desc:'Sipariş, ciro ve ürün performansını otomatik izleyin.',
+      feat2Title:'OPS Yapay Zekâ Asistanı',feat2Desc:'Her sekmede kârlılık ve stok fırsatlarını anında yorumlayın.',
+      feat3Title:'Çoklu şirket desteği',feat3Desc:'Birden fazla mağaza ve hesabı tek oturumdan yönetin.',
       name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 6 karakter)',confirmPass:'Yeni şifre (tekrar)',
       forgotLink:'Şifremi unuttum?',loginBtn:'Giriş yap →',registerBtn:'Hesap oluştur →',forgotBtn:'Sıfırlama bağlantısı gönder',
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
@@ -25,8 +33,16 @@
     en:{
       back:'← Home',eyebrow:'OPS Account',title:'Sign in to open the dashboard',
       sub:'Sign in to your account, create a new account, or reset your password.',
-      login:'Sign in',register:'Create account',forgot:'Forgot password',
+      login:'Sign in',register:'Create account',
+      forgotTitle:'Forgot your password?',forgotSub:'Enter your account email and we will send you a secure reset link.',
       resetTitle:'Set a new password',resetSub:'Choose a new password for your account.',
+      heroBadge:'Live store intelligence',
+      heroTitle:'See your business clearly.',heroTitleEm:'Grow faster.',
+      heroSub:'Your Shopify orders, profit margins, and AI insights come together in one focused workspace.',
+      sparkLabel:'Monthly net profit momentum',sparkVal:'+34.8%',sparkNote:'Live sync ready',
+      feat1Title:'One-click Shopify sync',feat1Desc:'Automatically track orders, revenue, and top-performing products.',
+      feat2Title:'OPS AI Assistant',feat2Desc:'Turn real numbers into clear margin and retention actions.',
+      feat3Title:'Multi-store switching',feat3Desc:'Manage multiple companies and accounts from a single session.',
       name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (at least 6 characters)',confirmPass:'Confirm password',
       forgotLink:'Forgot password?',loginBtn:'Sign in →',registerBtn:'Create account →',forgotBtn:'Send reset link',
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
@@ -45,8 +61,16 @@
     de:{
       back:'← Startseite',eyebrow:'OPS-Konto',title:'Anmelden, um das Dashboard zu öffnen',
       sub:'Melden Sie sich an, erstellen Sie ein neues Konto oder setzen Sie Ihr Passwort zurück.',
-      login:'Anmelden',register:'Konto erstellen',forgot:'Passwort vergessen',
+      login:'Anmelden',register:'Konto erstellen',
+      forgotTitle:'Passwort vergessen?',forgotSub:'Geben Sie Ihre E-Mail-Adresse ein, um einen sicheren Link zum Zurücksetzen zu erhalten.',
       resetTitle:'Neues Passwort festlegen',resetSub:'Wählen Sie ein neues Passwort für Ihr Konto.',
+      heroBadge:'Live-Shop-Intelligenz',
+      heroTitle:'Klarheit für Ihr Geschäft.',heroTitleEm:'Schneller wachsen.',
+      heroSub:'Shopify-Bestellungen, Gewinnmargen und KI-Einblicke vereint in einem Arbeitsbereich.',
+      sparkLabel:'Monatliche Gewinnentwicklung',sparkVal:'+34,8%',sparkNote:'Live-Sync bereit',
+      feat1Title:'Shopify-Analyse mit einem Klick',feat1Desc:'Bestellungen, Umsatz und Produktleistung automatisch verfolgen.',
+      feat2Title:'OPS KI-Assistent',feat2Desc:'Machen Sie aus Zahlen sofortige Empfehlungen für Marge und Kundenbindung.',
+      feat3Title:'Mehrere Shops verwalten',feat3Desc:'Zwischen Konten und Unternehmen nahtlos wechseln.',
       name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 6 Zeichen)',confirmPass:'Passwort bestätigen',
       forgotLink:'Passwort vergessen?',loginBtn:'Anmelden →',registerBtn:'Konto erstellen →',forgotBtn:'Link senden',
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
@@ -122,16 +146,48 @@
   const style=document.createElement('style');
   style.textContent=`
     html.ops-auth-locked aside, html.ops-auth-locked main { display: none !important; }
-    .ops-auth-gate { min-height: 100vh; background: #fbfaf7; color: #171510; display: flex; flex-direction: column; padding: 24px 6%; font-family: system-ui, -apple-system, sans-serif; }
+    .ops-auth-gate { position: relative; overflow: hidden; min-height: 100vh; background: radial-gradient(circle at 12% 18%, #f4ebd8 0%, transparent 45%), radial-gradient(circle at 88% 82%, #efe2c6 0%, transparent 42%), #fbfaf7; color: #171510; display: flex; flex-direction: column; padding: 24px 6%; font-family: system-ui, -apple-system, 'DM Sans', sans-serif; }
     .ops-auth-gate[hidden] { display: none !important; }
-    .ops-auth-top { max-width: 1120px; width: 100%; margin: 0 auto 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .ops-auth-brand { display: flex; align-items: center; gap: 14px; }
-    .ops-auth-logo { display: block; width: 108px; height: 38px; background: #fff url(/ops-logo.png) center center / 175% auto no-repeat; border-radius: 6px; border: 1px solid #ece4d6; }
-    .ops-auth-back { color: #6f685d; text-decoration: none; font-size: 14px; font-weight: 600; }
-    .ops-auth-back:hover { color: #171510; }
-    .ops-auth-card { width: 100%; max-width: 470px; margin: auto; background: #fff; border: 1px solid #e4ddd2; border-radius: 18px; padding: 30px; box-shadow: 0 24px 60px #44351b14; }
+    .ops-auth-orb { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 30% 25%, #fbe5aa, #d5a44c 48%, #a57221); box-shadow: inset -14px -16px 26px #825b1d36, 0 28px 65px #b5802d28; animation: opsOrbFloat 8s ease-in-out infinite; z-index: 0; }
+    .ops-auth-orb.orb-1 { width: 220px; height: 220px; top: -70px; right: -45px; opacity: .45; }
+    .ops-auth-orb.orb-2 { width: 120px; height: 120px; bottom: -36px; left: -28px; opacity: .38; animation-delay: -3.5s; }
+    .ops-auth-top { max-width: 1120px; width: 100%; margin: 0 auto 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; position: relative; z-index: 2; }
+    .ops-auth-brand { display: flex; align-items: center; gap: 16px; }
+    .ops-auth-logo { display: block; width: 112px; height: 38px; background: transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat; transition: transform .2s ease; }
+    .ops-auth-logo:hover { transform: translateY(-1px); }
+    .ops-auth-back { color: #6f685d; text-decoration: none; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 99px; transition: background .2s ease, color .2s ease; }
+    .ops-auth-back:hover { color: #171510; background: #efe8da; }
+    .ops-auth-shell { max-width: 1120px; width: 100%; margin: auto; display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: 52px; align-items: center; position: relative; z-index: 2; }
+    .ops-auth-showcase { animation: opsGateRise .65s cubic-bezier(.22, 1, .36, 1) both; }
+    .ops-auth-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 99px; background: #f3ead7; border: 1px solid #e2cfa8; color: #8c6320; font-size: 12px; font-weight: 700; letter-spacing: .04em; margin-bottom: 18px; }
+    .ops-auth-pulse { width: 8px; height: 8px; border-radius: 50%; background: #c9963a; box-shadow: 0 0 0 0 rgba(201, 150, 58, .55); animation: opsPulseDot 2.2s ease-out infinite; }
+    .ops-auth-hero-h { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(34px, 3.6vw, 48px); line-height: 1.06; letter-spacing: -.03em; margin: 0 0 14px; color: #171510; }
+    .ops-auth-hero-h em { color: #b9852e; font-style: italic; font-weight: 400; }
+    .ops-auth-hero-p { margin: 0 0 22px; color: #6a6357; font-size: 15px; line-height: 1.65; max-width: 48ch; }
+    .ops-auth-preview { background: rgba(255, 255, 255, .86); backdrop-filter: blur(8px); border: 1px solid #e4ddd2; border-radius: 16px; padding: 18px 20px; box-shadow: 0 18px 42px rgba(68, 53, 27, .07); margin-bottom: 18px; }
+    .ops-auth-preview-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+    .ops-auth-preview-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #8a8071; font-weight: 700; }
+    .ops-auth-preview-val { font-size: 26px; font-weight: 700; color: #171510; letter-spacing: -.03em; margin-top: 3px; }
+    .ops-auth-preview-note { font-size: 12px; font-weight: 600; color: #2f6b3e; background: #eaf4ec; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+    .ops-auth-spark-wrap { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: flex-end; }
+    .ops-auth-spark { width: 100%; height: 52px; overflow: visible; display: block; }
+    .ops-auth-spark-path { fill: none; stroke: #c9963a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 320; stroke-dashoffset: 320; animation: opsDrawLine 1.4s cubic-bezier(.22, 1, .36, 1) .2s forwards; }
+    .ops-auth-bars { display: flex; align-items: flex-end; gap: 5px; height: 48px; }
+    .ops-auth-bar { width: 7px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #d7a64d, #eed8a5); transform-origin: bottom; animation: opsBarGrow .9s cubic-bezier(.22, 1, .36, 1) both; }
+    .ops-auth-bar:nth-child(1) { height: 42%; animation-delay: .1s; }
+    .ops-auth-bar:nth-child(2) { height: 58%; animation-delay: .18s; }
+    .ops-auth-bar:nth-child(3) { height: 50%; animation-delay: .26s; }
+    .ops-auth-bar:nth-child(4) { height: 76%; animation-delay: .34s; }
+    .ops-auth-bar:nth-child(5) { height: 96%; animation-delay: .42s; background: linear-gradient(180deg, #171611, #61543d); }
+    .ops-auth-feats { display: grid; gap: 10px; }
+    .ops-auth-feat { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 13px; background: rgba(255, 255, 255, .7); border: 1px solid #e9e2d6; transition: transform .22s ease, background .22s ease, box-shadow .22s ease; }
+    .ops-auth-feat:hover { transform: translateX(4px); background: #fff; box-shadow: 0 8px 22px rgba(68, 53, 27, .06); }
+    .ops-auth-feat-ico { width: 32px; height: 32px; border-radius: 9px; background: #171611; color: #e8b84b; display: grid; place-items: center; font-size: 14px; flex: 0 0 32px; }
+    .ops-auth-feat strong { display: block; font-size: 13.5px; color: #171510; margin-bottom: 2px; }
+    .ops-auth-feat span { display: block; font-size: 12.5px; color: #746d60; line-height: 1.45; }
+    .ops-auth-card { width: 100%; max-width: 460px; margin: 0 auto; background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px); border: 1px solid #e4ddd2; border-radius: 20px; padding: 30px; box-shadow: 0 28px 70px rgba(68, 53, 27, .1); animation: opsGateRise .65s cubic-bezier(.22, 1, .36, 1) .08s both; }
     .ops-auth-eyebrow { font-size: 11px; letter-spacing: 1.8px; text-transform: uppercase; color: #9a702a; font-weight: 700; margin-bottom: 8px; }
-    .ops-auth-card h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.25; color: #171510; }
+    .ops-auth-card h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.25; color: #171510; letter-spacing: -.02em; }
     .ops-auth-sub { margin: 0 0 18px; color: #746d60; font-size: 14px; line-height: 1.55; }
     .ops-auth-session { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #f6efe2; border: 1px solid #e6d6b8; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 13px; color: #5d4b29; }
     .ops-auth-session[hidden] { display: none !important; }
@@ -139,25 +195,33 @@
     .ops-auth-session-actions button { border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .ops-auth-cont { border: 0; background: #171611; color: #fff; }
     .ops-auth-switch { border: 1px solid #d5cab9; background: #fff; color: #3e382d; }
-    .ops-auth-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #f4f1eb; padding: 5px; border-radius: 10px; margin-bottom: 18px; }
+    .ops-auth-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; background: #f4f1eb; padding: 5px; border-radius: 11px; margin-bottom: 18px; }
     .ops-auth-tabs[hidden] { display: none !important; }
-    .ops-auth-tab { border: 0; background: transparent; color: #6f685d; padding: 9px 6px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .ops-auth-tab.active { background: #171611; color: #fff; }
+    .ops-auth-tab { border: 0; background: transparent; color: #6f685d; padding: 10px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .2s ease, color .2s ease, transform .15s ease; }
+    .ops-auth-tab.active { background: #171611; color: #fff; box-shadow: 0 4px 12px rgba(23, 22, 17, .16); }
     .ops-auth-form { display: none; }
-    .ops-auth-form.active { display: block; }
+    .ops-auth-form.active { display: block; animation: opsFormFade .25s ease both; }
     .ops-auth-form label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: #2c2a25; }
-    .ops-auth-form input { width: 100%; border: 1px solid #d7d1c7; border-radius: 9px; padding: 11px 12px; font: inherit; background: #fff; }
-    .ops-auth-form input:focus { outline: 2px solid #c9963a; border-color: #c9963a; }
+    .ops-auth-form input { width: 100%; border: 1px solid #d7d1c7; border-radius: 10px; padding: 11px 13px; font: inherit; background: #fff; transition: border-color .18s ease, box-shadow .18s ease; }
+    .ops-auth-form input:focus { outline: 0; border-color: #c9963a; box-shadow: 0 0 0 3px rgba(201, 150, 58, .18); }
     .ops-auth-inline { display: flex; justify-content: flex-end; margin-top: 8px; }
-    .ops-auth-link { background: none; border: 0; padding: 0; color: #9a702a; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-    .ops-auth-submit { width: 100%; margin-top: 16px; border: 0; border-radius: 10px; padding: 13px; background: #e8b84b; color: #171510; font-weight: 700; font-size: 15px; cursor: pointer; }
-    .ops-auth-submit:hover { background: #d6a43e; }
-    .ops-auth-submit:disabled { opacity: .6; cursor: wait; }
+    .ops-auth-link { background: none; border: 0; padding: 2px 0; color: #8b6522; font-size: 12.5px; font-weight: 600; text-decoration: none; border-bottom: 1px solid transparent; cursor: pointer; transition: color .18s ease, border-color .18s ease; }
+    .ops-auth-link:hover { color: #171510; border-bottom-color: #9a702a; }
+    .ops-auth-submit { width: 100%; margin-top: 16px; border: 0; border-radius: 11px; padding: 13px; background: linear-gradient(135deg, #ecc05b, #dfb044); color: #171510; font-weight: 700; font-size: 15px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; box-shadow: 0 8px 20px rgba(201, 150, 58, .24); }
+    .ops-auth-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(201, 150, 58, .32); filter: brightness(.98); }
+    .ops-auth-submit:disabled { opacity: .6; cursor: wait; transform: none; }
     .ops-auth-msg { min-height: 1.2em; margin: 12px 0 0; font-size: 13px; line-height: 1.45; }
     .ops-auth-msg.err { color: #a02f2f; }
     .ops-auth-msg.ok { color: #2f6b3e; }
     .ops-auth-legal { margin-top: 18px; font-size: 12px; color: #8a8071; line-height: 1.5; }
     .ops-auth-legal a { color: #745524; text-decoration: underline; }
+    @keyframes opsOrbFloat { 50% { transform: translateY(-16px) rotate(6deg); } }
+    @keyframes opsGateRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes opsFormFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes opsPulseDot { 0% { box-shadow: 0 0 0 0 rgba(201, 150, 58, .55); } 70% { box-shadow: 0 0 0 9px rgba(201, 150, 58, 0); } 100% { box-shadow: 0 0 0 0 rgba(201, 150, 58, 0); } }
+    @keyframes opsDrawLine { to { stroke-dashoffset: 0; } }
+    @keyframes opsBarGrow { from { transform: scaleY(.12); opacity: .4; } to { transform: scaleY(1); opacity: 1; } }
+    @media(prefers-reduced-motion: reduce) { .ops-auth-orb, .ops-auth-showcase, .ops-auth-card, .ops-auth-pulse, .ops-auth-spark-path, .ops-auth-bar, .ops-auth-form.active { animation: none !important; transition: none !important; stroke-dashoffset: 0 !important; } }
     header.top { padding: 0 28px !important; gap: 16px; }
     header.top .topright { display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: nowrap !important; }
     header.top .topright .demo { display: none !important; }
@@ -192,8 +256,9 @@
     .ops-side-admin { background: #e8b84b; color: #171510; border: 0; }
     .ops-side-logout { border: 1px solid #3f382c; background: transparent; color: #d8cfc0; }
     .ops-side-logout:hover { background: #2c261c; color: #fff; }
+    @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-showcase { display: none; } }
     @media(max-width: 700px) { header.top { padding: 10px 16px !important; } header.top .topright { gap: 6px !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } }
-    @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } .ops-auth-tabs { grid-template-columns: 1fr; } }
+    @media(max-width: 520px) { .ops-auth-card { padding: 22px 18px; } }
   `;
   document.head.append(style);
 
@@ -201,6 +266,8 @@
   gate.id='ops-auth-gate';
   gate.className='ops-auth-gate';
   gate.innerHTML=`
+    <div class="ops-auth-orb orb-1" aria-hidden="true"></div>
+    <div class="ops-auth-orb orb-2" aria-hidden="true"></div>
     <div class="ops-auth-top">
       <div class="ops-auth-brand">
         <a href="index.html" aria-label="OPS Intelligence"><span class="ops-auth-logo"></span></a>
@@ -210,49 +277,82 @@
         <option value="tr">TR</option><option value="en">EN</option><option value="de">DE</option>
       </select>
     </div>
-    <div class="ops-auth-card">
-      <div class="ops-auth-eyebrow" data-auth-t="eyebrow"></div>
-      <h1 data-auth-heading></h1>
-      <p class="ops-auth-sub" data-auth-sub></p>
-      <div class="ops-auth-session" id="ops-auth-session" hidden>
-        <div class="ops-auth-session-text"></div>
-        <div class="ops-auth-session-actions">
-          <button type="button" class="ops-auth-cont" id="ops-auth-cont" data-auth-t="continueBtn"></button>
-          <button type="button" class="ops-auth-switch" id="ops-auth-switch" data-auth-t="switchBtn"></button>
+    <div class="ops-auth-shell">
+      <div class="ops-auth-showcase">
+        <div class="ops-auth-badge"><span class="ops-auth-pulse" aria-hidden="true"></span><span data-auth-t="heroBadge"></span></div>
+        <h2 class="ops-auth-hero-h"><span data-auth-t="heroTitle"></span><br><em data-auth-t="heroTitleEm"></em></h2>
+        <p class="ops-auth-hero-p" data-auth-t="heroSub"></p>
+        <div class="ops-auth-preview">
+          <div class="ops-auth-preview-top">
+            <div>
+              <div class="ops-auth-preview-label" data-auth-t="sparkLabel"></div>
+              <div class="ops-auth-preview-val" data-auth-t="sparkVal"></div>
+            </div>
+            <span class="ops-auth-preview-note" data-auth-t="sparkNote"></span>
+          </div>
+          <div class="ops-auth-spark-wrap">
+            <svg class="ops-auth-spark" viewBox="0 0 240 52" aria-hidden="true">
+              <path class="ops-auth-spark-path" d="M2 44 C32 42, 46 31, 74 34 C102 37, 118 22, 148 24 C178 26, 198 11, 236 6" />
+            </svg>
+            <div class="ops-auth-bars" aria-hidden="true">
+              <span class="ops-auth-bar"></span>
+              <span class="ops-auth-bar"></span>
+              <span class="ops-auth-bar"></span>
+              <span class="ops-auth-bar"></span>
+              <span class="ops-auth-bar"></span>
+            </div>
+          </div>
+        </div>
+        <div class="ops-auth-feats">
+          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">⚡</span><div><strong data-auth-t="feat1Title"></strong><span data-auth-t="feat1Desc"></span></div></div>
+          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">✳</span><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
+          <div class="ops-auth-feat"><span class="ops-auth-feat-ico" aria-hidden="true">◈</span><div><strong data-auth-t="feat3Title"></strong><span data-auth-t="feat3Desc"></span></div></div>
         </div>
       </div>
-      <div class="ops-auth-tabs" id="ops-auth-tabs">
-        <button type="button" class="ops-auth-tab" data-auth-tab="login" data-auth-t="login"></button>
-        <button type="button" class="ops-auth-tab" data-auth-tab="register" data-auth-t="register"></button>
-        <button type="button" class="ops-auth-tab" data-auth-tab="forgot" data-auth-t="forgot"></button>
+      <div class="ops-auth-card">
+        <div class="ops-auth-eyebrow" data-auth-t="eyebrow"></div>
+        <h1 data-auth-heading></h1>
+        <p class="ops-auth-sub" data-auth-sub></p>
+        <div class="ops-auth-session" id="ops-auth-session" hidden>
+          <div class="ops-auth-session-text"></div>
+          <div class="ops-auth-session-actions">
+            <button type="button" class="ops-auth-cont" id="ops-auth-cont" data-auth-t="continueBtn"></button>
+            <button type="button" class="ops-auth-switch" id="ops-auth-switch" data-auth-t="switchBtn"></button>
+          </div>
+        </div>
+        <div class="ops-auth-tabs" id="ops-auth-tabs">
+          <button type="button" class="ops-auth-tab" data-auth-tab="login" data-auth-t="login"></button>
+          <button type="button" class="ops-auth-tab" data-auth-tab="register" data-auth-t="register"></button>
+        </div>
+        <form class="ops-auth-form" id="ops-form-login">
+          <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+          <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="current-password" required minlength="6" maxlength="72"></label>
+          <div class="ops-auth-inline"><button type="button" class="ops-auth-link" id="ops-forgot-inline" data-auth-t="forgotLink"></button></div>
+          <p class="ops-auth-msg" id="ops-msg-login" role="alert"></p>
+          <button type="submit" class="ops-auth-submit" data-auth-t="loginBtn"></button>
+        </form>
+        <form class="ops-auth-form" id="ops-form-register">
+          <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
+          <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+          <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+          <p class="ops-auth-msg" id="ops-msg-register" role="alert"></p>
+          <button type="submit" class="ops-auth-submit" data-auth-t="registerBtn"></button>
+        </form>
+        <form class="ops-auth-form" id="ops-form-forgot">
+          <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+          <p class="ops-auth-msg" id="ops-msg-forgot" role="status"></p>
+          <button type="submit" class="ops-auth-submit" data-auth-t="forgotBtn"></button>
+          <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-forgot-back" data-auth-t="backToLogin"></button></div>
+        </form>
+        <form class="ops-auth-form" id="ops-form-reset">
+          <label><span data-auth-t="newPass"></span><input type="password" name="new_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+          <label><span data-auth-t="confirmPass"></span><input type="password" name="confirm_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+          <p class="ops-auth-msg" id="ops-msg-reset" role="status"></p>
+          <button type="submit" class="ops-auth-submit" data-auth-t="resetBtn"></button>
+          <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-back-login" data-auth-t="backToLogin"></button></div>
+        </form>
+        <p class="ops-auth-legal" id="ops-auth-legal"></p>
       </div>
-      <form class="ops-auth-form" id="ops-form-login">
-        <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="current-password" required minlength="6" maxlength="72"></label>
-        <div class="ops-auth-inline"><button type="button" class="ops-auth-link" id="ops-forgot-inline" data-auth-t="forgotLink"></button></div>
-        <p class="ops-auth-msg" id="ops-msg-login" role="alert"></p>
-        <button type="submit" class="ops-auth-submit" data-auth-t="loginBtn"></button>
-      </form>
-      <form class="ops-auth-form" id="ops-form-register">
-        <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
-        <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
-        <p class="ops-auth-msg" id="ops-msg-register" role="alert"></p>
-        <button type="submit" class="ops-auth-submit" data-auth-t="registerBtn"></button>
-      </form>
-      <form class="ops-auth-form" id="ops-form-forgot">
-        <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <p class="ops-auth-msg" id="ops-msg-forgot" role="status"></p>
-        <button type="submit" class="ops-auth-submit" data-auth-t="forgotBtn"></button>
-      </form>
-      <form class="ops-auth-form" id="ops-form-reset">
-        <label><span data-auth-t="newPass"></span><input type="password" name="new_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
-        <label><span data-auth-t="confirmPass"></span><input type="password" name="confirm_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
-        <p class="ops-auth-msg" id="ops-msg-reset" role="status"></p>
-        <button type="submit" class="ops-auth-submit" data-auth-t="resetBtn"></button>
-        <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-back-login" data-auth-t="backToLogin"></button></div>
-      </form>
-      <p class="ops-auth-legal" id="ops-auth-legal"></p>
     </div>
   `;
   document.body.prepend(gate);
@@ -397,8 +497,8 @@
   function renderText(){
     const w=lang();
     gate.querySelectorAll('[data-auth-t]').forEach(el=>el.textContent=w[el.dataset.authT]||'');
-    gate.querySelector('[data-auth-heading]').textContent=activeTab==='reset'?w.resetTitle:w.title;
-    gate.querySelector('[data-auth-sub]').textContent=activeTab==='reset'?w.resetSub:w.sub;
+    gate.querySelector('[data-auth-heading]').textContent=activeTab==='reset'?w.resetTitle:(activeTab==='forgot'?w.forgotTitle:w.title);
+    gate.querySelector('[data-auth-sub]').textContent=activeTab==='reset'?w.resetSub:(activeTab==='forgot'?w.forgotSub:w.sub);
     gate.querySelector('#ops-auth-legal').innerHTML=w.legal;
     const sel=gate.querySelector('[data-language]');
     if(sel)sel.value=localStorage.getItem('ops-language')||'tr';
@@ -420,7 +520,7 @@
   function setTab(tab){
     activeTab=tab;
     const tabsWrap=document.getElementById('ops-auth-tabs');
-    if(tabsWrap)tabsWrap.hidden=(tab==='reset');
+    if(tabsWrap)tabsWrap.hidden=(tab==='reset'||tab==='forgot');
     gate.querySelectorAll('[data-auth-tab]').forEach(b=>b.classList.toggle('active',b.dataset.authTab===tab));
     ['login','register','forgot','reset'].forEach(t=>{
       const f=document.getElementById('ops-form-'+t);
@@ -512,6 +612,8 @@
 
   gate.querySelectorAll('[data-auth-tab]').forEach(btn=>btn.onclick=()=>setTab(btn.dataset.authTab));
   document.getElementById('ops-forgot-inline').onclick=()=>setTab('forgot');
+  const forgotBackBtn=document.getElementById('ops-forgot-back');
+  if(forgotBackBtn)forgotBackBtn.onclick=()=>setTab('login');
   document.getElementById('ops-back-login').onclick=()=>{
     history.replaceState(null,'',url.pathname+'?auth=login');
     setTab('login');
