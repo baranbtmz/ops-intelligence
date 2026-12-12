@@ -327,6 +327,8 @@
     });
   }
 
+  window.opsGetAdsSnapshot = () => st.ads;
+
   async function refreshAds() {
     if (!getToken()) return renderAds();
     await Promise.all([

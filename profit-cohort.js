@@ -662,6 +662,8 @@
     };
   }
 
+  window.opsGetLiveProfitSnapshot = () => st.profit;
+
   async function refreshProfit(forceRefresh) {
     if (!getToken()) return renderProfit();
     await Promise.all([
@@ -670,6 +672,7 @@
     ]);
     hydrateOverviewAndLedgerAndCustomers();
     renderProfit();
+    document.dispatchEvent(new CustomEvent('ops-report-data-changed'));
   }
 
   function init() {
