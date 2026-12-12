@@ -5570,39 +5570,47 @@ def _extract_meta_purchase_revenue(action_values: Any) -> float:
     return 0.0
 
 
-def _fetch_live_meta_insights(ad_account_id: str, access_token: str, days: int) -> List[Dict[str, Any]]:
+def _fetch_live_meta_insights(ad_account_id: str, access_token: str, days: int = 30, date_preset: Optional[str] = None) -> List[Dict[str, Any]]:
     import requests as req_lib
     act = ad_account_id.strip()
     if not act.startswith("act_"):
         act = f"act_{act}"
-    d_clamped = max(7, min(90, int(days or 30)))
-    since = (datetime.utcnow() - timedelta(days=d_clamped)).strftime("%Y-%m-%d")
-    until = datetime.utcnow().strftime("%Y-%m-%d")
     url = f"https://graph.facebook.com/v20.0/{act}/insights"
-    resp = req_lib.get(
-        url,
-        params={
-            "access_token": access_token.strip(),
-            "level": "campaign",
-            "fields": "campaign_name,spend,impressions,clicks,cpc,ctr,action_values",
-            "time_range": json.dumps({"since": since, "until": until}),
-            "limit": 50,
-        },
-        timeout=15,
-    )
-    if resp.status_code != 200:
-        err_msg = "Meta Ads bağlantısı doğrulanamadı."
-        try:
-            err_msg = ((resp.json() or {}).get("error") or {}).get("message") or err_msg
-        except Exception:
-            pass
-        raise HTTPException(status_code=400 if resp.status_code < 500 else 502, detail=f"Meta API: {err_msg}")
-    data = (resp.json() or {}).get("data") or []
-    return data if isinstance(data, list) else []
+
+    preset = (date_preset or "").strip().lower()
+    if preset not in ("last_7d", "last_30d", "last_90d", "maximum"):
+        preset = "last_7d" if days <= 7 else ("last_90d" if days >= 90 else "last_30d")
+
+    def _query(use_preset: str) -> List[Dict[str, Any]]:
+        resp = req_lib.get(
+            url,
+            params={
+                "access_token": access_token.strip(),
+                "level": "campaign",
+                "fields": "campaign_name,spend,impressions,clicks,cpc,ctr,action_values",
+                "date_preset": use_preset,
+                "limit": 50,
+            },
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            err_msg = "Meta Ads bağlantısı doğrulanamadı."
+            try:
+                err_msg = ((resp.json() or {}).get("error") or {}).get("message") or err_msg
+            except Exception:
+                pass
+            raise HTTPException(status_code=400 if resp.status_code < 500 else 502, detail=f"Meta API: {err_msg}")
+        d = (resp.json() or {}).get("data") or []
+        return d if isinstance(d, list) else []
+
+    data = _query(preset)
+    if not data and preset in ("last_7d", "last_30d"):
+        data = _query("maximum")
+    return data
 
 
-async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days: int = 30, currency: str = "USD") -> int:
-    raw_rows = await run_in_threadpool(_fetch_live_meta_insights, act, tok, days)
+async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days: int = 30, currency: str = "USD", date_preset: Optional[str] = None) -> int:
+    raw_rows = await run_in_threadpool(_fetch_live_meta_insights, act, tok, days, date_preset)
     try:
         db.table("ad_campaigns_expenses").delete().eq("user_email", email).eq("source", "meta_live").execute()
     except Exception:
@@ -5663,6 +5671,7 @@ def _meta_oauth_config() -> tuple[str, str, str]:
 class MetaSyncRequest(BaseModel):
     ad_account_id: Optional[str] = None
     days: int = 30
+    date_preset: Optional[str] = "last_30d"
 
 
 @app.get("/ads/meta/oauth-status")
@@ -5775,7 +5784,7 @@ async def meta_oauth_callback(code: Optional[str] = None, state: Optional[str] =
         tok, accounts = await run_in_threadpool(_exchange_meta_oauth_code, app_id, app_secret, redirect_uri, code)
         if not accounts:
             return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#meta_error={quote('Bu Facebook hesabında aktif Meta Reklam Hesabı bulunamadı.')}")
-        primary = accounts[0]
+        primary = next((a for a in accounts if int(a.get("status") or 0) == 1), accounts[0])
         now_iso = datetime.utcnow().isoformat() + "Z"
         db = get_supabase()
         existing = db.table("meta_connections").select("id").eq("user_email", email).limit(1).execute()
@@ -5817,7 +5826,7 @@ async def sync_connected_meta_ads(req: MetaSyncRequest, payload: dict = Depends(
     cur = (chosen or {}).get("currency") or "USD"
     chosen_name = (chosen or {}).get("name") or conn.get("ad_account_name") or target_id
 
-    inserted = await _sync_meta_campaigns_for_user(db, email, target_id, tok, days=req.days, currency=cur)
+    inserted = await _sync_meta_campaigns_for_user(db, email, target_id, tok, days=req.days, currency=cur, date_preset=req.date_preset)
     now_iso = datetime.utcnow().isoformat() + "Z"
     db.table("meta_connections").update({"ad_account_id": target_id, "ad_account_name": chosen_name, "last_synced_at": now_iso, "updated_at": now_iso}).eq("user_email", email).execute()
 

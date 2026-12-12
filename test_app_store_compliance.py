@@ -1596,8 +1596,19 @@ def test_meta_oauth_one_click_connect_sync_and_disconnect(monkeypatch):
                 return SimpleNamespace(status_code=200, json=lambda: {"access_token": "long_lived_meta_tok"})
             return SimpleNamespace(status_code=200, json=lambda: {"access_token": "short_tok"})
         if "me/adaccounts" in url:
-            return SimpleNamespace(status_code=200, json=lambda: {"data": [{"id": "act_999", "name": "Aurelia Ads", "currency": "USD", "account_status": 1}]})
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "data": [
+                        {"id": "act_closed_1", "name": "Old Closed", "currency": "TRY", "account_status": 101},
+                        {"id": "act_999", "name": "Aurelia Ads", "currency": "TRY", "account_status": 1},
+                    ]
+                },
+            )
         if "/insights" in url:
+            preset = (params or {}).get("date_preset")
+            if preset == "last_30d":
+                return SimpleNamespace(status_code=200, json=lambda: {"data": []})
             return SimpleNamespace(status_code=200, json=lambda: {"data": [{"campaign_name": "Meta Auto Sync", "spend": "100", "impressions": "4000", "clicks": "200", "cpc": "0.50", "ctr": "5.0", "action_values": [{"action_type": "purchase", "value": "420"}]}]})
         return SimpleNamespace(status_code=404, json=lambda: {})
 

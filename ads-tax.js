@@ -239,9 +239,19 @@
     return d;
   }
 
+  function curSymbol(cur) {
+    const c = String(cur || 'USD').toUpperCase();
+    return c === 'TRY' ? '₺' : c === 'EUR' ? '€' : c === 'GBP' ? '£' : '$';
+  }
+  function acctStatusLabel(status) {
+    const n = Number(status || 0);
+    return n === 1 ? 'Aktif' : n === 2 ? 'Pasif' : n === 101 ? 'Kapalı' : 'Bilinmiyor';
+  }
+
   const st = {
     ads: { campaigns: [], channels: [], summary: { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 } },
     metaOAuth: { configured: false, connected: false, ad_account_id: '', ad_account_name: '', available_accounts: [], last_synced_at: null },
+    metaPreset: 'last_30d',
     adsMsg: null,
     tax: null,
     taxMsg: null,
@@ -322,6 +332,10 @@
     const sm = st.ads.summary || {};
     const chs = Array.isArray(st.ads.channels) ? st.ads.channels : [];
     const camps = Array.isArray(st.ads.campaigns) ? st.ads.campaigns : [];
+    const sortedAccts = [...(st.metaOAuth.available_accounts || [])].sort((a, b) => (Number(b.status) === 1 ? 1 : 0) - (Number(a.status) === 1 ? 1 : 0));
+    const selectedAcct = sortedAccts.find((a) => a.id === st.metaOAuth.ad_account_id) || sortedAccts[0];
+    const displayCur = (camps[0]?.currency || selectedAcct?.currency || 'USD').toUpperCase();
+    const curSym = curSymbol(displayCur);
     const maxCh = Math.max(1, ...chs.map((c) => Math.max(Number(c.spend || 0), Number(c.revenue || 0))));
     const colors = { meta: '#171510', google: '#2563eb', tiktok: '#c9963a', organic: '#2f6b3e', influencer: '#7c3aed', other: '#6b7280' };
 
@@ -352,10 +366,10 @@
         ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.adsMsg.text)}</div>` : ''}
 
         <div class="ops-at-kpis">
-          <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>$${Number(sm.total_spend || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiRev)}</span><strong>$${Number(sm.total_revenue || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>${curSym}${Number(sm.total_spend || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiRev)}</span><strong>${curSym}${Number(sm.total_revenue || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${Number(sm.roas || 0).toFixed(2)}×</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiCpc)}</span><strong>$${Number(sm.cpc || 0).toFixed(2)} · %${Number(sm.ctr || 0).toFixed(2)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiCpc)}</span><strong>${curSym}${Number(sm.cpc || 0).toFixed(2)} · %${Number(sm.ctr || 0).toFixed(2)}</strong></div>
         </div>
 
         <div class="ops-cb-grid2">
@@ -371,7 +385,7 @@
                 ${chs.map((c) => `
                   <div style="display:flex;justify-content:space-between;gap:8px">
                     <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${colors[c.channel]};margin-right:6px"></i>${esc(l.channels[c.channel] || c.channel)}</span>
-                    <b>$${Number(c.spend || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}</b>
+                    <b>${curSym}${Number(c.spend || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}</b>
                   </div>
                 `).join('')}
               </div>
@@ -388,7 +402,7 @@
                   <div style="display:grid;gap:3px">
                     <div style="display:flex;justify-content:space-between;font-size:12px">
                       <b>${esc(l.channels[c.channel] || c.channel)}</b>
-                      <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC $${Number(c.cpc || 0).toFixed(2)}</span>
+                      <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
                     </div>
                     <div style="display:grid;gap:2px">
                       <div style="height:6px;background:#efe9dd;border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
@@ -410,20 +424,32 @@
             <p class="ops-cb-muted" style="margin-top:6px">Müşteri olarak hiç Token veya Hesap ID kopyalamadan doğrudan Facebook/Meta hesabınızla tek tıkla bağlanıp canlı CPC, CTR ve ROAS verilerini otomatik çekin.</p>
             ${st.metaOAuth.connected ? `
               <div class="ops-cb-msg ok" style="margin:0 0 12px">
-                Bağlı Hesap: <strong>${esc(st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
+                Bağlı Hesap: <strong>${esc(selectedAcct?.name || st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
+                ${selectedAcct ? ` · <span>${esc(acctStatusLabel(selectedAcct.status))} · ${esc(selectedAcct.currency || 'USD')}</span>` : ''}
               </div>
-              ${(st.metaOAuth.available_accounts || []).length > 1 ? `
+              <div class="ops-cb-grid2" style="gap:10px">
+                ${sortedAccts.length ? `
+                  <div class="ops-cb-field">
+                    <label for="ops-meta-oauth-acct">Reklam Hesabı Seçin</label>
+                    <select id="ops-meta-oauth-acct">
+                      ${sortedAccts.map((a) => `<option value="${esc(a.id)}"${a.id === st.metaOAuth.ad_account_id ? ' selected' : ''}>${esc(a.name)} [${acctStatusLabel(a.status)}] · ${esc(a.currency || 'USD')} (${esc(a.id)})</option>`).join('')}
+                    </select>
+                  </div>
+                ` : ''}
                 <div class="ops-cb-field">
-                  <label for="ops-meta-oauth-acct">Reklam Hesabı Seçin</label>
-                  <select id="ops-meta-oauth-acct">
-                    ${st.metaOAuth.available_accounts.map((a) => `<option value="${esc(a.id)}"${a.id === st.metaOAuth.ad_account_id ? ' selected' : ''}>${esc(a.name)} (${esc(a.id)})</option>`).join('')}
+                  <label for="ops-meta-preset">Tarih Aralığı</label>
+                  <select id="ops-meta-preset">
+                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)</option>
+                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>Son 90 Gün</option>
+                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>Tüm Zamanlar (Maximum)</option>
                   </select>
                 </div>
-              ` : ''}
+              </div>
               <div class="ops-cb-actions">
                 <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ Meta Verilerini Şimdi Çek</button>
                 <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">Bağlantıyı Kes</button>
               </div>
+              ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
             ` : `
               <button type="button" class="ops-cb-btn" id="ops-meta-oauth-btn" style="background:#1877f2;color:#fff">Meta Ads ile Tek Tıkla Bağlan →</button>
               ${!st.metaOAuth.configured ? '<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Meta App kurulumu tamamlandığında buradan tek tıkla yetki verilir; şimdilik alttan manuel Token ile de test edebilirsiniz.</p>' : ''}
@@ -487,7 +513,7 @@
                       <td>${esc(l.channels[c.channel] || c.channel)}</td>
                       <td>${Number(c.spend || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${Number(c.revenue || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
-                      <td>$${Number(c.cpc || 0).toFixed(2)} · %${Number(c.ctr || 0).toFixed(2)}</td>
+                      <td>${curSymbol(c.currency || displayCur)}${Number(c.cpc || 0).toFixed(2)} · %${Number(c.ctr || 0).toFixed(2)}</td>
                       <td><strong>${Number(c.roas || 0).toFixed(2)}×</strong></td>
                       <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-ad="${esc(c.id)}">${esc(l.delBtn)}</button></td>
                     </tr>
@@ -515,21 +541,29 @@
     }
 
     const oauthSyncBtn = sec.querySelector('#ops-meta-oauth-sync');
-    if (oauthSyncBtn) {
-      oauthSyncBtn.onclick = async () => {
-        oauthSyncBtn.disabled = true; oauthSyncBtn.textContent = l.working;
-        try {
-          const chosenId = sec.querySelector('#ops-meta-oauth-acct')?.value || undefined;
-          const res = await apiCall('/ads/meta/sync', { ad_account_id: chosenId, days: 30 });
-          st.ads = res;
-          st.adsMsg = { text: `Meta Ads canlı senkronizasyonu tamamlandı (${res.synced_campaigns || 0} kampanya).`, ok: true };
-          await refreshAds();
-        } catch (err) {
-          st.adsMsg = { text: err.message, ok: false };
-          renderAds();
-        }
-      };
+    const oauthAcctSel = sec.querySelector('#ops-meta-oauth-acct');
+    const oauthPresetSel = sec.querySelector('#ops-meta-preset');
+    async function runMetaSync() {
+      if (!oauthSyncBtn) return;
+      oauthSyncBtn.disabled = true; oauthSyncBtn.textContent = l.working;
+      try {
+        const chosenId = oauthAcctSel?.value || undefined;
+        st.metaPreset = oauthPresetSel?.value || st.metaPreset || 'last_30d';
+        const res = await apiCall('/ads/meta/sync', { ad_account_id: chosenId, days: st.metaPreset === 'last_90d' ? 90 : 30, date_preset: st.metaPreset });
+        st.ads = res;
+        const count = Number(res.synced_campaigns || 0);
+        st.adsMsg = count > 0
+          ? { text: `Meta Ads canlı senkronizasyonu tamamlandı (${count} kampanya çekildi).`, ok: true }
+          : { text: `Bu reklam hesabında seçili dönemde harcama verisi bulunamadı — 'Tüm Zamanlar' seçin veya [Aktif] Aurevia hesabını deneyin.`, ok: false };
+        await refreshAds();
+      } catch (err) {
+        st.adsMsg = { text: err.message, ok: false };
+        renderAds();
+      }
     }
+    if (oauthSyncBtn) oauthSyncBtn.onclick = runMetaSync;
+    if (oauthAcctSel) oauthAcctSel.onchange = runMetaSync;
+    if (oauthPresetSel) oauthPresetSel.onchange = runMetaSync;
 
     const oauthDiscBtn = sec.querySelector('#ops-meta-oauth-disc');
     if (oauthDiscBtn) {
