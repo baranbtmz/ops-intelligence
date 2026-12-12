@@ -1702,9 +1702,9 @@ async def shopify_app_home(request: Request):
       <section class="card">
         <div class="card-head"><div><h2>Plans & Shopify Billing</h2><div class="small muted">Upgrade path stays inside the Shopify-owned billing flow.</div></div><span class="pill">Billing</span></div>
         <div class="plan-grid">
-          <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">€0</div><div class="plan-copy">1 store, basic live check.</div></div>
-          <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="price">€29</div><div class="plan-copy">1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">Choose Starter</button></div>
-          <div class="plan {'active' if plan_key == 'pro' else ''}"><div class="plan-name">Pro</div><div class="price">€79</div><div class="plan-copy">3 stores, forecast, churn, pricing.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('pro')">Choose Pro</button></div>
+          <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
+          <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'pro' else ''}"><div class="plan-name">Pro</div><div class="plan-copy">View the current price in Shopify before confirming. 3 stores, forecast, churn, pricing.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('pro')">View Pro in Shopify</button></div>
         </div>
         <p class="small muted" style="margin-top:16px">Billing status: {billing_status}. Paid plan buttons open Shopify-hosted plan selection when the app has Partner-owned pricing configured; otherwise OPS opens its own billing page as a fallback.</p>
       </section>
