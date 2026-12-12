@@ -1633,3 +1633,14 @@ def test_meta_oauth_one_click_connect_sync_and_disconnect(monkeypatch):
     # Disconnect removes Meta OAuth connection
     r_disc = client.post("/ads/meta/disconnect", json={}, headers={"Authorization": f"Bearer {tok}"})
     assert r_disc.status_code == 200 and len(tables["meta_connections"]) == 0
+
+    # Manual System User token connect persists to meta_connections for 1-click re-sync without Business Verification
+    r_sys = client.post(
+        "/ads/meta/connect",
+        json={"ad_account_id": "999", "access_token": "sys_user_perm_tok_123", "date_preset": "last_30d"},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_sys.status_code == 200 and r_sys.json()["synced_campaigns"] == 1
+    assert len(tables["meta_connections"]) == 1 and tables["meta_connections"][0]["ad_account_id"] == "act_999"
+    r_resync = client.post("/ads/meta/sync", json={"ad_account_id": "act_999", "date_preset": "maximum"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r_resync.status_code == 200 and r_resync.json()["synced_campaigns"] == 1

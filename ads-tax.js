@@ -421,9 +421,9 @@
           <div class="ops-cb-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <h3>${esc(l.metaTitle)}</h3>
-              <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? '✓ Meta OAuth Bağlı' : 'Tek Tık OAuth'}</span>
+              <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? '✓ Meta Bağlı' : 'System User Token'}</span>
             </div>
-            <p class="ops-cb-muted" style="margin-top:6px">Müşteri olarak hiç Token veya Hesap ID kopyalamadan doğrudan Facebook/Meta hesabınızla tek tıkla bağlanıp canlı CPC, CTR ve ROAS verilerini otomatik çekin.</p>
+            <p class="ops-cb-muted" style="margin-top:6px">Meta Business Manager üzerinden kendi Reklam Hesabı ID (<code>act_...</code>) ve System User Access Token bilginizi bir kez kaydederek tüm kampanya CPC, CTR ve ROAS verilerinizi canlı çekin.</p>
             ${st.metaOAuth.connected ? `
               <div class="ops-cb-msg ok" style="margin:0 0 12px">
                 Bağlı Hesap: <strong>${esc(selectedAcct?.name || st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
@@ -452,24 +452,54 @@
                 <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">Bağlantıyı Kes</button>
               </div>
               ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
+              <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
+                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Farklı Hesap ID / Token ile Güncelle</summary>
+                <div style="margin-top:10px">
+                  <div class="ops-cb-field">
+                    <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
+                    <input id="ops-meta-act" type="text" placeholder="act_1234567890" value="${esc(st.metaOAuth.ad_account_id || '')}">
+                  </div>
+                  <div class="ops-cb-field">
+                    <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
+                    <input id="ops-meta-tok" type="password" placeholder="EAAB...">
+                  </div>
+                  <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+                </div>
+              </details>
             ` : `
-              <button type="button" class="ops-cb-btn" id="ops-meta-oauth-btn" style="background:#1877f2;color:#fff">Meta Ads ile Tek Tıkla Bağlan →</button>
-              ${!st.metaOAuth.configured ? '<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Meta App kurulumu tamamlandığında buradan tek tıkla yetki verilir; şimdilik alttan manuel Token ile de test edebilirsiniz.</p>' : ''}
-            `}
-            <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
-              <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Gelişmiş: Manuel Hesap ID &amp; Access Token ile Bağla</summary>
-              <div style="margin-top:10px">
+              <div class="ops-cb-grid2" style="gap:10px;margin-top:10px">
                 <div class="ops-cb-field">
                   <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
                   <input id="ops-meta-act" type="text" placeholder="act_1234567890">
                 </div>
                 <div class="ops-cb-field">
-                  <label for="ops-meta-tok">${esc(l.metaTokLbl)}</label>
-                  <input id="ops-meta-tok" type="password" placeholder="EAAB...">
+                  <label for="ops-meta-preset-conn">Tarih Aralığı</label>
+                  <select id="ops-meta-preset-conn">
+                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)</option>
+                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>Son 90 Gün</option>
+                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>Tüm Zamanlar (Maximum)</option>
+                  </select>
                 </div>
-                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
               </div>
-            </details>
+              <div class="ops-cb-field">
+                <label for="ops-meta-tok">${esc(l.metaTokLbl)} (System User Token)</label>
+                <input id="ops-meta-tok" type="password" placeholder="EAAB...">
+              </div>
+              <div class="ops-cb-actions">
+                <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
+              </div>
+              ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
+              <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
+                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Nasıl 1 Dakikada Token Alınır? (İşletme Onayı Gerekmez)</summary>
+                <ol style="margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.6;color:#5a5245">
+                  <li><strong>Meta Business Ayarları → Kullanıcılar → Sistem Kullanıcıları</strong> bölümüne girin ve bir Sistem Kullanıcısı oluşturun.</li>
+                  <li><strong>Varlık Ekle</strong> deyip kendi Reklam Hesabınızı (tam veya raporlama yetkisiyle) bu kullanıcıya atayın.</li>
+                  <li><strong>Token Oluştur</strong> butonuna basıp <code>ads_read</code> iznini seçin ve süresiz token'ı buraya yapıştırın.</li>
+                  <li>Reklam Hesabı ID'nizi (<code>act_...</code>) yukarıdaki kutuya girin ve bir kez kaydedin; sonraki tüm güncellemeler tek tıkla çalışır.</li>
+                </ol>
+                ${st.metaOAuth.configured ? '<div style="margin-top:10px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">Geliştirici / Test Hesabı için OAuth ile Bağlan</button></div>' : ''}
+              </details>
+            `}
           </div>
 
           <div class="ops-cb-card">
@@ -585,6 +615,8 @@
     sec.querySelector('#ops-meta-sync').onclick = async () => {
       const ad_account_id = sec.querySelector('#ops-meta-act').value.trim();
       const access_token = sec.querySelector('#ops-meta-tok').value.trim();
+      const preset = sec.querySelector('#ops-meta-preset-conn')?.value || st.metaPreset || 'last_30d';
+      st.metaPreset = preset;
       if (!ad_account_id || access_token.length < 12) {
         st.adsMsg = { text: 'Geçerli bir Meta Ad Account ID ve Access Token girin.', ok: false };
         return renderAds();
@@ -592,10 +624,13 @@
       const btn = sec.querySelector('#ops-meta-sync');
       btn.disabled = true; btn.textContent = l.working;
       try {
-        const res = await apiCall('/ads/meta/connect', { ad_account_id, access_token, days: 30 });
+        const res = await apiCall('/ads/meta/connect', { ad_account_id, access_token, days: preset === 'last_90d' ? 90 : 30, date_preset: preset });
         st.ads = res;
-        st.adsMsg = { text: `Meta Ads senkronizasyonu tamamlandı! (${res.synced_campaigns || 0} kampanya güncellendi)`, ok: true };
-        renderAds();
+        const cnt = Number(res.synced_campaigns || 0);
+        st.adsMsg = cnt > 0
+          ? { text: `Meta Ads bağlantısı kaydedildi ve ${cnt} kampanya çekildi!`, ok: true }
+          : { text: `Bağlantı kaydedildi ancak bu reklam hesabında seçili dönemde harcama verisi bulunamadı — 'Tüm Zamanlar' seçip tekrar deneyin.`, ok: false };
+        await refreshAds();
       } catch (err) {
         st.adsMsg = { text: err.message, ok: false };
         renderAds();

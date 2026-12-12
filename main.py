@@ -5443,6 +5443,7 @@ class MetaConnectRequest(BaseModel):
     ad_account_id: str
     access_token: str
     days: int = 30
+    date_preset: Optional[str] = "last_30d"
 
 
 def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -5644,6 +5645,56 @@ async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days
     return inserted
 
 
+def _inspect_meta_token_accounts(act: str, access_token: str) -> tuple[str, str, List[Dict[str, Any]]]:
+    import requests as req_lib
+    norm_act = act if act.startswith("act_") else f"act_{act}"
+    acct_name = norm_act
+    acct_currency = "USD"
+    accounts: List[Dict[str, Any]] = []
+    try:
+        r_single = req_lib.get(
+            f"https://graph.facebook.com/v20.0/{norm_act}",
+            params={"access_token": access_token.strip(), "fields": "id,name,currency,account_status"},
+            timeout=10,
+        )
+        if r_single.status_code == 200:
+            jd = r_single.json() or {}
+            if jd.get("id"):
+                acct_name = str(jd.get("name") or norm_act)[:120]
+                acct_currency = str(jd.get("currency") or "USD")[:6]
+                accounts.append({
+                    "id": str(jd.get("id") or norm_act),
+                    "name": acct_name,
+                    "currency": acct_currency,
+                    "status": jd.get("account_status", 1),
+                })
+    except Exception:
+        pass
+    try:
+        r_list = req_lib.get(
+            "https://graph.facebook.com/v20.0/me/adaccounts",
+            params={"access_token": access_token.strip(), "fields": "id,name,currency,account_status", "limit": 25},
+            timeout=10,
+        )
+        if r_list.status_code == 200:
+            for item in (r_list.json() or {}).get("data") or []:
+                aid = str(item.get("id") or "").strip()
+                if not aid:
+                    continue
+                if not any(a["id"] == aid for a in accounts):
+                    accounts.append({
+                        "id": aid,
+                        "name": str(item.get("name") or aid)[:120],
+                        "currency": str(item.get("currency") or "USD")[:6],
+                        "status": item.get("account_status", 1),
+                    })
+    except Exception:
+        pass
+    if not accounts:
+        accounts.append({"id": norm_act, "name": acct_name, "currency": acct_currency, "status": 1})
+    return acct_name, acct_currency, accounts
+
+
 @app.post("/ads/meta/connect")
 async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -5651,9 +5702,32 @@ async def connect_live_meta_ads(req: MetaConnectRequest, payload: dict = Depends
     tok = (req.access_token or "").strip()
     if not act or len(tok) < 12:
         raise HTTPException(status_code=400, detail="Geçerli bir Meta Reklam Hesabı ID (act_...) ve Access Token girin.")
+    if not act.startswith("act_"):
+        act = f"act_{act}"
 
     db = get_supabase()
-    inserted = await _sync_meta_campaigns_for_user(db, email, act, tok, req.days)
+    acct_name, acct_currency, accounts = await run_in_threadpool(_inspect_meta_token_accounts, act, tok)
+    inserted = await _sync_meta_campaigns_for_user(db, email, act, tok, req.days, currency=acct_currency, date_preset=req.date_preset)
+
+    try:
+        now_iso = datetime.utcnow().isoformat() + "Z"
+        existing = db.table("meta_connections").select("id").eq("user_email", email).limit(1).execute()
+        conn_row = {
+            "user_email": email,
+            "ad_account_id": act,
+            "ad_account_name": acct_name,
+            "access_token": tok,
+            "available_accounts": accounts,
+            "last_synced_at": now_iso,
+            "updated_at": now_iso,
+        }
+        if existing.data:
+            db.table("meta_connections").update(conn_row).eq("user_email", email).execute()
+        else:
+            db.table("meta_connections").insert(conn_row).execute()
+    except Exception:
+        pass
+
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
     out["success"] = True
