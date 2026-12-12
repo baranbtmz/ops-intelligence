@@ -23,6 +23,7 @@
       adminLink:'Yönetici Paneli →',
       noStore:'Mağaza bağlı değil',planLabel:'Plan',removeAccount:'Listeden kaldır',
       forgotOk:'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.',
+      showPass:'Şifreyi göster',hidePass:'Şifreyi gizle',checking:'Oturumunuz doğrulanıyor…',refLabel:'Davet kodu (varsa %20 indirim)',
       resetOk:'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.',
       badLogin:'E-posta veya şifre hatalı.',exists:'Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.',
       badEmail:'Lütfen geçerli bir e-posta adresi girin.',shortPass:'Şifre en az 6 karakter olmalıdır.',
@@ -51,6 +52,7 @@
       adminLink:'Admin Panel →',
       noStore:'No store connected',planLabel:'Plan',removeAccount:'Remove',
       forgotOk:'If an account exists for that email, a password reset link has been sent.',
+      showPass:'Show password',hidePass:'Hide password',checking:'Verifying your session…',refLabel:'Referral code (20% off if you have one)',
       resetOk:'Your password has been updated. You can now sign in.',
       badLogin:'Incorrect email or password.',exists:'This email is already registered. Try signing in.',
       badEmail:'Please enter a valid email address.',shortPass:'Password must be at least 6 characters.',
@@ -79,6 +81,7 @@
       adminLink:'Admin-Bereich →',
       noStore:'Kein Shop verbunden',planLabel:'Tarif',removeAccount:'Entfernen',
       forgotOk:'Wenn ein Konto zu dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.',
+      showPass:'Passwort anzeigen',hidePass:'Passwort verbergen',checking:'Sitzung wird überprüft…',refLabel:'Empfehlungscode (falls vorhanden 20 % Rabatt)',
       resetOk:'Ihr Passwort wurde aktualisiert. Sie können sich jetzt anmelden.',
       badLogin:'E-Mail oder Passwort ist falsch.',exists:'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.',
       badEmail:'Bitte geben Sie eine gültige E-Mail-Adresse ein.',shortPass:'Das Passwort muss mindestens 6 Zeichen lang sein.',
@@ -203,18 +206,36 @@
     .ops-auth-tab { border: 0; background: transparent; color: #6f685d; padding: 10px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .2s ease, color .2s ease, transform .15s ease; }
     .ops-auth-tab.active { background: #171611; color: #fff; box-shadow: 0 4px 12px rgba(23, 22, 17, .16); }
     .ops-auth-form { display: none; }
-    .ops-auth-form.active { display: block; animation: opsFormFade .25s ease both; }
+    .ops-auth-form.active { display: block; animation: opsFormFade .28s cubic-bezier(.22, 1, .36, 1) both; }
     .ops-auth-form label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: #2c2a25; }
-    .ops-auth-form input { width: 100%; border: 1px solid #d7d1c7; border-radius: 10px; padding: 11px 13px; font: inherit; background: #fff; transition: border-color .18s ease, box-shadow .18s ease; }
+    .ops-auth-form input { width: 100%; border: 1px solid #d7d1c7; border-radius: 10px; padding: 11px 13px; font: inherit; background: #fff; color: #171510; transition: border-color .18s ease, box-shadow .18s ease; }
     .ops-auth-form input:focus { outline: 0; border-color: #c9963a; box-shadow: 0 0 0 3px rgba(201, 150, 58, .18); }
+    .ops-pass-wrap { position: relative; display: flex; align-items: center; }
+    .ops-pass-wrap input { padding-right: 44px; }
+    .ops-pass-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #7a7162; display: grid; place-items: center; cursor: pointer; transition: background .15s ease, color .15s ease; }
+    .ops-pass-toggle:hover { background: #f4efe4; color: #171510; }
+    .ops-pass-toggle:focus-visible { outline: 2px solid #c9963a; outline-offset: 1px; }
+    .ops-pass-toggle svg { width: 18px; height: 18px; display: block; }
     .ops-auth-inline { display: flex; justify-content: flex-end; margin-top: 8px; }
     .ops-auth-link { background: none; border: 0; padding: 2px 0; color: #8b6522; font-size: 12.5px; font-weight: 600; text-decoration: none; border-bottom: 1px solid transparent; cursor: pointer; transition: color .18s ease, border-color .18s ease; }
     .ops-auth-link:hover { color: #171510; border-bottom-color: #9a702a; }
-    .ops-auth-submit { width: 100%; margin-top: 16px; border: 0; border-radius: 11px; padding: 13px; background: linear-gradient(135deg, #ecc05b, #dfb044); color: #171510; font-weight: 700; font-size: 15px; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; box-shadow: 0 8px 20px rgba(201, 150, 58, .24); }
+    .ops-auth-submit { width: 100%; margin-top: 16px; border: 0; border-radius: 11px; padding: 13px; background: linear-gradient(135deg, #ecc05b, #dfb044); color: #171510; font-weight: 700; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; box-shadow: 0 8px 20px rgba(201, 150, 58, .24); }
     .ops-auth-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(201, 150, 58, .32); filter: brightness(.98); }
-    .ops-auth-submit:disabled { opacity: .6; cursor: wait; transform: none; }
+    .ops-auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
+    .ops-auth-submit.is-loading::before { content: ''; width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(23, 21, 16, .25); border-top-color: #171510; animation: opsSpin .7s linear infinite; }
+    .ops-auth-gate { transition: opacity .24s ease, transform .24s ease; }
+    .ops-auth-gate.is-closing { opacity: 0; transform: scale(.992); pointer-events: none; }
+    .ops-auth-checking { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 36px 12px; text-align: center; color: #5d5446; font-size: 14px; font-weight: 600; }
+    .ops-auth-checking-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #ece3d2; border-top-color: #c9963a; animation: opsSpin .75s linear infinite; }
+    .ops-auth-card.is-checking .ops-auth-tabs,
+    .ops-auth-card.is-checking .ops-auth-form,
+    .ops-auth-card.is-checking .ops-auth-session,
+    .ops-auth-card.is-checking .ops-auth-legal { display: none !important; }
+    .ops-auth-card.is-checking .ops-auth-checking { display: flex; }
     .ops-auth-msg { min-height: 1.2em; margin: 12px 0 0; font-size: 13px; line-height: 1.45; }
-    .ops-auth-msg.err { color: #a02f2f; }
+    .ops-auth-msg.err { color: #a02f2f; animation: opsShake .32s ease; }
+    @keyframes opsSpin { to { transform: rotate(360deg); } }
+    @keyframes opsShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
     .ops-auth-msg.ok { color: #2f6b3e; }
     .ops-auth-legal { margin-top: 18px; font-size: 12px; color: #8a8071; line-height: 1.5; }
     .ops-auth-legal a { color: #745524; text-decoration: underline; }
@@ -331,9 +352,13 @@
           <button type="button" class="ops-auth-tab" data-auth-tab="login" data-auth-t="login"></button>
           <button type="button" class="ops-auth-tab" data-auth-tab="register" data-auth-t="register"></button>
         </div>
+        <div class="ops-auth-checking" id="ops-auth-checking">
+          <div class="ops-auth-checking-ring" aria-hidden="true"></div>
+          <span data-auth-t="checking"></span>
+        </div>
         <form class="ops-auth-form" id="ops-form-login">
           <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-          <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="current-password" required minlength="6" maxlength="72"></label>
+          <label><span data-auth-t="password"></span><div class="ops-pass-wrap"><input type="password" name="password" autocomplete="current-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
           <div class="ops-auth-inline"><button type="button" class="ops-auth-link" id="ops-forgot-inline" data-auth-t="forgotLink"></button></div>
           <p class="ops-auth-msg" id="ops-msg-login" role="alert"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="loginBtn"></button>
@@ -341,8 +366,8 @@
         <form class="ops-auth-form" id="ops-form-register">
           <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
           <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-          <label><span data-auth-t="password"></span><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
-          <label><span>Davet kodu (varsa %20 indirim)</span><input type="text" name="referral_code" maxlength="32" placeholder="OPS-XXXXXX" value=""></label>
+          <label><span data-auth-t="password"></span><div class="ops-pass-wrap"><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
+          <label><span data-auth-t="refLabel"></span><input type="text" name="referral_code" maxlength="32" placeholder="OPS-XXXXXX" value=""></label>
           <p class="ops-auth-msg" id="ops-msg-register" role="alert"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="registerBtn"></button>
         </form>
@@ -353,8 +378,8 @@
           <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-forgot-back" data-auth-t="backToLogin"></button></div>
         </form>
         <form class="ops-auth-form" id="ops-form-reset">
-          <label><span data-auth-t="newPass"></span><input type="password" name="new_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
-          <label><span data-auth-t="confirmPass"></span><input type="password" name="confirm_password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+          <label><span data-auth-t="newPass"></span><div class="ops-pass-wrap"><input type="password" name="new_password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
+          <label><span data-auth-t="confirmPass"></span><div class="ops-pass-wrap"><input type="password" name="confirm_password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
           <p class="ops-auth-msg" id="ops-msg-reset" role="status"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="resetBtn"></button>
           <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-back-login" data-auth-t="backToLogin"></button></div>
@@ -518,9 +543,38 @@
     }
   }
 
+  const EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_CLOSED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  function syncPassToggles() {
+    const w = lang();
+    gate.querySelectorAll('.ops-pass-wrap').forEach((wrap) => {
+      const inp = wrap.querySelector('input');
+      const tog = wrap.querySelector('.ops-pass-toggle');
+      if (!inp || !tog) return;
+      const shown = inp.type === 'text';
+      tog.innerHTML = shown ? EYE_CLOSED : EYE_OPEN;
+      const lbl = shown ? w.hidePass : w.showPass;
+      tog.setAttribute('aria-label', lbl);
+      tog.title = lbl;
+      tog.setAttribute('aria-pressed', String(shown));
+      if (!tog._bound) {
+        tog._bound = true;
+        tog.onclick = () => {
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+          syncPassToggles();
+          inp.focus();
+        };
+      }
+    });
+  }
+
   function renderText(){
     const w=lang();
-    gate.querySelectorAll('[data-auth-t]').forEach(el=>el.textContent=w[el.dataset.authT]||'');
+    gate.querySelectorAll('[data-auth-t]').forEach(el=>{
+      if(busy&&el.classList.contains('ops-auth-submit'))return;
+      el.textContent=w[el.dataset.authT]||'';
+    });
     gate.querySelector('[data-auth-heading]').textContent=activeTab==='reset'?w.resetTitle:(activeTab==='forgot'?w.forgotTitle:w.title);
     gate.querySelector('[data-auth-sub]').textContent=activeTab==='reset'?w.resetSub:(activeTab==='forgot'?w.forgotSub:w.sub);
     gate.querySelector('#ops-auth-legal').innerHTML=w.legal;
@@ -529,6 +583,7 @@
     if(currentUser){
       gate.querySelector('.ops-auth-session-text').innerHTML=`${w.signedAs} <strong>${escHtml(currentUser.email||'')}</strong>`;
     }
+    syncPassToggles();
     renderWorkspaceControls();
   }
 
@@ -538,7 +593,11 @@
     const el=document.getElementById(id);
     if(!el)return;
     el.textContent=text||'';
-    el.className='ops-auth-msg '+(text?(isOk?'ok':'err'):'');
+    el.className='ops-auth-msg';
+    if(text){
+      void el.offsetWidth;
+      el.className='ops-auth-msg '+(isOk?'ok':'err');
+    }
   }
 
   function setTab(tab){
@@ -550,24 +609,40 @@
       const f=document.getElementById('ops-form-'+t);
       if(f)f.classList.toggle('active',t===tab);
     });
+    gate.querySelectorAll('.ops-pass-wrap input').forEach(i=>{i.type='password';});
     ['ops-msg-login','ops-msg-register','ops-msg-forgot','ops-msg-reset'].forEach(id=>setMsg(id,''));
     if(tab==='reset'&&!resetToken)setMsg('ops-msg-reset',lang().invalidLink,false);
     renderText();
+    const card=gate.querySelector('.ops-auth-card');
+    if(card&&!card.classList.contains('is-checking')){
+      const firstInp=gate.querySelector(`#ops-form-${tab} input`);
+      if(firstInp&&document.activeElement!==firstInp&&window.innerWidth>700){
+        setTimeout(()=>{try{firstInp.focus({preventScroll:true});}catch{}},40);
+      }
+    }
   }
 
   function unlockDashboard(user){
     currentUser=user||currentUser;
+    const card=gate.querySelector('.ops-auth-card');
+    if(card)card.classList.remove('is-checking');
     saveCurrentAccount(currentUser,token);
     if(typeof window.opsSetAccountStorageKey==='function'&&currentUser&&currentUser.email){
       window.opsSetAccountStorageKey('ops-items:'+currentUser.email);
     }
-    document.documentElement.classList.remove('ops-auth-locked');
-    gate.hidden=true;
     const avatar=document.querySelector('header.top .avatar');
     if(avatar&&currentUser){
       avatar.textContent=((currentUser.name||currentUser.email||'O').trim()[0]||'O').toUpperCase();
     }
     renderWorkspaceControls();
+    gate.classList.add('is-closing');
+    setTimeout(()=>{
+      document.documentElement.classList.remove('ops-auth-locked');
+      gate.hidden=true;
+      gate.classList.remove('is-closing');
+      if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
+      document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
+    },180);
     if(token&&(!currentUser||typeof currentUser.is_admin!=='boolean')){
       fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
         .then(r=>r.ok?r.json():null)
@@ -576,16 +651,16 @@
             currentUser=d.user;
             saveCurrentAccount(currentUser,token);
             renderWorkspaceControls();
-            document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
           }
         })
         .catch(()=>{});
     }
-    if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
-    document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
   }
 
   function lockDashboard(){
+    const card=gate.querySelector('.ops-auth-card');
+    if(card)card.classList.remove('is-checking');
+    gate.classList.remove('is-closing');
     document.documentElement.classList.add('ops-auth-locked');
     gate.hidden=false;
     renderText();
@@ -662,16 +737,16 @@
     e.preventDefault();if(busy)return;
     const f=e.target,email=f.email.value.trim(),password=f.password.value;
     setMsg('ops-msg-login','');busy=true;
-    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.textContent=lang().wait;
+    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       const d=await apiPost('/auth/login',{email,password});
       if(!d.token)throw Error(lang().genericErr);
       token=d.token;sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);
-      f.password.value='';
+      f.password.value='';f.password.type='password';
       if(requestedAuth)history.replaceState(null,'',url.pathname);
       unlockDashboard(d.user||{email});
     }catch(err){setMsg('ops-msg-login',err.message,false);}
-    finally{busy=false;btn.disabled=false;renderText();}
+    finally{busy=false;btn.disabled=false;btn.classList.remove('is-loading');renderText();}
   };
 
   const regRefInput=document.querySelector('#ops-form-register input[name="referral_code"]');
@@ -686,17 +761,17 @@
     const referral_code=(f.referral_code?.value||localStorage.getItem('ops_pending_ref')||'').trim().toUpperCase();
     if(password.length<6){setMsg('ops-msg-register',lang().shortPass,false);return;}
     setMsg('ops-msg-register','');busy=true;
-    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.textContent=lang().wait;
+    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       const d=await apiPost('/auth/register',{name,email,password,referral_code});
       localStorage.removeItem('ops_pending_ref');
       if(!d.token)throw Error(lang().genericErr);
       token=d.token;sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);
-      f.password.value='';
+      f.password.value='';f.password.type='password';
       if(requestedAuth)history.replaceState(null,'',url.pathname);
       unlockDashboard(d.user||{name,email});
     }catch(err){setMsg('ops-msg-register',err.message,false);}
-    finally{busy=false;btn.disabled=false;renderText();}
+    finally{busy=false;btn.disabled=false;btn.classList.remove('is-loading');renderText();}
   };
 
   document.getElementById('ops-form-forgot').onsubmit=async e=>{
@@ -704,12 +779,12 @@
     const f=e.target,email=f.email.value.trim();
     if(!email||!email.includes('@')){setMsg('ops-msg-forgot',lang().badEmail,false);return;}
     setMsg('ops-msg-forgot','');busy=true;
-    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.textContent=lang().wait;
+    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       await apiPost('/auth/forgot-password',{email});
       setMsg('ops-msg-forgot',lang().forgotOk,true);
     }catch(err){setMsg('ops-msg-forgot',err.message,false);}
-    finally{busy=false;btn.disabled=false;renderText();}
+    finally{busy=false;btn.disabled=false;btn.classList.remove('is-loading');renderText();}
   };
 
   document.getElementById('ops-form-reset').onsubmit=async e=>{
@@ -719,17 +794,21 @@
     if(p1.length<6){setMsg('ops-msg-reset',lang().shortPass,false);return;}
     if(p1!==p2){setMsg('ops-msg-reset',lang().mismatch,false);return;}
     setMsg('ops-msg-reset','');busy=true;
-    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.textContent=lang().wait;
+    const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       await apiPost('/auth/reset-password',{token:resetToken,new_password:p1});
       resetToken='';f.reset();
       setMsg('ops-msg-reset',lang().resetOk,true);
       setTimeout(()=>setTab('login'),1300);
     }catch(err){setMsg('ops-msg-reset',err.message,false);}
-    finally{busy=false;btn.disabled=false;renderText();}
+    finally{busy=false;btn.disabled=false;btn.classList.remove('is-loading');renderText();}
   };
 
   document.addEventListener('ops-language-change',renderText);
+  if(token&&!requestedAuth){
+    const authCard=gate.querySelector('.ops-auth-card');
+    if(authCard)authCard.classList.add('is-checking');
+  }
   setTab(activeTab);
 
   if(requestedAuth==='reset'){
