@@ -151,6 +151,7 @@ async def send_analysis_email(user_email: str, user_name: str, analysis_data: di
 # ── Startup: DejaVu fontlarını indir (Türkçe PDF desteği)
 @app.on_event("startup")
 async def download_fonts():
+    validate_jwt_secret()
     import urllib.request
     preferred_dir = os.environ.get("OPS_FONT_DIR", "/app/fonts")
     fallback_dir = os.path.join(os.path.dirname(__file__), "fonts")
@@ -189,7 +190,13 @@ app.add_middleware(
 )
 
 # ── JWT Ayarları
-JWT_SECRET = os.environ.get("JWT_SECRET", "ops-intelligence-secret-2025")
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+
+def validate_jwt_secret():
+    """Reject missing, short, or known default signing keys before serving traffic."""
+    if not JWT_SECRET or JWT_SECRET == "ops-intelligence-secret-2025" or len(JWT_SECRET.encode("utf-8")) < 32:
+        raise RuntimeError("JWT_SECRET must be a unique, secret value of at least 32 bytes")
+    return JWT_SECRET
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24 * 7  # 7 gün
 
@@ -389,11 +396,11 @@ def create_token(email: str, plan: str) -> str:
         "plan": plan,
         "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRE_HOURS),
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
     try:
-        payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(credentials.credentials, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
         if not payload.get("sub") or payload.get("purpose") or "nonce" in payload:
             raise HTTPException(status_code=401, detail="Invalid account session.")
         return payload
@@ -466,12 +473,12 @@ def create_shopify_state(email: str, shop: str, mode: str = "user") -> str:
         "nonce": secrets.token_urlsafe(16),
         "exp": datetime.utcnow() + timedelta(minutes=SHOPIFY_STATE_EXPIRE_MINUTES),
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def verify_shopify_state(state: str, shop: str) -> dict:
     try:
-        payload = jwt.decode(state, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(state, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=400, detail="Shopify connection session expired. Try again.")
     except jwt.InvalidTokenError:
@@ -795,12 +802,12 @@ def create_shopify_embedded_token(email: str, shop: str) -> str:
         "purpose": "shopify_embedded",
         "exp": datetime.utcnow() + timedelta(minutes=30),
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def verify_shopify_embedded_token(token: str, shop: str) -> dict:
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(token, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Shopify app session expired. Reopen OPS in Shopify.")
     except jwt.InvalidTokenError:
@@ -2069,12 +2076,9 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
         return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html#shopify_error=missing_shop")
 
     shop_domain = normalize_shop_domain(shop_value)
-    connected = find_shopify_store_by_domain(shop_domain)
-    selected_plan = plan if plan in ("starter", "pro") else plan_from_shopify_handle(plan_handle or params.get("plan_handle", ""))
-    if not selected_plan and connected:
-        selected_plan = connected["store"].get("billing_pending_plan", "")
-    if connected and selected_plan in ("starter", "pro"):
-        mark_shopify_billing(connected["user"]["email"], shop_domain, selected_plan)
+    # A return URL and its query parameters do not prove payment or subscription
+    # status. Entitlements change only through the signed Shopify webhook (or a
+    # future server-to-server subscription verification), never on this GET.
     return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?shop={quote(shop_domain)}&billing_return=1")
 
 
