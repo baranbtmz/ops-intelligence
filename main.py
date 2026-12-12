@@ -5705,7 +5705,7 @@ async def meta_oauth_login(payload: dict = Depends(verify_token)):
         "client_id": app_id,
         "redirect_uri": redirect_uri,
         "state": state_tok,
-        "scope": "ads_read,read_insights",
+        "scope": "ads_read",
         "response_type": "code",
     })
     return {"success": True, "auth_url": f"https://www.facebook.com/v20.0/dialog/oauth?{qs}"}
