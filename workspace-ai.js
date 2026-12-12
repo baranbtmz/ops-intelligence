@@ -29,6 +29,7 @@
       plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
       plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
       activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify Faturalandırma',viaStripe:'Web Ödeme (Stripe)',viaFree:'Ücretsiz Standart',
+      shopifyLockNote:'Bu hesapta bağlı bir Shopify mağazası olduğu için abonelikler Shopify App Store kuralları gereği Shopify üzerinden yönetilir. Stripe ile web kart ödemesi almak için mağazasız bir web hesabıyla giriş yapın veya ana sayfadaki Fiyatlandırma alanını kullanın.',
       downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
       selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',
       portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
@@ -71,6 +72,7 @@
       plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
       plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
       activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify Billing',viaStripe:'Web Billing (Stripe)',viaFree:'Free Standard',
+      shopifyLockNote:'Because a Shopify store is connected to this account, subscriptions are managed via Shopify Billing per Shopify App Store rules. To test or pay via Stripe web checkout, use an account without a connected Shopify store or the Pricing section on the home page.',
       downgradeStandard:'Downgrade to Standard (Free)',
       selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',
       portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
@@ -113,6 +115,7 @@
       plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
       plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
       activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify-Abrechnung',viaStripe:'Web-Abrechnung (Stripe)',viaFree:'Kostenlos Standard',
+      shopifyLockNote:'Da ein Shopify-Shop verbunden ist, werden Abonnements gemäß Shopify-Richtlinien über Shopify abgerechnet. Für Stripe-Webzahlungen melden Sie sich mit einem Konto ohne verbundenen Shopify-Shop an.',
       downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
       selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',
       portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
@@ -184,15 +187,44 @@
   `;
   document.head.append(style);
 
+  const fallbackSchemas={
+    action_plan:'{focus_theme: string, metric_target: string, tasks: [{title: string, impact: string, effort: string}]}',
+    pricing_optimizer:'{headline: string, unit_margin_pct: string, break_even_roas: string, recommended_price: string, bundle_idea: string, tips: [string, string]}',
+    cashflow_guard:'{headline: string, health_label: string, break_even_note: string, safe_ad_spend: string, reserve_actions: [string, string, string]}',
+    cohort_campaign:'{segment_name: string, offer_hook: string, subject: string, sms_copy: string, email_copy: string}',
+    ad_roas_coach:'{headline: string, target_roas: string, split: [{channel: string, share: string, goal: string}], creative_angles: [string, string]}',
+    risk_radar:'{risk_level: string, headline: string, signals: [string, string, string], protections: [string, string, string]}',
+    report_narrative:'{headline: string, executive_summary: string, highlights: [string, string, string]}'
+  };
+
   async function postAI(mode,payload){
+    const language=getLang();
     const r=await fetch('/api/ai/workspace',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({mode,payload,language:getLang()})
+      body:JSON.stringify({mode,payload,language})
     });
     const d=await r.json().catch(()=>({}));
-    if(!r.ok||!d.result)throw Error(d.detail||w().err);
-    return d.result;
+    if(r.ok&&d.result)return d.result;
+    if(r.status===400&&fallbackSchemas[mode]){
+      const langNames={tr:'Türkçe',en:'English',de:'Deutsch'};
+      const chatPrompt=`Act as OPS Intelligence AI in ${langNames[language]||'Türkçe'} for mode "${mode}". Context: ${JSON.stringify(payload||{})}. Return ONLY raw valid JSON object (no markdown, no explanation) matching exact schema: ${fallbackSchemas[mode]}`;
+      const cr=await fetch('/api/chat',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({messages:[{role:'user',content:chatPrompt}],language})
+      });
+      const cd=await cr.json().catch(()=>({}));
+      const raw=(cd.answer||'').replace(/```json|```/gi,'').trim();
+      const match=raw.match(/\{[\s\S]*\}/);
+      if(cr.ok&&match){
+        try{
+          const parsed=JSON.parse(match[0]);
+          if(parsed&&typeof parsed==='object')return parsed;
+        }catch{}
+      }
+    }
+    throw Error(d.detail||w().err);
   }
 
   async function callBackend(path,body){
@@ -485,7 +517,7 @@
       b.onclick=()=>{
         const c=tr.querySelectorAll('td');
         runCustomerAI({
-          name:c[0]?.textContent?.trim()||'',
+          name:c[0]?.querySelector('strong')?.textContent?.trim()||c[0]?.textContent?.trim()||'',
           orders:c[1]?.textContent?.trim()||'',
           spent:c[2]?.textContent?.trim()||'',
           status:c[3]?.textContent?.trim()||''
@@ -588,7 +620,7 @@
       try{
         const rows=Array.from(table.querySelectorAll('tbody tr')).map(tr=>{
           const c=tr.querySelectorAll('td');
-          return {name:c[0]?.textContent?.trim(),orders:c[1]?.textContent?.trim(),spent:c[2]?.textContent?.trim(),status:c[3]?.textContent?.trim()};
+          return {name:c[0]?.querySelector('strong')?.textContent?.trim()||c[0]?.textContent?.trim(),orders:c[1]?.textContent?.trim(),spent:c[2]?.textContent?.trim(),status:c[3]?.textContent?.trim()};
         });
         const res=await postAI('cohort_campaign',{segment:segmentKey,customers:rows,...currentLedgerContext()});
         const combined=`${l.custSubject}: ${res.subject||''}\n\n${res.email_copy||''}\n\nSMS: ${res.sms_copy||''}`;
@@ -769,7 +801,7 @@
     section.id='plans';section.className='section';
     content.append(section);
 
-    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:''};
+    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:'',isLockedToShopify:false,canUseStripe:true};
 
     async function loadBillingState(){
       if(!getToken()){renderPlans();return;}
@@ -779,7 +811,9 @@
         billingState={
           plan:(b.plan||d.user?.plan||'free').toLowerCase(),
           billing_provider:b.billing_provider||'none',
-          shopify_pricing_url:b.shopify_pricing_url||b.manage_url||''
+          shopify_pricing_url:b.shopify_pricing_url||b.manage_url||'',
+          isLockedToShopify:Boolean(b.is_locked_to_shopify||b.has_shopify_store||b.shopify_billing_active),
+          canUseStripe:b.can_use_stripe_checkout!==undefined?Boolean(b.can_use_stripe_checkout):!(b.is_locked_to_shopify||b.has_shopify_store)
         };
       }catch{}
       renderPlans();
@@ -796,7 +830,7 @@
       const l=w();
       navBtn.querySelector('span').textContent=l.navPlans;
       const cur=billingState.plan||'free';
-      const isShopify=billingState.billing_provider==='shopify'||Boolean(billingState.shopify_pricing_url&&cur!=='free'&&billingState.billing_provider!=='stripe');
+      const isShopify=billingState.billing_provider==='shopify'||billingState.isLockedToShopify;
       const viaLabel=isShopify?l.viaShopify:(billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
       const cards=l.planCards;
 
@@ -812,6 +846,7 @@
           <div><div class="muted">${esc(l.activePlan)}</div><strong style="font-size:20px">${esc(cur.toUpperCase())}</strong></div>
           <div><div class="muted">${esc(l.billingVia)}</div><strong>${esc(viaLabel)}</strong></div>
         </div>
+        ${isShopify?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.shopifyLockNote)}</div>`:''}
         <div id="ops-plan-status" hidden></div>
         <div class="ops-plans-grid">
           ${cards.map(c=>{
@@ -848,12 +883,13 @@
         btn.onclick=async ()=>{
           const target=btn.dataset.switchPlan;
           if(target==='free'&&!confirm(l.cancelDowngradeConfirm))return;
+          const origLabel=btn.textContent;
           btn.disabled=true;btn.textContent=l.working;
           try{
             if(target==='free'){
               const res=await callBackend('/payments/cancel',{});
               setPlanStatus(res.message||'Dönem sonunda Standart sürüme geçiş planlandı.',true);
-            }else if(cur==='free'){
+            }else if(cur==='free'||cur==='pro'){
               const res=await callBackend('/payments/create-checkout',{
                 plan:target,
                 success_url:'https://opsintelligence.org/app.html?payment=returned',
@@ -861,13 +897,26 @@
               });
               if(res.checkout_url)window.location.assign(res.checkout_url);
             }else{
-              const res=await callBackend('/payments/change-plan',{plan:target});
-              if(res.token){sessionStorage.setItem(sessionKey,res.token);localStorage.setItem(localKey,res.token);}
-              billingState.plan=target;renderPlans();
-              setPlanStatus(res.message||'Plan güncellendi.',true);
+              try{
+                const res=await callBackend('/payments/change-plan',{plan:target});
+                if(res.token){sessionStorage.setItem(sessionKey,res.token);localStorage.setItem(localKey,res.token);}
+                billingState.plan=target;renderPlans();
+                setPlanStatus(res.message||'Plan güncellendi.',true);
+              }catch(changeErr){
+                if(String(changeErr.message||'').includes('Aktif abonelik bulunamadı')){
+                  const co=await callBackend('/payments/create-checkout',{
+                    plan:target,
+                    success_url:'https://opsintelligence.org/app.html?payment=returned',
+                    cancel_url:'https://opsintelligence.org/app.html?payment=cancelled'
+                  });
+                  if(co.checkout_url)window.location.assign(co.checkout_url);
+                }else{
+                  throw changeErr;
+                }
+              }
             }
           }catch(e){setPlanStatus(e.message,false);}
-          finally{btn.disabled=false;}
+          finally{btn.disabled=false;btn.textContent=origLabel;}
         };
       });
 
