@@ -443,11 +443,48 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) 
         raise HTTPException(status_code=401, detail="Invalid token.")
 
 
-def create_team_access_token(owner_email: str, member_email: str, role: str, invite_code: str) -> str:
+VALID_TEAM_MODULES = ("overview", "profit", "ads", "tax", "customers", "connections", "reports")
+TEAM_ROLE_DEFAULTS = {
+    "accountant": {"access_mode": "read_only", "perms": ["tax", "reports", "profit"]},
+    "ops": {"access_mode": "editor", "perms": ["overview", "profit", "connections"]},
+    "marketing": {"access_mode": "editor", "perms": ["overview", "ads", "customers"]},
+    "viewer": {"access_mode": "read_only", "perms": ["overview", "profit", "reports"]},
+    "custom": {"access_mode": "read_only", "perms": ["overview"]},
+}
+
+
+def _parse_team_meta(raw_val: Any) -> Dict[str, Any]:
+    s = str(raw_val or "").strip()
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, dict):
+                role = str(obj.get("role") or "custom").lower()
+                mode = "editor" if str(obj.get("mode") or "") == "editor" else "read_only"
+                perms = [str(p).lower() for p in (obj.get("perms") or []) if str(p).lower() in VALID_TEAM_MODULES]
+                return {"role": role, "access_mode": mode, "perms": perms or ["overview"]}
+        except Exception:
+            pass
+    role = s.lower() if s.lower() in TEAM_ROLE_DEFAULTS else "accountant"
+    d = TEAM_ROLE_DEFAULTS[role]
+    return {"role": role, "access_mode": d["access_mode"], "perms": list(d["perms"])}
+
+
+def create_team_access_token(
+    owner_email: str,
+    member_email: str,
+    role: str,
+    invite_code: str,
+    access_mode: str = "read_only",
+    perms: Optional[List[str]] = None,
+) -> str:
+    clean_perms = [p for p in (perms or []) if p in VALID_TEAM_MODULES] or list(TEAM_ROLE_DEFAULTS.get(role, TEAM_ROLE_DEFAULTS["custom"])["perms"])
     payload = {
         "sub": owner_email.lower().strip(),
         "purpose": "team_access",
         "team_role": role,
+        "access_mode": "editor" if access_mode == "editor" else "read_only",
+        "permissions": clean_perms,
         "member_email": member_email.lower().strip(),
         "invite_code": invite_code,
         "exp": datetime.utcnow() + timedelta(days=30),
@@ -476,7 +513,7 @@ def verify_read_or_owner_token(credentials: HTTPAuthorizationCredentials = Depen
             db = get_supabase()
             rows = (
                 db.table("profit_sku_configs")
-                .select("currency")
+                .select("currency,shop_domain")
                 .eq("user_email", owner)
                 .eq("sku_key", f"__TEAM__{member}")
                 .limit(1)
@@ -488,11 +525,28 @@ def verify_read_or_owner_token(credentials: HTTPAuthorizationCredentials = Depen
             rows = []
         if not rows or str(rows[0].get("currency") or "").strip() != code:
             raise HTTPException(status_code=403, detail="Bu ekip erişim daveti iptal edilmiş veya geçersiz.")
+        meta = _parse_team_meta(rows[0].get("shop_domain"))
+        payload["team_role"] = meta["role"]
+        payload["access_mode"] = meta["access_mode"]
+        payload["permissions"] = meta["perms"]
         return payload
 
     if not payload.get("sub") or payload.get("purpose"):
         raise HTTPException(status_code=401, detail="Invalid account session.")
     return payload
+
+
+def verify_module_access(module_name: str, write: bool = False):
+    def _dep(payload: dict = Depends(verify_read_or_owner_token)) -> dict:
+        if payload.get("purpose") == "team_access":
+            perms = [str(p).lower() for p in (payload.get("permissions") or [])]
+            mode = str(payload.get("access_mode") or "read_only")
+            if module_name not in perms:
+                raise HTTPException(status_code=403, detail=f"Bu çalışan hesabının '{module_name}' modülüne erişim izni yok.")
+            if write and mode != "editor":
+                raise HTTPException(status_code=403, detail="Salt-okunur çalışan / muhasebeci hesabı değişiklik yapamaz.")
+        return payload
+    return _dep
 
 
 def password_fingerprint(password_hash: str) -> str:
@@ -1897,6 +1951,8 @@ async def me(payload: dict = Depends(verify_read_or_owner_token)):
         "team_access": {
             "is_team_member": is_team,
             "role": str(payload.get("team_role") or "owner"),
+            "access_mode": str(payload.get("access_mode") or ("read_only" if is_team else "editor")),
+            "permissions": list(payload.get("permissions") or (["overview"] if is_team else VALID_TEAM_MODULES)),
             "member_email": str(payload.get("member_email") or ""),
             "owner_email": payload["sub"].lower().strip(),
         },
@@ -4324,6 +4380,116 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "active_digests": active_digests,
     }
 
+    # Growth Analytics & Customer Acquisition Forecast (30/60/90 days)
+    total_cust = len(customers)
+    new_last_7d = 0
+    new_last_30d = 0
+    new_prev_30d = 0
+    activated_customers = 0
+    referral_signups = 0
+    for c in customers:
+        cdt = _parse_iso_dt(c.get("created_at"))
+        cnaive = cdt.replace(tzinfo=None) if cdt else None
+        if cnaive:
+            days_ago = max(0, (now - cnaive).days)
+            if days_ago <= 7:
+                new_last_7d += 1
+            if days_ago <= 30:
+                new_last_30d += 1
+            elif days_ago <= 60:
+                new_prev_30d += 1
+        has_sh = any((s.get("status") == "connected") for s in (c.get("stores") or []))
+        has_mp = len(c.get("marketplaces") or []) > 0
+        if has_sh or has_mp or int(c.get("analyses_this_month") or 0) > 0:
+            activated_customers += 1
+        if str(c.get("referred_by") or "").strip():
+            referral_signups += 1
+
+    free_count = max(0, total_cust - paid_count)
+    free_to_paid_pct = round((paid_count / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
+    activation_rate_pct = round((activated_customers / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
+    arpu = round(mrr_usd / max(1, paid_count), 2) if paid_count > 0 else 49.0
+    if new_prev_30d > 0:
+        mom_growth_pct = round(max(-40.0, min(150.0, ((new_last_30d - new_prev_30d) / new_prev_30d) * 100.0)), 1)
+    else:
+        mom_growth_pct = round(min(100.0, new_last_30d * 10.0), 1) if new_last_30d > 0 else 10.0
+
+    monthly_acq_base = max(2, new_last_30d if new_last_30d > 0 else max(1, round(new_last_7d * 4)))
+    conv_rate = max(0.08, (free_to_paid_pct / 100.0) if paid_count > 0 else 0.15)
+    churn_rate = min(0.25, (canceling_count / max(1, paid_count)) if paid_count > 0 else 0.04)
+
+    def _build_scenarios(days: int) -> Dict[str, Any]:
+        months = days / 30.0
+        # 1. Conservative (flat monthly acquisition, base conversion)
+        c_new = int(round(monthly_acq_base * 0.85 * months))
+        c_tot = total_cust + c_new
+        c_paid = max(0, int(round(paid_count * ((1.0 - churn_rate) ** months) + (c_new * conv_rate))))
+        # 2. Baseline (momentum-adjusted growth)
+        mom_step = 1.0 + max(-0.15, min(0.35, mom_growth_pct / 100.0 * 0.45))
+        b_new = int(round(monthly_acq_base * (mom_step ** months) * months))
+        b_tot = total_cust + b_new
+        b_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.8) ** months) + (b_new * min(0.45, conv_rate * 1.15)))))
+        # 3. Accelerated (applying growth levers: +25% acquisition, +6pp conversion, referral boost)
+        a_new = int(round(monthly_acq_base * 1.35 * (mom_step ** months) * months))
+        a_tot = total_cust + a_new
+        a_conv = min(0.55, conv_rate + 0.06)
+        a_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.6) ** months) + (a_new * a_conv) + (free_count * 0.08 * min(2.0, months)))))
+        return {
+            "days": days,
+            "conservative": {"customers": c_tot, "new_customers": c_new, "paid": c_paid, "mrr_usd": round(c_paid * arpu)},
+            "baseline": {"customers": b_tot, "new_customers": b_new, "paid": b_paid, "mrr_usd": round(b_paid * arpu)},
+            "accelerated": {"customers": a_tot, "new_customers": a_new, "paid": a_paid, "mrr_usd": round(a_paid * arpu)},
+        }
+
+    unactivated = max(0, total_cust - activated_customers)
+    growth_levers = [
+        {
+            "key": "activation",
+            "title": "Mağaza Bağlamayanları Aktive Et (Kurulum Dönüşümü)",
+            "metric": f"{unactivated} kullanıcı henüz mağaza bağlamadı (%{(100 - activation_rate_pct):.0f})",
+            "impact": f"Yarısını Trendyol/Shopify ile bağlamak ~+{max(1, round(unactivated * 0.5 * conv_rate))} ücretli abone (+${max(49, round(unactivated * 0.5 * conv_rate * arpu))}/ay MRR) getirir.",
+            "action_segment": "free",
+            "action_subject": "Mağazanızı 2 Dakikada Bağlayıp Canlı Net Kârınızı Görün",
+            "action_message": "Merhaba,\n\nHesabınız hazır ancak henüz Shopify veya pazaryeri (Trendyol, Amazon, Etsy, Hepsiburada) bağlantısı tamamlamadınız.\n\nTek tıkla mağazanızı bağlayarak gerçek net kârınızı, kanal arbitrajını ve AI büyüme özetinizi hemen görebilirsiniz.",
+        },
+        {
+            "key": "free_to_paid",
+            "title": "Ücretsiz → Growth Dönüşüm Kampanyası (%20 Founder Teklifi)",
+            "metric": f"{free_count} ücretsiz hesap (Dönüşüm: %{free_to_paid_pct})",
+            "impact": f"Çoklu pazaryeri arbitrajını vurgulayarak %10 dönüşüm yakalamak ~+{max(1, round(free_count * 0.1))} abone (+${max(49, round(free_count * 0.1 * 49))}/ay MRR) sağlar.",
+            "action_segment": "free",
+            "action_subject": "3 Pazaryerini Tek Panelde Birleştirin: Growth Pakette Özel Başlangıç",
+            "action_message": "Merhaba,\n\nGrowth paketine geçerek Shopify, Trendyol, Amazon ve Etsy mağazalarınızı aynı anda bağlayabilir, Kanal Kârlılık Arbitrajı ve İndirim Başabaş Simülatörünü açabilirsiniz.\n\nPanelinizdeki Plan & Abonelik sekmesinden hemen yükseltebilirsiniz.",
+        },
+        {
+            "key": "referral_loop",
+            "title": "Viral Tavsiye Döngüsünü Hızlandır (Müşteri Getir %20 + +15 Analiz)",
+            "metric": f"Mevcut davetle gelen kayıt: {referral_signups} kişi",
+            "impact": "Ücretli kullanıcılara kendi referans linklerini hatırlatmak müşteri edinim maliyetini (CAC) sıfıra indirip aylık organik kaydı %25 artırabilir.",
+            "action_segment": "paid",
+            "action_subject": "Arkadaşınıza %20 İndirim Hediye Edin, +15 Yapay Zekâ Analizi Kazanın",
+            "action_message": "Merhaba,\n\nOPS Intelligence'tan memnunsanız panelinizdeki özel davet kodunu başka e-ticaret kurucularıyla paylaşabilirsiniz.\n\nDavet ettiğiniz her arkadaşınız ilk ayında %20 indirim kazanır, hesabınıza da otomatik +15 AI analiz kredisi tanımlanır.",
+        },
+    ]
+
+    growth_analytics = {
+        "total_customers": total_cust,
+        "paid_customers": paid_count,
+        "free_customers": free_count,
+        "activated_customers": activated_customers,
+        "activation_rate_pct": activation_rate_pct,
+        "free_to_paid_rate_pct": free_to_paid_pct,
+        "new_last_7d": new_last_7d,
+        "new_last_30d": new_last_30d,
+        "new_prev_30d": new_prev_30d,
+        "mom_growth_pct": mom_growth_pct,
+        "referral_signups": referral_signups,
+        "arpu_usd": arpu,
+        "churn_rate_pct": round(churn_rate * 100.0, 1),
+        "forecasts": [_build_scenarios(30), _build_scenarios(60), _build_scenarios(90)],
+        "growth_levers": growth_levers,
+    }
+
     return {
         "admin": admin_payload["sub"],
         "summary": {
@@ -4345,6 +4511,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
         "system": system_health,
+        "growth_analytics": growth_analytics,
         "customers": customers,
         "marketplaces": mp_rows,
         "refund_requests": refund_requests,
@@ -5754,7 +5921,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 @app.get("/ads/overview")
-async def get_ads_overview(payload: dict = Depends(verify_token)):
+async def get_ads_overview(payload: dict = Depends(verify_module_access("ads", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
@@ -5767,7 +5934,7 @@ async def get_ads_overview(payload: dict = Depends(verify_token)):
 
 
 @app.post("/ads/entry")
-async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_token)):
+async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_module_access("ads", write=True))):
     email = payload["sub"].lower().strip()
     channel = (req.channel or "other").strip().lower()
     if channel not in ("meta", "google", "tiktok", "organic", "influencer", "other"):
@@ -5808,7 +5975,7 @@ async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_token
 
 
 @app.delete("/ads/entry/{entry_id}")
-async def delete_ad_entry(entry_id: int, payload: dict = Depends(verify_token)):
+async def delete_ad_entry(entry_id: int, payload: dict = Depends(verify_module_access("ads", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     db.table("ad_campaigns_expenses").delete().eq("id", entry_id).eq("user_email", email).execute()
@@ -6332,7 +6499,7 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @app.get("/tax/overview")
-async def get_tax_overview(payload: dict = Depends(verify_read_or_owner_token)):
+async def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     profile: Dict[str, Any] = {}
@@ -6346,7 +6513,7 @@ async def get_tax_overview(payload: dict = Depends(verify_read_or_owner_token)):
 
 
 @app.post("/tax/profile")
-async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_token)):
+async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     existing_rows = []
@@ -6587,7 +6754,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
 
 
 @app.get("/profit/overview")
-async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_read_or_owner_token)):
+async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_module_access("profit", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     res = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop, bool(refresh))
@@ -6603,7 +6770,7 @@ class ChannelFeeProfileRequest(BaseModel):
 
 
 @app.post("/profit/channel-profile")
-async def save_channel_fee_profile(req: ChannelFeeProfileRequest, payload: dict = Depends(verify_token)):
+async def save_channel_fee_profile(req: ChannelFeeProfileRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     ch = str(req.channel or "").strip().lower()
     if ch not in ("shopify", "trendyol", "amazon", "etsy", "hepsiburada", "woocommerce"):
@@ -6642,16 +6809,21 @@ class TeamInviteRequest(BaseModel):
     member_email: str
     member_name: Optional[str] = ""
     role: str = "accountant"
+    access_mode: str = "read_only"
+    permissions: Optional[List[str]] = None
     send_email: bool = True
 
 
 def _serialize_team_row(row: dict) -> Dict[str, Any]:
     raw_key = str(row.get("sku_key") or "")
     mem_email = raw_key[len("__TEAM__"):] if raw_key.startswith("__TEAM__") else raw_key
+    meta = _parse_team_meta(row.get("shop_domain"))
     return {
         "member_email": mem_email,
         "member_name": row.get("product_title") or mem_email,
-        "role": row.get("shop_domain") or "accountant",
+        "role": meta["role"],
+        "access_mode": meta["access_mode"],
+        "permissions": meta["perms"],
         "updated_at": row.get("updated_at") or "",
     }
 
@@ -6669,7 +6841,7 @@ async def list_team_members(payload: dict = Depends(verify_token)):
     except Exception:
         rows = []
     members = [_serialize_team_row(r) for r in rows if str(r.get("sku_key") or "").startswith("__TEAM__")]
-    return {"members": members, "can_invite": can_invite, "plan": plan_key, "max_members": 5 if can_invite else 0}
+    return {"members": members, "can_invite": can_invite, "plan": plan_key, "max_members": 10 if can_invite else 0}
 
 
 @app.post("/team/invite")
@@ -6677,7 +6849,7 @@ async def invite_team_member(req: TeamInviteRequest, payload: dict = Depends(ver
     owner_email = payload["sub"].lower().strip()
     mem_email = (req.member_email or "").lower().strip()
     if not mem_email or "@" not in mem_email or len(mem_email) > 120:
-        raise HTTPException(status_code=400, detail="Geçerli bir muhasebeci veya ekip üyesi e-posta adresi girin.")
+        raise HTTPException(status_code=400, detail="Geçerli bir çalışan veya muhasebeci e-posta adresi girin.")
     if mem_email == owner_email:
         raise HTTPException(status_code=400, detail="Kendi e-posta adresinizi davet edemezsiniz.")
 
@@ -6686,22 +6858,29 @@ async def invite_team_member(req: TeamInviteRequest, payload: dict = Depends(ver
     plan_key = normalize_plan_key(u_row.get("plan", "free"))
     plan_info = PLANS.get(plan_key, PLANS["free"])
     if not plan_info.get("team_access") and owner_email not in get_admin_emails():
-        raise HTTPException(status_code=402, detail="Muhasebeci ve ekip üyesi salt-okunur erişimi Scale paketinde açılır.")
+        raise HTTPException(status_code=402, detail="Çalışan ve muhasebeci özel yetki erişimi Scale paketinde açılır.")
 
-    role = "accountant" if (req.role or "").lower() not in ("accountant", "viewer") else req.role.lower()
+    raw_role = (req.role or "accountant").strip().lower()
+    role = raw_role if raw_role in TEAM_ROLE_DEFAULTS else "custom"
+    role_defaults = TEAM_ROLE_DEFAULTS[role]
+    access_mode = "editor" if (req.access_mode or role_defaults["access_mode"]).strip().lower() == "editor" else "read_only"
+    req_perms = [str(p).strip().lower() for p in (req.permissions or []) if str(p).strip().lower() in VALID_TEAM_MODULES]
+    perms = req_perms if req_perms else list(role_defaults["perms"])
+
     mem_name = (req.member_name or mem_email.split("@")[0]).strip()[:100]
     existing_all = db.table("profit_sku_configs").select("*").eq("user_email", owner_email).limit(300).execute().data or []
     team_rows = [r for r in existing_all if str(r.get("sku_key") or "").startswith("__TEAM__")]
     s_key = f"__TEAM__{mem_email}"
     cur_match = next((r for r in team_rows if r.get("sku_key") == s_key), None)
-    if not cur_match and len(team_rows) >= 5:
-        raise HTTPException(status_code=400, detail="En fazla 5 muhasebeci / ekip üyesi davet edebilirsiniz.")
+    if not cur_match and len(team_rows) >= 10:
+        raise HTTPException(status_code=400, detail="En fazla 10 çalışan / ekip üyesi davet edebilirsiniz.")
 
     invite_code = secrets.token_hex(12)
     now_iso = datetime.utcnow().isoformat() + "Z"
+    meta_json = json.dumps({"role": role, "mode": access_mode, "perms": perms}, ensure_ascii=False)
     row_data = {
         "user_email": owner_email,
-        "shop_domain": role,
+        "shop_domain": meta_json,
         "sku_key": s_key,
         "product_title": mem_name,
         "unit_cost": 0.0,
@@ -6713,23 +6892,25 @@ async def invite_team_member(req: TeamInviteRequest, payload: dict = Depends(ver
     else:
         db.table("profit_sku_configs").insert(row_data).execute()
 
-    token = create_team_access_token(owner_email, mem_email, role, invite_code)
+    token = create_team_access_token(owner_email, mem_email, role, invite_code, access_mode=access_mode, perms=perms)
     invite_link = f"{FRONTEND_PUBLIC_URL}/app.html?team_token={quote(token)}"
 
     emailed = False
     if req.send_email:
         owner_name = str(u_row.get("name") or owner_email)
         import html as _html
+        mode_lbl = "Modül Düzenleme Yetkili" if access_mode == "editor" else "Salt-Okunur (Görüntüleme)"
+        perms_lbl = ", ".join(perms)
         html_body = (
             f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e6dfd2;border-radius:14px'>"
-            f"<div style='font-size:12px;color:#9a702a;font-weight:700;letter-spacing:1.2px;margin-bottom:8px'>OPS INTELLIGENCE · SALT-OKUNUR ERİŞİM</div>"
-            f"<h2 style='margin:0 0 12px;color:#171510'>{_html.escape(owner_name)} sizi Vergi &amp; Kârlılık paneline davet etti</h2>"
-            f"<p style='font-size:14px;color:#3d382e;line-height:1.6'>Bu bağlantı yalnızca <strong>salt-okunur (read-only)</strong> muhasebeci ve rapor görüntüleme yetkisi içerir (30 gün geçerlidir).</p>"
-            f"<p style='margin:18px 0'><a href='{invite_link}' style='background:#171510;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700'>Salt-Okunur Paneli Aç →</a></p>"
+            f"<div style='font-size:12px;color:#9a702a;font-weight:700;letter-spacing:1.2px;margin-bottom:8px'>OPS INTELLIGENCE · EKİP &amp; ÇALIŞAN ERİŞİMİ</div>"
+            f"<h2 style='margin:0 0 12px;color:#171510'>{_html.escape(owner_name)} sizi çalışma alanına davet etti</h2>"
+            f"<p style='font-size:14px;color:#3d382e;line-height:1.6'>Yetki Düzeyi: <strong>{_html.escape(mode_lbl)}</strong><br>Açık Modüller: <strong>{_html.escape(perms_lbl)}</strong> (30 gün geçerlidir).</p>"
+            f"<p style='margin:18px 0'><a href='{invite_link}' style='background:#171510;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700'>Çalışma Alanını Aç →</a></p>"
             f"</div>"
         )
         try:
-            emailed = await send_email(mem_email, f"{owner_name} — OPS Intelligence Muhasebeci Erişim Linki", html_body)
+            emailed = await send_email(mem_email, f"{owner_name} — OPS Intelligence Ekip Erişim Linki", html_body)
         except Exception:
             emailed = False
 
@@ -6748,7 +6929,7 @@ async def revoke_team_member(member_email: str, payload: dict = Depends(verify_t
 
 
 @app.post("/profit/config")
-async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depends(verify_token)):
+async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     shop_dom = (req.shop_domain or "").strip()
@@ -6780,7 +6961,7 @@ async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depen
 
 
 @app.post("/profit/sku/bulk")
-async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_token)):
+async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
@@ -6818,7 +6999,7 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
 
 
 @app.post("/profit/sku")
-async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depends(verify_token)):
+async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     s_key = (req.sku_key or "").strip()[:120]
     if not s_key or s_key == "__STORE_DEFAULTS__":
@@ -6848,7 +7029,7 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
 
 
 @app.post("/profit/sku/bulk")
-async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_token)):
+async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
@@ -7500,7 +7681,7 @@ def _get_channel_quota(db, email: str, user_row: Optional[dict] = None) -> Dict[
 
 
 @app.get("/marketplaces/status")
-async def get_marketplaces_status(payload: dict = Depends(verify_token)):
+async def get_marketplaces_status(payload: dict = Depends(verify_module_access("connections", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:

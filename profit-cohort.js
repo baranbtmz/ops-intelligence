@@ -49,6 +49,7 @@
       allChannelsLbl: 'Tüm Bağlı Kanallar',
       tabSkus: 'Ürünler & Maliyetler',
       tabArbitrage: '⚖️ Kanal Kârlılık Kıyaslama',
+      tabForecast: '📈 Talep & Satış Tahmini',
       tabSim: '🎯 İndirim & Başabaş Simülatörü',
       tabSettings: 'Kargo & Komisyon Ayarları',
       tabDigest: 'Sabah Özeti (Mail / Telegram / Slack)',
@@ -101,6 +102,7 @@
       allChannelsLbl: 'All Connected Channels',
       tabSkus: 'Products & Costs',
       tabArbitrage: '⚖️ Channel Arbitrage',
+      tabForecast: '📈 Demand & Sales Forecast',
       tabSim: '🎯 Discount Break-Even',
       tabSettings: 'Shipping & Fee Settings',
       tabDigest: 'Morning Digest (Email / Telegram / Slack)',
@@ -153,6 +155,7 @@
       allChannelsLbl: 'Alle verbundenen Kanäle',
       tabSkus: 'Produkte & Kosten',
       tabArbitrage: '⚖️ Kanal-Arbitrage',
+      tabForecast: '📈 Nachfrageprognose',
       tabSim: '🎯 Rabatt-Simulator',
       tabSettings: 'Versand & Gebühren',
       tabDigest: 'Morgenbericht (E-Mail / Telegram / Slack)',
@@ -602,6 +605,69 @@
     `;
   }
 
+  function renderForecastTab(p, fmt) {
+    const df = p.demand_forecast || {};
+    const horizons = Array.isArray(df.horizons) ? df.horizons : [];
+    const skusD = Array.isArray(df.sku_demand) ? df.sku_demand : [];
+    const mom = Number(df.momentum_pct || 0);
+    const momColor = mom >= 0 ? '#1b5e20' : '#9e2a2b';
+    return `
+      <div class="ops-cb-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3 style="margin:0">📈 Talebe Göre Satış &amp; Stok İhtiyaç Tahmini</h3>
+            <p class="ops-cb-muted" style="margin:4px 0 0">Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, net kâr ve ürün stok ihtiyacınız.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">Talep İvmesi: <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
+            <span class="ops-at-badge manual">En Güçlü Gün: <b>${esc(df.peak_weekday || 'Cumartesi')}</b></span>
+            <span class="ops-at-badge live">Güven: ${esc(df.confidence || 'başlangıç')}</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px">
+          ${horizons.map((h) => `
+            <div style="border:1px solid #e4ddd2;border-radius:14px;padding:15px;background:#fcfbf8">
+              <div style="font-size:11.5px;font-weight:700;color:#9a702a;text-transform:uppercase;letter-spacing:.06em">Gelecek ${h.days} Gün Tahmini</div>
+              <div style="font-size:24px;font-weight:800;margin:6px 0;color:#171510">${fmt(h.projected_revenue)}</div>
+              <div style="font-size:12.5px;color:#5a5245">Tahmini Net Kâr: <b style="color:${Number(h.projected_net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(h.projected_net_profit)}</b></div>
+              <div style="font-size:12px;color:#786f60;margin-top:3px">Beklenen Sipariş: <b>${Number(h.projected_orders || 0)} adet</b></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="ops-cb-card">
+        <h3 style="margin:0">📦 SKU Bazlı 30 Günlük Talep &amp; Tedarik Planı</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 0">Hangi ürünün gelecek 30 günde kaç adet satacağını ve stok açığını önceden görün.</p>
+        ${skusD.length ? `
+          <div style="overflow-x:auto;margin-top:12px">
+            <table class="table" style="margin-top:0">
+              <thead><tr><th>Ürün / SKU</th><th>Mevcut Stok</th><th>Günlük Hız</th><th>30 Günlük Talep</th><th>30G Beklenen Ciro</th><th>Stok Ömrü</th><th>Önerilen Alım</th></tr></thead>
+              <tbody>
+                ${skusD.map((s) => `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px;min-width:190px">
+                        ${thumbHtml(s.image_url, s.title, 40)}
+                        <div><strong>${esc(s.title)}</strong><div style="font-size:11px;color:#786f60">SKU: ${esc(s.sku)}</div></div>
+                      </div>
+                    </td>
+                    <td><b>${Number(s.inventory || 0)}</b></td>
+                    <td>${Number(s.daily_velocity || 0).toFixed(2)} / gün</td>
+                    <td><b>${Number(s.forecast_30d_units || 0)} adet</b></td>
+                    <td>${fmt(s.forecast_30d_revenue || 0)}</td>
+                    <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} gün` : '—'}</td>
+                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">+${s.recommended_buy_qty} adet al</span>` : '<span class="ops-at-badge live">Yeterli</span>'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : '<p class="ops-cb-muted" style="margin:12px 0 0">Sipariş geçmişi geldikçe ürün bazlı 30 günlük talep tahmini burada oluşur.</p>'}
+      </div>
+    `;
+  }
+
   function renderSimulatorTab(p, skus, fmt) {
     const first = skus[0] || { price: 500, unit_cost: 175 };
     const profs = p.channel_profiles || {};
@@ -717,12 +783,13 @@
         <div class="ops-cb-subtabs" style="margin:4px 0 0">
           <button type="button" class="ops-cb-subtab${st.profitTab === 'skus' ? ' active' : ''}" data-pr-tab="skus">${esc(l.tabSkus)} (${skus.length})</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'arbitrage' ? ' active' : ''}" data-pr-tab="arbitrage">${esc(l.tabArbitrage)}</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'forecast' ? ' active' : ''}" data-pr-tab="forecast">${esc(l.tabForecast)}</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'simulator' ? ' active' : ''}" data-pr-tab="simulator">${esc(l.tabSim)}</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'settings' ? ' active' : ''}" data-pr-tab="settings">${esc(l.tabSettings)}</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'digest' ? ' active' : ''}" data-pr-tab="digest">${esc(l.tabDigest)}</button>
         </div>
 
-        ${st.profitTab === 'arbitrage' ? renderArbitrageTab(p, fmt) : st.profitTab === 'simulator' ? renderSimulatorTab(p, skus, fmt) : st.profitTab === 'settings' ? `
+        ${st.profitTab === 'arbitrage' ? renderArbitrageTab(p, fmt) : st.profitTab === 'forecast' ? renderForecastTab(p, fmt) : st.profitTab === 'simulator' ? renderSimulatorTab(p, skus, fmt) : st.profitTab === 'settings' ? `
           <div class="ops-cb-card">
             <h3>${esc(l.cfgTitle)}</h3>
             <div class="ops-cb-grid2" style="margin-top:10px">

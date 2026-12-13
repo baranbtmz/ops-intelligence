@@ -552,7 +552,8 @@
       if(teamAccess&&teamAccess.is_team_member){
         const ro=document.createElement('span');
         ro.style.cssText='background:#fef7e2;color:#9c7417;border:1px solid #e7d6b6;padding:6px 10px;border-radius:99px;font-size:11.5px;font-weight:700';
-        ro.textContent='👁️ Salt-Okunur Muhasebeci';
+        const isEd=teamAccess.access_mode==='editor';
+        ro.textContent=isEd?'🛠️ Çalışan Yetkili':`👁️ Salt-Okunur (${teamAccess.role||'Ekip'})`;
         topWrap.append(ro);
       }
       topWrap.append(trigger,pop);
@@ -560,6 +561,15 @@
 
     const sideNav=document.querySelector('aside nav.nav');
     if(sideNav){
+      if(teamAccess&&teamAccess.is_team_member){
+        const perms=Array.isArray(teamAccess.permissions)?teamAccess.permissions:[];
+        const pagePermMap={overview:'overview',finance:'overview','sku-profit':'profit',ads:'ads',tax:'tax',customers:'customers',insights:'profit',connections:'connections',reports:'reports'};
+        sideNav.querySelectorAll('button[data-page]').forEach(btn=>{
+          const pg=btn.dataset.page||'';
+          const reqPerm=pagePermMap[pg];
+          btn.style.display=(!reqPerm||perms.includes(reqPerm))?'':'none';
+        });
+      }
       const oldAdm=sideNav.querySelector('.ops-nav-admin');
       if(oldAdm)oldAdm.remove();
       if(isAdmin){
@@ -759,10 +769,15 @@
           }
           currentUser=d.user;
           teamAccess=d.team_access||null;
-          window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member);
-          if(!window.opsTeamReadOnly)saveCurrentAccount(currentUser,token);
+          window.opsTeamAccess=teamAccess;
+          window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member&&teamAccess.access_mode!=='editor');
+          if(!(teamAccess&&teamAccess.is_team_member))saveCurrentAccount(currentUser,token);
           renderWorkspaceControls();
-          if(window.opsTeamReadOnly&&typeof window.go==='function')setTimeout(()=>window.go('tax'),80);
+          if(teamAccess&&teamAccess.is_team_member&&typeof window.go==='function'){
+            const p0=(teamAccess.permissions||[])[0]||'overview';
+            const dest=p0==='profit'?'sku-profit':p0;
+            setTimeout(()=>window.go(dest),80);
+          }
         })
         .catch(()=>{});
       return;
@@ -785,14 +800,19 @@
       }
       currentUser=data.user;
       teamAccess=data.team_access||null;
-      window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member);
-      if(!window.opsTeamReadOnly)saveCurrentAccount(currentUser,token);
+      window.opsTeamAccess=teamAccess;
+      window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member&&teamAccess.access_mode!=='editor');
+      if(!(teamAccess&&teamAccess.is_team_member))saveCurrentAccount(currentUser,token);
       if(showBannerOnly){
         document.getElementById('ops-auth-session').hidden=false;
         lockDashboard();
       }else{
         unlockDashboard(currentUser);
-        if(window.opsTeamReadOnly&&typeof window.go==='function')setTimeout(()=>window.go('tax'),120);
+        if(teamAccess&&teamAccess.is_team_member&&typeof window.go==='function'){
+          const p0=(teamAccess.permissions||[])[0]||'overview';
+          const dest=p0==='profit'?'sku-profit':p0;
+          setTimeout(()=>window.go(dest),120);
+        }
       }
     }catch{
       if(!cached)lockDashboard();

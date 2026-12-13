@@ -702,6 +702,79 @@ def compute_live_profit_and_cohorts(
     critical_stock_skus = sum(1 for s in sku_list if s["reorder_status"] in ("critical", "out_of_stock"))
     out_of_stock_skus = sum(1 for s in sku_list if s["reorder_status"] == "out_of_stock")
 
+    # Demand-Based Sales & Inventory Forecast
+    momentum_pct = 0.0
+    peak_day_label = "Cumartesi"
+    peak_day_orders = 0
+    if orders_df is not None and not orders_df.empty and "created_at" in orders_df.columns:
+        valid_ts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna().sort_values()
+        if len(valid_ts) >= 4:
+            mid = len(valid_ts) // 2
+            first_span = max(1.0, (valid_ts.iloc[mid - 1] - valid_ts.iloc[0]).total_seconds() / 86400.0)
+            second_span = max(1.0, (valid_ts.iloc[-1] - valid_ts.iloc[mid]).total_seconds() / 86400.0)
+            rate_1 = mid / first_span
+            rate_2 = (len(valid_ts) - mid) / second_span
+            if rate_1 > 0:
+                raw_mom = ((rate_2 - rate_1) / rate_1) * 100.0
+                momentum_pct = round(max(-35.0, min(60.0, raw_mom)), 1)
+        if len(valid_ts) >= 1:
+            day_names = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+            counts = valid_ts.dt.weekday.value_counts()
+            if not counts.empty:
+                top_wd = int(counts.index[0])
+                peak_day_label = day_names[top_wd] if 0 <= top_wd < 7 else "Cumartesi"
+                peak_day_orders = int(counts.iloc[0])
+
+    damped_mult = 1.0 + (momentum_pct / 100.0) * 0.5
+    daily_rev_rate = (net_sales / sales_window_days) if sales_window_days > 0 else 0.0
+    daily_ord_rate = (active_orders_count / sales_window_days) if sales_window_days > 0 else 0.0
+    margin_ratio = (net_profit / net_sales) if net_sales > 0 else 0.0
+
+    def _horizon(days: int) -> Dict[str, Any]:
+        proj_rev = round(daily_rev_rate * days * damped_mult, 2)
+        proj_ord = max(0, int(round(daily_ord_rate * days * damped_mult)))
+        proj_profit = round(proj_rev * margin_ratio, 2)
+        return {
+            "days": days,
+            "projected_orders": proj_ord,
+            "projected_revenue": proj_rev,
+            "projected_net_profit": proj_profit,
+        }
+
+    sku_demand: List[Dict[str, Any]] = []
+    for s in sku_list[:35]:
+        vel = _safe_float(s.get("daily_velocity"), 0.0) * damped_mult
+        f_30_units = round(vel * 30.0, 1)
+        inv = int(s.get("inventory") or 0)
+        gap_qty = max(0, math.ceil(f_30_units - inv))
+        f_30_rev = round(f_30_units * _safe_float(s.get("price"), 0.0), 2)
+        days_cov = round(inv / vel, 1) if vel > 0 else None
+        sku_demand.append({
+            "sku_key": s["sku_key"],
+            "sku": s["sku"],
+            "title": s["title"],
+            "image_url": s["image_url"],
+            "inventory": inv,
+            "daily_velocity": round(vel, 2),
+            "forecast_30d_units": f_30_units,
+            "forecast_30d_revenue": f_30_rev,
+            "stock_coverage_days": days_cov,
+            "recommended_buy_qty": gap_qty,
+        })
+    sku_demand.sort(key=lambda x: (x["recommended_buy_qty"], x["forecast_30d_revenue"]), reverse=True)
+
+    confidence = "yüksek" if active_orders_count >= 25 else ("orta" if active_orders_count >= 5 else "başlangıç")
+    demand_forecast = {
+        "momentum_pct": momentum_pct,
+        "confidence": confidence,
+        "peak_weekday": peak_day_label,
+        "peak_weekday_orders": peak_day_orders,
+        "daily_avg_revenue": round(daily_rev_rate, 2),
+        "daily_avg_orders": round(daily_ord_rate, 2),
+        "horizons": [_horizon(30), _horizon(60), _horizon(90)],
+        "sku_demand": sku_demand[:20],
+    }
+
     return {
         "shop_domain": shop_domain,
         "currency": currency,
@@ -712,6 +785,7 @@ def compute_live_profit_and_cohorts(
         "channel_arbitrage": channel_arbitrage[:15],
         "total_return_bleed": round(total_return_bleed, 2),
         "return_bleed_skus": return_bleed_skus[:20],
+        "demand_forecast": demand_forecast,
         "pnl": {
             "orders": active_orders_count,
             "refunded_orders": refunded_orders_count,

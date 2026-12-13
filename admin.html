@@ -402,6 +402,9 @@
         <button type="button" class="sb-item active" data-tab="overview">
           <span class="sb-item-left">📊 Genel Bakış</span>
         </button>
+        <button type="button" class="sb-item" data-tab="growth">
+          <span class="sb-item-left">🚀 Büyüme &amp; Tahmin</span>
+        </button>
         <button type="button" class="sb-item" data-tab="customers">
           <span class="sb-item-left">👥 Müşteriler</span>
           <span class="sb-pill" id="navCustCount">0</span>
@@ -510,6 +513,63 @@
             </div>
             <div id="aiBriefBody" class="muted" style="font-size:13.5px;line-height:1.55;">
               Canlı müşteri tablonuza özel 4 maddelik aksiyon planı almak için "AI Brifingi Oluştur" butonuna tıklayın.
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 1B: GROWTH & CUSTOMER FORECAST -->
+        <section id="tab-growth" class="hidden">
+          <div class="kpi-grid" id="growthKpiGrid"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>30 / 60 / 90 Günlük Müşteri &amp; Gelir (MRR) Tahmini</h3>
+                <p>Mevcut kayıt ivmeniz, mağaza aktivasyonunuz ve ücretli dönüşüm oranınıza göre 3 büyüme senaryosu</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ufuk</th>
+                    <th>Muhafazakâr Senaryo</th>
+                    <th>Trend Bazlı Beklenen</th>
+                    <th>Büyüme Aksiyonları Uygulanırsa</th>
+                  </tr>
+                </thead>
+                <tbody id="growthForecastBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-head">
+                <div>
+                  <h3>Canlı Büyüme Hedef Simülatörü (What-If)</h3>
+                  <p>Kayıt artışı ve dönüşüm oranını oynatarak 3, 6 ve 12 aylık müşteri &amp; MRR hedefinizi görün</p>
+                </div>
+              </div>
+              <div class="field">
+                <label>Aylık Yeni Kayıt Artış Hızı: <strong id="gSimAcqVal">+20%</strong></label>
+                <input id="gSimAcq" type="range" min="-10" max="100" step="5" value="20" style="width:100%;accent-color:var(--gold);" />
+              </div>
+              <div class="field">
+                <label>Ücretsiz → Ücretli Dönüşüm Hedefi: <strong id="gSimConvVal">%20</strong></label>
+                <input id="gSimConv" type="range" min="5" max="60" step="1" value="20" style="width:100%;accent-color:var(--gold);" />
+              </div>
+              <div id="gSimOut" class="drawer-stat-grid" style="margin-top:12px;"></div>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-head">
+                <div>
+                  <h3>Müşteri Sayısını Nasıl Artırabilirim?</h3>
+                  <p>Canlı veritabanınızdan çıkan en yüksek etkili 3 büyüme kaldıracı</p>
+                </div>
+              </div>
+              <div id="growthLeversList" style="display:flex;flex-direction:column;gap:10px;"></div>
             </div>
           </div>
         </section>
@@ -846,6 +906,7 @@
 
     const TAB_META = {
       overview: ['Genel Bakış', 'Canlı MRR, müşteri abonelikleri, pazaryeri bağlantıları ve sistem sağlığı'],
+      growth: ['Müşteri Büyüme Analizi & Tahmin', 'Mevcut müşteri hunisi, 30/60/90 günlük müşteri tahmini ve müşteri artırıcı büyüme kaldıraçları'],
       customers: ['Müşteriler & Kontrol', 'Abonelik kademeleri, bonus analiz hakları ve doğrudan müşteri yönetimi'],
       stores: ['Mağaza & Pazaryeri Merkezi', 'Shopify mağazaları ile Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce bağlantıları'],
       revenue: ['Gelir & İade Onayları', 'MRR dağılımı, iptal riskleri ve kurucu onaylı Stripe iade kuyruğu'],
@@ -971,11 +1032,113 @@
       $('quickRefundText').textContent = pendingRef > 0 ? `${pendingRef} adet bekleyen iade talebi onayınızı bekliyor` : 'Şu an bekleyen iade talebi yok';
 
       renderOverview(s, custs, mps);
+      renderGrowth(state.growth_analytics || {});
       renderCustomers();
       renderStores();
       renderRevenue(s, custs, refs);
       renderFeedback(fbs);
       renderSystem(s, state.system || {});
+    }
+
+    function renderGrowth(g) {
+      const tot = Number(g.total_customers || 0);
+      const paid = Number(g.paid_customers || 0);
+      const act = Number(g.activated_customers || 0);
+      const actPct = Number(g.activation_rate_pct || 0);
+      const convPct = Number(g.free_to_paid_rate_pct || 0);
+      const mom = Number(g.mom_growth_pct || 0);
+      const arpu = Number(g.arpu_usd || 49);
+
+      $('growthKpiGrid').innerHTML = [
+        ['Toplam & Aktif Müşteri', `${tot} kişi`, `${act} kişi mağaza/analiz aktif (%${actPct})`],
+        ['Ücretli Abone & Dönüşüm', `${paid} ücretli`, `Free → Paid dönüşüm: %${convPct} · Ort. ARPU: ${fmtMoney(arpu)}`],
+        ['Son 30 Gün Büyüme İvmesi', `${mom >= 0 ? '+' : ''}${mom}%`, `Son 7g: +${g.new_last_7d || 0} · Son 30g: +${g.new_last_30d || 0} yeni · Davet: ${g.referral_signups || 0}`]
+      ].map(([l, v, sub]) => `
+        <div class="kpi">
+          <div class="kpi-label">${esc(l)}</div>
+          <div class="kpi-val">${esc(v)}</div>
+          <div class="kpi-sub">${esc(sub)}</div>
+        </div>`).join('');
+
+      const fRows = Array.isArray(g.forecasts) ? g.forecasts : [];
+      $('growthForecastBody').innerHTML = fRows.length
+        ? fRows.map((f) => {
+            const cell = (sc) => `
+              <div><strong>${sc.customers} müşteri (+${sc.new_customers} yeni)</strong></div>
+              <div class="muted-sm">${sc.paid} ücretli · <b>${fmtMoney(sc.mrr_usd)}/ay MRR</b></div>`;
+            return `
+              <tr>
+                <td><strong>${f.days} Gün (${Math.round(f.days / 30)} Ay)</strong></td>
+                <td>${cell(f.conservative || {})}</td>
+                <td>${cell(f.baseline || {})}</td>
+                <td style="background:#f6fbf6;">${cell(f.accelerated || {})}</td>
+              </tr>`;
+          }).join('')
+        : '<tr><td colspan="4" class="muted-sm" style="text-align:center;padding:20px;">Tahmin verisi için müşteri listesi bekleniyor.</td></tr>';
+
+      const acqInp = $('gSimAcq');
+      const convInp = $('gSimConv');
+      const baseMonthlyNew = Math.max(2, Number(g.new_last_30d || 0) || 4);
+      const curConvDefault = Math.min(60, Math.max(5, Math.round(convPct || 20)));
+      if (convInp && !convInp.dataset.init) {
+        convInp.value = String(curConvDefault);
+        convInp.dataset.init = '1';
+      }
+      const updateGSim = () => {
+        const gRate = Number(acqInp?.value || 20) / 100;
+        const cRate = Number(convInp?.value || 20) / 100;
+        $('gSimAcqVal').textContent = `${gRate >= 0 ? '+' : ''}${Math.round(gRate * 100)}%`;
+        $('gSimConvVal').textContent = `%${Math.round(cRate * 100)}`;
+
+        const calcAt = (m) => {
+          let newTot = 0;
+          for (let i = 1; i <= m; i++) newTot += baseMonthlyNew * Math.pow(1 + gRate * 0.4, i - 1);
+          const totCust = Math.round(tot + newTot);
+          const totPaid = Math.round(paid + newTot * cRate + (Number(g.free_customers || 0) * Math.min(0.25, cRate * 0.2)));
+          return { cust: totCust, paid: totPaid, mrr: Math.round(totPaid * arpu) };
+        };
+        const m3 = calcAt(3), m6 = calcAt(6), m12 = calcAt(12);
+        $('gSimOut').innerHTML = [
+          ['3 Ay Sonra', `${m3.cust} müşteri`, `${m3.paid} ücretli · ${fmtMoney(m3.mrr)}/ay`],
+          ['6 Ay Sonra', `${m6.cust} müşteri`, `${m6.paid} ücretli · ${fmtMoney(m6.mrr)}/ay`],
+          ['12 Ay Sonra', `${m12.cust} müşteri`, `${m12.paid} ücretli · ${fmtMoney(m12.mrr)}/ay`],
+          ['Yıllık Run-Rate (12A)', fmtMoney(m12.mrr * 12), `Mevcut: ${fmtMoney((state.summary?.mrr_usd || 0) * 12)}`]
+        ].map(([lbl, v, sub]) => `
+          <div class="drawer-stat">
+            <span>${esc(lbl)}</span>
+            <strong>${esc(v)}</strong>
+            <div class="muted-sm">${esc(sub)}</div>
+          </div>`).join('');
+      };
+      if (acqInp && !acqInp.dataset.bound) {
+        acqInp.dataset.bound = '1';
+        acqInp.addEventListener('input', updateGSim);
+        convInp.addEventListener('input', updateGSim);
+      }
+      updateGSim();
+
+      const levers = Array.isArray(g.growth_levers) ? g.growth_levers : [];
+      $('growthLeversList').innerHTML = levers.map((lv, i) => `
+        <div style="border:1px solid var(--line);border-radius:12px;padding:13px;background:var(--bg);display:grid;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13.5px;">${esc(lv.title)}</strong>
+            <span class="badge b-growth">${esc(lv.metric)}</span>
+          </div>
+          <div class="muted-sm" style="color:var(--green);font-weight:600;">${esc(lv.impact)}</div>
+          <button type="button" class="btn btn-sm btn-primary g-lever-mail-btn" data-idx="${i}" style="justify-self:start;">✉️ Bu Kaldıraç İçin Mail Başlat →</button>
+        </div>`).join('');
+
+      $('growthLeversList').querySelectorAll('.g-lever-mail-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const lv = levers[Number(btn.dataset.idx)];
+          if (!lv) return;
+          $('notifySegment').value = lv.action_segment || 'free';
+          $('notifySingleEmailWrap').classList.toggle('hidden', $('notifySegment').value !== 'single');
+          $('notifySubject').value = lv.action_subject || '';
+          $('notifyMessage').value = lv.action_message || '';
+          switchTab('notify');
+        });
+      });
     }
 
     function renderOverview(s, custs, mps) {
@@ -1551,7 +1714,7 @@
       try {
         const res = await apiFetch('/admin/ai-brief', {
           method: 'POST',
-          body: JSON.stringify({ summary: state.summary || {} })
+          body: JSON.stringify({ summary: { ...(state.summary || {}), growth_analytics: state.growth_analytics || {} } })
         });
         const r = res.result || {};
         const opps = Array.isArray(r.opportunities) ? r.opportunities.map((o) => `<li>${esc(o)}</li>`).join('') : '';

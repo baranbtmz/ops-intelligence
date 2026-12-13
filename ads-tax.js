@@ -972,16 +972,20 @@
 
         ${window.opsTeamReadOnly ? `
           <div class="ops-cb-msg" style="background:#fef7e2;border:1px solid #e7d6b6;color:#6e5018;margin-top:0">
-            👁️ <b>Salt-Okunur Muhasebeci Erişimi Aktif:</b> Vergi kasası, net kâr ve finansal raporları inceleyebilirsiniz; değişiklik yapma yetkisi kapalıdır.
+            👁️ <b>Salt-Okunur Ekip / Muhasebeci Erişimi Aktif:</b> Açık yetkili modülleri inceleyebilirsiniz; değişiklik yapma yetkisi kapalıdır.
+          </div>
+        ` : (window.opsTeamAccess && window.opsTeamAccess.is_team_member) ? `
+          <div class="ops-cb-msg ok" style="margin-top:0">
+            🛠️ <b>Çalışan Erişimi Aktif:</b> Yöneticinizin tanımladığı özel modüllerde görüntüleme ve düzenleme yapabilirsiniz.
           </div>
         ` : `
           <div class="ops-cb-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
               <div>
-                <h3 style="margin:0">👥 Muhasebeci / Ekip Üyesi Salt-Okunur Erişimi (Scale)</h3>
-                <p class="ops-cb-muted" style="margin:4px 0 0">Mali müşavirinize veya ekip arkadaşınıza yalnızca Vergi &amp; Kârlılık raporlarını görebileceği salt-okunur erişim bağlantısı gönderin.</p>
+                <h3 style="margin:0">👥 Çalışan, Operasyon &amp; Muhasebeci Özel Yetkilendirme (Scale)</h3>
+                <p class="ops-cb-muted" style="margin:4px 0 0">Yalnızca muhasebeciniz değil; operasyon, reklam veya ürün ekibinize özel modül izinleri ve salt-okunur / düzenleme yetkisi tanımlayın.</p>
               </div>
-              <span class="ops-at-badge ${st.team?.can_invite ? 'live' : 'manual'}">${st.team?.can_invite ? `Scale Aktif (${(st.team.members || []).length}/5 Üye)` : 'Scale Paketi'}</span>
+              <span class="ops-at-badge ${st.team?.can_invite ? 'live' : 'manual'}">${st.team?.can_invite ? `Scale Aktif (${(st.team.members || []).length}/10 Üye)` : 'Scale Paketi'}</span>
             </div>
             ${st.teamMsg ? `<div class="ops-cb-msg ${st.teamMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.teamMsg.text)}</div>` : ''}
             ${st.lastInviteLink ? `
@@ -991,22 +995,56 @@
               </div>
             ` : ''}
             ${st.team?.can_invite ? `
-              <div class="ops-cb-grid2" style="margin-top:12px;grid-template-columns:1.2fr 1fr 0.9fr">
-                <div class="ops-cb-field" style="margin:0"><label>Muhasebeci / Üye E-posta</label><input id="ops-team-email" type="email" placeholder="musavir@ofis.com"></div>
-                <div class="ops-cb-field" style="margin:0"><label>Ad / Ofis Etiketi</label><input id="ops-team-name" type="text" placeholder="Örn. SMMM Ahmet Bey"></div>
-                <div class="ops-cb-field" style="margin:0"><label>Yetki Rolü</label>
+              <div class="ops-cb-grid2" style="margin-top:12px">
+                <div class="ops-cb-field" style="margin:0"><label>Çalışan / Muhasebeci E-posta</label><input id="ops-team-email" type="email" placeholder="personel@magaza.com"></div>
+                <div class="ops-cb-field" style="margin:0"><label>Ad / Görev Etiketi</label><input id="ops-team-name" type="text" placeholder="Örn. Ayşe · Operasyon"></div>
+                <div class="ops-cb-field" style="margin:0"><label>Hazır Rol Şablonu</label>
                   <select id="ops-team-role">
-                    <option value="accountant">Muhasebeci (Vergi &amp; Kâr · Salt-Okunur)</option>
-                    <option value="viewer">Ekip İzleyici (Salt-Okunur)</option>
+                    <option value="ops">Operasyon Çalışanı (Ürün/COGS, Bağlantı · Düzenleme)</option>
+                    <option value="marketing">Pazarlama Çalışanı (Reklamlar, Müşteriler · Düzenleme)</option>
+                    <option value="accountant">Muhasebeci (Vergi, Raporlar, Kârlılık · Salt-Okunur)</option>
+                    <option value="viewer">Genel İzleyici (Salt-Okunur)</option>
+                    <option value="custom">Özel Modül İzinleri Seç…</option>
+                  </select>
+                </div>
+                <div class="ops-cb-field" style="margin:0"><label>Yetki Düzeyi</label>
+                  <select id="ops-team-mode">
+                    <option value="editor">Düzenleme Yetkili (Seçili Modüller)</option>
+                    <option value="read_only">Salt-Okunur (Sadece Görüntüleme)</option>
                   </select>
                 </div>
               </div>
-              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">Davet Linki Üret &amp; Mail Gönder</button>
+              <div style="margin-top:10px;padding:11px;border:1px solid #e7dfd0;border-radius:10px;background:#faf8f4">
+                <div style="font-size:11.5px;font-weight:700;color:#6e6556;margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Açık Olacak Modül İzinleri:</div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px">
+                  ${[
+                    ['overview', 'Genel Bakış & Defter'],
+                    ['profit', 'Ürünler, COGS & Tahmin'],
+                    ['ads', 'Reklamlar & ROAS'],
+                    ['tax', 'Vergi & Kasa'],
+                    ['customers', 'Müşteriler'],
+                    ['connections', 'Mağaza Bağlantıları'],
+                    ['reports', 'PDF / Excel Raporları'],
+                  ].map(([k, lbl]) => `
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+                      <input type="checkbox" class="ops-team-perm-chk" value="${k}"${['overview', 'profit', 'connections'].includes(k) ? ' checked' : ''} style="width:auto">
+                      <span>${esc(lbl)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">Özel Yetki Linki Üret &amp; Mail Gönder</button>
               ${(st.team.members || []).length ? `
                 <div style="margin-top:14px;border-top:1px solid #eee7da;padding-top:10px;display:grid;gap:8px">
                   ${st.team.members.map((m) => `
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#faf8f4;border:1px solid #e7dfd0;border-radius:10px;font-size:12.5px">
-                      <div><strong>${esc(m.member_name)}</strong> · <span style="color:#786f60">${esc(m.member_email)}</span> <span class="ops-at-badge live">${esc(m.role)}</span></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;background:#faf8f4;border:1px solid #e7dfd0;border-radius:10px;font-size:12.5px;flex-wrap:wrap">
+                      <div>
+                        <strong>${esc(m.member_name)}</strong> · <span style="color:#786f60">${esc(m.member_email)}</span>
+                        <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
+                          <span class="ops-at-badge ${m.access_mode === 'editor' ? 'live' : 'manual'}">${m.access_mode === 'editor' ? 'Düzenleme Yetkili' : 'Salt-Okunur'} · ${esc(m.role)}</span>
+                          ${(m.permissions || []).map((pm) => `<span class="ops-at-badge" style="background:#fff;border:1px solid #e4ddd2;color:#5a5245">${esc(pm)}</span>`).join('')}
+                        </div>
+                      </div>
                       <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:#9e2a2b" data-team-revoke="${esc(m.member_email)}">Erişimi Kapat</button>
                     </div>
                   `).join('')}
@@ -1014,7 +1052,7 @@
               ` : ''}
             ` : `
               <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e7dfd0;border-radius:12px;background:#fbf9f4">
-                <span style="font-size:13px;color:#5a5245">Muhasebeci ve ekip üyesi davet etmek için <b>Scale ($99)</b> paketine geçin (10 mağaza + salt-okunur ekip erişimi).</span>
+                <span style="font-size:13px;color:#5a5245">Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).</span>
                 <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">Scale Paketine Bak →</button>
               </div>
             `}
@@ -1106,21 +1144,48 @@
       };
     }
 
+    const roleSel = sec.querySelector('#ops-team-role');
+    const modeSel = sec.querySelector('#ops-team-mode');
+    const permChks = Array.from(sec.querySelectorAll('.ops-team-perm-chk'));
+    const roleMap = {
+      ops: { mode: 'editor', perms: ['overview', 'profit', 'connections'] },
+      marketing: { mode: 'editor', perms: ['overview', 'ads', 'customers'] },
+      accountant: { mode: 'read_only', perms: ['tax', 'reports', 'profit'] },
+      viewer: { mode: 'read_only', perms: ['overview', 'profit', 'reports'] },
+    };
+    if (roleSel) {
+      roleSel.onchange = () => {
+        const preset = roleMap[roleSel.value];
+        if (!preset) return;
+        if (modeSel) modeSel.value = preset.mode;
+        permChks.forEach((chk) => { chk.checked = preset.perms.includes(chk.value); });
+      };
+    }
+    permChks.forEach((chk) => {
+      chk.onchange = () => { if (roleSel && roleSel.value !== 'custom') roleSel.value = 'custom'; };
+    });
+
     const invBtn = sec.querySelector('#ops-team-invite-btn');
     if (invBtn) {
       invBtn.onclick = async () => {
         const member_email = sec.querySelector('#ops-team-email')?.value.trim() || '';
         const member_name = sec.querySelector('#ops-team-name')?.value.trim() || '';
-        const role = sec.querySelector('#ops-team-role')?.value || 'accountant';
+        const role = roleSel?.value || 'ops';
+        const access_mode = modeSel?.value || 'read_only';
+        const permissions = permChks.filter((c) => c.checked).map((c) => c.value);
         if (!member_email) {
-          st.teamMsg = { text: 'Lütfen muhasebeci veya ekip üyesi e-posta adresini girin.', ok: false };
+          st.teamMsg = { text: 'Lütfen çalışan veya muhasebeci e-posta adresini girin.', ok: false };
+          return renderTax();
+        }
+        if (!permissions.length) {
+          st.teamMsg = { text: 'En az 1 modül izni seçmelisiniz.', ok: false };
           return renderTax();
         }
         invBtn.disabled = true; invBtn.textContent = l.working;
         try {
-          const res = await apiCall('/team/invite', { member_email, member_name, role, send_email: true });
+          const res = await apiCall('/team/invite', { member_email, member_name, role, access_mode, permissions, send_email: true });
           st.lastInviteLink = res.invite_link || '';
-          st.teamMsg = { text: `${member_email} için salt-okunur erişim linki oluşturuldu${res.emailed ? ' ve mail ile gönderildi' : ''}.`, ok: true };
+          st.teamMsg = { text: `${member_email} için özel yetki linki oluşturuldu${res.emailed ? ' ve mail ile gönderildi' : ''}.`, ok: true };
           await refreshTax();
         } catch (err) {
           st.teamMsg = { text: err.message, ok: false };

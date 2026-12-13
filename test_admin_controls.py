@@ -175,6 +175,15 @@ def test_admin_customers_requires_admin_and_returns_marketplaces_and_system(monk
     assert merchant["bonus_analyses"] == 3
     assert len(merchant["marketplaces"]) == 1
 
+    # Founder Growth Analytics & 30/60/90d Customer Forecast
+    ga = body["growth_analytics"]
+    assert ga["total_customers"] == 3
+    assert ga["paid_customers"] == 2
+    assert len(ga["forecasts"]) == 3
+    assert ga["forecasts"][0]["days"] == 30
+    assert ga["forecasts"][2]["accelerated"]["customers"] >= ga["forecasts"][2]["conservative"]["customers"]
+    assert len(ga["growth_levers"]) == 3
+
 
 def test_admin_manage_bonus_delta_name_and_quota(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "founder@opsintelligence.org")

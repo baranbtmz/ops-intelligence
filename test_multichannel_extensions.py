@@ -273,3 +273,69 @@ def test_scale_read_only_accountant_invite_and_revoke(monkeypatch):
     r_rev = client.delete("/team/members?member_email=mali@musavir.com", headers=hdr)
     assert r_rev.status_code == 200
     assert client.get("/tax/overview", headers=team_hdr).status_code == 403
+
+
+def test_custom_employee_module_permissions_and_demand_forecast(monkeypatch):
+    db = _ExtFakeDB(plan="scale")
+    orders_df = pd.DataFrame([
+        {
+            "order_id": 10 + i,
+            "order_number": f"ORD-{10 + i}",
+            "created_at": pd.Timestamp(f"2026-12-0{1 + i}T12:00:00Z"),
+            "financial_status": "paid",
+            "fulfillment_status": "fulfilled",
+            "total_price": 400.0,
+            "shipping_cost": 30.0,
+            "channel": "shopify",
+            "line_items": [{"sku": "SKU-Serum", "title": "Vitamin C Serum", "quantity": 2, "price": "200.0", "total_discount": "0"}],
+            "product_title": "Vitamin C Serum",
+        }
+        for i in range(6)
+    ])
+    products_df = pd.DataFrame([
+        {"product_id": 1, "variant_id": 2, "sku": "SKU-Serum", "title": "Vitamin C Serum", "price": 200.0, "cost": 60.0, "inventory": 10, "image_url": ""}
+    ])
+
+    monkeypatch.setattr(main, "get_supabase", lambda: db)
+    monkeypatch.setattr(main, "get_connected_shop", lambda *_a: {"domain": "demo.myshopify.com", "access_token": "tok"})
+    monkeypatch.setattr(main, "_get_live_shopify_dfs", lambda *_a, **_kw: (orders_df, products_df, ""))
+
+    async def fake_mail(*_a):
+        return True
+
+    monkeypatch.setattr(main, "send_email", fake_mail)
+
+    client = TestClient(main.app)
+    hdr = {"Authorization": f"Bearer {_tok('seller@example.com')}"}
+
+    # Invite an operations employee with editor permission ONLY on 'profit' and 'overview'
+    inv = client.post("/team/invite", headers=hdr, json={
+        "member_email": "ops-calisan@firma.com",
+        "member_name": "Ayşe Operasyon",
+        "role": "ops",
+        "access_mode": "editor",
+        "permissions": ["profit", "overview"],
+    })
+    assert inv.status_code == 200
+    m = inv.json()["member"]
+    assert m["access_mode"] == "editor"
+    assert m["permissions"] == ["profit", "overview"]
+
+    from urllib.parse import unquote
+    emp_tok = unquote(inv.json()["invite_link"].split("team_token=", 1)[1])
+    emp_hdr = {"Authorization": f"Bearer {emp_tok}"}
+
+    # Permitted module: profit read & write succeed + demand_forecast exists!
+    p_res = client.get("/profit/overview", headers=emp_hdr)
+    assert p_res.status_code == 200
+    df = p_res.json()["demand_forecast"]
+    assert len(df["horizons"]) == 3
+    assert df["horizons"][0]["days"] == 30 and df["horizons"][0]["projected_revenue"] > 0
+    assert df["sku_demand"][0]["recommended_buy_qty"] > 0
+
+    assert client.post("/profit/sku", headers=emp_hdr, json={"sku_key": "SKU-Serum", "unit_cost": 55.0}).status_code == 200
+
+    # Forbidden modules (tax, ads) and owner-only routes (/team/invite) reject with 403!
+    assert client.get("/tax/overview", headers=emp_hdr).status_code == 403
+    assert client.get("/ads/overview", headers=emp_hdr).status_code == 403
+    assert client.post("/team/invite", headers=emp_hdr, json={"member_email": "hacker@firma.com"}).status_code == 403
