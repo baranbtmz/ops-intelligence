@@ -168,6 +168,7 @@
   const st = {
     profit: null,
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
+    profitTab: 'skus',
     skuView: 'table',
     skuFilter: 'all',
     skuQuery: '',
@@ -212,9 +213,9 @@
     const s4 = Boolean(dg.enabled);
     const steps = [
       { id: 's1', done: s1, title: '1. Shopify Mağazasını Bağla', desc: 'Gerçek sipariş, ürün, fotoğraf ve müşteri verilerini çekin.', page: 'connections', cta: 'Bağla →' },
-      { id: 's2', done: s2, title: '2. Ürün Maliyetlerini (COGS) Gir', desc: 'Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', page: 'sku-profit', cta: 'COGS Gir →' },
+      { id: 's2', done: s2, title: '2. Ürün Maliyetlerini (COGS) Gir', desc: 'Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', page: 'sku-profit', sub: 'skus', cta: 'COGS Gir →' },
       { id: 's3', done: s3, title: '3. Reklam Kanalını Bağla', desc: 'Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', page: 'ads', cta: 'Reklam Bağla →' },
-      { id: 's4', done: s4, title: '4. Sabah Kâr & ROAS Özeti Aç', desc: 'Her sabah E-posta, Telegram veya Slack’e özet alın.', page: 'sku-profit', cta: 'Özeti Aç →' },
+      { id: 's4', done: s4, title: '4. Sabah Kâr & ROAS Özeti Aç', desc: 'Her sabah E-posta, Telegram veya Slack’e özet alın.', page: 'sku-profit', sub: 'digest', cta: 'Özeti Aç →' },
     ];
     const doneCount = steps.filter((x) => x.done).length;
     const pct = Math.round((doneCount / steps.length) * 100);
@@ -231,25 +232,29 @@
           <button type="button" id="ops-onb-hide" style="background:none;border:0;color:#786f60;font-size:12px;cursor:pointer;text-decoration:underline">Gizle</button>
         </div>
       </div>
-      <div style="height:6px;background:#efe9dd;border-radius:99px;overflow:hidden;margin:10px 0 14px">
-        <div style="height:100%;width:${pct}%;background:#c9963a;transition:width .3s"></div>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-        ${steps.map((x) => `
-          <div style="border:1px solid ${x.done ? '#b7dfba' : '#e4ddd2'};background:${x.done ? '#f3fbf3' : '#fcfbf8'};border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
-            <div>
-              <div style="font-size:12.5px;font-weight:700;color:${x.done ? '#1b5e20' : '#171510'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
-              <div style="font-size:11.5px;color:#6f685d;margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
+      ${doneCount < 4 ? `
+        <div style="height:6px;background:#efe9dd;border-radius:99px;overflow:hidden;margin:10px 0 14px">
+          <div style="height:100%;width:${pct}%;background:#c9963a;transition:width .3s"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+          ${steps.map((x) => `
+            <div style="border:1px solid ${x.done ? '#b7dfba' : '#e4ddd2'};background:${x.done ? '#f3fbf3' : '#fcfbf8'};border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;color:${x.done ? '#1b5e20' : '#171510'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
+                <div style="font-size:11.5px;color:#6f685d;margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
+              </div>
+              ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" data-onb-sub="${esc(x.sub || '')}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : '<span style="font-size:11px;font-weight:700;color:#1b5e20">Tamamlandı</span>'}
             </div>
-            ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : '<span style="font-size:11px;font-weight:700;color:#1b5e20">Tamamlandı</span>'}
-          </div>
-        `).join('')}
-      </div>
+          `).join('')}
+        </div>
+      ` : ''}
     `;
 
     wiz.querySelectorAll('[data-onb-go]').forEach((b) => {
       b.onclick = () => {
         const dest = b.getAttribute('data-onb-go');
+        const sub = b.getAttribute('data-onb-sub');
+        if (sub) st.profitTab = sub;
         if (typeof window.go === 'function') window.go(dest);
         if (dest === 'sku-profit') renderProfit();
       };
@@ -323,7 +328,9 @@
       ovBanner.style.background = '#edf7ed';
       ovBanner.style.borderColor = '#b7dfba';
       ovBanner.style.color = '#1b5e20';
-      ovBanner.innerHTML = `<div><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><p style="margin:4px 0 0;color:#27582a;font-size:13px">${Number(pnl.orders || 0)} sipariş senkronize edildi · COGS + Kargo + Komisyon + Reklam sonrası gerçek Net Kâr: <strong>${fmt(pnl.net_profit)}</strong> (%${Number(pnl.net_margin_pct || 0).toFixed(1)})</p></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:700">SKU &amp; Net Kâr →</button>`;
+      ovBanner.style.padding = '10px 16px';
+      ovBanner.style.marginBottom = '12px';
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} sipariş · Net Kâr: <strong>${fmt(pnl.net_profit)}</strong> (%${Number(pnl.net_margin_pct || 0).toFixed(1)})</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">Ürünler &amp; Net Kâr →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -513,7 +520,13 @@
           <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${Number(pnl.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}</strong></div>
         </div>
 
-        <div class="ops-cb-grid2">
+        <div class="ops-cb-subtabs" style="margin:4px 0 0">
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'skus' ? ' active' : ''}" data-pr-tab="skus">Ürünler &amp; Maliyetler (${skus.length})</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'settings' ? ' active' : ''}" data-pr-tab="settings">Kargo &amp; Komisyon Ayarları</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'digest' ? ' active' : ''}" data-pr-tab="digest">Sabah Özeti (Mail / Telegram / Slack)</button>
+        </div>
+
+        ${st.profitTab === 'settings' ? `
           <div class="ops-cb-card">
             <h3>${esc(l.cfgTitle)}</h3>
             <div class="ops-cb-grid2" style="margin-top:10px">
@@ -532,7 +545,7 @@
             </div>
             <button type="button" class="ops-cb-btn" id="ops-pr-save-cfg">${esc(l.saveCfgBtn)}</button>
           </div>
-
+        ` : st.profitTab === 'digest' ? `
           <div class="ops-cb-card">
             <h3>${esc(l.digestTitle)}</h3>
             <p class="ops-cb-muted" style="margin-top:6px">${esc(l.digestSub)}</p>
@@ -569,9 +582,8 @@
             ${dg.last_sent_date ? `<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Son gönderim: ${esc(dg.last_sent_date)}</p>` : ''}
             ${st.digestPreview ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">E-posta &amp; Mesaj Önizlemesini Aç</summary><div style="margin-top:10px;border:1px solid #e4ddd2;border-radius:10px;overflow:auto">${st.digestPreview}</div></details>` : ''}
           </div>
-        </div>
-
-        <div class="ops-cb-card">
+        ` : `
+          <div class="ops-cb-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <div>
               <h3 style="margin:0">${esc(l.skuTitle)} (${skus.length} Ürün)</h3>
@@ -673,9 +685,17 @@
               `;
             })()}
           ` : '<p class="ops-cb-muted" style="margin:8px 0 0">Shopify mağazanız bağlandığında ürünleriniz, fotoğrafları ve maliyetleri burada otomatik listelenir.</p>'}
-        </div>
+          </div>
+        `}
       </div>
     `;
+
+    sec.querySelectorAll('[data-pr-tab]').forEach((tb) => {
+      tb.onclick = () => {
+        st.profitTab = tb.getAttribute('data-pr-tab') || 'skus';
+        renderProfit();
+      };
+    });
 
     const connBtn = sec.querySelector('#ops-pr-go-conn');
     if (connBtn) connBtn.onclick = () => { if (typeof window.go === 'function') window.go('connections'); };
@@ -701,8 +721,9 @@
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };
 
-    sec.querySelector('#ops-pr-save-cfg').onclick = async () => {
-      const b = sec.querySelector('#ops-pr-save-cfg');
+    const saveCfgBtn = sec.querySelector('#ops-pr-save-cfg');
+    if (saveCfgBtn) saveCfgBtn.onclick = async () => {
+      const b = saveCfgBtn;
       b.disabled = true; b.textContent = l.working;
       try {
         const res = await apiCall('/profit/config', {
@@ -814,8 +835,9 @@
       };
     }
 
-    sec.querySelector('#ops-dg-save').onclick = async () => {
-      const b = sec.querySelector('#ops-dg-save');
+    const dgSaveBtn = sec.querySelector('#ops-dg-save');
+    if (dgSaveBtn) dgSaveBtn.onclick = async () => {
+      const b = dgSaveBtn;
       b.disabled = true; b.textContent = l.working;
       try {
         const res = await apiCall('/digest/settings', {
@@ -840,8 +862,9 @@
       }
     };
 
-    sec.querySelector('#ops-dg-now').onclick = async () => {
-      const b = sec.querySelector('#ops-dg-now');
+    const dgNowBtn = sec.querySelector('#ops-dg-now');
+    if (dgNowBtn) dgNowBtn.onclick = async () => {
+      const b = dgNowBtn;
       b.disabled = true; b.textContent = l.working;
       try {
         const res = await apiCall('/digest/send-now', {});

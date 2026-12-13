@@ -4,7 +4,7 @@
   const WORDS = {
     tr: {
       navAds: 'Reklamlar & ROAS',
-      navTax: 'Vergi & Muhasebe Kasası',
+      navTax: 'Vergi & Kasa',
       adsEyebrow: 'Performans Pazarlama & Kanal Giderleri',
       adsTitle: 'Reklam giderleri, CPC ve ROAS tek yerde.',
       adsSub: 'Meta Ads hesabınızı bağlayarak canlı kampanya CPC ve ROAS metriklerini çekin ya da Google, TikTok ve Organik kanal giderlerinizi ekleyip izleyin.',
@@ -75,7 +75,7 @@
     },
     en: {
       navAds: 'Ads & ROAS',
-      navTax: 'Tax & Accountant Vault',
+      navTax: 'Tax & Vault',
       adsEyebrow: 'Performance Marketing & Channel Spend',
       adsTitle: 'Ad spend, CPC, and ROAS in one view.',
       adsSub: 'Connect your Meta Ads account for live CPC & ROAS metrics or log Google, TikTok, and Organic marketing expenses.',
@@ -146,7 +146,7 @@
     },
     de: {
       navAds: 'Werbung & ROAS',
-      navTax: 'Steuern & Rücklage',
+      navTax: 'Steuern & Tresor',
       adsEyebrow: 'Performance-Marketing & Werbekosten',
       adsTitle: 'Werbekosten, CPC und ROAS an einem Ort.',
       adsSub: 'Verbinden Sie Meta Ads für Live-CPC & ROAS oder erfassen Sie Google, TikTok und organische Marketingausgaben.',
@@ -252,6 +252,7 @@
     ads: { campaigns: [], channels: [], summary: { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 } },
     metaOAuth: { configured: false, connected: false, ad_account_id: '', ad_account_name: '', available_accounts: [], last_synced_at: null },
     adChannels: { meta: {}, google: {}, tiktok: {} },
+    adsTab: 'meta',
     metaPreset: 'last_30d',
     adsMsg: null,
     tax: null,
@@ -337,6 +338,7 @@
       apiCall('/ads/channels/status').then((d) => { st.adChannels = d; }).catch(() => {}),
     ]);
     renderAds();
+    document.dispatchEvent(new CustomEvent('ops-report-data-changed'));
   }
 
   function renderAds() {
@@ -429,8 +431,79 @@
           </div>
         </div>
 
-        <div class="ops-cb-grid2">
-          <div class="ops-cb-card">
+        <div class="ops-cb-card">
+          <div class="ops-cb-subtabs" style="margin-bottom:14px">
+            <button type="button" class="ops-cb-subtab${st.adsTab === 'meta' ? ' active' : ''}" data-ads-tab="meta">Meta Ads ${st.metaOAuth.connected ? '✓' : ''}</button>
+            <button type="button" class="ops-cb-subtab${st.adsTab === 'google' ? ' active' : ''}" data-ads-tab="google">Google Ads ${st.adChannels.google?.connected ? '✓' : ''}</button>
+            <button type="button" class="ops-cb-subtab${st.adsTab === 'tiktok' ? ' active' : ''}" data-ads-tab="tiktok">TikTok Ads ${st.adChannels.tiktok?.connected ? '✓' : ''}</button>
+            <button type="button" class="ops-cb-subtab${st.adsTab === 'manual' ? ' active' : ''}" data-ads-tab="manual">+ Manuel Gider</button>
+          </div>
+
+          ${st.adsTab === 'google' ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>Google Ads Bağlantısı</h3>
+              <span class="ops-at-badge ${st.adChannels.google?.connected ? 'live' : 'manual'}">${st.adChannels.google?.connected ? '✓ Google Ads Bağlı' : (st.adChannels.google?.oauth_configured ? 'OAuth Hazır' : 'Token / Customer ID')}</span>
+            </div>
+            <p class="ops-cb-muted" style="margin-top:6px">Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.</p>
+            ${st.adChannels.google?.connected ? `
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">Google Bağlantısını Kes</button>
+            ` : `
+              ${st.adChannels.google?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">Google Ads ile Bağlan →</button></div>' : ''}
+              <div class="ops-cb-grid2" style="gap:8px">
+                <div class="ops-cb-field"><label>Customer ID</label><input id="ops-gads-cid" type="text" placeholder="123-456-7890"></div>
+                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-gads-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+              </div>
+              <div class="ops-cb-field"><label>OAuth Access Token</label><input id="ops-gads-tok" type="password" placeholder="ya29..."></div>
+              <div class="ops-cb-field"><label>Developer Token (Opsiyonel / Env yoksa)</label><input id="ops-gads-dev" type="password" placeholder="Developer Token"></div>
+              <button type="button" class="ops-cb-btn" id="ops-gads-connect">Google Ads Verilerini Çek</button>
+            `}
+          ` : st.adsTab === 'tiktok' ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3>TikTok Ads Bağlantısı</h3>
+              <span class="ops-at-badge ${st.adChannels.tiktok?.connected ? 'live' : 'manual'}">${st.adChannels.tiktok?.connected ? '✓ TikTok Ads Bağlı' : (st.adChannels.tiktok?.oauth_configured ? 'OAuth Hazır' : 'Token / Advertiser ID')}</span>
+            </div>
+            <p class="ops-cb-muted" style="margin-top:6px">TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.</p>
+            ${st.adChannels.tiktok?.connected ? `
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">TikTok Bağlantısını Kes</button>
+            ` : `
+              ${st.adChannels.tiktok?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">TikTok Ads ile Bağlan →</button></div>' : ''}
+              <div class="ops-cb-grid2" style="gap:8px">
+                <div class="ops-cb-field"><label>Advertiser ID</label><input id="ops-tt-adv" type="text" placeholder="7123456789"></div>
+                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-tt-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+              </div>
+              <div class="ops-cb-field"><label>TikTok Marketing Access Token</label><input id="ops-tt-tok" type="password" placeholder="Access Token"></div>
+              <button type="button" class="ops-cb-btn" id="ops-tt-connect">TikTok Ads Verilerini Çek</button>
+            `}
+          ` : st.adsTab === 'manual' ? `
+            <h3>${esc(l.manualTitle)}</h3>
+            <div class="ops-cb-grid2" style="margin-top:10px">
+              <div class="ops-cb-field">
+                <label for="ops-ad-ch">${esc(l.chLbl)}</label>
+                <select id="ops-ad-ch">${Object.entries(l.channels).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
+              </div>
+              <div class="ops-cb-field">
+                <label for="ops-ad-cur">${esc(l.curLbl)}</label>
+                <select id="ops-ad-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select>
+              </div>
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-ad-name">${esc(l.campNameLbl)}</label>
+              <input id="ops-ad-name" type="text" placeholder="${esc(l.campNamePh)}">
+            </div>
+            <div class="ops-cb-grid2">
+              <div class="ops-cb-field"><label for="ops-ad-spend">${esc(l.spendLbl)}</label><input id="ops-ad-spend" type="number" min="0" step="0.01" value="150"></div>
+              <div class="ops-cb-field"><label for="ops-ad-rev">${esc(l.revLbl)}</label><input id="ops-ad-rev" type="number" min="0" step="0.01" value="480"></div>
+              <div class="ops-cb-field"><label for="ops-ad-clicks">${esc(l.clicksLbl)}</label><input id="ops-ad-clicks" type="number" min="0" step="1" value="320"></div>
+              <div class="ops-cb-field"><label for="ops-ad-impr">${esc(l.imprLbl)}</label><input id="ops-ad-impr" type="number" min="0" step="1" value="14000"></div>
+            </div>
+            <label class="ops-cb-toggle" style="margin-bottom:12px">
+              <span style="font-size:12.5px">${esc(l.syncLedgerCheck)}</span>
+              <input type="checkbox" id="ops-ad-sync-ledger" checked>
+            </label>
+            <button type="button" class="ops-cb-btn" id="ops-ad-save">${esc(l.addAdBtn)}</button>
+          ` : `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <h3>${esc(l.metaTitle)}</h3>
               <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? '✓ Meta Bağlı' : 'System User Token'}</span>
@@ -463,7 +536,6 @@
                 <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ Meta Verilerini Şimdi Çek</button>
                 <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">Bağlantıyı Kes</button>
               </div>
-              ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
               <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
                 <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Farklı Hesap ID / Token ile Güncelle</summary>
                 <div style="margin-top:10px">
@@ -504,128 +576,55 @@
                 <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
                 <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>Adım Adım Token Rehberi</button>
               </div>
-              ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.adsMsg.text)}</div>` : ''}
               <p class="ops-cb-muted" style="margin:10px 0 0;font-size:12px">İşletme doğrulaması gerekmez · Token bir kez girilir, sonraki güncellemeler tek tıkla çalışır.</p>
               ${st.metaOAuth.configured ? '<details style="margin-top:12px;border-top:1px dashed #e2dac9;padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:#786f60">Alternatif (Yalnızca Yetkili Test Hesapları)</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">Meta OAuth ile Bağlan</button></div></details>' : ''}
             `}
-          </div>
+          `}
+        </div>
 
-          <dialog id="ops-meta-guide-dialog" class="ops-meta-guide-dialog">
-            <div class="ops-meta-guide-head">
+        <dialog id="ops-meta-guide-dialog" class="ops-meta-guide-dialog">
+          <div class="ops-meta-guide-head">
+            <div>
+              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">OPS Intelligence · Meta Ads Rehberi</div>
+              <h3 style="margin:2px 0 0;font-size:17px">1–2 Dakikada Meta Token &amp; Hesap ID Nasıl Alınır?</h3>
+            </div>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-close-guide">Kapat</button>
+          </div>
+          <div class="ops-meta-guide-body">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a class="ops-cb-btn ops-cb-btn-sm" href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">1. Sistem Kullanıcılarını Aç ↗</a>
+              <a class="ops-cb-btn-ghost ops-cb-btn-sm" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener">2. Reklam Yöneticisi (Hesap ID) ↗</a>
+            </div>
+            <div class="ops-meta-step">
+              <div class="ops-meta-step-num">1</div>
               <div>
-                <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">OPS Intelligence · Meta Ads Rehberi</div>
-                <h3 style="margin:2px 0 0;font-size:17px">1–2 Dakikada Meta Token &amp; Hesap ID Nasıl Alınır?</h3>
-              </div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-close-guide">Kapat</button>
-            </div>
-            <div class="ops-meta-guide-body">
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <a class="ops-cb-btn ops-cb-btn-sm" href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">1. Sistem Kullanıcılarını Aç ↗</a>
-                <a class="ops-cb-btn-ghost ops-cb-btn-sm" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener">2. Reklam Yöneticisi (Hesap ID) ↗</a>
-              </div>
-              <div class="ops-meta-step">
-                <div class="ops-meta-step-num">1</div>
-                <div>
-                  <h4>Sistem Kullanıcısı Oluşturun</h4>
-                  <p>Meta Business Ayarları → <strong>Kullanıcılar → Sistem Kullanıcıları</strong> bölümüne girin, <strong>Ekle</strong> deyin (Ad: <code>OPS</code>, Rol: <strong>Yönetici</strong> veya <strong>Çalışan</strong>).</p>
-                </div>
-              </div>
-              <div class="ops-meta-step">
-                <div class="ops-meta-step-num">2</div>
-                <div>
-                  <h4>Reklam Hesabınızı Atayın</h4>
-                  <p>Oluşturduğunuz kullanıcının sayfasında <strong>Varlık Ata → Reklam Hesapları</strong> sekmesinden reklam hesabınızı seçip <strong>Performansı Görüntüle</strong> (veya Tam Kontrol) yetkisini açıp kaydedin.</p>
-                </div>
-              </div>
-              <div class="ops-meta-step">
-                <div class="ops-meta-step-num">3</div>
-                <div>
-                  <h4>Süresiz Token Üretin</h4>
-                  <p><strong>Token Oluştur</strong> butonuna basın → listeden herhangi bir uygulamanızı seçin → Geçerlilik olarak <strong>Asla (Never)</strong> seçin → İzinlerden sadece <strong><code>ads_read</code></strong> kutusunu işaretleyip token'ı kopyalayın.<br><span style="color:#8a7d69">(Eğer uygulama görünmüyorsa Business Ayarları → Uygulamalar'dan basit bir uygulama bağlayın veya hızlı test için <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#9a702a;font-weight:700">Graph API Explorer ↗</a> üzerinden <code>ads_read</code> token alabilirsiniz.)</span></p>
-                </div>
-              </div>
-              <div class="ops-meta-step">
-                <div class="ops-meta-step-num">4</div>
-                <div>
-                  <h4>Reklam Hesabı ID'nizi (<code>act_...</code>) Kopyalayın</h4>
-                  <p>Meta Reklam Yöneticisi'ni açtığınızda tarayıcı adres çubuğundaki <code>act=1234567890</code> kısmındaki numarayı alın (başına <code>act_</code> yazsanız da yazmasanız da sistem otomatik tanır) ve OPS'a bir kez kaydedin.</p>
-                </div>
+                <h4>Sistem Kullanıcısı Oluşturun</h4>
+                <p>Meta Business Ayarları → <strong>Kullanıcılar → Sistem Kullanıcıları</strong> bölümüne girin, <strong>Ekle</strong> deyin (Ad: <code>OPS</code>, Rol: <strong>Yönetici</strong> veya <strong>Çalışan</strong>).</p>
               </div>
             </div>
-          </dialog>
-
-          <div class="ops-cb-card">
-            <h3>${esc(l.manualTitle)}</h3>
-            <div class="ops-cb-grid2" style="margin-top:10px">
-              <div class="ops-cb-field">
-                <label for="ops-ad-ch">${esc(l.chLbl)}</label>
-                <select id="ops-ad-ch">${Object.entries(l.channels).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select>
-              </div>
-              <div class="ops-cb-field">
-                <label for="ops-ad-cur">${esc(l.curLbl)}</label>
-                <select id="ops-ad-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select>
+            <div class="ops-meta-step">
+              <div class="ops-meta-step-num">2</div>
+              <div>
+                <h4>Reklam Hesabınızı Atayın</h4>
+                <p>Oluşturduğunuz kullanıcının sayfasında <strong>Varlık Ata → Reklam Hesapları</strong> sekmesinden reklam hesabınızı seçip <strong>Performansı Görüntüle</strong> (veya Tam Kontrol) yetkisini açıp kaydedin.</p>
               </div>
             </div>
-            <div class="ops-cb-field">
-              <label for="ops-ad-name">${esc(l.campNameLbl)}</label>
-              <input id="ops-ad-name" type="text" placeholder="${esc(l.campNamePh)}">
+            <div class="ops-meta-step">
+              <div class="ops-meta-step-num">3</div>
+              <div>
+                <h4>Süresiz Token Üretin</h4>
+                <p><strong>Token Oluştur</strong> butonuna basın → listeden herhangi bir uygulamanızı seçin → Geçerlilik olarak <strong>Asla (Never)</strong> seçin → İzinlerden sadece <strong><code>ads_read</code></strong> kutusunu işaretleyip token'ı kopyalayın.<br><span style="color:#8a7d69">(Eğer uygulama görünmüyorsa Business Ayarları → Uygulamalar'dan basit bir uygulama bağlayın veya hızlı test için <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#9a702a;font-weight:700">Graph API Explorer ↗</a> üzerinden <code>ads_read</code> token alabilirsiniz.)</span></p>
+              </div>
             </div>
-            <div class="ops-cb-grid2">
-              <div class="ops-cb-field"><label for="ops-ad-spend">${esc(l.spendLbl)}</label><input id="ops-ad-spend" type="number" min="0" step="0.01" value="150"></div>
-              <div class="ops-cb-field"><label for="ops-ad-rev">${esc(l.revLbl)}</label><input id="ops-ad-rev" type="number" min="0" step="0.01" value="480"></div>
-              <div class="ops-cb-field"><label for="ops-ad-clicks">${esc(l.clicksLbl)}</label><input id="ops-ad-clicks" type="number" min="0" step="1" value="320"></div>
-              <div class="ops-cb-field"><label for="ops-ad-impr">${esc(l.imprLbl)}</label><input id="ops-ad-impr" type="number" min="0" step="1" value="14000"></div>
+            <div class="ops-meta-step">
+              <div class="ops-meta-step-num">4</div>
+              <div>
+                <h4>Reklam Hesabı ID'nizi (<code>act_...</code>) Kopyalayın</h4>
+                <p>Meta Reklam Yöneticisi'ni açtığınızda tarayıcı adres çubuğundaki <code>act=1234567890</code> kısmındaki numarayı alın (başına <code>act_</code> yazsanız da yazmasanız da sistem otomatik tanır) ve OPS'a bir kez kaydedin.</p>
+              </div>
             </div>
-            <label class="ops-cb-toggle" style="margin-bottom:12px">
-              <span style="font-size:12.5px">${esc(l.syncLedgerCheck)}</span>
-              <input type="checkbox" id="ops-ad-sync-ledger" checked>
-            </label>
-            <button type="button" class="ops-cb-btn" id="ops-ad-save">${esc(l.addAdBtn)}</button>
           </div>
-        </div>
-
-        <div class="ops-cb-grid2">
-          <div class="ops-cb-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3>Google Ads Bağlantısı</h3>
-              <span class="ops-at-badge ${st.adChannels.google?.connected ? 'live' : 'manual'}">${st.adChannels.google?.connected ? '✓ Google Ads Bağlı' : (st.adChannels.google?.oauth_configured ? 'OAuth Hazır' : 'Token / Customer ID')}</span>
-            </div>
-            <p class="ops-cb-muted" style="margin-top:6px">Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.</p>
-            ${st.adChannels.google?.connected ? `
-              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">Google Bağlantısını Kes</button>
-            ` : `
-              ${st.adChannels.google?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">Google Ads ile Bağlan →</button></div>' : ''}
-              <div class="ops-cb-grid2" style="gap:8px">
-                <div class="ops-cb-field"><label>Customer ID</label><input id="ops-gads-cid" type="text" placeholder="123-456-7890"></div>
-                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-gads-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
-              </div>
-              <div class="ops-cb-field"><label>OAuth Access Token</label><input id="ops-gads-tok" type="password" placeholder="ya29..."></div>
-              <div class="ops-cb-field"><label>Developer Token (Opsiyonel / Env yoksa)</label><input id="ops-gads-dev" type="password" placeholder="Developer Token"></div>
-              <button type="button" class="ops-cb-btn-ghost" id="ops-gads-connect">Google Ads Verilerini Çek</button>
-            `}
-          </div>
-
-          <div class="ops-cb-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3>TikTok Ads Bağlantısı</h3>
-              <span class="ops-at-badge ${st.adChannels.tiktok?.connected ? 'live' : 'manual'}">${st.adChannels.tiktok?.connected ? '✓ TikTok Ads Bağlı' : (st.adChannels.tiktok?.oauth_configured ? 'OAuth Hazır' : 'Token / Advertiser ID')}</span>
-            </div>
-            <p class="ops-cb-muted" style="margin-top:6px">TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.</p>
-            ${st.adChannels.tiktok?.connected ? `
-              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">TikTok Bağlantısını Kes</button>
-            ` : `
-              ${st.adChannels.tiktok?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">TikTok Ads ile Bağlan →</button></div>' : ''}
-              <div class="ops-cb-grid2" style="gap:8px">
-                <div class="ops-cb-field"><label>Advertiser ID</label><input id="ops-tt-adv" type="text" placeholder="7123456789"></div>
-                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-tt-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
-              </div>
-              <div class="ops-cb-field"><label>TikTok Marketing Access Token</label><input id="ops-tt-tok" type="password" placeholder="Access Token"></div>
-              <button type="button" class="ops-cb-btn-ghost" id="ops-tt-connect">TikTok Ads Verilerini Çek</button>
-            `}
-          </div>
-        </div>
+        </dialog>
 
         <div class="ops-cb-card">
           <h3>${esc(l.tblTitle)}</h3>
@@ -652,6 +651,13 @@
         </div>
       </div>
     `;
+
+    sec.querySelectorAll('[data-ads-tab]').forEach((tb) => {
+      tb.onclick = () => {
+        st.adsTab = tb.getAttribute('data-ads-tab') || 'meta';
+        renderAds();
+      };
+    });
 
     const guideDlg = sec.querySelector('#ops-meta-guide-dialog');
     const closeGuideBtn = sec.querySelector('#ops-meta-close-guide');
@@ -715,7 +721,8 @@
       };
     }
 
-    sec.querySelector('#ops-meta-sync').onclick = async () => {
+    const metaSyncBtn = sec.querySelector('#ops-meta-sync');
+    if (metaSyncBtn) metaSyncBtn.onclick = async () => {
       const ad_account_id = sec.querySelector('#ops-meta-act').value.trim();
       const access_token = sec.querySelector('#ops-meta-tok').value.trim();
       const preset = sec.querySelector('#ops-meta-preset-conn')?.value || st.metaPreset || 'last_30d';
@@ -724,7 +731,7 @@
         st.adsMsg = { text: 'Geçerli bir Meta Ad Account ID ve Access Token girin.', ok: false };
         return renderAds();
       }
-      const btn = sec.querySelector('#ops-meta-sync');
+      const btn = metaSyncBtn;
       btn.disabled = true; btn.textContent = l.working;
       try {
         const res = await apiCall('/ads/meta/connect', { ad_account_id, access_token, days: preset === 'last_90d' ? 90 : 30, date_preset: preset });
@@ -740,7 +747,8 @@
       }
     };
 
-    sec.querySelector('#ops-ad-save').onclick = async () => {
+    const adSaveBtn = sec.querySelector('#ops-ad-save');
+    if (adSaveBtn) adSaveBtn.onclick = async () => {
       const channel = sec.querySelector('#ops-ad-ch').value;
       const currency = sec.querySelector('#ops-ad-cur').value;
       const campaign_name = sec.querySelector('#ops-ad-name').value.trim();
@@ -753,7 +761,7 @@
         st.adsMsg = { text: 'Lütfen kampanya veya gider adı yazın.', ok: false };
         return renderAds();
       }
-      const btn = sec.querySelector('#ops-ad-save');
+      const btn = adSaveBtn;
       btn.disabled = true; btn.textContent = l.working;
       try {
         const res = await apiCall('/ads/entry', { channel, campaign_name, spend, revenue, clicks, impressions, currency });

@@ -23,8 +23,8 @@
   const I18N = {
     tr: {
       navPersonalize: 'Paneli Kişiselleştir',
-      navCobuild: 'Topluluk & Ayarlar',
-      navBenchmark: 'Sektör Kıyaslama & Rekabet',
+      navCobuild: 'Bizimle Geliştir',
+      navBenchmark: 'Sektör Kıyaslama',
       hubCobuild: 'Siz de Bizimle Geliştirin',
       hubBenchmark: 'Sektör Kıyaslama',
       hubPersonalize: 'Paneli Kişiselleştir',
@@ -166,8 +166,8 @@
     },
     en: {
       navPersonalize: 'Customize Panel',
-      navCobuild: 'Community & Settings',
-      navBenchmark: 'Peer Benchmarks & League',
+      navCobuild: 'Co-Build & Labs',
+      navBenchmark: 'Benchmarks',
       hubCobuild: 'Co-Build & Automation',
       hubBenchmark: 'Peer Benchmarks',
       hubPersonalize: 'Customize Panel',
@@ -309,8 +309,8 @@
     },
     de: {
       navPersonalize: 'Panel anpassen',
-      navCobuild: 'Community & Einstellungen',
-      navBenchmark: 'Branchen-Benchmark & Liga',
+      navCobuild: 'Mitgestalten',
+      navBenchmark: 'Branchen-Check',
       hubCobuild: 'Mitgestalten & Automation',
       hubBenchmark: 'Branchen-Benchmark',
       hubPersonalize: 'Panel anpassen',
@@ -771,14 +771,8 @@
     } catch {}
   }
 
-  function hubNavHtml(activeSection) {
-    const words = t();
-    const tabs = [
-      ['cobuild', words.hubCobuild || words.navCobuild],
-      ['benchmark', words.hubBenchmark || words.navBenchmark],
-      ['personalize', words.hubPersonalize || words.navPersonalize],
-    ];
-    return `<div class="ops-cb-subtabs" style="margin-bottom:4px">${tabs.map(([id, lbl]) => `<button type="button" class="ops-cb-subtab${activeSection === id ? ' active' : ''}" data-hub-go="${id}">${esc(lbl)}</button>`).join('')}</div>`;
+  function hubNavHtml() {
+    return '';
   }
 
   function bindHubNav(sec) {
@@ -1131,12 +1125,12 @@
       };
     };
 
-    ['personalize', 'benchmark'].forEach((oldId) => {
-      const stale = nav.querySelector(`[data-page="${oldId}"]`);
-      if (stale) stale.remove();
-    });
+    const svgPers = '<svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>';
+    const svgBench = '<svg viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>';
     const svgFlag = '<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>';
+    bindNavBtn('personalize', svgPers, words.navPersonalize);
     bindNavBtn('cobuild', svgFlag, words.navCobuild);
+    bindNavBtn('benchmark', svgBench, words.navBenchmark);
 
     ['personalize', 'benchmark', 'cobuild'].forEach((id) => {
       if (!document.getElementById(id)) {
