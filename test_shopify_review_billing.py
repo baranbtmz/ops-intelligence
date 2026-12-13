@@ -119,3 +119,153 @@ def test_public_pricing_and_shopify_lock_have_no_stripe_copy():
     assert '/payments/create-checkout' in mp_src
 
 
+def test_auth_me_syncs_active_starter_plan_from_shopify_graphql(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    user_row = {
+        'email': 'shopify-demo-shop.myshopify.com@ops.local',
+        'name': 'Demo Shop',
+        'plan': 'free',
+        'analyses_this_month': 0,
+        'bonus_analyses': 0,
+        'referral_code': 'OPS-TEST01',
+        'referred_by': '',
+        'stores': [{
+            'platform': 'shopify',
+            'domain': 'demo-shop.myshopify.com',
+            'status': 'connected',
+            'access_token': 'shpat_live',
+        }],
+    }
+
+    class FakeQuery:
+        def __init__(self):
+            self._update_payload = None
+
+        def select(self, *_):
+            return self
+
+        def update(self, payload):
+            self._update_payload = payload
+            return self
+
+        def eq(self, *_):
+            return self
+
+        def execute(self):
+            if self._update_payload is not None:
+                user_row.update(self._update_payload)
+                return type('Resp', (), {'data': [dict(user_row)]})()
+            return type('Resp', (), {'data': [dict(user_row)]})()
+
+    class FakeDb:
+        def table(self, _name):
+            return FakeQuery()
+
+    monkeypatch.setattr(main, 'get_supabase', lambda: FakeDb())
+    monkeypatch.setattr(main, 'refresh_shopify_store', lambda _email, store: store)
+    gql_resp = Mock(status_code=200)
+    gql_resp.json.return_value = {
+        'data': {
+            'currentAppInstallation': {
+                'activeSubscriptions': [{
+                    'id': 'gid://shopify/AppSubscription/999',
+                    'name': 'STARTER',
+                    'status': 'ACTIVE',
+                    'lineItems': [{
+                        'plan': {
+                            'pricingDetails': {
+                                '__typename': 'AppRecurringPricing',
+                                'planHandle': 'starter',
+                                'price': {'amount': '19.0', 'currencyCode': 'USD'},
+                            }
+                        }
+                    }],
+                }]
+            }
+        }
+    }
+    monkeypatch.setattr(main.requests, 'post', Mock(return_value=gql_resp))
+
+    token = main.create_token(user_row['email'], 'free')
+    res = TestClient(main.app).get('/auth/me', headers={'Authorization': f'Bearer {token}'})
+    assert res.status_code == 200
+    body = res.json()
+    assert body['user']['plan'] == 'starter'
+    assert body['billing']['plan'] == 'starter'
+    assert body['billing']['billing_provider'] == 'shopify'
+
+
+def test_out_of_order_cancelled_webhook_never_wipes_active_starter_plan(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    user_row = {
+        'email': 'shopify-demo-shop.myshopify.com@ops.local',
+        'name': 'Demo Shop',
+        'plan': 'starter',
+        'analyses_this_month': 0,
+        'stores': [{
+            'platform': 'shopify',
+            'domain': 'demo-shop.myshopify.com',
+            'status': 'connected',
+            'access_token': 'shpat_live',
+            'billing_provider': 'shopify',
+            'billing_plan': 'starter',
+            'billing_status': 'active',
+        }],
+    }
+
+    class FakeQuery:
+        def __init__(self):
+            self._update_payload = None
+
+        def select(self, *_):
+            return self
+
+        def update(self, payload):
+            self._update_payload = payload
+            return self
+
+        def eq(self, *_):
+            return self
+
+        def execute(self):
+            if self._update_payload is not None:
+                user_row.update(self._update_payload)
+                return type('Resp', (), {'data': [dict(user_row)]})()
+            return type('Resp', (), {'data': [dict(user_row)]})()
+
+    class FakeDb:
+        def table(self, _name):
+            return FakeQuery()
+
+    monkeypatch.setattr(main, 'get_supabase', lambda: FakeDb())
+    monkeypatch.setattr(main, 'verify_shopify_webhook', lambda *_: True)
+    monkeypatch.setattr(main, 'refresh_shopify_store', lambda _email, store: store)
+
+    gql_resp = Mock(status_code=200)
+    gql_resp.json.return_value = {
+        'data': {
+            'currentAppInstallation': {
+                'activeSubscriptions': [{
+                    'id': 'gid://shopify/AppSubscription/2',
+                    'name': 'Starter',
+                    'status': 'ACTIVE',
+                }]
+            }
+        }
+    }
+    monkeypatch.setattr(main.requests, 'post', Mock(return_value=gql_resp))
+
+    # Simulate Shopify sending a CANCELLED webhook for an old subscription after Starter became active
+    res = TestClient(main.app).post(
+        '/shopify/webhooks/app-subscriptions-update',
+        headers={'X-Shopify-Shop-Domain': 'demo-shop.myshopify.com', 'X-Shopify-Hmac-Sha256': 'ok'},
+        json={'app_subscription': {'name': 'Growth', 'status': 'CANCELLED'}},
+    )
+    assert res.status_code == 200
+    assert user_row['plan'] == 'starter'
+    assert user_row['stores'][0]['billing_status'] == 'active'
+
+
+

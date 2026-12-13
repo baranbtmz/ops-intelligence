@@ -33,7 +33,7 @@
       connectShopifyPlan:'Shopify Bağla & Planı Onayla →',
       connectShopifyNote:'Shopify abonelik planınızı başlatmak veya onaylamak için önce Bağlantılar sekmesinden Shopify mağazanızı bağlayın; onay işlemi doğrudan Shopify App Pricing içinde gerçekleşir.',
       downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
-      selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',
+      selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',refreshShopifyPlan:'Planı Yenile ↻',
       portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
       refundTitle:'İade Talebi veya Standart Sürüme Düşürme',
       refundDesc:'14 gün garanti kapsamındaki bağımsız pazaryeri abonelikleriniz için iade talebi oluşturabilirsiniz. Talebiniz onaylandığında hesabınız Standart sürüme düşürülür.',
@@ -81,7 +81,7 @@
       connectShopifyPlan:'Connect Shopify & Approve Plan →',
       connectShopifyNote:'Connect your Shopify store in Connections first to start or approve a paid plan directly inside Shopify Admin via Shopify App Pricing.',
       downgradeStandard:'Downgrade to Standard (Free)',
-      selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',
+      selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',refreshShopifyPlan:'Refresh Plan ↻',
       portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
       refundTitle:'Refund Request or Downgrade to Standard',
       refundDesc:'You can submit a 14-day refund request for standalone marketplace subscriptions. Once approved, your account moves to Free Standard.',
@@ -129,7 +129,7 @@
       connectShopifyPlan:'Shopify verbinden & Tarif bestätigen →',
       connectShopifyNote:'Verbinden Sie Ihren Shopify-Shop unter Verbindungen, um Ihren Tarif direkt im Shopify-Adminbereich über Shopify App Pricing zu genehmigen.',
       downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
-      selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',
+      selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',refreshShopifyPlan:'Tarif aktualisieren ↻',
       portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
       refundTitle:'Erstattungsanfrage oder Herabstufung',
       refundDesc:'Sie können innerhalb von 14 Tagen eine Erstattungsanfrage für eigenständige Marktplatz-Abonnements einreichen. Nach Freigabe erfolgt die Umstellung auf Standard.',
@@ -895,6 +895,7 @@
           <div><div class="eyebrow">${esc(l.plansEyebrow)}</div><h1>${esc(l.plansTitle)}</h1><p class="muted">${esc(l.plansSub)}</p></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${hasStandalone&&cur!=='free'?`<button type="button" class="secondary" id="ops-portal-btn">${esc(l.portalBtn)}</button>`:''}
+            ${isShopify?`<button type="button" class="secondary" id="ops-sync-shopify-btn">${esc(l.refreshShopifyPlan)}</button>`:''}
             ${isShopify&&billingState.shopify_pricing_url?`<a class="primary" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`:''}
           </div>
         </div>
@@ -963,6 +964,15 @@
             setPlanStatus(res.message||'Davet kodu uygulandı.',true);
           }catch(e){setPlanStatus(e.message,false);}
           finally{refClaimBtn.disabled=false;}
+        };
+      }
+
+      const syncShopifyBtn=document.getElementById('ops-sync-shopify-btn');
+      if(syncShopifyBtn){
+        syncShopifyBtn.onclick=async ()=>{
+          syncShopifyBtn.disabled=true;
+          try{await loadBillingState();}
+          finally{if(document.body.contains(syncShopifyBtn))syncShopifyBtn.disabled=false;}
         };
       }
 
@@ -1049,6 +1059,8 @@
     }
 
     navBtn.onclick=()=>{if(typeof window.go==='function')window.go('plans');loadBillingState();};
+    window.addEventListener('focus',()=>{if(section.classList.contains('active')&&getToken())loadBillingState();});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&section.classList.contains('active')&&getToken())loadBillingState();});
     document.addEventListener('ops-language-change',renderPlans);
     document.addEventListener('ops-auth-changed',loadBillingState);
     renderPlans();

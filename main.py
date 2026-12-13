@@ -873,9 +873,10 @@ def render_shopify_session_bootstrap(shop: str) -> HTMLResponse:
     <script>async function connect(){{try{{
       if(!window.shopify?.idToken) throw new Error('Open this app from Shopify Admin to continue.');
       const token=await shopify.idToken();
+      const br=(new URLSearchParams(location.search).has('charge_id')||new URLSearchParams(location.search).has('plan_handle')||new URLSearchParams(location.search).get('billing_return')==='1')?'&billing_return=1':'';
       const r=await fetch('/shopify/app/bootstrap',{{method:'POST',headers:{{'Authorization':'Bearer '+token,'Content-Type':'application/json'}},body:JSON.stringify({{shop:{json.dumps(shop)}}})}});
       const d=await r.json();if(!r.ok) throw new Error(d.detail||'Connection unavailable. Please retry.');
-      window.location.replace(d.url);
+      window.location.replace(d.url+br);
     }}catch(e){{document.getElementById('status').textContent=e.message;}}}}connect();</script></body></html>''')
     response.headers["Content-Security-Policy"] = f"frame-ancestors https://{shop} https://admin.shopify.com;"
     response.headers["Cache-Control"] = "no-store"
@@ -1065,6 +1066,10 @@ def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Op
         }).execute()
 
     safe_store = save_shopify_store(email, shop, access_token, scope, token_data)
+    try:
+        sync_shopify_active_subscription(email, shop, access_token)
+    except Exception as exc:
+        logger.warning("Shopify subscription sync on auth unavailable for %s: %s", shop, type(exc).__name__)
     return {"email": email, "name": name, "store": safe_store}
 
 
@@ -1248,6 +1253,39 @@ def mark_shopify_billing_intent(email: str, shop: str, plan: str) -> None:
     db.table("users").update({"stores": stores}).eq("email", email).execute()
 
 
+def _plan_from_shopify_subscription(sub: dict) -> str:
+    if not isinstance(sub, dict):
+        return ""
+    line_items = sub.get("lineItems") or []
+    for item in line_items:
+        if not isinstance(item, dict):
+            continue
+        details = ((item.get("plan") or {}).get("pricingDetails")) or {}
+        if isinstance(details, dict):
+            handle_plan = plan_from_shopify_handle(details.get("planHandle") or "")
+            if handle_plan in PAID_PLANS:
+                return handle_plan
+    name_plan = plan_from_shopify_handle(sub.get("name") or "")
+    if name_plan in PAID_PLANS:
+        return name_plan
+    for item in line_items:
+        if not isinstance(item, dict):
+            continue
+        details = ((item.get("plan") or {}).get("pricingDetails")) or {}
+        price = (details.get("price") or {}) if isinstance(details, dict) else {}
+        try:
+            amount = float(price.get("amount") or 0)
+        except (TypeError, ValueError):
+            amount = 0.0
+        if amount > 0:
+            if amount <= 25:
+                return "starter"
+            if amount <= 65:
+                return "growth"
+            return "scale"
+    return ""
+
+
 def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -> str:
     """Verify current Shopify subscription state via Admin GraphQL without trusting return URLs."""
     if not access_token:
@@ -1261,6 +1299,22 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
           status
           test
           currentPeriodEnd
+          lineItems {
+            id
+            plan {
+              pricingDetails {
+                __typename
+                ... on AppRecurringPricing {
+                  interval
+                  planHandle
+                  price {
+                    amount
+                    currencyCode
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -1269,7 +1323,7 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
         f"https://{shop}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
         headers={"X-Shopify-Access-Token": access_token, "Content-Type": "application/json"},
         json={"query": query},
-        timeout=20,
+        timeout=15,
     )
     response.raise_for_status()
     body = response.json()
@@ -1280,12 +1334,55 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
         if not isinstance(sub, dict):
             continue
         if str(sub.get("status") or "").strip().upper() == "ACTIVE":
-            plan = plan_from_shopify_handle(sub.get("name", ""))
+            plan = _plan_from_shopify_subscription(sub)
             if plan in PAID_PLANS:
                 mark_shopify_billing(email, shop, plan, "active")
                 return plan
     clear_shopify_billing(email, shop, "inactive")
     return "free"
+
+
+def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None) -> Optional[dict]:
+    """Refresh active Shopify subscription state from Admin GraphQL when connected."""
+    db = get_supabase()
+    row = user_row
+    if row is None:
+        res = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
+        row = res.data[0] if res.data else None
+    if not row:
+        return row
+    stores = row.get("stores") or []
+    shopify_stores = connected_shopify_stores(stores)
+    if not shopify_stores:
+        return row
+    synced_any = False
+    for store in shopify_stores:
+        tok = store.get("access_token") or ""
+        if not tok:
+            continue
+        try:
+            refreshed = refresh_shopify_store(email, store)
+            tok = (refreshed or {}).get("access_token") or tok
+        except Exception:
+            pass
+        try:
+            sync_shopify_active_subscription(email, store["domain"], tok)
+            synced_any = True
+        except Exception as exc:
+            logger.warning("Shopify subscription sync skipped for %s: %s", store.get("domain"), type(exc).__name__)
+    if synced_any:
+        try:
+            fresh = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
+            if fresh.data:
+                return fresh.data[0]
+        except Exception:
+            try:
+                fresh = db.table("users").select("email,name,plan,analyses_this_month,stores").eq("email", email).execute()
+                if fresh.data:
+                    return fresh.data[0]
+            except Exception:
+                pass
+    return row
 
 
 def connected_store_count(stores: list, platform: str = "shopify") -> int:
@@ -1935,6 +2032,7 @@ async def me(payload: dict = Depends(verify_read_or_owner_token)):
 
     is_team = payload.get("purpose") == "team_access"
     user = result.data[0]
+    user = await run_in_threadpool(sync_user_shopify_billing, payload["sub"], user) or user
     billing_state = _billing_state_fast(payload["sub"], user)
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
     user["stores"] = [
@@ -2012,12 +2110,18 @@ async def shopify_app_home(request: Request):
         raise HTTPException(status_code=403, detail="Store does not belong to this session.")
 
     try:
-        if params.get("billing_return") == "1" and connected["store"].get("access_token"):
+        if connected["store"].get("access_token"):
+            tok = connected["store"]["access_token"]
+            try:
+                refreshed = await run_in_threadpool(refresh_shopify_store, connected["user"]["email"], connected["store"])
+                tok = (refreshed or {}).get("access_token") or tok
+            except Exception:
+                pass
             await run_in_threadpool(
                 sync_shopify_active_subscription,
                 connected["user"]["email"],
                 shop,
-                connected["store"]["access_token"],
+                tok,
             )
             connected = find_shopify_store_by_domain(shop) or connected
         if await run_in_threadpool(reconcile_sandbox_growth, shop, connected):
@@ -2379,6 +2483,7 @@ async def shopify_app_home(request: Request):
 async def shopify_app_launch(shop: str, app_token: str, section: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
+    await run_in_threadpool(sync_user_shopify_billing, payload["sub"], None)
     db = get_supabase()
     user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
     plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
@@ -2748,6 +2853,11 @@ async def shopify_callback(request: Request):
     except HTTPException as e:
         return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error={quote(str(e.detail))}")
 
+    try:
+        sync_shopify_active_subscription(user_email, shop, access_token)
+    except Exception as exc:
+        logger.warning("Shopify subscription sync on callback skipped for %s: %s", shop, type(exc).__name__)
+
     db = get_supabase()
     user_result = db.table("users").select("plan").eq("email", user_email).execute()
     billing_state = get_user_billing_state(user_email)
@@ -2763,6 +2873,7 @@ async def shopify_status(payload: dict = Depends(verify_token)):
     db = get_supabase()
     result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     user_row = result.data[0] if result.data else {}
+    user_row = await run_in_threadpool(sync_user_shopify_billing, payload["sub"], user_row) or user_row
     stores = user_row.get("stores", []) if user_row else []
     if not isinstance(stores, list):
         stores = []
@@ -2823,8 +2934,26 @@ async def shopify_app_subscription_update(request: Request):
     )
     if status_value in ("active", "accepted") and plan in PAID_PLANS:
         mark_shopify_billing(connected["user"]["email"], shop, plan, "active")
-    elif status_value in ("cancelled", "canceled", "declined", "expired", "frozen", "inactive"):
-        clear_shopify_billing(connected["user"]["email"], shop, status_value or "cancelled")
+    else:
+        synced = ""
+        try:
+            tok = store.get("access_token", "")
+            try:
+                refreshed = await run_in_threadpool(refresh_shopify_store, connected["user"]["email"], store)
+                tok = (refreshed or {}).get("access_token") or tok
+            except Exception:
+                pass
+            if tok:
+                synced = await run_in_threadpool(
+                    sync_shopify_active_subscription,
+                    connected["user"]["email"],
+                    shop,
+                    tok,
+                )
+        except Exception as exc:
+            logger.warning("Webhook GraphQL verify skipped for %s: %s", shop, type(exc).__name__)
+        if not synced and status_value in ("cancelled", "canceled", "declined", "expired", "frozen", "inactive"):
+            clear_shopify_billing(connected["user"]["email"], shop, status_value or "cancelled")
 
     return {"success": True}
 
