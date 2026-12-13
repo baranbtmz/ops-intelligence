@@ -217,15 +217,16 @@
     .ops-account-state:empty{display:none}
     .ops-account-state.err{background:#fdf3f2;border:1px solid #ecc6c1;color:#8c2d2d;padding:12px 14px;border-radius:10px}
     .ops-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-    .ops-account-stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin:0}
-    .ops-store-card{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:16px 18px;border:1px solid #e4ddd2;border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
+    .ops-account-stores{display:grid;grid-template-columns:1fr;gap:10px;margin:0}
+    .ops-store-card{display:flex;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 20px;border:1px solid #e4ddd2;border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
     .ops-store-card:hover{transform:translateY(-2px);border-color:#d5b474;box-shadow:0 12px 26px rgba(68,53,27,.08)}
-    .ops-store-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    .ops-store-info{display:grid;gap:6px;min-width:240px;flex:1}
+    .ops-store-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .ops-store-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:#171510}
     .ops-store-pill{background:#e8f5eb;color:#2f6b3e;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700}
     .ops-store-scopes{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
     .ops-scope-chip{font-size:11px;padding:3px 8px;border-radius:99px;background:#efe8da;color:#624d2b;font-weight:600}
-    .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #ece3d2}
+    .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .ops-loading-bar{height:6px;border-radius:99px;background:linear-gradient(90deg,#eee6d7 25%,#e8b84b 50%,#eee6d7 75%);background-size:200% 100%;animation:opsShimmer 1.3s linear infinite;margin:12px 0}
     .ops-analysis-card{background:#171611;color:#fff;border-radius:14px;padding:20px;margin-top:14px;border:1px solid #3c3322;animation:opsFadeSlide .4s ease both}
     .ops-analysis-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
@@ -633,17 +634,19 @@
       return;
     }
     const heading=document.createElement('strong');
-    heading.style.cssText='font-size:16px;display:block;margin-bottom:10px;grid-column:1 / -1';
+    heading.style.cssText='font-size:16px;display:block;margin-bottom:2px';
     heading.textContent=t.connected;
     storeBox.append(heading);
     for(const store of stores){
       const card=document.createElement('div');
       card.className='ops-store-card';
+      const info=document.createElement('div');
+      info.className='ops-store-info';
       const head=document.createElement('div');
       head.className='ops-store-head';
       const statusTxt=(t.statusLabels&&t.statusLabels[store.status])||store.status;
       head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
-      card.append(head);
+      info.append(head);
 
       if(store.scope){
         const labels=[];
@@ -655,8 +658,9 @@
         const det=document.createElement('details');
         det.style.cssText='font-size:12px;color:#6e6556';
         det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${labels.length} API scope ✓</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
-        card.append(det);
+        info.append(det);
       }
+      card.append(info);
 
       if(store.status==='connected'){
         const btns=document.createElement('div');
@@ -677,22 +681,25 @@
     for(const mp of marketplaces){
       const card=document.createElement('div');
       card.className='ops-store-card';
+      const info=document.createElement('div');
+      info.className='ops-store-info';
       const head=document.createElement('div');
       head.className='ops-store-head';
       head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span class="ops-ch-tag">${esc(mp.channel_name||mp.channel)}</span><span>${esc(mp.store_label||mp.store_identifier)}</span></div><span class="ops-store-pill">${esc(mp.last_orders_count||0)} ${esc(t.orders)} · ${esc(mp.last_products_count||0)} ${esc(t.products)}</span>`;
-      card.append(head);
+      info.append(head);
 
       const syncDate=mp.last_synced_at?new Date(mp.last_synced_at).toLocaleString(({tr:'tr-TR',en:'en-US',de:'de-DE'})[getLang()]||'tr-TR'):t.noSyncYet;
       const meta=document.createElement('div');
       meta.style.cssText='font-size:12px;color:#6e6556';
       meta.textContent=`${mp.credential_hint||mp.store_identifier} · ${mp.currency||'TRY'} · ${t.lastSyncLbl}: ${syncDate}`;
-      card.append(meta);
+      info.append(meta);
       if(mp.last_error){
         const errP=document.createElement('div');
         errP.style.cssText='font-size:12px;color:#9e2a2b';
         errP.textContent=mp.last_error;
-        card.append(errP);
+        info.append(errP);
       }
+      card.append(info);
 
       const btns=document.createElement('div');
       btns.className='ops-store-btns';
