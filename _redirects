@@ -1,1 +1,2 @@
+/marketplaces  /marketplaces.html  200
 /api/*  https://ops-intelligence-production.up.railway.app/api/:splat  200

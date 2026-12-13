@@ -104,8 +104,18 @@ def test_public_pricing_and_shopify_lock_have_no_stripe_copy():
 
     assert 'stripe' not in pricing_src
     assert 'stripe' not in checkout_src
+    assert 'marketplaces.html' not in pricing_src
+    assert 'marketplaces.html' not in checkout_src
     assert '/shopify/install' in checkout_src
     assert 'stripe ile web' not in ws_src
     assert 'stripe web checkout' not in ws_src
     assert 'stripe-webzahlungen' not in ws_src
+
+    with open('index.html', 'r', encoding='utf-8') as f:
+        index_src = f.read().lower()
+    with open('marketplaces.html', 'r', encoding='utf-8') as f:
+        mp_src = f.read().lower()
+    assert 'marketplaces.html' not in index_src
+    assert '/payments/create-checkout' in mp_src
+
 
