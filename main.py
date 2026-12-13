@@ -663,10 +663,20 @@ def normalize_plan_key(plan: str) -> str:
     return plan if plan in PLANS else "free"
 
 
-def get_user_billing_state(email: str) -> dict:
+def _billing_state_fast(email: str, user_row: dict) -> dict:
+    try:
+        return get_user_billing_state(email, user_row=user_row)
+    except TypeError:
+        return get_user_billing_state(email)
+
+
+def get_user_billing_state(email: str, user_row: Optional[dict] = None) -> dict:
     db = get_supabase()
-    result = db.table("users").select("email,plan,stores").eq("email", email).execute()
-    user = result.data[0] if result.data else {}
+    if user_row is not None:
+        user = user_row
+    else:
+        result = db.table("users").select("email,plan,stores").eq("email", email).execute()
+        user = result.data[0] if result.data else {}
     stores = user.get("stores") or []
     if not isinstance(stores, list):
         stores = []
@@ -1696,7 +1706,7 @@ def login(req: LoginRequest):
     db = get_supabase()
     email = req.email.lower().strip()
 
-    result = db.table("users").select("*").eq("email", email).execute()
+    result = db.table("users").select("email,name,plan,password_hash,is_active,analyses_this_month,stores").eq("email", email).execute()
     if not result.data:
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
 
@@ -1707,7 +1717,7 @@ def login(req: LoginRequest):
     if not user.get("is_active", True):
         raise HTTPException(status_code=403, detail="This account is disabled.")
 
-    billing_state = get_user_billing_state(email)
+    billing_state = _billing_state_fast(email, user)
     effective_plan = billing_state.get("plan", user["plan"])
     token = create_token(email, effective_plan)
     return {
@@ -1792,7 +1802,7 @@ async def me(payload: dict = Depends(verify_token)):
         raise HTTPException(status_code=404, detail="User not found.")
 
     user = result.data[0]
-    billing_state = get_user_billing_state(payload["sub"])
+    billing_state = _billing_state_fast(payload["sub"], user)
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
     user["stores"] = [
         public_store(store)
@@ -2598,7 +2608,7 @@ async def shopify_status(payload: dict = Depends(verify_token)):
     stores = user_row.get("stores", []) if user_row else []
     if not isinstance(stores, list):
         stores = []
-    billing_state = get_user_billing_state(payload["sub"])
+    billing_state = _billing_state_fast(payload["sub"], user_row)
     plan_key = billing_state.get("plan", user_row.get("plan", payload.get("plan", "free")) if user_row else payload.get("plan", "free"))
     plan = PLANS.get(plan_key, PLANS["free"])
     shopify_stores = [

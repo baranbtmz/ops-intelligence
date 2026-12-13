@@ -129,6 +129,15 @@
   function persistSavedAccounts(arr){
     try{localStorage.setItem(savedKey,JSON.stringify(arr.slice(0,8)));}catch{}
   }
+  function parseJwtClaims(tok){
+    try{
+      const part=(tok||'').split('.')[1];
+      if(!part)return null;
+      const b64=part.replace(/-/g,'+').replace(/_/g,'/');
+      const json=decodeURIComponent(atob(b64).split('').map(c=>'%'+('00'+c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+      return JSON.parse(json);
+    }catch{return null;}
+  }
   function saveCurrentAccount(user,tok){
     if(!user||!user.email||!tok)return;
     const storeDomain=Array.isArray(user.stores)&&user.stores.length?(user.stores.find(s=>s.status==='connected')?.domain||user.stores[0].domain||''):'';
@@ -136,6 +145,7 @@
       email:user.email,
       name:user.name||user.email.split('@')[0],
       plan:user.plan||'free',
+      is_admin:Boolean(user.is_admin),
       store:storeDomain,
       token:tok
     };
@@ -658,14 +668,11 @@
       avatar.textContent=((currentUser.name||currentUser.email||'O').trim()[0]||'O').toUpperCase();
     }
     renderWorkspaceControls();
-    gate.classList.add('is-closing');
-    setTimeout(()=>{
-      document.documentElement.classList.remove('ops-auth-locked');
-      gate.hidden=true;
-      gate.classList.remove('is-closing');
-      if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
-      document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
-    },180);
+    document.documentElement.classList.remove('ops-auth-locked');
+    gate.hidden=true;
+    gate.classList.remove('is-closing');
+    if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
+    document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
     if(token&&(!currentUser||typeof currentUser.is_admin!=='boolean')){
       fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
         .then(r=>r.ok?r.json():null)
@@ -721,6 +728,34 @@
 
   async function verifySession(showBannerOnly){
     if(!token){lockDashboard();return;}
+    const claims=parseJwtClaims(token);
+    const notExpired=Boolean(claims&&claims.sub&&(!claims.exp||(claims.exp*1000>Date.now()+10000)));
+    const cached=notExpired?loadSavedAccounts().find(x=>x.email&&x.email.toLowerCase()===String(claims.sub).toLowerCase()):null;
+    if(!showBannerOnly&&cached){
+      unlockDashboard({email:cached.email,name:cached.name,plan:cached.plan||'free',is_admin:Boolean(cached.is_admin)});
+      fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+        .then(r=>r.json().then(d=>({ok:r.ok,status:r.status,d})).catch(()=>({ok:r.ok,status:r.status,d:{}})))
+        .then(({ok,status,d})=>{
+          if(!ok||!d.user){
+            if([401,403,404].includes(status)){
+              token='';sessionStorage.removeItem(sessionKey);localStorage.removeItem(localKey);
+              document.getElementById('ops-auth-session').hidden=true;
+              lockDashboard();
+            }
+            return;
+          }
+          currentUser=d.user;
+          saveCurrentAccount(currentUser,token);
+          renderWorkspaceControls();
+        })
+        .catch(()=>{});
+      return;
+    }
+    if(showBannerOnly&&cached){
+      currentUser={email:cached.email,name:cached.name,plan:cached.plan||'free',is_admin:Boolean(cached.is_admin)};
+      document.getElementById('ops-auth-session').hidden=false;
+      lockDashboard();
+    }
     try{
       const res=await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
       const data=await res.json().catch(()=>({}));
@@ -741,7 +776,7 @@
         unlockDashboard(currentUser);
       }
     }catch{
-      lockDashboard();
+      if(!cached)lockDashboard();
     }
   }
 
@@ -829,8 +864,14 @@
 
   document.addEventListener('ops-language-change',renderText);
   if(token&&!requestedAuth){
-    const authCard=gate.querySelector('.ops-auth-card');
-    if(authCard)authCard.classList.add('is-checking');
+    const claimsPre=parseJwtClaims(token);
+    const hasFresh=Boolean(claimsPre&&claimsPre.sub&&(!claimsPre.exp||(claimsPre.exp*1000>Date.now()+10000))&&loadSavedAccounts().some(x=>x.email&&x.email.toLowerCase()===String(claimsPre.sub).toLowerCase()));
+    if(!hasFresh){
+      const authCard=gate.querySelector('.ops-auth-card');
+      if(authCard)authCard.classList.add('is-checking');
+    }
+  }else{
+    fetch(api+'/health',{cache:'no-store'}).catch(()=>{});
   }
   setTab(activeTab);
 

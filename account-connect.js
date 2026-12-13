@@ -182,33 +182,49 @@
     @keyframes opsBeacon{0%,100%{box-shadow:0 0 0 0 rgba(47,107,62,.45)}70%{box-shadow:0 0 0 10px rgba(47,107,62,0)}}
     @keyframes opsOrbFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-10px,-12px,0) scale(1.06)}}
     @keyframes opsShimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
-    .ops-conn-hero{position:relative;overflow:hidden;border-radius:16px;padding:24px;background:linear-gradient(135deg,#171611 0%,#292316 65%,#493718 100%);color:#fff;margin-bottom:18px;border:1px solid rgba(232,184,75,.28);box-shadow:0 20px 50px rgba(23,21,16,.15);animation:opsFadeSlide .45s ease both}
+    .ops-conn-hero{position:relative;overflow:hidden;border-radius:16px;padding:22px 24px;background:linear-gradient(135deg,#171611 0%,#292316 65%,#493718 100%);color:#fff;margin-bottom:14px;border:1px solid rgba(232,184,75,.28);box-shadow:0 16px 40px rgba(23,21,16,.14);animation:opsFadeSlide .45s ease both}
     .ops-conn-orb{position:absolute;right:-40px;top:-45px;width:165px;height:165px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(251,229,170,.48),rgba(201,150,58,.15) 60%,transparent 75%);pointer-events:none;animation:opsOrbFloat 7s ease-in-out infinite}
-    .ops-conn-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);font-size:12px;font-weight:600;color:#f4dfaa;margin-bottom:10px}
+    .ops-conn-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);font-size:11.5px;font-weight:600;color:#f4dfaa;margin-bottom:8px}
     .ops-beacon{width:8px;height:8px;border-radius:50%;background:#46c478;animation:opsBeacon 2s infinite}
-    .ops-conn-hero h2{margin:0 0 6px;color:#fff;font-size:22px}
-    .ops-conn-hero p{margin:0;color:#d6cbb8;font-size:13px;line-height:1.55;max-width:62ch}
+    .ops-conn-hero h2{margin:0 0 5px;color:#fff;font-size:21px}
+    .ops-conn-hero p{margin:0;color:#d6cbb8;font-size:13px;line-height:1.5;max-width:66ch}
     .ops-account{max-width:none;width:100%;margin-bottom:20px;padding:0;background:transparent!important;border:0!important;box-shadow:none!important}
-    .ops-conn-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:14px 18px;margin-bottom:14px;box-shadow:0 6px 20px rgba(68,53,27,.05)}
-    .ops-conn-grid{display:grid;grid-template-columns:1.35fr .85fr;gap:16px;align-items:start}
-    .ops-conn-card{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:22px;box-shadow:0 8px 26px rgba(68,53,27,.06)}
-    .ops-account label{display:block;margin:12px 0;font-weight:600}
-    .ops-account label span{display:block;margin-bottom:6px;font-size:13px}
+    .ops-conn-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:12px 18px;margin-bottom:14px;box-shadow:0 6px 20px rgba(68,53,27,.05)}
+    .ops-conn-top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .ops-conn-inline-kpis{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .ops-conn-kpi-pill{display:inline-flex;align-items:center;gap:6px;background:#faf7f0;border:1px solid #e6decb;border-radius:99px;padding:5px 11px;font-size:12px;color:#665c4c}
+    .ops-conn-kpi-pill b{color:#171510;font-weight:700}
+    .ops-conn-stack{display:grid;gap:16px}
+    .ops-conn-card{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:20px 22px;box-shadow:0 8px 26px rgba(68,53,27,.05)}
+    .ops-connect-hub{display:grid;grid-template-columns:300px minmax(0,1fr);background:#fff;border:1px solid #e4ddd2;border-radius:16px;overflow:hidden;box-shadow:0 8px 26px rgba(68,53,27,.05)}
+    .ops-mp-rail{background:#fbfaf6;border-right:1px solid #ebe3d5;padding:16px;display:grid;gap:8px;align-content:start}
+    .ops-mp-rail-head{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8c7d65;margin:2px 4px 4px}
+    .ops-mp-tile{width:100%;text-align:left;background:#fff;border:1px solid #e5ddd0;border-radius:12px;padding:11px 13px;cursor:pointer;display:grid;gap:3px;transition:all .16s ease}
+    .ops-mp-tile:hover{border-color:#cfa24d;transform:translateX(2px)}
+    .ops-mp-tile.active{background:#171611;border-color:#171611;color:#fff;box-shadow:0 8px 20px rgba(23,21,16,.14)}
+    .ops-mp-tile-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .ops-mp-tile-top strong{font-size:13.5px;font-weight:700}
+    .ops-mp-tile-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:#f2ece0;color:#6d5932}
+    .ops-mp-tile.active .ops-mp-tile-badge{background:rgba(232,184,75,.2);color:#f4d482}
+    .ops-mp-tile-sub{font-size:11.5px;color:#786f60;line-height:1.35}
+    .ops-mp-tile.active .ops-mp-tile-sub{color:#cec3b0}
+    .ops-mp-form-pane{padding:22px 24px;display:flex;flex-direction:column;justify-content:center}
+    .ops-account label{display:block;margin:10px 0;font-weight:600}
+    .ops-account label span{display:block;margin-bottom:5px;font-size:13px}
     .ops-account input{width:100%;max-width:none}
     .ops-account [hidden]{display:none!important}
     .ops-account-state{min-height:0;margin:0 0 12px;font-size:13px;line-height:1.5;color:#705c3d}
     .ops-account-state:empty{display:none}
     .ops-account-state.err{background:#fdf3f2;border:1px solid #ecc6c1;color:#8c2d2d;padding:12px 14px;border-radius:10px}
     .ops-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-    .ops-account-stores{display:grid;gap:12px;margin:0}
-    .ops-store-card{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid #e4ddd2;border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
+    .ops-account-stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin:0}
+    .ops-store-card{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:16px 18px;border:1px solid #e4ddd2;border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
     .ops-store-card:hover{transform:translateY(-2px);border-color:#d5b474;box-shadow:0 12px 26px rgba(68,53,27,.08)}
     .ops-store-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-    .ops-store-meta{min-width:0;flex:1}
-    .ops-store-title{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;color:#171510}
+    .ops-store-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:#171510}
     .ops-store-pill{background:#e8f5eb;color:#2f6b3e;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700}
-    .ops-store-scopes{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-    .ops-scope-chip{font-size:11.5px;padding:4px 10px;border-radius:99px;background:#efe8da;color:#624d2b;font-weight:600}
+    .ops-store-scopes{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+    .ops-scope-chip{font-size:11px;padding:3px 8px;border-radius:99px;background:#efe8da;color:#624d2b;font-weight:600}
     .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #ece3d2}
     .ops-loading-bar{height:6px;border-radius:99px;background:linear-gradient(90deg,#eee6d7 25%,#e8b84b 50%,#eee6d7 75%);background-size:200% 100%;animation:opsShimmer 1.3s linear infinite;margin:12px 0}
     .ops-analysis-card{background:#171611;color:#fff;border-radius:14px;padding:20px;margin-top:14px;border:1px solid #3c3322;animation:opsFadeSlide .4s ease both}
@@ -216,31 +232,17 @@
     .ops-analysis-stat{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px}
     .ops-analysis-stat span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#c5b696;margin-bottom:4px}
     .ops-analysis-stat b{font-size:18px;color:#fff}
-    .ops-eco-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
-    .ops-eco-card{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease;animation:opsFadeSlide .5s ease both}
-    .ops-eco-card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(68,53,27,.08);border-color:#d3a64c}
-    .ops-eco-card.active{background:linear-gradient(180deg,#fffdf8 0%,#f8f2e4 100%);border-color:#d8b878}
-    .ops-eco-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:4px 9px;border-radius:99px;margin-bottom:10px}
-    .ops-eco-badge.active{background:#e8f5eb;color:#2f6b3e}
-    .ops-eco-badge.soon{background:#f2eee6;color:#786f60}
-    .ops-mp-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
-    .ops-mp-tab{border:1px solid #dfd7c7;background:#faf8f3;color:#5a5244;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s ease}
-    .ops-mp-tab:hover{border-color:#c9963a;color:#171510}
-    .ops-mp-tab.active{background:#171611;color:#fff;border-color:#171611}
-    .ops-mp-note{font-size:11.5px;color:#746b5c;background:#faf7f0;border:1px solid #ece3d2;border-radius:10px;padding:9px 11px;line-height:1.5;margin-top:10px}
+    .ops-mp-note{font-size:12px;color:#746b5c;background:#faf7f0;border:1px solid #ece3d2;border-radius:10px;padding:10px 12px;line-height:1.5;margin-top:12px}
     .ops-mp-fields select{width:100%;padding:9px 11px;border:1px solid #dcd3c4;border-radius:8px;background:#fff;font-size:13.5px}
-    .ops-conn-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
-    .ops-conn-kpi{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:14px 16px;box-shadow:0 4px 16px rgba(68,53,27,.04)}
-    .ops-conn-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#8a8071}
-    .ops-conn-kpi strong{display:block;font-size:22px;font-weight:700;color:#171510;margin-top:4px}
     .ops-mp-pw-wrap{position:relative;display:flex;align-items:center}
     .ops-mp-pw-wrap input{padding-right:38px}
     .ops-mp-eye{position:absolute;right:8px;background:none;border:0;cursor:pointer;color:#786f60;font-size:13px;padding:4px 6px}
-    .ops-mp-guide-btn{background:none;border:0;padding:0;margin-top:10px;color:#9a702a;font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline;display:inline-flex;align-items:center;gap:4px}
+    .ops-mp-guide-btn{background:none;border:0;padding:0;margin-top:8px;color:#9a702a;font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline;display:inline-flex;align-items:center;gap:4px}
     .ops-mp-dialog{max-width:560px;width:92%;border:1px solid #e4ddd2;border-radius:18px;padding:0;box-shadow:0 26px 65px rgba(23,21,16,.24)}
     .ops-mp-dialog::backdrop{background:rgba(23,21,16,.48);backdrop-filter:blur(3px)}
     .ops-ch-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:#171611;color:#f3d286}
-    @media(max-width:700px){.ops-conn-kpis{grid-template-columns:1fr}}
+    @media(max-width:900px){.ops-connect-hub{grid-template-columns:1fr}.ops-mp-rail{border-right:0;border-bottom:1px solid #ebe3d5;grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:600px){.ops-mp-rail,.ops-analysis-grid,.ops-account-stores{grid-template-columns:1fr}}
     #insights .notice{max-width:none!important;width:100%}
     .ops-ins-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
     .ops-ins-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -271,36 +273,33 @@
   box.innerHTML=`
     <div class="ops-conn-topbar">
       <div class="ops-account-summary" style="font-weight:600;color:#2c2a25"></div>
-      <button class="secondary ops-refresh" type="button" data-text="refresh"></button>
+      <div class="ops-conn-top-right">
+        <div class="ops-conn-inline-kpis" id="ops-conn-kpis"></div>
+        <button class="secondary ops-refresh" type="button" data-text="refresh" style="padding:8px 13px;font-size:12.5px"></button>
+      </div>
     </div>
     <p class="ops-account-state" role="status"></p>
     <div class="ops-loading-bar" id="ops-conn-loader" hidden></div>
     <div class="ops-account-active" hidden>
-      <div class="ops-conn-kpis" id="ops-conn-kpis"></div>
-      <div class="ops-conn-grid">
+      <div class="ops-conn-stack">
         <div class="ops-conn-card">
           <div class="ops-account-stores"></div>
           <div class="ops-analysis-result" aria-live="polite"></div>
         </div>
-        <div class="ops-conn-card">
-          <strong style="font-size:16px;display:block;margin-bottom:4px" data-text="addStoreTitle"></strong>
-          <p class="muted" style="font-size:13px;margin:0 0 8px;line-height:1.5" data-text="addStoreSub"></p>
-          <div class="ops-mp-tabs" id="ops-mp-tabs">
-            <button type="button" class="ops-mp-tab active" data-mp-ch="shopify">Shopify</button>
-            <button type="button" class="ops-mp-tab" data-mp-ch="trendyol">Trendyol</button>
-            <button type="button" class="ops-mp-tab" data-mp-ch="amazon">Amazon</button>
-            <button type="button" class="ops-mp-tab" data-mp-ch="etsy">Etsy</button>
-            <button type="button" class="ops-mp-tab" data-mp-ch="hepsiburada">Hepsiburada</button>
-            <button type="button" class="ops-mp-tab" data-mp-ch="woocommerce">WooCommerce</button>
+        <div class="ops-connect-hub">
+          <div class="ops-mp-rail" id="ops-mp-rail"></div>
+          <div class="ops-mp-form-pane">
+            <strong style="font-size:17px;display:block;margin-bottom:4px" data-text="addStoreTitle"></strong>
+            <p class="muted" style="font-size:13px;margin:0 0 12px;line-height:1.5" data-text="addStoreSub"></p>
+            <form class="ops-connect">
+              <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
+              <div class="ops-account-actions">
+                <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
+              </div>
+            </form>
+            <form class="ops-mp-connect ops-mp-fields" hidden></form>
+            <p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5" data-text="analysisInfo"></p>
           </div>
-          <form class="ops-connect">
-            <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
-            <div class="ops-account-actions">
-              <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
-            </div>
-          </form>
-          <form class="ops-mp-connect ops-mp-fields" hidden></form>
-          <p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5" data-text="analysisInfo"></p>
         </div>
       </div>
     </div>
@@ -344,14 +343,16 @@
   }
 
   function renderEco(){
+    const rail=document.getElementById('ops-mp-rail');
+    if(!rail)return;
     const t=w();
-    ecoBox.innerHTML=`<h3 style="margin:22px 0 6px;font-size:16px">${esc(t.ecoTitle)}</h3><div class="ops-eco-grid">${t.ecoCards.map((c,i)=>`<article class="ops-eco-card ${c[3]==='active'?'active':''}" data-pick-ch="${esc(c[4]||'shopify')}" style="animation-delay:${i*60}ms;cursor:pointer"><span class="ops-eco-badge ${c[3]==='active'?'active':'soon'}">${esc(c[1])}</span><h3 style="margin:0 0 6px">${esc(c[0])}</h3><p class="muted" style="margin:0;font-size:13px;line-height:1.5">${esc(c[2])}</p></article>`).join('')}</div>`;
-    ecoBox.querySelectorAll('[data-pick-ch]').forEach(card=>{
-      card.onclick=()=>{
-        const ch=card.getAttribute('data-pick-ch')||'shopify';
-        setChannelTab(ch);
-        box.querySelector('#ops-mp-tabs')?.scrollIntoView({behavior:'smooth',block:'center'});
-      };
+    rail.innerHTML=`<div class="ops-mp-rail-head">${esc(t.ecoTitle)}</div>`+t.ecoCards.map(c=>{
+      const ch=c[4]||'shopify';
+      const isActive=selectedChannel===ch;
+      return `<button type="button" class="ops-mp-tile${isActive?' active':''}" data-mp-ch="${esc(ch)}"><div class="ops-mp-tile-top"><strong>${esc(c[0])}</strong><span class="ops-mp-tile-badge">${esc(c[1])}</span></div><div class="ops-mp-tile-sub">${esc(c[2])}</div></button>`;
+    }).join('');
+    rail.querySelectorAll('[data-mp-ch]').forEach(btn=>{
+      btn.onclick=()=>setChannelTab(btn.dataset.mpCh);
     });
   }
 
@@ -617,21 +618,22 @@
       const totalOrd=marketplaces.reduce((s,m)=>s+Number(m.last_orders_count||0),0);
       const totalProd=marketplaces.reduce((s,m)=>s+Number(m.last_products_count||0),0);
       kpiBox.innerHTML=`
-        <div class="ops-conn-kpi"><span>${esc(t.kpiChannels)}</span><strong>${totalCh}</strong></div>
-        <div class="ops-conn-kpi"><span>${esc(t.kpiOrders)}</span><strong>${totalOrd>0?totalOrd.toLocaleString():(activeShopify?'Live':'0')}</strong></div>
-        <div class="ops-conn-kpi"><span>${esc(t.kpiProducts)}</span><strong>${totalProd>0?totalProd.toLocaleString():(activeShopify?'Live':'0')}</strong></div>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh}</b></span>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${totalOrd>0?totalOrd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiProducts)}: <b>${totalProd>0?totalProd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
       `;
     }
     storeBox.replaceChildren();
     if(!stores.length&&!marketplaces.length){
       const empty=document.createElement('p');
       empty.className='muted';
+      empty.style.margin='0';
       empty.textContent=t.none;
       storeBox.append(empty);
       return;
     }
     const heading=document.createElement('strong');
-    heading.style.cssText='font-size:16px;display:block;margin-bottom:4px';
+    heading.style.cssText='font-size:16px;display:block;margin-bottom:10px;grid-column:1 / -1';
     heading.textContent=t.connected;
     storeBox.append(heading);
     for(const store of stores){
@@ -640,23 +642,20 @@
       const head=document.createElement('div');
       head.className='ops-store-head';
       const statusTxt=(t.statusLabels&&t.statusLabels[store.status])||store.status;
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span>Shopify · ${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
       card.append(head);
 
       if(store.scope){
-        const scopesWrap=document.createElement('div');
-        scopesWrap.className='ops-store-scopes';
+        const labels=[];
         const seen=new Set();
         for(const sc of String(store.scope).split(',').map(x=>x.trim()).filter(Boolean)){
           const label=(t.scopeNames&&t.scopeNames[sc])||sc;
-          if(seen.has(label))continue;
-          seen.add(label);
-          const chip=document.createElement('span');
-          chip.className='ops-scope-chip';
-          chip.textContent=label;
-          scopesWrap.append(chip);
+          if(!seen.has(label)){seen.add(label);labels.push(label);}
         }
-        card.append(scopesWrap);
+        const det=document.createElement('details');
+        det.style.cssText='font-size:12px;color:#6e6556';
+        det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${labels.length} API scope ✓</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
+        card.append(det);
       }
 
       if(store.status==='connected'){
@@ -934,16 +933,22 @@
 
   async function refresh(){
     if(!token){text();return;}
+    if(!currentEmail){
+      try{
+        const saved=JSON.parse(localStorage.getItem('ops_saved_accounts')||'[]').find(x=>x&&x.token===token);
+        if(saved&&saved.email)currentEmail=saved.email;
+      }catch{}
+    }
     setStatus(w().loadingStatus,false);
     try{
+      const needMe=!currentEmail;
       const [me,shop,mp]=await Promise.all([
-        call('/auth/me'),
+        needMe?call('/auth/me'):Promise.resolve(null),
         call('/shopify/status'),
         call('/marketplaces/status').catch(()=>({stores:[]}))
       ]);
-      const user=me.user||{};
-      currentEmail=user.email||'';
-      const planKey=String(shop.plan||user.plan||'free');
+      if(me&&me.user)currentEmail=me.user.email||'';
+      const planKey=String(shop.plan||(me?.user?.plan)||'free');
       const planLabel=planKey.charAt(0).toUpperCase()+planKey.slice(1);
       summary.textContent=`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
