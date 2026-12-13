@@ -4058,11 +4058,34 @@ def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
 async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
     db = get_supabase()
     res = db.table("users").select(
-        "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active"
+        "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
     ).execute()
     rows = res.data or []
     stripe_map = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
     now = datetime.utcnow()
+
+    mp_rows: List[Dict[str, Any]] = []
+    mp_by_email: Dict[str, List[Dict[str, Any]]] = {}
+    mp_channel_counts: Dict[str, int] = {}
+    try:
+        mp_res = db.table("marketplace_connections").select(
+            "id,user_email,channel,store_label,store_identifier,region,currency,status,last_orders_count,last_products_count,last_error,last_synced_at,created_at"
+        ).order("created_at", desc=True).limit(500).execute()
+        mp_rows = mp_res.data or []
+        for mr in mp_rows:
+            ue = (mr.get("user_email") or "").lower().strip()
+            ch = (mr.get("channel") or "").lower().strip()
+            mp_channel_counts[ch] = mp_channel_counts.get(ch, 0) + 1
+            mp_by_email.setdefault(ue, []).append(mr)
+    except Exception:
+        mp_rows = []
+
+    active_digests = 0
+    try:
+        dg_res = db.table("daily_digest_settings").select("user_email,enabled").eq("enabled", True).execute()
+        active_digests = len(dg_res.data or [])
+    except Exception:
+        active_digests = 0
 
     customers = []
     paid_count = 0
@@ -4089,6 +4112,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
 
         connected = [s for s in safe_stores if s.get("platform") == "shopify" and s.get("status") == "connected"]
         connected_shops += len(connected)
+        user_mps = mp_by_email.get(email, [])
         active_shopify = next(
             (s for s in connected if s.get("billing_provider") == "shopify" and s.get("billing_status") == "active" and s.get("billing_plan") in PAID_PLANS),
             None,
@@ -4144,6 +4168,9 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         if connected:
             api_ver = connected[0].get("api_version") or SHOPIFY_API_VERSION
             version_label = f"Shopify Uygulaması ({api_ver}) · {APP_RELEASE_VERSION}"
+        elif user_mps:
+            chs = ", ".join(sorted({(m.get("channel") or "").title() for m in user_mps if m.get("channel")}))
+            version_label = f"Pazaryeri ({chs}) · {APP_RELEASE_VERSION}"
         else:
             version_label = f"Web Paneli · {APP_RELEASE_VERSION}"
 
@@ -4162,10 +4189,14 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "created_at": row.get("created_at") or "",
             "tenure_days": tenure_days,
             "analyses_this_month": analyses_count,
+            "bonus_analyses": int(row.get("bonus_analyses") or 0),
+            "referral_code": row.get("referral_code") or "",
+            "referred_by": row.get("referred_by") or "",
             "last_analysis": row.get("last_analysis") or "",
             "version_label": version_label,
             "shopify_api_version": (connected[0].get("api_version") if connected else ""),
             "stores": safe_stores,
+            "marketplaces": user_mps,
         })
 
     customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
@@ -4176,9 +4207,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
     for c in customers:
         p = c.get("plan") or "free"
         plan_breakdown[p if p in plan_breakdown else "free"] += 1
-        if p in PAID_PLANS and not c.get("cancel_at_period_end"):
-            mrr_usd += int(PLANS.get(p, {}).get("price", 0))
-        elif p in PAID_PLANS:
+        if p in PAID_PLANS:
             mrr_usd += int(PLANS.get(p, {}).get("price", 0))
         if c.get("cancel_at_period_end") or c.get("billing_status") in ("canceling", "past_due", "canceled"):
             canceling_count += 1
@@ -4200,6 +4229,17 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
     except Exception:
         feedback_list = []
 
+    system_health = {
+        "openai_configured": bool((os.environ.get("OPENAI_API_KEY") or "").strip()),
+        "stripe_configured": bool((os.environ.get("STRIPE_SECRET_KEY") or "").strip()),
+        "resend_configured": bool((os.environ.get("RESEND_API_KEY") or "").strip()),
+        "shopify_oauth_configured": bool(SHOPIFY_API_KEY and SHOPIFY_API_SECRET),
+        "meta_oauth_configured": bool((os.environ.get("META_APP_ID") or "").strip()),
+        "google_ads_configured": bool((os.environ.get("GOOGLE_ADS_CLIENT_ID") or "").strip()),
+        "tiktok_ads_configured": bool((os.environ.get("TIKTOK_APP_ID") or "").strip()),
+        "active_digests": active_digests,
+    }
+
     return {
         "admin": admin_payload["sub"],
         "summary": {
@@ -4208,6 +4248,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "stripe_paid": stripe_paid,
             "shopify_paid": shopify_paid,
             "connected_shops": connected_shops,
+            "connected_marketplaces": len(mp_rows),
+            "marketplace_breakdown": mp_channel_counts,
             "total_analyses_this_month": total_analyses,
             "mrr_usd": mrr_usd,
             "arr_usd": mrr_usd * 12,
@@ -4218,7 +4260,9 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "current_app_version": APP_RELEASE_VERSION,
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
+        "system": system_health,
         "customers": customers,
+        "marketplaces": mp_rows,
         "refund_requests": refund_requests,
         "feedback_submissions": feedback_list,
     }
@@ -4497,6 +4541,21 @@ class AdminManageCustomerRequest(BaseModel):
     plan: Optional[str] = None
     is_active: Optional[bool] = None
     reset_analyses: Optional[bool] = False
+    bonus_delta: Optional[int] = None
+    name: Optional[str] = None
+
+
+class AdminNotifyRequest(BaseModel):
+    email: Optional[str] = ""
+    segment: Optional[str] = "single"
+    subject: str
+    message: str
+
+
+class AdminFeedbackAwardRequest(BaseModel):
+    feedback_id: int
+    email: str
+    bonus_amount: int = 5
 
 
 @app.post("/admin/customers/manage")
@@ -4504,6 +4563,12 @@ async def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: 
     target_email = (req.email or "").lower().strip()
     if not target_email:
         raise HTTPException(status_code=400, detail="Customer email is required.")
+
+    db = get_supabase()
+    res = db.table("users").select("email,bonus_analyses").eq("email", target_email).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+    existing_row = res.data[0] or {}
 
     updates: Dict[str, Any] = {}
     if req.plan is not None:
@@ -4515,16 +4580,104 @@ async def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: 
         updates["is_active"] = bool(req.is_active)
     if req.reset_analyses:
         updates["analyses_this_month"] = 0
+    if req.bonus_delta is not None and req.bonus_delta != 0:
+        cur_bonus = int(existing_row.get("bonus_analyses") or 0)
+        updates["bonus_analyses"] = max(0, cur_bonus + int(req.bonus_delta))
+    if req.name is not None and req.name.strip():
+        updates["name"] = req.name.strip()[:100]
 
     if not updates:
         raise HTTPException(status_code=400, detail="No updates provided.")
 
-    db = get_supabase()
-    res = db.table("users").select("email").eq("email", target_email).execute()
-    if not res.data:
-        raise HTTPException(status_code=404, detail="Customer not found.")
     db.table("users").update(updates).eq("email", target_email).execute()
     return {"success": True, "email": target_email, "updates": updates, "updated_by": admin_payload["sub"]}
+
+
+@app.post("/admin/customers/notify")
+async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = Depends(require_admin)):
+    subj = (req.subject or "").strip()[:160]
+    msg = (req.message or "").strip()[:4000]
+    if len(subj) < 2 or len(msg) < 5:
+        raise HTTPException(status_code=400, detail="Geçerli bir konu ve mesaj girin.")
+
+    seg = (req.segment or "single").strip().lower()
+    db = get_supabase()
+    recipients: List[str] = []
+    if seg == "single":
+        target = (req.email or "").lower().strip()
+        if not target or "@" not in target:
+            raise HTTPException(status_code=400, detail="Geçerli bir müşteri e-posta adresi girin.")
+        recipients = [target]
+    else:
+        rows = db.table("users").select("email,plan,is_active").execute().data or []
+        for r in rows:
+            if not r.get("is_active", True):
+                continue
+            em = (r.get("email") or "").lower().strip()
+            pl = normalize_plan_key(r.get("plan", "free"))
+            if not em or "@" not in em:
+                continue
+            if seg == "all":
+                recipients.append(em)
+            elif seg == "paid" and pl in PAID_PLANS:
+                recipients.append(em)
+            elif seg in ("free", "starter", "growth", "scale") and pl == seg:
+                recipients.append(em)
+
+    if not recipients:
+        raise HTTPException(status_code=404, detail="Seçilen hedef grupta alıcı bulunamadı.")
+
+    import html as _html
+    safe_subj = _html.escape(subj)
+    safe_html_body = "".join(f"<p style='margin:0 0 10px;line-height:1.6'>{_html.escape(line)}</p>" for line in msg.splitlines() if line.strip())
+    html_mail = (
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e6dfd2;border-radius:14px'>"
+        f"<div style='font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#9a702a;font-weight:700;margin-bottom:8px'>OPS Intelligence</div>"
+        f"<h2 style='margin:0 0 14px;color:#171510'>{safe_subj}</h2>"
+        f"<div style='color:#2f2b22;font-size:14px'>{safe_html_body}</div>"
+        f"<hr style='border:0;border-top:1px solid #eee7da;margin:20px 0'>"
+        f"<p style='font-size:12px;color:#8a8071;margin:0'><a href='{FRONTEND_PUBLIC_URL}/app.html' style='color:#9a702a;font-weight:700'>OPS Kontrol Panelini Aç →</a></p>"
+        f"</div>"
+    )
+    sent = 0
+    for em in recipients[:100]:
+        try:
+            ok = await send_email(em, subj, html_mail)
+            if ok:
+                sent += 1
+        except Exception:
+            pass
+    return {"success": True, "targeted": len(recipients[:100]), "sent": sent, "requested_by": admin_payload["sub"]}
+
+
+@app.post("/admin/feedback/award")
+async def admin_award_feedback(req: AdminFeedbackAwardRequest, admin_payload: dict = Depends(require_admin)):
+    target_email = (req.email or "").lower().strip()
+    amt = max(1, min(100, int(req.bonus_amount or 5)))
+    if not target_email:
+        raise HTTPException(status_code=400, detail="Müşteri e-postası zorunludur.")
+    db = get_supabase()
+    new_bonus = grant_bonus_analyses(target_email, amt)
+    try:
+        db.table("feedback_submissions").update({"bonus_awarded": amt}).eq("id", req.feedback_id).execute()
+    except Exception:
+        pass
+    return {"success": True, "email": target_email, "bonus_awarded": amt, "total_bonus": new_bonus, "by": admin_payload["sub"]}
+
+
+@app.post("/admin/digests/trigger")
+async def admin_trigger_digests(admin_payload: dict = Depends(require_admin)):
+    db = get_supabase()
+    try:
+        rows = db.table("daily_digest_settings").select("*").eq("enabled", True).execute().data or []
+    except Exception:
+        rows = []
+    sent = 0
+    for row in rows:
+        res = await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""), settings_row=row)
+        if res.get("email_sent") or res.get("telegram_sent") or res.get("slack_sent"):
+            sent += 1
+    return {"success": True, "enabled_users": len(rows), "sent": sent, "triggered_by": admin_payload["sub"]}
 
 
 class AdminAIBriefRequest(BaseModel):
