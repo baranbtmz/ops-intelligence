@@ -60,6 +60,7 @@ from profit_digest import (
     send_slack_message,
     send_telegram_message,
 )
+from marketplace_connectors import SUPPORTED_MARKETPLACES, run_marketplace_pipeline
 
 def load_local_env_file(filename: str = ".env.local"):
     """Load local development env values without requiring an extra dependency."""
@@ -6139,6 +6140,7 @@ async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(ver
 # ─────────────────────────────────────────────
 
 _LIVE_SHOPIFY_PROFIT_CACHE: Dict[str, tuple[float, dict]] = {}
+_LIVE_MARKETPLACE_CACHE: Dict[str, tuple[float, dict]] = {}
 
 
 class ProfitDefaultsRequest(BaseModel):
@@ -6221,6 +6223,30 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
         return None, None, str(exc)
 
 
+def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    ch = str(conn_row.get("channel") or "").lower()
+    sid = str(conn_row.get("store_identifier") or "")
+    cache_key = f"{email}::{ch}::{sid}"
+    now_ts = time.time()
+    if not force_refresh and cache_key in _LIVE_MARKETPLACE_CACHE:
+        ts, cached = _LIVE_MARKETPLACE_CACHE[cache_key]
+        if now_ts - ts < 300:
+            return cached.get("orders_df"), cached.get("products_df"), ""
+    try:
+        creds = conn_row.get("credentials_json") or {}
+        report = run_marketplace_pipeline(
+            channel=ch,
+            store_identifier=sid,
+            creds=creds,
+            region=str(conn_row.get("region") or "TR"),
+            currency=str(conn_row.get("currency") or "TRY"),
+        )
+        _LIVE_MARKETPLACE_CACHE[cache_key] = (now_ts, report)
+        return report.get("orders_df"), report.get("products_df"), ""
+    except Exception as exc:
+        return None, None, str(exc)
+
+
 def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
     try:
         sku_cfg_rows = db.table("profit_sku_configs").select("*").eq("user_email", email).limit(300).execute().data or []
@@ -6230,20 +6256,76 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute().data or []
     except Exception:
         ad_rows = []
+    try:
+        mp_rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
+    except Exception:
+        mp_rows = []
 
-    store = get_connected_shop(email, shop)
-    if not store:
+    req_filter = (shop or "").strip()
+    filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
+    filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
+
+    store = None if filter_mp_id else get_connected_shop(email, filter_shopify or None)
+
+    connected_channels: List[Dict[str, str]] = []
+    if get_connected_shop(email, None):
+        all_sh = get_connected_shop(email, None)
+        connected_channels.append({"key": f"shopify:{all_sh['domain']}", "channel": "shopify", "label": f"Shopify · {all_sh['domain']}"})
+    for mr in mp_rows:
+        m_ch = str(mr.get("channel") or "").lower()
+        m_lbl = str(mr.get("store_label") or mr.get("store_identifier") or m_ch.title())
+        connected_channels.append({"key": f"mp:{mr.get('id')}", "channel": m_ch, "label": f"{m_ch.title()} · {m_lbl}"})
+
+    orders_frames: List[pd.DataFrame] = []
+    products_frames: List[pd.DataFrame] = []
+    source_labels: List[str] = []
+    sync_errors: List[str] = []
+    active_shop_dom = ""
+
+    if store:
+        shop_dom = store["domain"]
+        active_shop_dom = shop_dom
+        s_ord, s_prod, s_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
+        if s_err:
+            sync_errors.append(f"Shopify: {s_err}")
+        else:
+            source_labels.append(shop_dom)
+            if s_ord is not None and not s_ord.empty:
+                orders_frames.append(s_ord)
+            if s_prod is not None and not s_prod.empty:
+                products_frames.append(s_prod)
+
+    target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
+    for mr in target_mps:
+        m_ord, m_prod, m_err = _get_live_marketplace_dfs(email, mr, force_refresh=force_refresh)
+        ch_name = str(mr.get("channel") or "").title()
+        if m_err:
+            sync_errors.append(f"{ch_name}: {m_err}")
+        else:
+            lbl = str(mr.get("store_label") or mr.get("store_identifier") or ch_name)
+            source_labels.append(f"{ch_name} ({lbl})" if ch_name.lower() not in lbl.lower() else lbl)
+            if not active_shop_dom:
+                active_shop_dom = str(mr.get("store_identifier") or "")
+            if m_ord is not None and not m_ord.empty:
+                orders_frames.append(m_ord)
+            if m_prod is not None and not m_prod.empty:
+                products_frames.append(m_prod)
+
+    if not store and not target_mps:
         payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="")
         payload["connected"] = False
+        payload["connected_channels"] = connected_channels
         payload["sync_error"] = ""
         return payload
 
-    shop_dom = store["domain"]
-    filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or r.get("shop_domain") == shop_dom]
-    orders_df, products_df, sync_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
-    payload = compute_live_profit_and_cohorts(orders_df, products_df, filtered_cfg, ad_rows, shop_domain=shop_dom)
-    payload["connected"] = not bool(sync_err)
-    payload["sync_error"] = sync_err
+    merged_orders = pd.concat(orders_frames, ignore_index=True) if orders_frames else None
+    merged_products = pd.concat(products_frames, ignore_index=True) if products_frames else None
+    filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or not active_shop_dom or r.get("shop_domain") == active_shop_dom]
+    display_dom = " + ".join(source_labels) if source_labels else active_shop_dom
+    payload = compute_live_profit_and_cohorts(merged_orders, merged_products, filtered_cfg, ad_rows, shop_domain=display_dom)
+    payload["connected"] = len(source_labels) > 0
+    payload["connected_channels"] = connected_channels
+    payload["sync_error"] = " · ".join(sync_errors)
     return payload
 
 
@@ -6918,6 +7000,278 @@ async def _daily_digest_scheduler_loop():
 async def _start_digest_scheduler():
     if not os.environ.get("PYTEST_CURRENT_TEST"):
         asyncio.create_task(_daily_digest_scheduler_loop())
+
+
+# ─────────────────────────────────────────────
+# ÇOKLU PAZARYERİ BAĞLANTILARI (TRENDYOL, AMAZON, ETSY, HEPSİBURADA, WOOCOMMERCE)
+# ─────────────────────────────────────────────
+
+class MarketplaceConnectRequest(BaseModel):
+    channel: str
+    store_label: Optional[str] = ""
+    store_identifier: Optional[str] = ""
+    region: Optional[str] = "TR"
+    currency: Optional[str] = ""
+    credentials: Dict[str, Any] = {}
+
+
+class MarketplaceAnalyzeRequest(BaseModel):
+    language: str = "tr"
+    fast_ai: bool = False
+
+
+def _mask_secret(val: Any) -> str:
+    s = str(val or "").strip()
+    if len(s) <= 4:
+        return "••••" if s else ""
+    return f"••••{s[-4:]}"
+
+
+def _mask_marketplace_row(row: dict) -> dict:
+    creds = row.get("credentials_json") or {}
+    ch = str(row.get("channel") or "").lower()
+    hint = ""
+    if ch == "trendyol":
+        hint = f"Seller #{row.get('store_identifier')} · {_mask_secret(creds.get('api_key'))}"
+    elif ch == "amazon":
+        hint = f"{row.get('region') or 'EU'} · {row.get('store_identifier')} · {_mask_secret(creds.get('lwa_client_id'))}"
+    elif ch == "etsy":
+        hint = f"Shop #{row.get('store_identifier')} · {_mask_secret(creds.get('api_key'))}"
+    elif ch == "hepsiburada":
+        hint = f"Merchant #{row.get('store_identifier')} · {_mask_secret(creds.get('service_key'))}"
+    elif ch == "woocommerce":
+        hint = f"{row.get('store_identifier')} · {_mask_secret(creds.get('consumer_key'))}"
+    return {
+        "id": row.get("id"),
+        "channel": ch,
+        "channel_name": (SUPPORTED_MARKETPLACES.get(ch) or {}).get("name", ch.title()),
+        "store_label": row.get("store_label") or row.get("store_identifier") or ch.title(),
+        "store_identifier": row.get("store_identifier") or "",
+        "region": row.get("region") or "TR",
+        "currency": row.get("currency") or "TRY",
+        "status": row.get("status") or "connected",
+        "credential_hint": hint,
+        "last_orders_count": int(row.get("last_orders_count") or 0),
+        "last_products_count": int(row.get("last_products_count") or 0),
+        "last_error": row.get("last_error") or "",
+        "last_synced_at": row.get("last_synced_at"),
+        "created_at": row.get("created_at"),
+    }
+
+
+def _validate_public_store_url(raw_url: str) -> str:
+    norm = normalize_store_url(raw_url)
+    host_part = norm.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0].lower()
+    if host_part in {"localhost", "127.0.0.1", "0.0.0.0"} or host_part.startswith(("10.", "192.168.", "169.254.", "172.16.", "172.17.", "172.18.", "172.19.")):
+        raise HTTPException(status_code=400, detail="Geçerli ve herkese açık bir mağaza adresi girin.")
+    return norm
+
+
+@app.get("/marketplaces/status")
+async def get_marketplaces_status(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    try:
+        rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
+    except Exception:
+        rows = []
+    return {
+        "catalog": list(SUPPORTED_MARKETPLACES.values()),
+        "stores": [_mask_marketplace_row(r) for r in rows],
+    }
+
+
+@app.post("/marketplaces/connect")
+async def connect_marketplace_store(req: MarketplaceConnectRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ch = str(req.channel or "").strip().lower()
+    if ch not in SUPPORTED_MARKETPLACES:
+        raise HTTPException(status_code=400, detail=f"Desteklenmeyen pazaryeri: {req.channel}")
+
+    raw_creds = dict(req.credentials or {})
+    region = (req.region or SUPPORTED_MARKETPLACES[ch]["default_region"]).strip().upper()[:12]
+    currency = (req.currency or SUPPORTED_MARKETPLACES[ch]["default_currency"]).strip().upper()[:8]
+    store_identifier = str(req.store_identifier or "").strip()
+
+    if ch == "trendyol":
+        sid = str(raw_creds.get("seller_id") or store_identifier).strip()
+        ak = str(raw_creds.get("api_key") or "").strip()
+        asc = str(raw_creds.get("api_secret") or "").strip()
+        if not sid or not ak or not asc:
+            raise HTTPException(status_code=400, detail="Trendyol için Satıcı ID (Supplier ID), API Key ve API Secret zorunludur.")
+        store_identifier = sid
+        clean_creds = {"seller_id": sid, "api_key": ak, "api_secret": asc, "storefront_code": str(raw_creds.get("storefront_code") or region or "TR").strip().upper()}
+    elif ch == "amazon":
+        mp_id = str(raw_creds.get("marketplace_id") or store_identifier or "A33AVAJ2PDY3EV").strip()
+        cid = str(raw_creds.get("lwa_client_id") or "").strip()
+        csec = str(raw_creds.get("lwa_client_secret") or "").strip()
+        rtok = str(raw_creds.get("lwa_refresh_token") or "").strip()
+        atok = str(raw_creds.get("access_token") or "").strip()
+        if not atok and (not cid or not csec or not rtok):
+            raise HTTPException(status_code=400, detail="Amazon SP-API için LWA Client ID, Client Secret ve Refresh Token zorunludur.")
+        store_identifier = str(raw_creds.get("seller_id") or mp_id).strip()
+        clean_creds = {
+            "seller_id": str(raw_creds.get("seller_id") or "").strip(),
+            "marketplace_id": mp_id,
+            "region": str(raw_creds.get("region") or region or "EU").strip().upper(),
+            "lwa_client_id": cid,
+            "lwa_client_secret": csec,
+            "lwa_refresh_token": rtok,
+            "access_token": atok,
+        }
+        region = clean_creds["region"]
+    elif ch == "etsy":
+        sh_id = str(raw_creds.get("shop_id") or store_identifier).strip()
+        ak = str(raw_creds.get("api_key") or "").strip()
+        ssec = str(raw_creds.get("shared_secret") or "").strip()
+        atok = str(raw_creds.get("access_token") or "").strip()
+        if not sh_id or not ak or not atok:
+            raise HTTPException(status_code=400, detail="Etsy için Shop ID, API Keystring ve OAuth Access Token zorunludur.")
+        store_identifier = sh_id
+        clean_creds = {"shop_id": sh_id, "api_key": ak, "shared_secret": ssec, "access_token": atok}
+    elif ch == "hepsiburada":
+        mid = str(raw_creds.get("merchant_id") or store_identifier).strip()
+        skey = str(raw_creds.get("service_key") or "").strip()
+        env_mode = str(raw_creds.get("environment") or "production").strip().lower()
+        if not mid or not skey:
+            raise HTTPException(status_code=400, detail="Hepsiburada için Merchant ID ve Servis Anahtarı zorunludur.")
+        store_identifier = mid
+        clean_creds = {"merchant_id": mid, "service_key": skey, "environment": env_mode}
+    else:  # woocommerce
+        surl = _validate_public_store_url(str(raw_creds.get("store_url") or store_identifier))
+        ck = str(raw_creds.get("consumer_key") or "").strip()
+        cs = str(raw_creds.get("consumer_secret") or "").strip()
+        if not ck or not cs:
+            raise HTTPException(status_code=400, detail="WooCommerce için Consumer Key ve Consumer Secret zorunludur.")
+        store_identifier = surl
+        clean_creds = {"store_url": surl, "consumer_key": ck, "consumer_secret": cs}
+
+    store_label = (req.store_label or "").strip()[:100] or f"{SUPPORTED_MARKETPLACES[ch]['name']} ({store_identifier})"
+
+    try:
+        report = await run_in_threadpool(run_marketplace_pipeline, ch, store_identifier, clean_creds, region, currency)
+    except requests.exceptions.HTTPError as exc:
+        sc = exc.response.status_code if exc.response is not None else 502
+        if sc in (401, 403):
+            raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} API kimlik bilgileri reddedildi (HTTP {sc}). Key/Token ve izinleri kontrol edin.")
+        raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} API hatası: HTTP {sc}")
+    except requests.exceptions.Timeout:
+        raise HTTPException(status_code=504, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} API zaman aşımına uğradı. Lütfen tekrar deneyin.")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} bağlantısı kurulamadı: {exc}")
+
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    _LIVE_MARKETPLACE_CACHE[f"{email}::{ch}::{store_identifier}"] = (time.time(), report)
+    db = get_supabase()
+    row_data = {
+        "user_email": email,
+        "channel": ch,
+        "store_label": store_label,
+        "store_identifier": store_identifier,
+        "region": region,
+        "currency": currency,
+        "credentials_json": clean_creds,
+        "status": "connected",
+        "last_orders_count": int(report.get("orders_count") or 0),
+        "last_products_count": int(report.get("products_count") or 0),
+        "last_error": "",
+        "last_synced_at": now_iso,
+        "updated_at": now_iso,
+    }
+    try:
+        ex = db.table("marketplace_connections").select("id").eq("user_email", email).eq("channel", ch).eq("store_identifier", store_identifier).limit(1).execute().data or []
+        if ex:
+            saved = db.table("marketplace_connections").update(row_data).eq("id", ex[0]["id"]).execute().data[0]
+        else:
+            saved = db.table("marketplace_connections").insert(row_data).execute().data[0]
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Pazaryeri bağlantısı kaydedilemedi: {exc}")
+
+    return make_json_safe({
+        "success": True,
+        "store": _mask_marketplace_row(saved),
+        "record_counts": {"orders": report.get("orders_count", 0), "products": report.get("products_count", 0)},
+        "metrics": report.get("metrics", {}),
+    })
+
+
+@app.post("/marketplaces/{connection_id}/analyze")
+async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeRequest = MarketplaceAnalyzeRequest(), payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    rows = db.table("marketplace_connections").select("*").eq("id", connection_id).eq("user_email", email).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Bağlı pazaryeri bulunamadı.")
+    conn = rows[0]
+    ch = str(conn.get("channel") or "").lower()
+    sid = str(conn.get("store_identifier") or "")
+    label = str(conn.get("store_label") or sid)
+
+    try:
+        report = await run_in_threadpool(
+            run_marketplace_pipeline,
+            ch,
+            sid,
+            conn.get("credentials_json") or {},
+            str(conn.get("region") or "TR"),
+            str(conn.get("currency") or "TRY"),
+        )
+    except requests.exceptions.HTTPError as exc:
+        sc = exc.response.status_code if exc.response is not None else 502
+        db.table("marketplace_connections").update({"last_error": f"HTTP {sc}", "updated_at": datetime.utcnow().isoformat() + "Z"}).eq("id", connection_id).execute()
+        raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES.get(ch, {}).get('name', ch)} API hatası: HTTP {sc}")
+    except Exception as exc:
+        db.table("marketplace_connections").update({"last_error": str(exc)[:240], "updated_at": datetime.utcnow().isoformat() + "Z"}).eq("id", connection_id).execute()
+        raise HTTPException(status_code=400, detail=f"Pazaryeri analizi çalıştırılamadı: {exc}")
+
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    _LIVE_MARKETPLACE_CACHE[f"{email}::{ch}::{sid}"] = (time.time(), report)
+    db.table("marketplace_connections").update({
+        "last_orders_count": int(report.get("orders_count") or 0),
+        "last_products_count": int(report.get("products_count") or 0),
+        "last_error": "",
+        "last_synced_at": now_iso,
+        "updated_at": now_iso,
+    }).eq("id", connection_id).execute()
+
+    user_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
+    plan_info = PLANS.get(user_row.get("plan", "free"), PLANS["free"])
+    openai_key = os.environ.get("OPENAI_API_KEY", "")
+    if req.fast_ai:
+        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
+    elif openai_key and plan_info.get("ai"):
+        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=req.language)
+    else:
+        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
+
+    engine = AIAnalysisEngine(ai_cfg)
+    ai_result = await run_in_threadpool(engine.analyze, report)
+    if not ai_result.get("success") or "analysis" not in ai_result:
+        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=req.language)).analyze(report)
+    extended = run_extended_analysis(report)
+
+    return make_json_safe({
+        "success": True,
+        **make_analysis_context(report, label, ch, ai_result.get("model", "ops-rules-real-data")),
+        "analysis": ai_result.get("analysis", {}),
+        "generated_at": ai_result.get("generated_at", now_iso),
+        "metrics": build_metrics_payload(report),
+        "extended": extended,
+        "series": {"daily_revenue": build_daily_revenue_points(report)},
+    })
+
+
+@app.delete("/marketplaces/{connection_id}")
+async def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    rows = db.table("marketplace_connections").select("id,channel,store_identifier").eq("id", connection_id).eq("user_email", email).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Bağlı pazaryeri bulunamadı.")
+    row = rows[0]
+    db.table("marketplace_connections").delete().eq("id", connection_id).eq("user_email", email).execute()
+    _LIVE_MARKETPLACE_CACHE.pop(f"{email}::{row.get('channel')}::{row.get('store_identifier')}", None)
+    return {"success": True, "deleted_id": connection_id}
 
 
 # ─────────────────────────────────────────────

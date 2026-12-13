@@ -4,37 +4,40 @@
   const translations={
     tr:{
       revenue:'Satış toplamı (mağaza para biriminde)',aov:'Ortalama sipariş tutarı',critical:'Kritik stok uyarısı',
-      unavailable:'Bilgi yok',warning:'Veri uyarısı',headingDesc:'Shopify mağazanızı bağlayın ve gerçek zamanlı senkronizasyonu yönetin.',
-      title:'Shopify & Veri Bağlantıları',
-      connPill:'Shopify Canlı Mağaza Bağlantısı',
-      description:'Bağlı mağazalarınızı görüntüleyin, mağaza iznini tek tıkla yenileyin veya canlı mağaza analizini başlatın.',
+      unavailable:'Bilgi yok',warning:'Veri uyarısı',headingDesc:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce mağazalarınızı tek merkezden yönetin.',
+      title:'Mağaza & Pazaryeri Bağlantıları',
+      connPill:'Çoklu Pazaryeri Canlı Bağlantısı',
+      description:'Shopify veya pazaryeri mağazalarınızı bağlayın; sipariş, stok, ürün ve yapay zekâ kâr analizini tek panelde çalıştırın.',
       login:'Giriş yap',email:'E-posta',password:'Şifre',logout:'Çıkış yap',plan:'Plan',
       shop:'Shopify mağaza adresi',connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
       refresh:'Durumu yenile',loadingStatus:'Mağaza durumunuz kontrol ediliyor…',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
-      none:'Henüz bağlı bir Shopify mağazası bulunamadı.',connected:'Bağlı Shopify Mağazaları',
-      invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı Shopify verileri ve AI analizi çalışıyor…',
+      none:'Henüz bağlı bir mağaza veya pazaryeri bulunamadı.',connected:'Bağlı Mağazalar & Pazaryerleri',
+      invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı mağaza verileri ve AI analizi çalışıyor…',
       reconnecting:'Shopify onay ekranı açılıyor…',
       failed:'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
       expiredAuth:'Mağaza bağlantınızın yenilenmesi gerekiyor. Aşağıdaki butona basıp Shopify üzerinden 1 tıkla tekrar onaylayın.',
       limitReached:'Aylık analiz limitinize ulaşıldı. Planınızı yükseltebilir veya mevcut verilerle AI içgörüsü üretebilirsiniz.',
       badLogin:'E-posta veya şifre hatalı.',analysis:'Canlı mağaza analizini çalıştır',
-      analysisInfo:'Canlı analiz gerçek Shopify sipariş ve ürün verilerini çeker; yapay zekâ özetini hem burada hem Akıllı İçgörüler sekmesinde açar.',
+      analysisInfo:'Canlı analiz gerçek sipariş ve ürün verilerini çeker; yapay zekâ özetini hem burada hem Akıllı İçgörüler sekmesinde açar.',
       orders:'Sipariş',products:'Ürün',result:'Canlı Mağaza Analiz Özeti',mode:'Veri kaynağı',
       returned:'Shopify bağlantısı tamamlandı. Durum kontrol ediliyor.',
       failedReturn:'Shopify bağlantısı tamamlanamadı. Lütfen yeniden deneyin.',
       notLive:'Sunucu canlı mağaza verisi doğrulamadı; sonuç gösterilmiyor.',
       session:'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.',
       openInsights:'Akıllı İçgörülerde Gör →',health:'Sağlık Skoru',
-      ecoTitle:'Desteklenen & Planlanan Kanallar',
+      ecoTitle:'Desteklenen Mağaza & Pazaryeri Kanalları',
       ecoCards:[
-        ['Shopify','Aktif · Canlı Bağlantı','Sipariş, ürün, stok ve teslimat verilerini doğrudan mağazanızdan çeker.','active'],
-        ['WooCommerce / Trendyol','Yakında','Diğer satış kanallarınızı tek panelde birleştirme desteği hazırlanıyor.','soon'],
-        ['Excel / Tablo İçe Aktarma','Planlanan','Ürün maliyeti ve reklam giderlerini toplu yükleyin.','soon']
+        ['Shopify','Aktif · OAuth','Sipariş, ürün fotoğrafı, maliyet ve stok verilerini doğrudan çeker.','active','shopify'],
+        ['Trendyol','Aktif · Seller API','Trendyol sipariş paketleri, onaylı ürünler, görseller ve iade oranlarını çeker.','active','trendyol'],
+        ['Amazon','Aktif · SP-API','LWA token ile EU/TR, NA ve FE Amazon siparişlerini ve listelerini senkronize eder.','active','amazon'],
+        ['Etsy','Aktif · Open API v3','Etsy mağaza fişleri (receipts), kargo gelirleri ve aktif listeleri çeker.','active','etsy'],
+        ['Hepsiburada','Aktif · Merchant API','Hepsiburada OMS siparişleri, teslimatlar ve stok/fiyat listelerini çeker.','active','hepsiburada'],
+        ['WooCommerce','Aktif · REST v3','WordPress / WooCommerce mağaza sipariş ve ürünlerini canlı bağlar.','active','woocommerce']
       ],
       scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
-      statusLabels:{connected:'Live & Connected',disconnected:'Disconnected'},
-      addStoreTitle:'Connect Another Store',
-      addStoreSub:'Authorize an additional Shopify store in one click to sync orders and inventory.',
+      statusLabels:{connected:'Canlı & Bağlı',disconnected:'Bağlantı Kesik'},
+      addStoreTitle:'Yeni Mağaza / Pazaryeri Bağla',
+      addStoreSub:'Platformu seçin, mağaza anahtarlarınızı bir kez girin; kârlılık ve AI analizi otomatik güncellensin.',
       aiHeading:'Live AI Operations Brief',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
@@ -71,9 +74,12 @@
       openInsights:'View in Smart Insights →',health:'Health Score',
       ecoTitle:'Supported & Planned Channels',
       ecoCards:[
-        ['Shopify','Active · Live Connection','Syncs orders, products, stock, and fulfillment data directly from your store.','active'],
-        ['WooCommerce / Trendyol','Coming soon','Multi-channel order and profitability feeds are on the way.','soon'],
-        ['Spreadsheet Import','Planned','Upload product costs and ad spend in bulk.','soon']
+        ['Shopify','Active · OAuth','Syncs orders, products, photos, and fulfillment data directly.','active','shopify'],
+        ['Trendyol','Active · Seller API','Pulls Trendyol order packages, approved listings, images, and returns.','active','trendyol'],
+        ['Amazon','Active · SP-API','Connects EU/TR, NA, and FE Amazon seller accounts via LWA token.','active','amazon'],
+        ['Etsy','Active · Open API v3','Syncs Etsy shop receipts, shipping, and active product listings.','active','etsy'],
+        ['Hepsiburada','Active · Merchant API','Pulls Hepsiburada OMS orders, shipments, and catalog stock.','active','hepsiburada'],
+        ['WooCommerce','Active · REST v3','Connects any WordPress / WooCommerce store via REST keys.','active','woocommerce']
       ],
       scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
       statusLabels:{connected:'Live & Connected',disconnected:'Disconnected'},
@@ -115,9 +121,12 @@
       openInsights:'In KI-Einblicken öffnen →',health:'Gesundheitswert',
       ecoTitle:'Unterstützte & geplante Kanäle',
       ecoCards:[
-        ['Shopify','Aktiv · Live-Verbindung','Synchronisiert Bestellungen, Produkte und Bestände direkt aus Ihrem Shop.','active'],
-        ['WooCommerce / Trendyol','Demnächst','Mehrkanal-Bestellungen und Margen in Vorbereitung.','soon'],
-        ['Tabellen-Import','Geplant','Import von Produktkosten und Werbeausgaben.','soon']
+        ['Shopify','Aktiv · OAuth','Synchronisiert Bestellungen, Produkte und Bestände direkt.','active','shopify'],
+        ['Trendyol','Aktiv · Seller API','Lädt Trendyol-Bestellungen, freigegebene Produkte und Retouren.','active','trendyol'],
+        ['Amazon','Aktiv · SP-API','Verbindet EU/TR, NA und FE Amazon-Shops via LWA-Token.','active','amazon'],
+        ['Etsy','Aktiv · Open API v3','Synchronisiert Etsy-Belege und aktive Shop-Listings.','active','etsy'],
+        ['Hepsiburada','Aktiv · Merchant API','Lädt Hepsiburada OMS-Bestellungen und Angebotsbestände.','active','hepsiburada'],
+        ['WooCommerce','Aktiv · REST v3','Verbindet WordPress / WooCommerce Shops über REST-Keys.','active','woocommerce']
       ],
       scopeNames:{read_orders:'Bestellungen',read_all_orders:'Alle Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte',read_customers:'Kunden',read_analytics:'Analysen'},
       statusLabels:{connected:'Live & Verbunden',disconnected:'Getrennt'},
@@ -139,7 +148,7 @@
   const w=()=>translations[getLang()]||translations.tr;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  let token=sessionStorage.getItem(key)||localStorage.getItem(localKey)||'',stores=[],currentEmail='',busy=false;
+  let token=sessionStorage.getItem(key)||localStorage.getItem(localKey)||'',stores=[],marketplaces=[],selectedChannel='shopify',currentEmail='',busy=false;
   const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1)),callbackToken=fragment.get('token');
   if(callbackToken&&callbackToken.length<8192){
     token=callbackToken;
@@ -199,6 +208,12 @@
     .ops-eco-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:4px 9px;border-radius:99px;margin-bottom:10px}
     .ops-eco-badge.active{background:#e8f5eb;color:#2f6b3e}
     .ops-eco-badge.soon{background:#f2eee6;color:#786f60}
+    .ops-mp-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+    .ops-mp-tab{border:1px solid #dfd7c7;background:#faf8f3;color:#5a5244;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s ease}
+    .ops-mp-tab:hover{border-color:#c9963a;color:#171510}
+    .ops-mp-tab.active{background:#171611;color:#fff;border-color:#171611}
+    .ops-mp-note{font-size:11.5px;color:#746b5c;background:#faf7f0;border:1px solid #ece3d2;border-radius:10px;padding:9px 11px;line-height:1.5;margin-top:10px}
+    .ops-mp-fields select{width:100%;padding:9px 11px;border:1px solid #dcd3c4;border-radius:8px;background:#fff;font-size:13.5px}
     #insights .notice{max-width:none!important;width:100%}
     .ops-ins-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
     .ops-ins-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -241,13 +256,22 @@
         </div>
         <div class="ops-conn-card">
           <strong style="font-size:16px;display:block;margin-bottom:4px" data-text="addStoreTitle"></strong>
-          <p class="muted" style="font-size:13px;margin:0 0 12px;line-height:1.5" data-text="addStoreSub"></p>
+          <p class="muted" style="font-size:13px;margin:0 0 8px;line-height:1.5" data-text="addStoreSub"></p>
+          <div class="ops-mp-tabs" id="ops-mp-tabs">
+            <button type="button" class="ops-mp-tab active" data-mp-ch="shopify">Shopify</button>
+            <button type="button" class="ops-mp-tab" data-mp-ch="trendyol">Trendyol</button>
+            <button type="button" class="ops-mp-tab" data-mp-ch="amazon">Amazon</button>
+            <button type="button" class="ops-mp-tab" data-mp-ch="etsy">Etsy</button>
+            <button type="button" class="ops-mp-tab" data-mp-ch="hepsiburada">Hepsiburada</button>
+            <button type="button" class="ops-mp-tab" data-mp-ch="woocommerce">WooCommerce</button>
+          </div>
           <form class="ops-connect">
             <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
             <div class="ops-account-actions">
               <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
             </div>
           </form>
+          <form class="ops-mp-connect ops-mp-fields" hidden></form>
           <p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5" data-text="analysisInfo"></p>
         </div>
       </div>
@@ -292,8 +316,103 @@
 
   function renderEco(){
     const t=w();
-    ecoBox.innerHTML=`<h3 style="margin:22px 0 6px;font-size:16px">${esc(t.ecoTitle)}</h3><div class="ops-eco-grid">${t.ecoCards.map((c,i)=>`<article class="ops-eco-card ${c[3]==='active'?'active':''}" style="animation-delay:${i*80}ms"><span class="ops-eco-badge ${c[3]==='active'?'active':'soon'}">${esc(c[1])}</span><h3 style="margin:0 0 6px">${esc(c[0])}</h3><p class="muted" style="margin:0;font-size:13px;line-height:1.5">${esc(c[2])}</p></article>`).join('')}</div>`;
+    ecoBox.innerHTML=`<h3 style="margin:22px 0 6px;font-size:16px">${esc(t.ecoTitle)}</h3><div class="ops-eco-grid">${t.ecoCards.map((c,i)=>`<article class="ops-eco-card ${c[3]==='active'?'active':''}" data-pick-ch="${esc(c[4]||'shopify')}" style="animation-delay:${i*60}ms;cursor:pointer"><span class="ops-eco-badge ${c[3]==='active'?'active':'soon'}">${esc(c[1])}</span><h3 style="margin:0 0 6px">${esc(c[0])}</h3><p class="muted" style="margin:0;font-size:13px;line-height:1.5">${esc(c[2])}</p></article>`).join('')}</div>`;
+    ecoBox.querySelectorAll('[data-pick-ch]').forEach(card=>{
+      card.onclick=()=>{
+        const ch=card.getAttribute('data-pick-ch')||'shopify';
+        setChannelTab(ch);
+        box.querySelector('#ops-mp-tabs')?.scrollIntoView({behavior:'smooth',block:'center'});
+      };
+    });
   }
+
+  const mpForm=box.querySelector('.ops-mp-connect');
+  const MP_FORMS={
+    trendyol:{
+      btn:'Trendyol Mağazasını Bağla & Çek',
+      guide:'Trendyol Satıcı Paneli → Hesap Bilgilerim → Entegrasyon Bilgileri sayfasından Satıcı ID, API Key ve API Secret alın.',
+      currency:'TRY',region:'TR',
+      fields:[
+        {k:'store_label',l:'Mağaza Adı (Opsiyonel)',p:'Örn. Aurellia Trendyol',req:false},
+        {k:'seller_id',l:'Satıcı ID (Supplier ID)',p:'Örn. 123456',req:true},
+        {k:'api_key',l:'API Key',p:'Trendyol API Key',req:true,type:'password'},
+        {k:'api_secret',l:'API Secret Key',p:'Trendyol API Secret',req:true,type:'password'}
+      ]
+    },
+    amazon:{
+      btn:'Amazon SP-API Bağla & Çek',
+      guide:'Seller Central → Apps & Services → Develop Apps üzerinden LWA Client ID, Client Secret ve Refresh Token bilgisini girin (SigV4 gerekmez).',
+      currency:'USD',region:'EU',
+      fields:[
+        {k:'store_label',l:'Mağaza Adı (Opsiyonel)',p:'Örn. Amazon TR / EU',req:false},
+        {k:'region',l:'SP-API Bölgesi',type:'select',opts:[['EU','Avrupa / Türkiye (EU / TR)'],['NA','Kuzey Amerika (US / CA)'],['FE','Uzak Doğu (JP / AU)']]},
+        {k:'marketplace_id',l:'Marketplace ID',type:'select',opts:[['A33AVAJ2PDY3EV','Türkiye (A33AVAJ2PDY3EV)'],['A1PA6795UKMFR9','Almanya (A1PA6795UKMFR9)'],['A1F83G8C2ARO7P','İngiltere (A1F83G8C2ARO7P)'],['ATVPDKIKX0DER','ABD (ATVPDKIKX0DER)'],['A13V1IB3VIYZZH','Fransa (A13V1IB3VIYZZH)']]},
+        {k:'seller_id',l:'Seller Token / Merchant ID (Opsiyonel)',p:'A1B2C3D4...',req:false},
+        {k:'lwa_client_id',l:'LWA Client ID',p:'amzn1.application-oa2-client...',req:true},
+        {k:'lwa_client_secret',l:'LWA Client Secret',p:'Client Secret',req:true,type:'password'},
+        {k:'lwa_refresh_token',l:'LWA Refresh Token',p:'Atzr|...',req:true,type:'password'}
+      ]
+    },
+    etsy:{
+      btn:'Etsy Mağazasını Bağla & Çek',
+      guide:'Etsy Developers → Your Apps ekranından API Keystring (:Shared Secret) ve OAuth Access Token değerinizi girin.',
+      currency:'USD',region:'GLOBAL',
+      fields:[
+        {k:'store_label',l:'Mağaza Adı (Opsiyonel)',p:'Örn. Etsy Handmade Studio',req:false},
+        {k:'shop_id',l:'Etsy Shop ID',p:'Örn. 12345678',req:true},
+        {k:'api_key',l:'API Keystring (Client ID)',p:'Etsy Keystring',req:true},
+        {k:'shared_secret',l:'Shared Secret (Opsiyonel)',p:'Keystring ile gerekiyorsa girin',req:false,type:'password'},
+        {k:'access_token',l:'OAuth 2.0 Access Token',p:'12345678.token...',req:true,type:'password'}
+      ]
+    },
+    hepsiburada:{
+      btn:'Hepsiburada Mağazasını Bağla & Çek',
+      guide:'Hepsiburada Merchant Portal → Entegrasyonlar / Geliştirici bölümünden Merchant ID ve Servis Anahtarı alın.',
+      currency:'TRY',region:'TR',
+      fields:[
+        {k:'store_label',l:'Mağaza Adı (Opsiyonel)',p:'Örn. Aurellia Hepsiburada',req:false},
+        {k:'merchant_id',l:'Merchant ID',p:'Örn. 7b2c...-...',req:true},
+        {k:'service_key',l:'Servis Anahtarı (Secret Key)',p:'Hepsiburada Service Key',req:true,type:'password'},
+        {k:'environment',l:'Ortam',type:'select',opts:[['production','Canlı (Production)'],['sandbox','Test Ortamı (SIT)']]}
+      ]
+    },
+    woocommerce:{
+      btn:'WooCommerce Mağazasını Bağla & Çek',
+      guide:'WordPress → WooCommerce → Ayarlar → Gelişmiş → REST API bölümünden "Okuma" yetkili Consumer Key / Secret oluşturun.',
+      currency:'TRY',region:'GLOBAL',
+      fields:[
+        {k:'store_label',l:'Mağaza Adı (Opsiyonel)',p:'Örn. Mağazam WooCommerce',req:false},
+        {k:'store_url',l:'Mağaza Web Adresi',p:'https://magazaniz.com',req:true},
+        {k:'consumer_key',l:'Consumer Key',p:'ck_...',req:true},
+        {k:'consumer_secret',l:'Consumer Secret',p:'cs_...',req:true,type:'password'}
+      ]
+    }
+  };
+
+  function renderMpForm(){
+    if(!mpForm)return;
+    const isShopify=selectedChannel==='shopify';
+    connect.hidden=!isShopify;
+    mpForm.hidden=isShopify;
+    box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
+    if(isShopify){mpForm.replaceChildren();return;}
+    const spec=MP_FORMS[selectedChannel];
+    if(!spec)return;
+    mpForm.innerHTML=spec.fields.map(f=>{
+      if(f.type==='select'){
+        return `<label><span>${esc(f.l)}</span><select name="${esc(f.k)}">${f.opts.map(([v,lbl])=>`<option value="${esc(v)}">${esc(lbl)}</option>`).join('')}</select></label>`;
+      }
+      return `<label><span>${esc(f.l)}</span><input type="${esc(f.type||'text')}" name="${esc(f.k)}" placeholder="${esc(f.p||'')}" ${f.req?'required':''} autocomplete="off"></label>`;
+    }).join('')+`<div class="ops-account-actions"><button class="primary" type="submit" style="width:100%">${esc(spec.btn)}</button></div><div class="ops-mp-note">${esc(spec.guide)}</div>`;
+  }
+
+  function setChannelTab(ch){
+    selectedChannel=ch||'shopify';
+    renderMpForm();
+  }
+  box.querySelectorAll('[data-mp-ch]').forEach(btn=>{
+    btn.onclick=()=>setChannelTab(btn.dataset.mpCh);
+  });
 
   function text(){
     const t=w();
@@ -304,6 +423,7 @@
     login.hidden=Boolean(token);
     active.hidden=!token;
     renderEco();
+    renderMpForm();
     displayStores();
     renderInsights(loadLastAnalysis());
   }
@@ -364,7 +484,7 @@
   function displayStores(){
     const t=w();
     storeBox.replaceChildren();
-    if(!stores.length){
+    if(!stores.length&&!marketplaces.length){
       const empty=document.createElement('p');
       empty.className='muted';
       empty.textContent=t.none;
@@ -381,7 +501,7 @@
       const head=document.createElement('div');
       head.className='ops-store-head';
       const statusTxt=(t.statusLabels&&t.statusLabels[store.status])||store.status;
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span>${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span>Shopify · ${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
       card.append(head);
 
       if(store.scope){
@@ -414,6 +534,78 @@
         card.append(btns);
       }
       storeBox.append(card);
+    }
+
+    for(const mp of marketplaces){
+      const card=document.createElement('div');
+      card.className='ops-store-card';
+      const head=document.createElement('div');
+      head.className='ops-store-head';
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span>${esc(mp.channel_name||mp.channel)} · ${esc(mp.store_label||mp.store_identifier)}</span></div><span class="ops-store-pill">${esc(mp.last_orders_count||0)} ${esc(t.orders)} · ${esc(mp.last_products_count||0)} ${esc(t.products)}</span>`;
+      card.append(head);
+
+      const meta=document.createElement('div');
+      meta.style.cssText='font-size:12px;color:#6e6556';
+      meta.textContent=`${mp.credential_hint||mp.store_identifier} · ${mp.currency||'TRY'}`;
+      card.append(meta);
+      if(mp.last_error){
+        const errP=document.createElement('div');
+        errP.style.cssText='font-size:12px;color:#9e2a2b';
+        errP.textContent=mp.last_error;
+        card.append(errP);
+      }
+
+      const btns=document.createElement('div');
+      btns.className='ops-store-btns';
+      const runBtn=document.createElement('button');
+      runBtn.type='button';runBtn.className='primary';
+      runBtn.dataset.mpAnalyze=mp.id;
+      runBtn.dataset.mpLabel=`${mp.channel_name||mp.channel} · ${mp.store_label||mp.store_identifier}`;
+      runBtn.textContent='⚡ '+t.analysis;
+      const delBtn=document.createElement('button');
+      delBtn.type='button';delBtn.className='secondary';
+      delBtn.style.cssText='color:#8c2d2d;border-color:#e8c4bf';
+      delBtn.textContent='Bağlantıyı Kes';
+      delBtn.onclick=()=>disconnectMarketplace(mp.id);
+      btns.append(runBtn,delBtn);
+      card.append(btns);
+      storeBox.append(card);
+    }
+  }
+
+  async function runMarketplaceAnalysis(mpId,label){
+    if(busy||!mpId)return;
+    const t=w();
+    busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
+    try{
+      const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang()}});
+      const savedPayload={kind:'shopify',shop:label||d.shop_domain||d.data_source,data:d,at:new Date().toISOString()};
+      saveLastAnalysis(savedPayload);
+      renderConnectionAnalysisCard(d,savedPayload.shop);
+      setStatus('',false);
+      await refresh();
+      document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      return savedPayload;
+    }catch(e){
+      setStatus(e.message,true);
+      throw e;
+    }finally{
+      busy=false;loader.hidden=true;
+    }
+  }
+
+  async function disconnectMarketplace(mpId){
+    if(busy||!mpId)return;
+    busy=true;loader.hidden=false;
+    try{
+      await call(`/marketplaces/${encodeURIComponent(mpId)}`,{method:'DELETE'});
+      setStatus('Pazaryeri bağlantısı kaldırıldı.',false);
+      await refresh();
+      document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+    }catch(e){
+      setStatus(e.message,true);
+    }finally{
+      busy=false;loader.hidden=true;
     }
   }
 
@@ -532,7 +724,9 @@
     if(!root)return;
     const t=w();
     const connectedShop=(stores.find(s=>s.status==='connected')||{}).domain||'';
+    const firstMp=marketplaces[0]||null;
     const hasShopify=Boolean(connectedShop);
+    const hasLiveStore=hasShopify||Boolean(firstMp);
 
     let bodyHtml='';
     if(saved&&saved.kind==='shopify'&&saved.data){
@@ -560,12 +754,23 @@
         </div>
         <div class="ops-ins-actions">
           ${hasShopify?`<button type="button" class="primary" id="ops-ins-shopify">${esc(t.aiRunShopify)} (${esc(connectedShop)})</button>`:''}
-          <button type="button" class="${hasShopify?'secondary':'primary'}" id="ops-ins-ledger">${esc(t.aiRunLedger)}</button>
+          ${firstMp?`<button type="button" class="${hasShopify?'secondary':'primary'}" id="ops-ins-mp">⚡ ${esc(firstMp.channel_name||firstMp.channel)} Analizi (${esc(firstMp.store_label||firstMp.store_identifier)})</button>`:''}
+          <button type="button" class="${hasLiveStore?'secondary':'primary'}" id="ops-ins-ledger">${esc(t.aiRunLedger)}</button>
         </div>
       </div>
       <div id="ops-ins-status"></div>
       ${bodyHtml}
     `;
+
+    const bMp=document.getElementById('ops-ins-mp');
+    if(bMp&&firstMp){
+      bMp.onclick=async ()=>{
+        const stEl=document.getElementById('ops-ins-status');
+        if(stEl)stEl.innerHTML='<div class="ops-loading-bar"></div><p class="muted">'+esc(t.working)+'</p>';
+        try{await runMarketplaceAnalysis(firstMp.id,`${firstMp.channel_name||firstMp.channel} · ${firstMp.store_label||firstMp.store_identifier}`);}
+        catch(e){if(stEl)stEl.innerHTML=`<div class="ops-account-state err">${esc(e.message)}</div>`;}
+      };
+    }
 
     const bShop=document.getElementById('ops-ins-shopify');
     if(bShop){
@@ -591,13 +796,18 @@
     if(!token){text();return;}
     setStatus(w().loadingStatus,false);
     try{
-      const [me,shop]=await Promise.all([call('/auth/me'),call('/shopify/status')]);
+      const [me,shop,mp]=await Promise.all([
+        call('/auth/me'),
+        call('/shopify/status'),
+        call('/marketplaces/status').catch(()=>({stores:[]}))
+      ]);
       const user=me.user||{};
       currentEmail=user.email||'';
       const planKey=String(shop.plan||user.plan||'free');
       const planLabel=planKey.charAt(0).toUpperCase()+planKey.slice(1);
       summary.textContent=`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
+      marketplaces=Array.isArray(mp.stores)?mp.stores:[];
       displayStores();
       setStatus('',false);
       const cached=loadLastAnalysis();
@@ -615,8 +825,44 @@
     if(!token){setStatus(w().loginFirst,true);return;}
     await startOAuth(connect.elements.shop.value);
   };
+  if(mpForm){
+    mpForm.onsubmit=async e=>{
+      e.preventDefault();
+      if(busy)return;
+      if(!token){setStatus(w().loginFirst,true);return;}
+      const spec=MP_FORMS[selectedChannel];
+      if(!spec)return;
+      const fd=new FormData(mpForm);
+      const creds={};
+      for(const [k,v] of fd.entries()){if(k!=='store_label')creds[k]=String(v).trim();}
+      const store_label=String(fd.get('store_label')||'').trim();
+      const region=creds.region||(spec.region||'TR');
+      const currency=spec.currency||'TRY';
+      busy=true;loader.hidden=false;setStatus(`${selectedChannel.toUpperCase()} bağlantısı kuruluyor ve veriler çekiliyor…`,false);
+      try{
+        const res=await call('/marketplaces/connect',{
+          method:'POST',
+          body:{channel:selectedChannel,store_label,region,currency,credentials:creds}
+        });
+        setStatus(`✓ ${res.store?.channel_name||selectedChannel} bağlandı! (${res.record_counts?.orders||0} sipariş, ${res.record_counts?.products||0} ürün çekildi)`,false);
+        await refresh();
+        document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      }catch(err){
+        setStatus(err.message,true);
+      }finally{
+        busy=false;loader.hidden=true;
+      }
+    };
+  }
   box.querySelector('.ops-refresh').onclick=refresh;
   storeBox.onclick=async e=>{
+    const mpBtn=e.target.closest('[data-mp-analyze]');
+    if(mpBtn&&!busy){
+      mpBtn.disabled=true;
+      try{await runMarketplaceAnalysis(mpBtn.dataset.mpAnalyze,mpBtn.dataset.mpLabel);}
+      catch{}finally{mpBtn.disabled=false;}
+      return;
+    }
     const button=e.target.closest('[data-domain]');
     if(!button||busy)return;
     button.disabled=true;
@@ -627,7 +873,7 @@
   document.addEventListener('ops-auth-changed',e=>{
     token=(e.detail&&e.detail.token)||'';
     currentEmail=(e.detail&&e.detail.user&&e.detail.user.email)||'';
-    if(!token){stores=[];summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);text();}
+    if(!token){stores=[];marketplaces=[];summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);text();}
     else{text();refresh();}
   });
   document.addEventListener('ops-language-change',text);

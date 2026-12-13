@@ -637,7 +637,8 @@ class WooCommerceClient:
                 "price": p.get("price") or p.get("regular_price"),
                 "cost_per_item": None,
                 "inventory_quantity": p.get("stock_quantity") or 0,
-                "created_at": p.get("date_created_gmt") or p.get("date_created"),
+                "image_url": ((p.get("images") or [{}])[0] or {}).get("src", "") if isinstance(p.get("images"), list) else "",
+                "created_at": p.get("created_at") or p.get("date_created_gmt") or p.get("date_created"),
             }
             for p in all_products
         ]
@@ -752,7 +753,7 @@ class DataTransformer:
                     "price":         _money(p.get("price")),
                     "cost":          _optional_cost(p.get("cost_per_item")),
                     "inventory":     int(p.get("inventory_quantity", 0) or 0),
-                    "image_url":     _product_image_url(p),
+                    "image_url":     p.get("image_url") or _product_image_url(p),
                     "created_at":    p.get("created_at"),
                 })
 

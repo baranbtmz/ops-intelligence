@@ -6,10 +6,10 @@
       navProfit: 'Ürünler & Net Kâr',
       eyebrow: 'Birim Ekonomisi & Gerçek Net Kâr',
       title: 'COGS, kargo ve reklam sonrası gerçek net kârınız.',
-      sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify siparişleri ve Meta/Google/TikTok reklamlarıyla net kârı canlı görün.',
-      refreshBtn: '↻ Shopify Verisini Şimdi Çek',
-      noShopMsg: 'Canlı SKU kârlılığı ve Cohort analizi için Bağlantılar sekmesinden Shopify mağazanızı bağlayın. Şu an ön izleme / yerel veriler gösteriliyor.',
-      connectBtn: 'Shopify Mağazasını Bağla →',
+      sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify, Trendyol, Amazon, Etsy, Hepsiburada siparişleri ve reklamlarla gerçek net kârı canlı görün.',
+      refreshBtn: '↻ Canlı Verileri Şimdi Çek',
+      noShopMsg: 'Canlı SKU kârlılığı ve Cohort analizi için Bağlantılar sekmesinden Shopify, Trendyol, Amazon, Etsy veya Hepsiburada mağazanızı bağlayın.',
+      connectBtn: 'Mağaza / Pazaryeri Bağla →',
       kpiNetSales: 'Net Satışlar',
       kpiCogsFees: 'COGS + Kargo + Komisyon',
       kpiAds: 'Toplam Reklam Gideri',
@@ -169,6 +169,7 @@
     profit: null,
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
     profitTab: 'skus',
+    shopFilter: '',
     skuView: 'table',
     skuFilter: 'all',
     skuQuery: '',
@@ -212,7 +213,7 @@
     const s3 = Boolean((adsSnap?.summary?.has_live_meta) || (Array.isArray(adsSnap?.campaigns) && adsSnap.campaigns.length > 0));
     const s4 = Boolean(dg.enabled);
     const steps = [
-      { id: 's1', done: s1, title: '1. Shopify Mağazasını Bağla', desc: 'Gerçek sipariş, ürün, fotoğraf ve müşteri verilerini çekin.', page: 'connections', cta: 'Bağla →' },
+      { id: 's1', done: s1, title: '1. Mağaza veya Pazaryeri Bağla', desc: 'Shopify, Trendyol, Amazon, Etsy veya Hepsiburada siparişlerini çekin.', page: 'connections', cta: 'Bağla →' },
       { id: 's2', done: s2, title: '2. Ürün Maliyetlerini (COGS) Gir', desc: 'Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', page: 'sku-profit', sub: 'skus', cta: 'COGS Gir →' },
       { id: 's3', done: s3, title: '3. Reklam Kanalını Bağla', desc: 'Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', page: 'ads', cta: 'Reklam Bağla →' },
       { id: 's4', done: s4, title: '4. Sabah Kâr & ROAS Özeti Aç', desc: 'Her sabah E-posta, Telegram veya Slack’e özet alın.', page: 'sku-profit', sub: 'digest', cta: 'Özeti Aç →' },
@@ -497,7 +498,7 @@
         ${!p.connected ? `
           <div class="ops-cb-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fbf9f3">
             <div>
-              <strong>Shopify Mağazası Bağlı Değil</strong>
+              <strong>Mağaza veya Pazaryeri Bağlı Değil</strong>
               <p class="ops-cb-muted" style="margin:4px 0 0">${esc(l.noShopMsg)}</p>
               ${p.sync_error ? `<p style="color:#9e2a2b;font-size:12px;margin:6px 0 0">${esc(p.sync_error)}</p>` : ''}
             </div>
@@ -506,7 +507,15 @@
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} sipariş · Dün: ${fmt(y.net_profit || 0)})</span>
-            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-pr-refresh">${esc(l.refreshBtn)}</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
+                <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid #dcd3c4;border-radius:8px;font-size:12.5px;background:#fff">
+                  <option value=""${!st.shopFilter ? ' selected' : ''}>Tüm Bağlı Kanallar (${p.connected_channels.length})</option>
+                  ${p.connected_channels.map((ch) => `<option value="${esc(ch.key)}"${st.shopFilter === ch.key ? ' selected' : ''}>${esc(ch.label)}</option>`).join('')}
+                </select>
+              ` : ''}
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-pr-refresh">${esc(l.refreshBtn)}</button>
+            </div>
           </div>
         `}
 
@@ -720,6 +729,8 @@
 
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };
+    const stFilterSel = sec.querySelector('#ops-pr-store-filter');
+    if (stFilterSel) stFilterSel.onchange = async () => { st.shopFilter = stFilterSel.value || ''; await refreshProfit(false); };
 
     const saveCfgBtn = sec.querySelector('#ops-pr-save-cfg');
     if (saveCfgBtn) saveCfgBtn.onclick = async () => {
@@ -888,8 +899,9 @@
 
   async function refreshProfit(forceRefresh) {
     if (!getToken()) return renderProfit();
+    const qs = `refresh=${forceRefresh ? 1 : 0}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
     await Promise.all([
-      apiCall(`/profit/overview?refresh=${forceRefresh ? 1 : 0}`).then((d) => { st.profit = d; }).catch(() => {}),
+      apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch(() => {}),
       apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
     ]);
     hydrateOverviewAndLedgerAndCustomers();
@@ -907,8 +919,12 @@
 
   document.addEventListener('ops-auth-changed', () => {
     st.profit = null;
+    st.shopFilter = '';
     if (getToken()) refreshProfit(false);
     else renderProfit();
+  });
+  document.addEventListener('ops-stores-changed', () => {
+    if (getToken()) refreshProfit(false);
   });
   document.addEventListener('ops-language-change', () => {
     ensureProfitNavAndSection();
