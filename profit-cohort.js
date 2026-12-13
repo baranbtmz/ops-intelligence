@@ -48,6 +48,8 @@
       noConnTitle: 'Mağaza veya Pazaryeri Bağlı Değil',
       allChannelsLbl: 'Tüm Bağlı Kanallar',
       tabSkus: 'Ürünler & Maliyetler',
+      tabArbitrage: '⚖️ Kanal Kârlılık Kıyaslama',
+      tabSim: '🎯 İndirim & Başabaş Simülatörü',
       tabSettings: 'Kargo & Komisyon Ayarları',
       tabDigest: 'Sabah Özeti (Mail / Telegram / Slack)',
       working: 'İşleniyor…',
@@ -98,6 +100,8 @@
       noConnTitle: 'No Store or Marketplace Connected',
       allChannelsLbl: 'All Connected Channels',
       tabSkus: 'Products & Costs',
+      tabArbitrage: '⚖️ Channel Arbitrage',
+      tabSim: '🎯 Discount Break-Even',
       tabSettings: 'Shipping & Fee Settings',
       tabDigest: 'Morning Digest (Email / Telegram / Slack)',
       working: 'Working…',
@@ -148,6 +152,8 @@
       noConnTitle: 'Kein Shop oder Marktplatz verbunden',
       allChannelsLbl: 'Alle verbundenen Kanäle',
       tabSkus: 'Produkte & Kosten',
+      tabArbitrage: '⚖️ Kanal-Arbitrage',
+      tabSim: '🎯 Rabatt-Simulator',
       tabSettings: 'Versand & Gebühren',
       tabDigest: 'Morgenbericht (E-Mail / Telegram / Slack)',
       working: 'Wird verarbeitet…',
@@ -479,6 +485,164 @@
     }
   }
 
+  function renderArbitrageTab(p, fmt) {
+    const chBreak = Array.isArray(p.channel_breakdown) ? p.channel_breakdown : [];
+    const arb = Array.isArray(p.channel_arbitrage) ? p.channel_arbitrage : [];
+    const chLabels = { shopify: 'Shopify', trendyol: 'Trendyol', amazon: 'Amazon', etsy: 'Etsy', hepsiburada: 'Hepsiburada', woocommerce: 'WooCommerce' };
+    const chLabel = (c) => chLabels[String(c || '').toLowerCase()] || String(c || '').toUpperCase();
+
+    return `
+      <div class="ops-cb-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3 style="margin:0">⚖️ Kanal Bazlı Gerçek Net Kâr &amp; Marj Kıyaslaması</h3>
+            <p class="ops-cb-muted" style="margin:4px 0 0">Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar net kâr kaldığını kıyaslayın.</p>
+          </div>
+          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-pr-tab="settings">Komisyon &amp; Kargo Profillerini Düzenle →</button>
+        </div>
+        ${chBreak.length ? `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
+            ${chBreak.map((c, idx) => `
+              <div style="border:1px solid ${idx === 0 ? '#b7dfba' : '#e4ddd2'};background:${idx === 0 ? '#f6fbf6' : '#fcfbf8'};border-radius:14px;padding:14px;display:grid;gap:8px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <strong style="font-size:15px">${esc(chLabel(c.channel))}</strong>
+                  <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">%${Number(c.net_margin_pct || 0).toFixed(1)} Net Marj</span>
+                </div>
+                <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(c.net_profit)}</div>
+                <div style="font-size:12px;color:#6f685d;display:grid;gap:3px;border-top:1px dashed #e2dac9;padding-top:8px">
+                  <div>Brüt Ciro: <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} sipariş)</div>
+                  <div>COGS + Kargo: <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
+                  <div>Komisyon + Stopaj: <b>${fmt(c.total_fees)}</b></div>
+                  <div>İade Oranı: <b style="color:${Number(c.return_rate_pct) >= 10 ? '#9e2a2b' : 'inherit'}">%${Number(c.return_rate_pct || 0).toFixed(1)}</b></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<p class="ops-cb-muted" style="margin:12px 0 0">En az bir mağaza veya pazaryeri siparişi çekildiğinde kanal bazlı net kâr kırılımı otomatik oluşur.</p>'}
+      </div>
+
+      <div class="ops-cb-card">
+        <h3 style="margin:0">🎯 Aynı Ürün (SKU) Hangi Kanalda Daha Çok Kazandırıyor?</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 0">Aynı ürünün Shopify, Trendyol, Amazon ve Etsy komisyon/kargo yükleri sonrası net kâr karşılaştırması ve fiyat artışı önerisi.</p>
+        ${arb.length ? `
+          <div style="display:grid;gap:12px;margin-top:14px">
+            ${arb.map((a) => `
+              <div style="border:1px solid #e4ddd2;border-radius:14px;padding:14px;background:#fff;display:grid;gap:10px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                  <div style="display:flex;align-items:center;gap:10px">
+                    ${thumbHtml(a.image_url, a.title, 48)}
+                    <div>
+                      <strong style="font-size:14px">${esc(a.title)}</strong>
+                      <div style="font-size:11.5px;color:#786f60">SKU: ${esc(a.sku)} · En kârlı kanal: <b style="color:#1b5e20">${esc(chLabel(a.best_channel))}</b></div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                    <span class="ops-at-badge ${a.mode === 'live_multi' ? 'live' : 'manual'}">${a.mode === 'live_multi' ? 'Canlı Çoklu Kanal' : 'Çapraz Kanal Simülasyonu'}</span>
+                    <span class="ops-at-badge" style="background:#fef7e2;color:#9c7417">+${Number(a.margin_gap_pct || 0).toFixed(1)} puan fark</span>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
+                  ${(a.channels || []).map((ch) => `
+                    <div style="border:1px solid ${ch.channel === a.best_channel ? '#b7dfba' : '#eee7da'};background:${ch.channel === a.best_channel ? '#f6fbf6' : '#fcfbf8'};border-radius:10px;padding:9px 11px">
+                      <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700">
+                        <span>${esc(chLabel(ch.channel))}</span>
+                        <span>${ch.simulated ? '(Tahmini)' : `${ch.units_sold} ad.`}</span>
+                      </div>
+                      <div style="font-size:16px;font-weight:800;margin:3px 0;color:${Number(ch.net_margin_pct) >= 15 ? '#1b5e20' : '#9e2a2b'}">%${Number(ch.net_margin_pct || 0).toFixed(1)}</div>
+                      <div style="font-size:11px;color:#6f685d">Birim Kâr: <b>${fmt(ch.unit_profit)}</b></div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div style="font-size:12.5px;background:#fbf6e9;border:1px solid #eadbc0;border-radius:9px;padding:8px 11px;color:#5a4623">
+                  <b>AI Fiyat &amp; Kanal Önerisi:</b> ${esc(a.advice)}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<p class="ops-cb-muted" style="margin:12px 0 0">Ürünleriniz senkronize edildiğinde çapraz kanal kârlılık kıyaslaması burada listelenir.</p>'}
+      </div>
+    `;
+  }
+
+  function renderChannelProfilesCard(p) {
+    const profs = p.channel_profiles || {};
+    const channels = [
+      ['shopify', 'Shopify'],
+      ['trendyol', 'Trendyol'],
+      ['amazon', 'Amazon'],
+      ['etsy', 'Etsy'],
+      ['hepsiburada', 'Hepsiburada'],
+      ['woocommerce', 'WooCommerce'],
+    ];
+    return `
+      <div class="ops-cb-card" style="margin-top:14px">
+        <h3 style="margin:0">Pazaryeri Komisyon, Stopaj &amp; Kargo Barem Profilleri</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 12px">Trendyol/Hepsiburada %1 e-ticaret stopajı, kategori komisyonu ve kargo baremini her kanal için özelleştirin; tüm arbitraj ve net kârlar anında güncellensin.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px">
+          ${channels.map(([ch, label]) => {
+            const c = profs[ch] || { commission_pct: 15, withholding_pct: 0, fixed_fee: 0, shipping_per_order: 0 };
+            return `
+              <div style="border:1px solid #e4ddd2;border-radius:12px;padding:13px;background:#fcfbf8">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <strong>${esc(label)}</strong>
+                  ${c.customized ? '<span class="ops-at-badge live">Özel Profil</span>' : '<span class="ops-at-badge manual">Standart</span>'}
+                </div>
+                <div class="ops-cb-grid2" style="gap:8px">
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Komisyon %</label><input type="number" min="0" max="50" step="0.5" data-ch-in="${esc(ch)}" data-f="commission_pct" value="${Number(c.commission_pct || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Stopaj %</label><input type="number" min="0" max="15" step="0.1" data-ch-in="${esc(ch)}" data-f="withholding_pct" value="${Number(c.withholding_pct || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Sabit Ücret</label><input type="number" min="0" step="0.5" data-ch-in="${esc(ch)}" data-f="fixed_fee" value="${Number(c.fixed_fee || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Ort. Kargo</label><input type="number" min="0" step="1" data-ch-in="${esc(ch)}" data-f="shipping_per_order" value="${Number(c.shipping_per_order || 0)}"></div>
+                </div>
+                <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="margin-top:9px;width:100%" data-save-ch-prof="${esc(ch)}">${esc(label)} Profilini Kaydet</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSimulatorTab(p, skus, fmt) {
+    const first = skus[0] || { price: 500, unit_cost: 175 };
+    const profs = p.channel_profiles || {};
+    return `
+      <div class="ops-cb-card">
+        <h3 style="margin:0">🎯 Kampanya, İndirim &amp; Komisyon Başabaş Simülatörü</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 14px">"Pazaryeri mega indirimine girersem, %15-%25 indirim yaparsam elimde kaç kâr kalır ve başabaş ROAS kaç olur?" sorusunu anında simüle edin.</p>
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-field">
+            <label>Üründen Doldur (Opsiyonel)</label>
+            <select id="ops-sim-sku">
+              <option value="">-- Özel Değer Gir --</option>
+              ${skus.slice(0, 40).map((s, idx) => `<option value="${idx}">${esc(s.title)} (${fmt(s.price)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="ops-cb-field">
+            <label>Kanal Komisyon Profili Seç</label>
+            <select id="ops-sim-channel">
+              <option value="custom">Mevcut Değerler</option>
+              ${['shopify', 'trendyol', 'amazon', 'etsy', 'hepsiburada'].map((ch) => {
+                const pr = profs[ch] || {};
+                return `<option value="${esc(ch)}">${esc(ch.toUpperCase())} (Kom. %${Number(pr.commission_pct || 0)} · Kargo ${Number(pr.shipping_per_order || 0)})</option>`;
+              }).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="ops-cb-grid2">
+          <div class="ops-cb-field"><label>Normal Satış Fiyatı</label><input id="ops-sim-price" type="number" min="1" step="1" value="${Number(first.price || 500)}"></div>
+          <div class="ops-cb-field"><label>Ürün Maliyeti (COGS)</label><input id="ops-sim-cogs" type="number" min="0" step="1" value="${Number(first.unit_cost || 175)}"></div>
+          <div class="ops-cb-field"><label>Komisyon + Stopaj Toplam (%)</label><input id="ops-sim-comm" type="number" min="0" max="60" step="0.5" value="22"></div>
+          <div class="ops-cb-field"><label>Kargo + Sabit Kesinti</label><input id="ops-sim-ship" type="number" min="0" step="1" value="85"></div>
+        </div>
+        <div class="ops-cb-field">
+          <label>Kampanya İndirimi: <b id="ops-sim-disc-val">%15</b></label>
+          <input id="ops-sim-disc" type="range" min="0" max="50" step="1" value="15" style="width:100%;accent-color:#c9963a">
+        </div>
+        <div id="ops-sim-out" class="ops-at-kpis" style="margin-top:12px"></div>
+      </div>
+    `;
+  }
+
   function renderProfit() {
     const sec = document.getElementById('sku-profit');
     if (!sec) return;
@@ -536,6 +700,12 @@
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:#fbf6e9;border:1px solid #e5d3ad;color:#6d572e;margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
         ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ ${Number(p.critical_stock_skus)} SKU stock &lt; 14d</div>` : ''}
+        ${Number(p.total_return_bleed || 0) > 0 || (Array.isArray(p.return_bleed_skus) && p.return_bleed_skus.length > 0) ? `
+          <div class="ops-cb-msg err" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>🚨 <b>İade &amp; Kargo Zararı Radarı:</b> ${(p.return_bleed_skus || []).length} üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: <b>${fmt(p.total_return_bleed || 0)}</b>).</span>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-sku-flt="bleed" style="background:#fff">Zararlı SKU'ları Gör →</button>
+          </div>
+        ` : ''}
 
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${fmt(pnl.net_sales || 0)}</strong></div>
@@ -546,11 +716,13 @@
 
         <div class="ops-cb-subtabs" style="margin:4px 0 0">
           <button type="button" class="ops-cb-subtab${st.profitTab === 'skus' ? ' active' : ''}" data-pr-tab="skus">${esc(l.tabSkus)} (${skus.length})</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'arbitrage' ? ' active' : ''}" data-pr-tab="arbitrage">${esc(l.tabArbitrage)}</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'simulator' ? ' active' : ''}" data-pr-tab="simulator">${esc(l.tabSim)}</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'settings' ? ' active' : ''}" data-pr-tab="settings">${esc(l.tabSettings)}</button>
           <button type="button" class="ops-cb-subtab${st.profitTab === 'digest' ? ' active' : ''}" data-pr-tab="digest">${esc(l.tabDigest)}</button>
         </div>
 
-        ${st.profitTab === 'settings' ? `
+        ${st.profitTab === 'arbitrage' ? renderArbitrageTab(p, fmt) : st.profitTab === 'simulator' ? renderSimulatorTab(p, skus, fmt) : st.profitTab === 'settings' ? `
           <div class="ops-cb-card">
             <h3>${esc(l.cfgTitle)}</h3>
             <div class="ops-cb-grid2" style="margin-top:10px">
@@ -569,6 +741,7 @@
             </div>
             <button type="button" class="ops-cb-btn" id="ops-pr-save-cfg">${esc(l.saveCfgBtn)}</button>
           </div>
+          ${renderChannelProfilesCard(p)}
         ` : st.profitTab === 'digest' ? `
           <div class="ops-cb-card">
             <h3>${esc(l.digestTitle)}</h3>
@@ -625,6 +798,7 @@
                 <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">Tümü (${skus.length})</button>
                 <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">Maliyeti Tahmini (${skus.filter((x) => x.cost_source === 'estimated').length})</button>
                 <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">Düşük Marj / Zarar (${skus.filter((x) => x.status !== 'profitable').length})</button>
+                <button type="button" class="${st.skuFilter === 'bleed' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="bleed">🚨 İade &amp; Zarar (${skus.filter((x) => Number(x.refunded_units || 0) > 0 || x.status === 'losing').length})</button>
                 <button type="button" class="${st.skuFilter === 'reorder' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="reorder">Stok Kritik (${skus.filter((x) => x.reorder_status === 'critical' || x.reorder_status === 'out_of_stock').length})</button>
               </div>
               <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" placeholder="Ürün adı veya SKU ara…" style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
@@ -634,6 +808,7 @@
               const filteredSkus = skus.filter((s) => {
                 if (st.skuFilter === 'estimated' && s.cost_source !== 'estimated') return false;
                 if (st.skuFilter === 'risk' && s.status === 'profitable') return false;
+                if (st.skuFilter === 'bleed' && !(Number(s.refunded_units || 0) > 0 || s.status === 'losing')) return false;
                 if (st.skuFilter === 'reorder' && s.reorder_status !== 'critical' && s.reorder_status !== 'out_of_stock') return false;
                 if (q && !`${s.title} ${s.sku} ${s.category || ''}`.toLowerCase().includes(q)) return false;
                 return true;
@@ -655,7 +830,7 @@
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
                             <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
-                            <div style="margin-top:4px">${stockBadge(s)}</div>
+                            <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">İade %${Number(s.return_rate_pct || 0)} · Kargo Kayıp ${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
                           </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#fff;border:1px solid #eee7da;border-radius:10px;padding:10px">
@@ -688,7 +863,7 @@
                               ${thumbHtml(s.image_url, s.title, 46)}
                               <div>
                                 <strong>${esc(s.title)}</strong>
-                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
+                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:#9e2a2b;font-weight:700">İade: %${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
                               </div>
                             </div>
                           </td>
@@ -769,6 +944,92 @@
         renderProfit();
       }
     };
+
+    sec.querySelectorAll('[data-save-ch-prof]').forEach((btn) => {
+      btn.onclick = async () => {
+        const ch = btn.getAttribute('data-save-ch-prof');
+        const readVal = (f) => Number(sec.querySelector(`[data-ch-in="${CSS.escape(ch)}"][data-f="${f}"]`)?.value || 0);
+        btn.disabled = true; btn.textContent = l.working;
+        try {
+          const res = await apiCall('/profit/channel-profile', {
+            channel: ch,
+            commission_pct: readVal('commission_pct'),
+            withholding_pct: readVal('withholding_pct'),
+            fixed_fee: readVal('fixed_fee'),
+            shipping_per_order: readVal('shipping_per_order'),
+          });
+          st.profit = res;
+          st.msg = { text: `${ch.toUpperCase()} komisyon, stopaj ve kargo profili kaydedildi; tüm kanallar yeniden hesaplandı.`, ok: true };
+          hydrateOverviewAndLedgerAndCustomers();
+          renderProfit();
+        } catch (err) {
+          st.msg = { text: err.message, ok: false };
+          renderProfit();
+        }
+      };
+    });
+
+    const simOut = sec.querySelector('#ops-sim-out');
+    if (simOut) {
+      const simSku = sec.querySelector('#ops-sim-sku');
+      const simCh = sec.querySelector('#ops-sim-channel');
+      const simPrice = sec.querySelector('#ops-sim-price');
+      const simCogs = sec.querySelector('#ops-sim-cogs');
+      const simComm = sec.querySelector('#ops-sim-comm');
+      const simShip = sec.querySelector('#ops-sim-ship');
+      const simDisc = sec.querySelector('#ops-sim-disc');
+      const simDiscLbl = sec.querySelector('#ops-sim-disc-val');
+
+      const updateSim = () => {
+        const price = Math.max(1, Number(simPrice.value || 0));
+        const cogs = Math.max(0, Number(simCogs.value || 0));
+        const commPct = Math.max(0, Math.min(80, Number(simComm.value || 0))) / 100;
+        const shipFixed = Math.max(0, Number(simShip.value || 0));
+        const discPct = Math.max(0, Math.min(90, Number(simDisc.value || 0)));
+        if (simDiscLbl) simDiscLbl.textContent = `%${discPct}`;
+
+        const effPrice = price * (1 - discPct / 100);
+        const fees = effPrice * commPct + shipFixed;
+        const netUnit = effPrice - cogs - fees;
+        const marginPct = effPrice > 0 ? (netUnit / effPrice) * 100 : 0;
+
+        // Break-even min price where P*(1-comm) = cogs + shipFixed -> P_be = (cogs + shipFixed)/(1 - commPct)
+        const keep = Math.max(0.1, 1 - commPct);
+        const bePrice = (cogs + shipFixed) / keep;
+        const maxDiscPct = Math.max(0, ((price - bePrice) / price) * 100);
+        const minBeRoas = netUnit > 0 ? effPrice / netUnit : 0;
+
+        simOut.innerHTML = `
+          <div class="ops-at-kpi"><span>İndirimli Satış Fiyatı</span><strong>${fmt(effPrice)}</strong></div>
+          <div class="ops-at-kpi"><span>Birim Net Kâr &amp; Marj</span><strong style="color:${netUnit >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>Başabaş Maks. İndirim</span><strong style="color:#9a702a">%${maxDiscPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>Min. Başabaş ROAS</span><strong>${netUnit > 0 ? `${minBeRoas.toFixed(2)}×` : 'Zarar Ediyor'}</strong></div>
+        `;
+      };
+
+      if (simSku) {
+        simSku.onchange = () => {
+          const item = skus[Number(simSku.value)];
+          if (item) {
+            simPrice.value = Number(item.price || 0);
+            simCogs.value = Number(item.unit_cost || 0);
+            updateSim();
+          }
+        };
+      }
+      if (simCh) {
+        simCh.onchange = () => {
+          const pr = (p.channel_profiles || {})[simCh.value];
+          if (pr) {
+            simComm.value = (Number(pr.commission_pct || 0) + Number(pr.withholding_pct || 0)).toFixed(1);
+            simShip.value = (Number(pr.shipping_per_order || 0) + Number(pr.fixed_fee || 0)).toFixed(1);
+            updateSim();
+          }
+        };
+      }
+      [simPrice, simCogs, simComm, simShip, simDisc].forEach((inp) => inp && inp.addEventListener('input', updateSim));
+      updateSim();
+    }
 
     sec.querySelectorAll('[data-save-sku]').forEach((b) => {
       b.onclick = async () => {

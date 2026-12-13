@@ -21,6 +21,15 @@ DEFAULT_PROFIT_CONFIG = {
     "currency": "USD",
 }
 
+DEFAULT_CHANNEL_FEE_PROFILES: Dict[str, Dict[str, float]] = {
+    "shopify":     {"commission_pct": 2.9,  "withholding_pct": 0.0, "fixed_fee": 0.30, "shipping_per_order": 0.0},
+    "trendyol":    {"commission_pct": 21.0, "withholding_pct": 1.0, "fixed_fee": 8.50, "shipping_per_order": 85.0},
+    "hepsiburada": {"commission_pct": 18.0, "withholding_pct": 1.0, "fixed_fee": 6.00, "shipping_per_order": 85.0},
+    "amazon":      {"commission_pct": 15.0, "withholding_pct": 0.0, "fixed_fee": 0.00, "shipping_per_order": 4.50},
+    "etsy":        {"commission_pct": 9.5,  "withholding_pct": 0.0, "fixed_fee": 0.45, "shipping_per_order": 0.0},
+    "woocommerce": {"commission_pct": 2.9,  "withholding_pct": 0.0, "fixed_fee": 0.30, "shipping_per_order": 0.0},
+}
+
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
     try:
@@ -30,12 +39,14 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def extract_store_profit_defaults(sku_configs: List[Dict[str, Any]]) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+def extract_store_profit_defaults(
+    sku_configs: List[Dict[str, Any]],
+) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
     defaults = dict(DEFAULT_PROFIT_CONFIG)
     sku_map: Dict[str, Dict[str, Any]] = {}
     for row in sku_configs or []:
         key = str(row.get("sku_key") or "").strip()
-        if not key:
+        if not key or key.startswith("__CH_PROFILE__") or key.startswith("__TEAM__"):
             continue
         if key == "__STORE_DEFAULTS__":
             defaults["default_cogs_pct"] = max(0.0, min(100.0, _safe_float(row.get("default_cogs_pct"), 35.0)))
@@ -53,6 +64,42 @@ def extract_store_profit_defaults(sku_configs: List[Dict[str, Any]]) -> tuple[Di
     return defaults, sku_map
 
 
+def extract_channel_fee_profiles(
+    sku_configs: List[Dict[str, Any]],
+    defaults: Dict[str, Any],
+) -> Dict[str, Dict[str, Any]]:
+    profiles: Dict[str, Dict[str, Any]] = {}
+    for ch, base in DEFAULT_CHANNEL_FEE_PROFILES.items():
+        if ch in ("shopify", "woocommerce"):
+            profiles[ch] = {
+                "channel": ch,
+                "commission_pct": defaults["gateway_fee_pct"],
+                "withholding_pct": 0.0,
+                "fixed_fee": defaults["gateway_fee_fixed"],
+                "shipping_per_order": defaults["shipping_per_order"],
+                "customized": False,
+            }
+        else:
+            profiles[ch] = {"channel": ch, **base, "customized": False}
+
+    for row in sku_configs or []:
+        key = str(row.get("sku_key") or "").strip()
+        if not key.startswith("__CH_PROFILE__"):
+            continue
+        ch = key[len("__CH_PROFILE__"):].strip().lower()
+        if ch not in profiles:
+            continue
+        profiles[ch] = {
+            "channel": ch,
+            "commission_pct": max(0.0, min(50.0, _safe_float(row.get("gateway_fee_pct"), profiles[ch]["commission_pct"]))),
+            "withholding_pct": max(0.0, min(15.0, _safe_float(row.get("default_cogs_pct"), profiles[ch]["withholding_pct"]))),
+            "fixed_fee": max(0.0, _safe_float(row.get("gateway_fee_fixed"), profiles[ch]["fixed_fee"])),
+            "shipping_per_order": max(0.0, _safe_float(row.get("shipping_per_order"), profiles[ch]["shipping_per_order"])),
+            "customized": True,
+        }
+    return profiles
+
+
 def compute_live_profit_and_cohorts(
     orders_df: Optional[pd.DataFrame],
     products_df: Optional[pd.DataFrame],
@@ -61,10 +108,9 @@ def compute_live_profit_and_cohorts(
     shop_domain: str = "",
 ) -> Dict[str, Any]:
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
+    channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
     default_cogs_ratio = defaults["default_cogs_pct"] / 100.0
     ship_default = defaults["shipping_per_order"]
-    gw_pct = defaults["gateway_fee_pct"] / 100.0
-    gw_fixed = defaults["gateway_fee_fixed"]
     currency = defaults["currency"]
 
     # Build catalog cost / inventory / price / photo map from Shopify products_df
@@ -114,8 +160,24 @@ def compute_live_profit_and_cohorts(
     y_orders = 0
 
     sku_stats: Dict[str, Dict[str, Any]] = {}
+    channel_stats: Dict[str, Dict[str, Any]] = {}
+    sku_channel_stats: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    return_bleed_by_sku: Dict[str, Dict[str, Any]] = {}
     customer_orders: Dict[str, List[Dict[str, Any]]] = {}
     transactions: List[Dict[str, Any]] = []
+
+    def _channel_bucket(ch_key: str) -> Dict[str, Any]:
+        return channel_stats.setdefault(ch_key, {
+            "channel": ch_key,
+            "orders": 0,
+            "refunded_orders": 0,
+            "gross_revenue": 0.0,
+            "refunded_amount": 0.0,
+            "total_cogs": 0.0,
+            "total_shipping": 0.0,
+            "total_fees": 0.0,
+            "total_withholding": 0.0,
+        })
 
     def _resolve_unit_cost(sku_key: str, unit_price: float) -> tuple[float, str]:
         if sku_key in manual_sku_costs:
@@ -138,6 +200,14 @@ def compute_live_profit_and_cohorts(
             fin_st = str(o.get("financial_status") or "").lower()
             ful_st = str(o.get("fulfillment_status") or "").lower()
             order_total = max(0.0, _safe_float(o.get("total_price"), 0.0))
+            o_ch = str(o.get("channel") or "shopify").strip().lower() or "shopify"
+            ch_prof = channel_profiles.get(o_ch) or {
+                "commission_pct": defaults["gateway_fee_pct"],
+                "withholding_pct": 0.0,
+                "fixed_fee": defaults["gateway_fee_fixed"],
+                "shipping_per_order": ship_default,
+            }
+            ch_bucket = _channel_bucket(o_ch)
             created_raw = o.get("created_at")
             if hasattr(created_raw, "to_pydatetime") and not pd.isna(created_raw):
                 order_dt = created_raw.to_pydatetime()
@@ -150,33 +220,66 @@ def compute_live_profit_and_cohorts(
             order_date_str = order_dt.strftime("%d.%m.%Y")
             is_yesterday = order_dt.date() == yesterday_utc
 
-            is_refunded = fin_st in ("refunded", "voided") or ful_st == "cancelled"
+            explicit_ship = _safe_float(o.get("shipping_cost"), 0.0)
+            order_ship_base = explicit_ship if explicit_ship > 0 else (_safe_float(ch_prof.get("shipping_per_order"), 0.0) or ship_default)
+            line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
+
+            is_refunded = fin_st in ("refunded", "voided") or ful_st in ("cancelled", "returned")
             if is_refunded:
                 refunded_amt += order_total
                 refunded_orders_count += 1
+                ch_bucket["refunded_orders"] += 1
+                ch_bucket["refunded_amount"] += order_total
+                wasted_ship = round(order_ship_base * 2.0, 2) if order_ship_base > 0 else 0.0
+                if line_items:
+                    per_item_ship = wasted_ship / max(1, len(line_items))
+                    for it in line_items:
+                        qty = max(1, int(_safe_float(it.get("quantity"), 1)))
+                        s_raw = str(it.get("sku") or "").strip()
+                        v_raw = str(it.get("variant_id") or "").strip()
+                        title = str(it.get("title") or o.get("product_title") or "Product").strip()
+                        s_key = (s_raw or (f"var_{v_raw}" if v_raw else title))[:120]
+                        u_price = max(0.0, _safe_float(it.get("price"), 0.0))
+                        rb = return_bleed_by_sku.setdefault(s_key, {"refunded_units": 0, "refunded_amount": 0.0, "wasted_shipping": 0.0, "title": title[:140], "sku": s_raw or "-"})
+                        rb["refunded_units"] += qty
+                        rb["refunded_amount"] += (u_price * qty) or (order_total / max(1, len(line_items)))
+                        rb["wasted_shipping"] += per_item_ship
+                else:
+                    title = str(o.get("product_title") or "Genel Sipariş").strip()
+                    rb = return_bleed_by_sku.setdefault(title[:120], {"refunded_units": 0, "refunded_amount": 0.0, "wasted_shipping": 0.0, "title": title[:140], "sku": "-"})
+                    rb["refunded_units"] += 1
+                    rb["refunded_amount"] += order_total
+                    rb["wasted_shipping"] += wasted_ship
                 if is_yesterday:
                     y_refunds += order_total
                 if len(transactions) < 35:
                     transactions.append({
-                        "description": f"İade / İptal · #{o.get('order_number') or o.get('order_id')}",
+                        "description": f"İade / İptal ({o_ch.title()}) · #{o.get('order_number') or o.get('order_id')}",
                         "type": "expense",
                         "amount": round(order_total, 2),
                         "currency": currency,
                         "date": order_date_str,
-                        "source": "shopify",
+                        "source": o_ch,
                     })
                 continue
 
             active_orders_count += 1
             gross_rev += order_total
-            order_ship = _safe_float(o.get("shipping_cost"), 0.0)
-            if order_ship <= 0:
-                order_ship = ship_default
-            order_gw = round((order_total * gw_pct) + (gw_fixed if order_total > 0 else 0.0), 2)
+            order_ship = order_ship_base
+            comm_rate = _safe_float(ch_prof.get("commission_pct"), defaults["gateway_fee_pct"]) / 100.0
+            withhold_rate = _safe_float(ch_prof.get("withholding_pct"), 0.0) / 100.0
+            fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total > 0 else 0.0
+            order_withholding = round(order_total * withhold_rate, 2)
+            order_gw = round((order_total * comm_rate) + fixed_f + order_withholding, 2)
             total_shipping += order_ship
             total_gateway += order_gw
 
-            line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
+            ch_bucket["orders"] += 1
+            ch_bucket["gross_revenue"] += order_total
+            ch_bucket["total_shipping"] += order_ship
+            ch_bucket["total_fees"] += order_gw
+            ch_bucket["total_withholding"] += order_withholding
+
             order_cogs = 0.0
             if line_items:
                 item_grosses = []
@@ -222,10 +325,29 @@ def compute_live_profit_and_cohorts(
                     rec["total_cogs"] += l_cogs
                     rec["shipping_alloc"] += l_ship
                     rec["gateway_alloc"] += l_gw
+
+                    arb_key = (s_raw or title).strip().lower()[:120]
+                    arb_ch = sku_channel_stats.setdefault(arb_key, {}).setdefault(o_ch, {
+                        "sku_key": s_key,
+                        "sku": s_raw or (cat_match.get("sku") or "-"),
+                        "title": (cat_match.get("title") or title)[:140],
+                        "image_url": cat_match.get("image_url") or "",
+                        "channel": o_ch,
+                        "units_sold": 0,
+                        "gross_revenue": 0.0,
+                        "total_cogs": 0.0,
+                        "total_fees": 0.0,
+                        "unit_cost": round(unit_cost, 2),
+                    })
+                    arb_ch["units_sold"] += qty
+                    arb_ch["gross_revenue"] += l_gross
+                    arb_ch["total_cogs"] += l_cogs
+                    arb_ch["total_fees"] += (l_ship + l_gw)
             else:
                 order_cogs = round(order_total * default_cogs_ratio, 2)
 
             total_cogs += order_cogs
+            ch_bucket["total_cogs"] += order_cogs
             if is_yesterday:
                 y_orders += 1
                 y_gross += order_total
@@ -235,14 +357,14 @@ def compute_live_profit_and_cohorts(
 
             if len(transactions) < 35:
                 prod_lbl = str(o.get("product_title") or o.get("product_titles") or "").strip()
-                desc = f"Shopify Sipariş #{o.get('order_number') or o.get('order_id')}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
+                desc = f"{o_ch.title()} Sipariş #{o.get('order_number') or o.get('order_id')}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
                 transactions.append({
                     "description": desc,
                     "type": "income",
                     "amount": round(order_total, 2),
                     "currency": currency,
                     "date": order_date_str,
-                    "source": "shopify",
+                    "source": o_ch,
                 })
 
             raw_email = str(o.get("customer_email") or "").strip().lower()
@@ -289,6 +411,8 @@ def compute_live_profit_and_cohorts(
             })
 
     sku_list: List[Dict[str, Any]] = []
+    return_bleed_skus: List[Dict[str, Any]] = []
+    total_return_bleed = 0.0
     for rec in sku_stats.values():
         g_rev = round(rec["gross_revenue"], 2)
         c_tot = round(rec["total_cogs"], 2)
@@ -302,6 +426,15 @@ def compute_live_profit_and_cohorts(
         unit_profit = round(rec["price"] - rec["unit_cost"], 2)
         units_sold = int(rec["units_sold"] or 0)
         inv_qty = int(rec["inventory"] or 0)
+
+        rb_info = return_bleed_by_sku.get(rec["sku_key"]) or return_bleed_by_sku.get(rec["title"], {})
+        ref_units = int(rb_info.get("refunded_units") or 0)
+        ref_amt = round(_safe_float(rb_info.get("refunded_amount"), 0.0), 2)
+        wasted_ship = round(_safe_float(rb_info.get("wasted_shipping"), 0.0), 2)
+        ret_rate = round((ref_units / max(1, units_sold + ref_units)) * 100.0, 1) if ref_units > 0 else 0.0
+        net_after_bleed = round(net_p - wasted_ship, 2)
+        total_return_bleed += wasted_ship
+
         daily_vel = round(units_sold / sales_window_days, 2) if units_sold > 0 else 0.0
         days_left = round(inv_qty / daily_vel, 1) if daily_vel > 0 else None
         if inv_qty <= 0:
@@ -313,7 +446,7 @@ def compute_live_profit_and_cohorts(
         else:
             reorder_st = "healthy"
         suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty)) if daily_vel > 0 else (15 if inv_qty <= 0 else 0)
-        sku_list.append({
+        sku_entry = {
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
             "title": rec["title"],
@@ -326,6 +459,11 @@ def compute_live_profit_and_cohorts(
             "cost_source": rec["cost_source"],
             "inventory": inv_qty,
             "units_sold": units_sold,
+            "refunded_units": ref_units,
+            "refunded_amount": ref_amt,
+            "wasted_shipping": wasted_ship,
+            "return_rate_pct": ret_rate,
+            "net_after_bleed": net_after_bleed,
             "daily_velocity": daily_vel,
             "days_of_stock_left": days_left,
             "reorder_status": reorder_st,
@@ -337,8 +475,149 @@ def compute_live_profit_and_cohorts(
             "net_profit": net_p,
             "net_margin_pct": margin_pct,
             "status": status,
-        })
+        }
+        sku_list.append(sku_entry)
+        if ref_units > 0 or status == "losing":
+            return_bleed_skus.append(sku_entry)
     sku_list.sort(key=lambda x: (x["gross_revenue"], x["units_sold"], x["price"]), reverse=True)
+    return_bleed_skus.sort(key=lambda x: (x["return_rate_pct"], x["wasted_shipping"], -x["net_profit"]), reverse=True)
+
+    # Channel breakdown summary
+    channel_breakdown: List[Dict[str, Any]] = []
+    for ch_key, cb in channel_stats.items():
+        cg = round(cb["gross_revenue"], 2)
+        cc = round(cb["total_cogs"], 2)
+        cs = round(cb["total_shipping"], 2)
+        cf = round(cb["total_fees"], 2)
+        cw = round(cb["total_withholding"], 2)
+        cnet = round(cg - cc - cs - cf, 2)
+        cmargin = round((cnet / cg) * 100.0, 1) if cg > 0 else 0.0
+        tot_ord_cnt = cb["orders"] + cb["refunded_orders"]
+        ret_rate_ch = round((cb["refunded_orders"] / max(1, tot_ord_cnt)) * 100.0, 1) if cb["refunded_orders"] > 0 else 0.0
+        channel_breakdown.append({
+            "channel": ch_key,
+            "orders": cb["orders"],
+            "refunded_orders": cb["refunded_orders"],
+            "return_rate_pct": ret_rate_ch,
+            "gross_revenue": cg,
+            "refunded_amount": round(cb["refunded_amount"], 2),
+            "total_cogs": cc,
+            "total_shipping": cs,
+            "total_fees": cf,
+            "total_withholding": cw,
+            "net_profit": cnet,
+            "net_margin_pct": cmargin,
+            "avg_order_value": round(cg / max(1, cb["orders"]), 2) if cb["orders"] > 0 else 0.0,
+        })
+    channel_breakdown.sort(key=lambda x: (x["net_profit"], x["gross_revenue"]), reverse=True)
+
+    # Multi-Channel SKU Arbitrage ("Aynı SKU hangi kanalda daha kârlı?")
+    channel_arbitrage: List[Dict[str, Any]] = []
+    for _, ch_map in sku_channel_stats.items():
+        if len(ch_map) >= 2:
+            per_ch = []
+            sample = None
+            for ch_name, row in ch_map.items():
+                sample = sample or row
+                rev = round(row["gross_revenue"], 2)
+                cogs = round(row["total_cogs"], 2)
+                fees = round(row["total_fees"], 2)
+                net = round(rev - cogs - fees, 2)
+                marg = round((net / rev) * 100.0, 1) if rev > 0 else 0.0
+                units = max(1, int(row["units_sold"]))
+                per_ch.append({
+                    "channel": ch_name,
+                    "units_sold": units,
+                    "avg_price": round(rev / units, 2),
+                    "gross_revenue": rev,
+                    "net_profit": net,
+                    "unit_profit": round(net / units, 2),
+                    "net_margin_pct": marg,
+                    "simulated": False,
+                })
+            per_ch.sort(key=lambda x: x["net_margin_pct"], reverse=True)
+            best = per_ch[0]
+            worst = per_ch[-1]
+            gap = round(best["net_margin_pct"] - worst["net_margin_pct"], 1)
+            worst_prof = channel_profiles.get(worst["channel"]) or {}
+            fee_drag = (_safe_float(worst_prof.get("commission_pct"), 0.0) + _safe_float(worst_prof.get("withholding_pct"), 0.0)) / 100.0
+            keep_ratio = max(0.25, 1.0 - fee_drag)
+            needed_extra_rev = max(0.0, best["unit_profit"] - worst["unit_profit"]) / keep_ratio
+            hike_pct = round((needed_extra_rev / max(1.0, worst["avg_price"])) * 100.0, 1) if needed_extra_rev > 0 else 0.0
+            channel_arbitrage.append({
+                "sku_key": sample["sku_key"],
+                "sku": sample["sku"],
+                "title": sample["title"],
+                "image_url": sample["image_url"],
+                "mode": "live_multi",
+                "channels": per_ch,
+                "best_channel": best["channel"],
+                "worst_channel": worst["channel"],
+                "margin_gap_pct": gap,
+                "suggested_price_hike_pct": hike_pct,
+                "advice": (
+                    f"{best['channel'].title()} net marjı (%{best['net_margin_pct']}), "
+                    f"{worst['channel'].title()} marjından (%{worst['net_margin_pct']}) +{gap} puan yüksek."
+                    + (f" {worst['channel'].title()} fiyatını %{hike_pct} artırmak birim kârı eşitler." if hike_pct >= 1.0 else "")
+                ),
+            })
+
+    # If fewer than 3 live multi-channel SKUs exist, add simulated cross-channel benchmarks for top SKUs
+    if len(channel_arbitrage) < 3 and sku_list:
+        existing_keys = {a["sku_key"] for a in channel_arbitrage}
+        active_or_default_chs = [c["channel"] for c in channel_breakdown] or ["shopify"]
+        bench_chs = list(dict.fromkeys(active_or_default_chs + ["shopify", "trendyol", "amazon", "etsy"]))[:4]
+        for s in sku_list:
+            if len(channel_arbitrage) >= 5:
+                break
+            if s["sku_key"] in existing_keys or s["price"] <= 0:
+                continue
+            per_ch = []
+            for ch_name in bench_chs:
+                prof = channel_profiles.get(ch_name) or {}
+                c_pct = _safe_float(prof.get("commission_pct"), 0.0) / 100.0
+                w_pct = _safe_float(prof.get("withholding_pct"), 0.0) / 100.0
+                fix_f = _safe_float(prof.get("fixed_fee"), 0.0)
+                sh_f = _safe_float(prof.get("shipping_per_order"), 0.0)
+                est_fee = round((s["price"] * (c_pct + w_pct)) + fix_f + sh_f, 2)
+                est_net = round(s["price"] - s["unit_cost"] - est_fee, 2)
+                est_marg = round((est_net / s["price"]) * 100.0, 1)
+                per_ch.append({
+                    "channel": ch_name,
+                    "units_sold": s["units_sold"] if ch_name in active_or_default_chs else 0,
+                    "avg_price": s["price"],
+                    "gross_revenue": s["gross_revenue"] if ch_name in active_or_default_chs else s["price"],
+                    "net_profit": est_net,
+                    "unit_profit": est_net,
+                    "net_margin_pct": est_marg,
+                    "simulated": ch_name not in active_or_default_chs,
+                })
+            per_ch.sort(key=lambda x: x["net_margin_pct"], reverse=True)
+            best, worst = per_ch[0], per_ch[-1]
+            gap = round(best["net_margin_pct"] - worst["net_margin_pct"], 1)
+            worst_prof = channel_profiles.get(worst["channel"]) or {}
+            fee_drag = (_safe_float(worst_prof.get("commission_pct"), 0.0) + _safe_float(worst_prof.get("withholding_pct"), 0.0)) / 100.0
+            keep_ratio = max(0.25, 1.0 - fee_drag)
+            needed_extra = max(0.0, best["unit_profit"] - worst["unit_profit"]) / keep_ratio
+            hike_pct = round((needed_extra / max(1.0, worst["avg_price"])) * 100.0, 1) if needed_extra > 0 else 0.0
+            channel_arbitrage.append({
+                "sku_key": s["sku_key"],
+                "sku": s["sku"],
+                "title": s["title"],
+                "image_url": s["image_url"],
+                "mode": "simulated_cross",
+                "channels": per_ch,
+                "best_channel": best["channel"],
+                "worst_channel": worst["channel"],
+                "margin_gap_pct": gap,
+                "suggested_price_hike_pct": hike_pct,
+                "advice": (
+                    f"Aynı fiyatta {best['channel'].title()} (%{best['net_margin_pct']} marj) vs "
+                    f"{worst['channel'].title()} (%{worst['net_margin_pct']} marj) — {gap} puan fark."
+                    + (f" {worst['channel'].title()} fiyatını +%{hike_pct} yukarı konumlayın." if hike_pct >= 1.0 else "")
+                ),
+            })
+    channel_arbitrage.sort(key=lambda x: (0 if x["mode"] == "live_multi" else 1, -x["margin_gap_pct"]))
 
     # Customer list + LTV & Cohort Retention Matrix
     customers_list: List[Dict[str, Any]] = []
@@ -428,6 +707,11 @@ def compute_live_profit_and_cohorts(
         "currency": currency,
         "sales_window_days": sales_window_days,
         "config": defaults,
+        "channel_profiles": channel_profiles,
+        "channel_breakdown": channel_breakdown,
+        "channel_arbitrage": channel_arbitrage[:15],
+        "total_return_bleed": round(total_return_bleed, 2),
+        "return_bleed_skus": return_bleed_skus[:20],
         "pnl": {
             "orders": active_orders_count,
             "refunded_orders": refunded_orders_count,

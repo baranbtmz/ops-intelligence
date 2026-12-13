@@ -527,9 +527,9 @@
               <input id="searchInput" class="input" style="flex:1;min-width:220px;" placeholder="İsim, e-posta, Shopify veya pazaryeri ara…" />
               <select id="planFilter" class="select" style="width:170px;">
                 <option value="all">Tüm Paketler</option>
-                <option value="scale">Scale ($129)</option>
-                <option value="growth">Growth ($79)</option>
-                <option value="starter">Starter ($29)</option>
+                <option value="scale">Scale ($99)</option>
+                <option value="growth">Growth ($49)</option>
+                <option value="starter">Starter ($19)</option>
                 <option value="free">Ücretsiz</option>
               </select>
               <select id="channelFilter" class="select" style="width:185px;">
@@ -665,9 +665,9 @@
                     <option value="single">Tek Müşteri (E-posta ile)</option>
                     <option value="paid">Tüm Ücretli Aboneler</option>
                     <option value="all">Tüm Aktif Kullanıcılar (İlk 100)</option>
-                    <option value="scale">Sadece Scale Paketi ($129)</option>
-                    <option value="growth">Sadece Growth Paketi ($79)</option>
-                    <option value="starter">Sadece Starter Paketi ($29)</option>
+                    <option value="scale">Sadece Scale Paketi ($99)</option>
+                    <option value="growth">Sadece Growth Paketi ($49)</option>
+                    <option value="starter">Sadece Starter Paketi ($19)</option>
                     <option value="free">Sadece Ücretsiz Hesaplar</option>
                   </select>
                 </div>
@@ -791,9 +791,9 @@
           <label for="drawerPlanSelect">Plan Override (Anında Değiştir)</label>
           <select id="drawerPlanSelect" class="select">
             <option value="free">Ücretsiz (Free)</option>
-            <option value="starter">Starter ($29)</option>
-            <option value="growth">Growth ($79)</option>
-            <option value="scale">Scale ($129)</option>
+            <option value="starter">Starter ($19)</option>
+            <option value="growth">Growth ($49)</option>
+            <option value="scale">Scale ($99)</option>
           </select>
         </div>
         <div class="btn-row">
@@ -877,7 +877,7 @@
 
     function planBadge(plan) {
       const p = (plan || 'free').toLowerCase();
-      const map = { free: ['Ücretsiz', 'b-free'], starter: ['Starter · $29', 'b-starter'], growth: ['Growth · $79', 'b-growth'], scale: ['Scale · $129', 'b-scale'] };
+      const map = { free: ['Ücretsiz', 'b-free'], starter: ['Starter · $19', 'b-starter'], growth: ['Growth · $49', 'b-growth'], scale: ['Scale · $99', 'b-scale'] };
       const [label, cls] = map[p] || [p, 'b-free'];
       return `<span class="badge ${cls}">${esc(label)}</span>`;
     }
@@ -997,9 +997,9 @@
       const pb = s.plan_breakdown || {};
       const totalC = Math.max(1, Number(s.total_customers || custs.length || 1));
       const planRows = [
-        ['Scale ($129)', pb.scale || 0, '#171611'],
-        ['Growth ($79)', pb.growth || 0, '#d4a634'],
-        ['Starter ($29)', pb.starter || 0, '#2563eb'],
+        ['Scale ($99)', pb.scale || 0, '#171611'],
+        ['Growth ($49)', pb.growth || 0, '#d4a634'],
+        ['Starter ($19)', pb.starter || 0, '#2563eb'],
         ['Ücretsiz', pb.free || 0, '#b5b0a1']
       ];
       $('planBars').innerHTML = planRows.map(([name, cnt, col]) => `
@@ -1167,7 +1167,7 @@
           <div class="drawer-stat"><span>Stripe Aboneleri</span><strong>${esc(s.stripe_paid || 0)}</strong></div>
           <div class="drawer-stat"><span>Shopify Aboneleri</span><strong>${esc(s.shopify_paid || 0)}</strong></div>
         </div>
-        <div class="muted-sm">Scale (${pb.scale || 0} × $129) · Growth (${pb.growth || 0} × $79) · Starter (${pb.starter || 0} × $29)</div>
+        <div class="muted-sm">Scale (${pb.scale || 0} × $99) · Growth (${pb.growth || 0} × $49) · Starter (${pb.starter || 0} × $19)</div>
       `;
 
       const risky = custs.filter((c) => c.cancel_at_period_end || (c.billing_status || '').toLowerCase() === 'past_due');

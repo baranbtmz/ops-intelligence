@@ -679,6 +679,10 @@ def run_marketplace_pipeline(channel: str, store_identifier: str, creds: Dict[st
 
     orders_df = DataTransformer.orders_to_dataframe(raw_orders)
     products_df = DataTransformer.products_to_dataframe(raw_products)
+    orders_df = orders_df.copy()
+    products_df = products_df.copy()
+    orders_df["channel"] = ch
+    products_df["channel"] = ch
     metrics = MetricsEngine(orders_df, products_df).full_report()
     return {
         "channel": ch,

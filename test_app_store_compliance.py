@@ -523,9 +523,9 @@ def test_expanded_plans_and_new_workspace_ai_modes(monkeypatch):
     assert main.PLANS["starter"]["price"] == 19
     assert main.PLANS["starter"]["max_stores"] == 1
     assert main.PLANS["starter"]["max_orders"] == 1000
-    assert main.PLANS["growth"]["max_stores"] == 2
+    assert main.PLANS["growth"]["max_stores"] == 3
     assert main.PLANS["growth"]["forecast"] is True
-    assert main.PLANS["scale"]["max_stores"] == 5
+    assert main.PLANS["scale"]["max_stores"] == 10
     assert main.PLANS["scale"]["priority_support"] is True
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")

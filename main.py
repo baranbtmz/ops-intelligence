@@ -430,13 +430,69 @@ def create_token(email: str, plan: str) -> str:
 def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
     try:
         payload = jwt.decode(credentials.credentials, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
+        if payload.get("purpose") == "team_access" or payload.get("team_role"):
+            raise HTTPException(status_code=403, detail="Salt-okunur muhasebeci / ekip erişimi yalnızca görüntüleme yapabilir.")
         if not payload.get("sub") or payload.get("purpose") or "nonce" in payload:
             raise HTTPException(status_code=401, detail="Invalid account session.")
         return payload
+    except HTTPException:
+        raise
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Session expired.")
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token.")
+
+
+def create_team_access_token(owner_email: str, member_email: str, role: str, invite_code: str) -> str:
+    payload = {
+        "sub": owner_email.lower().strip(),
+        "purpose": "team_access",
+        "team_role": role,
+        "member_email": member_email.lower().strip(),
+        "invite_code": invite_code,
+        "exp": datetime.utcnow() + timedelta(days=30),
+    }
+    return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+def verify_read_or_owner_token(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
+    try:
+        payload = jwt.decode(credentials.credentials, validate_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Session expired.")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token.")
+
+    if "nonce" in payload:
+        raise HTTPException(status_code=401, detail="Invalid account session.")
+
+    if payload.get("purpose") == "team_access":
+        owner = str(payload.get("sub") or "").lower().strip()
+        member = str(payload.get("member_email") or "").lower().strip()
+        code = str(payload.get("invite_code") or "").strip()
+        if not owner or not member or not code:
+            raise HTTPException(status_code=401, detail="Invalid team session.")
+        try:
+            db = get_supabase()
+            rows = (
+                db.table("profit_sku_configs")
+                .select("currency")
+                .eq("user_email", owner)
+                .eq("sku_key", f"__TEAM__{member}")
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            rows = []
+        if not rows or str(rows[0].get("currency") or "").strip() != code:
+            raise HTTPException(status_code=403, detail="Bu ekip erişim daveti iptal edilmiş veya geçersiz.")
+        return payload
+
+    if not payload.get("sub") or payload.get("purpose"):
+        raise HTTPException(status_code=401, detail="Invalid account session.")
+    return payload
 
 
 def password_fingerprint(password_hash: str) -> str:
@@ -968,7 +1024,7 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     stores = user.get("stores") or []
     if not isinstance(stores, list):
         stores = []
-    ensure_store_slot_available(stores, user.get("plan", "free"), "shopify", shop)
+    ensure_store_slot_available(stores, user.get("plan", "free"), "shopify", shop, db=db, email=email)
 
     now = datetime.utcnow().isoformat()
     store_record = {
@@ -1201,18 +1257,35 @@ def store_already_connected(stores: list, platform: str, domain: str) -> bool:
     )
 
 
-def ensure_store_slot_available(stores: list, plan_key: str, platform: str, domain: str) -> None:
+def connected_marketplace_count(db, email: str) -> int:
+    try:
+        rows = (
+            db.table("marketplace_connections")
+            .select("id,channel")
+            .eq("user_email", (email or "").lower().strip())
+            .execute()
+            .data
+            or []
+        )
+        return sum(1 for r in rows if isinstance(r, dict) and r.get("channel"))
+    except Exception:
+        return 0
+
+
+def ensure_store_slot_available(stores: list, plan_key: str, platform: str, domain: str, db=None, email: str = "") -> None:
     if store_already_connected(stores, platform, domain):
         return
     plan = PLANS.get(plan_key or "free", PLANS["free"])
     max_stores = int(plan.get("max_stores", 1))
     used = connected_store_count(stores, platform)
+    if db is not None and email:
+        used += connected_marketplace_count(db, email)
     if used >= max_stores:
         raise HTTPException(
             status_code=402,
             detail=(
-                f"Store limit reached for the {plan.get('name', plan_key).title()} plan "
-                f"({used}/{max_stores}). Upgrade your plan or connect this store with a separate account."
+                f"Kanal / mağaza limiti doldu ({used}/{max_stores} · {plan.get('name', plan_key)} plan). "
+                "İstediğiniz mağaza veya pazaryerini özgürce seçebilirsiniz; daha fazla kanal eklemek için paketinizi yükseltin."
             ),
         )
 
@@ -1513,8 +1586,8 @@ PLANS = {
     "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
     "starter": {"name": "Starter",  "price": 19, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
     "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
-    "growth":  {"name": "Growth", "price": 49, "max_stores": 2, "max_orders": 5000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True},
-    "scale":   {"name": "Scale", "price": 99, "max_stores": 5, "max_orders": 50000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "ad_roas_ai": True, "risk_radar": True, "multi_store": True, "priority_support": True},
+    "growth":  {"name": "Growth", "price": 49, "max_stores": 3, "max_orders": 5000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "channel_arbitrage": True},
+    "scale":   {"name": "Scale", "price": 99, "max_stores": 10, "max_orders": 50000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "ad_roas_ai": True, "risk_radar": True, "multi_store": True, "channel_arbitrage": True, "team_access": True, "priority_support": True},
 }
 
 
@@ -1588,9 +1661,9 @@ async def send_subscription_welcome_email(to_email: str, name: str, plan_key: st
     first_name = (name or "Değerli Kurucumuz").strip().split()[0]
     share_url = f"{FRONTEND_PUBLIC_URL}/app.html?auth=register&ref={quote(code)}"
     perks = {
-        "starter": ["1 Shopify mağazası canlı bağlantısı", "Günlük AI yönetici özeti", "Aylık 10 canlı mağaza analizi"],
-        "growth": ["2 Shopify mağazası · Aylık 50 canlı analiz", "AI Finans Koçu, Nakit Akışı & Fiyat Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
-        "scale": ["5 mağazaya kadar çoklu şirket & mağaza", "Yüksek hacim (500 analiz/ay)", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "AI Anomali & Kâr Risk Radarı + Öncelikli Destek"],
+        "starter": ["1 mağaza veya pazaryeri (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Günlük AI yönetici özeti", "Aylık 10 canlı mağaza analizi"],
+        "growth": ["3 mağaza / pazaryeri bir arada · Aylık 50 canlı analiz", "Kanal Kârlılık Arbitrajı, Komisyon & İndirim Başabaş Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
+        "scale": ["10 mağaza/ülke bağlantısı · Yüksek hacim (500 analiz/ay)", "Muhasebeci / Ekip Salt-Okunur Erişim Daveti", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "İade & Kargo Zararı Radarı + Öncelikli Destek"],
     }.get((plan_key or "").lower(), ["Canlı çalışma alanı ve AI araçları", "PDF & Excel raporları"])
     perks_html = "".join(f"<li style='margin:6px 0;color:#2c2a25'>{p}</li>" for p in perks)
     html = f"""<!doctype html>
@@ -1787,7 +1860,7 @@ async def reset_password(req: ResetPasswordRequest):
 
 
 @app.get("/auth/me")
-async def me(payload: dict = Depends(verify_token)):
+async def me(payload: dict = Depends(verify_read_or_owner_token)):
     db = get_supabase()
     try:
         result = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq(
@@ -1801,6 +1874,7 @@ async def me(payload: dict = Depends(verify_token)):
     if not result.data:
         raise HTTPException(status_code=404, detail="User not found.")
 
+    is_team = payload.get("purpose") == "team_access"
     user = result.data[0]
     billing_state = _billing_state_fast(payload["sub"], user)
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
@@ -1809,7 +1883,7 @@ async def me(payload: dict = Depends(verify_token)):
         for store in (user.get("stores") or [])
         if isinstance(store, dict)
     ]
-    user["is_admin"] = payload["sub"].lower().strip() in get_admin_emails()
+    user["is_admin"] = (not is_team) and (payload["sub"].lower().strip() in get_admin_emails())
     if not user.get("referral_code"):
         user["referral_code"] = referral_code_for_email(payload["sub"])
     bonus = int(user.get("bonus_analyses") or 0)
@@ -1820,6 +1894,12 @@ async def me(payload: dict = Depends(verify_token)):
         "plan": plan,
         "analysis_limit": analysis_limit_for_plan(plan) + bonus,
         "billing": billing_state,
+        "team_access": {
+            "is_team_member": is_team,
+            "role": str(payload.get("team_role") or "owner"),
+            "member_email": str(payload.get("member_email") or ""),
+            "owner_email": payload["sub"].lower().strip(),
+        },
     }
 
 
@@ -2508,7 +2588,7 @@ async def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict =
     stores = user_result.data[0].get("stores") or []
     if not isinstance(stores, list):
         stores = []
-    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop)
+    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop, db=db, email=payload["sub"])
 
     state = create_shopify_state(payload["sub"], shop)
     redirect_uri = f"{BACKEND_PUBLIC_URL}/shopify/callback"
@@ -2616,13 +2696,17 @@ async def shopify_status(payload: dict = Depends(verify_token)):
         for store in stores
         if isinstance(store, dict) and store.get("platform") == "shopify"
     ]
-    connected_count = connected_store_count(stores, "shopify")
+    shopify_count = connected_store_count(stores, "shopify")
+    mp_count = connected_marketplace_count(db, payload["sub"])
+    connected_count = shopify_count + mp_count
     max_stores = int(plan.get("max_stores", 1))
     return {
         "success": True,
         "stores": shopify_stores,
         "plan": plan_key,
         "max_stores": max_stores,
+        "shopify_count": shopify_count,
+        "marketplace_count": mp_count,
         "connected_count": connected_count,
         "can_add_store": connected_count < max_stores,
         "billing": billing_state,
@@ -6248,7 +6332,7 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @app.get("/tax/overview")
-async def get_tax_overview(payload: dict = Depends(verify_token)):
+async def get_tax_overview(payload: dict = Depends(verify_read_or_owner_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     profile: Dict[str, Any] = {}
@@ -6380,6 +6464,16 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
             ),
             allow_partial=True,
         )
+        o_df = report.get("orders_df")
+        p_df = report.get("products_df")
+        if isinstance(o_df, pd.DataFrame) and not o_df.empty and "channel" not in o_df.columns:
+            o_df = o_df.copy()
+            o_df["channel"] = "shopify"
+            report["orders_df"] = o_df
+        if isinstance(p_df, pd.DataFrame) and not p_df.empty and "channel" not in p_df.columns:
+            p_df = p_df.copy()
+            p_df["channel"] = "shopify"
+            report["products_df"] = p_df
         _LIVE_SHOPIFY_PROFIT_CACHE[cache_key] = (now_ts, report)
         return report.get("orders_df"), report.get("products_df"), ""
     except Exception as exc:
@@ -6493,11 +6587,164 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
 
 
 @app.get("/profit/overview")
-async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_token)):
+async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_read_or_owner_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     res = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop, bool(refresh))
     return make_json_safe(res)
+
+
+class ChannelFeeProfileRequest(BaseModel):
+    channel: str
+    commission_pct: float = 15.0
+    withholding_pct: float = 0.0
+    fixed_fee: float = 0.0
+    shipping_per_order: float = 0.0
+
+
+@app.post("/profit/channel-profile")
+async def save_channel_fee_profile(req: ChannelFeeProfileRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ch = str(req.channel or "").strip().lower()
+    if ch not in ("shopify", "trendyol", "amazon", "etsy", "hepsiburada", "woocommerce"):
+        raise HTTPException(status_code=400, detail="Desteklenmeyen kanal.")
+    db = get_supabase()
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    s_key = f"__CH_PROFILE__{ch}"
+    row_data = {
+        "user_email": email,
+        "shop_domain": "",
+        "sku_key": s_key,
+        "product_title": f"Channel Profile ({ch})",
+        "unit_cost": 0.0,
+        "default_cogs_pct": max(0.0, min(15.0, float(req.withholding_pct or 0.0))),
+        "shipping_per_order": max(0.0, float(req.shipping_per_order or 0.0)),
+        "gateway_fee_pct": max(0.0, min(50.0, float(req.commission_pct or 0.0))),
+        "gateway_fee_fixed": max(0.0, float(req.fixed_fee or 0.0)),
+        "currency": "TRY",
+        "updated_at": now_iso,
+    }
+    try:
+        ex = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", s_key).limit(1).execute().data or []
+        if ex:
+            db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
+        else:
+            db.table("profit_sku_configs").insert(row_data).execute()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Kanal komisyon profili kaydedilemedi: {exc}")
+
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+    out["success"] = True
+    return make_json_safe(out)
+
+
+class TeamInviteRequest(BaseModel):
+    member_email: str
+    member_name: Optional[str] = ""
+    role: str = "accountant"
+    send_email: bool = True
+
+
+def _serialize_team_row(row: dict) -> Dict[str, Any]:
+    raw_key = str(row.get("sku_key") or "")
+    mem_email = raw_key[len("__TEAM__"):] if raw_key.startswith("__TEAM__") else raw_key
+    return {
+        "member_email": mem_email,
+        "member_name": row.get("product_title") or mem_email,
+        "role": row.get("shop_domain") or "accountant",
+        "updated_at": row.get("updated_at") or "",
+    }
+
+
+@app.get("/team/members")
+async def list_team_members(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    u_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
+    plan_key = normalize_plan_key(u_row.get("plan", "free"))
+    plan_info = PLANS.get(plan_key, PLANS["free"])
+    can_invite = bool(plan_info.get("team_access")) or (email in get_admin_emails())
+    try:
+        rows = db.table("profit_sku_configs").select("*").eq("user_email", email).limit(300).execute().data or []
+    except Exception:
+        rows = []
+    members = [_serialize_team_row(r) for r in rows if str(r.get("sku_key") or "").startswith("__TEAM__")]
+    return {"members": members, "can_invite": can_invite, "plan": plan_key, "max_members": 5 if can_invite else 0}
+
+
+@app.post("/team/invite")
+async def invite_team_member(req: TeamInviteRequest, payload: dict = Depends(verify_token)):
+    owner_email = payload["sub"].lower().strip()
+    mem_email = (req.member_email or "").lower().strip()
+    if not mem_email or "@" not in mem_email or len(mem_email) > 120:
+        raise HTTPException(status_code=400, detail="Geçerli bir muhasebeci veya ekip üyesi e-posta adresi girin.")
+    if mem_email == owner_email:
+        raise HTTPException(status_code=400, detail="Kendi e-posta adresinizi davet edemezsiniz.")
+
+    db = get_supabase()
+    u_row = (db.table("users").select("plan,name").eq("email", owner_email).limit(1).execute().data or [{}])[0]
+    plan_key = normalize_plan_key(u_row.get("plan", "free"))
+    plan_info = PLANS.get(plan_key, PLANS["free"])
+    if not plan_info.get("team_access") and owner_email not in get_admin_emails():
+        raise HTTPException(status_code=402, detail="Muhasebeci ve ekip üyesi salt-okunur erişimi Scale paketinde açılır.")
+
+    role = "accountant" if (req.role or "").lower() not in ("accountant", "viewer") else req.role.lower()
+    mem_name = (req.member_name or mem_email.split("@")[0]).strip()[:100]
+    existing_all = db.table("profit_sku_configs").select("*").eq("user_email", owner_email).limit(300).execute().data or []
+    team_rows = [r for r in existing_all if str(r.get("sku_key") or "").startswith("__TEAM__")]
+    s_key = f"__TEAM__{mem_email}"
+    cur_match = next((r for r in team_rows if r.get("sku_key") == s_key), None)
+    if not cur_match and len(team_rows) >= 5:
+        raise HTTPException(status_code=400, detail="En fazla 5 muhasebeci / ekip üyesi davet edebilirsiniz.")
+
+    invite_code = secrets.token_hex(12)
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    row_data = {
+        "user_email": owner_email,
+        "shop_domain": role,
+        "sku_key": s_key,
+        "product_title": mem_name,
+        "unit_cost": 0.0,
+        "currency": invite_code,
+        "updated_at": now_iso,
+    }
+    if cur_match:
+        db.table("profit_sku_configs").update(row_data).eq("user_email", owner_email).eq("sku_key", s_key).execute()
+    else:
+        db.table("profit_sku_configs").insert(row_data).execute()
+
+    token = create_team_access_token(owner_email, mem_email, role, invite_code)
+    invite_link = f"{FRONTEND_PUBLIC_URL}/app.html?team_token={quote(token)}"
+
+    emailed = False
+    if req.send_email:
+        owner_name = str(u_row.get("name") or owner_email)
+        import html as _html
+        html_body = (
+            f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e6dfd2;border-radius:14px'>"
+            f"<div style='font-size:12px;color:#9a702a;font-weight:700;letter-spacing:1.2px;margin-bottom:8px'>OPS INTELLIGENCE · SALT-OKUNUR ERİŞİM</div>"
+            f"<h2 style='margin:0 0 12px;color:#171510'>{_html.escape(owner_name)} sizi Vergi &amp; Kârlılık paneline davet etti</h2>"
+            f"<p style='font-size:14px;color:#3d382e;line-height:1.6'>Bu bağlantı yalnızca <strong>salt-okunur (read-only)</strong> muhasebeci ve rapor görüntüleme yetkisi içerir (30 gün geçerlidir).</p>"
+            f"<p style='margin:18px 0'><a href='{invite_link}' style='background:#171510;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700'>Salt-Okunur Paneli Aç →</a></p>"
+            f"</div>"
+        )
+        try:
+            emailed = await send_email(mem_email, f"{owner_name} — OPS Intelligence Muhasebeci Erişim Linki", html_body)
+        except Exception:
+            emailed = False
+
+    return {"success": True, "member": _serialize_team_row(row_data), "invite_link": invite_link, "emailed": emailed}
+
+
+@app.delete("/team/members")
+async def revoke_team_member(member_email: str, payload: dict = Depends(verify_token)):
+    owner_email = payload["sub"].lower().strip()
+    mem = (member_email or "").lower().strip()
+    if not mem:
+        raise HTTPException(status_code=400, detail="Silinecek üye e-postası zorunludur.")
+    db = get_supabase()
+    db.table("profit_sku_configs").delete().eq("user_email", owner_email).eq("sku_key", f"__TEAM__{mem}").execute()
+    return {"success": True, "revoked_email": mem}
 
 
 @app.post("/profit/config")
@@ -7230,6 +7477,28 @@ def _validate_public_store_url(raw_url: str) -> str:
     return norm
 
 
+def _get_channel_quota(db, email: str, user_row: Optional[dict] = None) -> Dict[str, Any]:
+    clean = (email or "").lower().strip()
+    if user_row is None:
+        user_row = (db.table("users").select("plan,stores").eq("email", clean).limit(1).execute().data or [{}])[0]
+    billing_state = _billing_state_fast(clean, user_row)
+    plan_key = normalize_plan_key(billing_state.get("plan", user_row.get("plan", "free")))
+    plan_cfg = PLANS.get(plan_key, PLANS["free"])
+    max_stores = int(plan_cfg.get("max_stores", 1))
+    stores = user_row.get("stores") if isinstance(user_row.get("stores"), list) else []
+    shopify_cnt = connected_store_count(stores, "shopify")
+    mp_cnt = connected_marketplace_count(db, clean)
+    used = shopify_cnt + mp_cnt
+    return {
+        "plan": plan_key,
+        "used": used,
+        "shopify_count": shopify_cnt,
+        "marketplace_count": mp_cnt,
+        "max_stores": max_stores,
+        "can_add_store": used < max_stores,
+    }
+
+
 @app.get("/marketplaces/status")
 async def get_marketplaces_status(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -7238,9 +7507,11 @@ async def get_marketplaces_status(payload: dict = Depends(verify_token)):
         rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
     except Exception:
         rows = []
+    quota = _get_channel_quota(db, email)
     return {
         "catalog": list(SUPPORTED_MARKETPLACES.values()),
         "stores": [_mask_marketplace_row(r) for r in rows],
+        "quota": quota,
     }
 
 
@@ -7310,6 +7581,21 @@ async def connect_marketplace_store(req: MarketplaceConnectRequest, payload: dic
         clean_creds = {"store_url": surl, "consumer_key": ck, "consumer_secret": cs}
 
     store_label = (req.store_label or "").strip()[:100] or f"{SUPPORTED_MARKETPLACES[ch]['name']} ({store_identifier})"
+    db = get_supabase()
+    try:
+        ex_existing = db.table("marketplace_connections").select("id").eq("user_email", email).eq("channel", ch).eq("store_identifier", store_identifier).limit(1).execute().data or []
+    except Exception:
+        ex_existing = []
+    if not ex_existing:
+        quota = _get_channel_quota(db, email)
+        if not quota["can_add_store"]:
+            raise HTTPException(
+                status_code=402,
+                detail=(
+                    f"Kanal / mağaza limiti doldu ({quota['used']}/{quota['max_stores']} · {quota['plan'].title()} plan). "
+                    "Hangi pazaryerini bağlayacağınız tamamen özgürdür; aynı anda daha fazla mağaza bağlamak için Growth (3) veya Scale (10) paketine geçebilirsiniz."
+                ),
+            )
 
     try:
         report = await run_in_threadpool(run_marketplace_pipeline, ch, store_identifier, clean_creds, region, currency)

@@ -107,6 +107,12 @@
     localStorage.setItem(localKey,hashToken);
   }
   const requestedAuth=url.searchParams.get('auth')||'';
+  const incomingTeamToken=(url.searchParams.get('team_token')||'').trim();
+  if(incomingTeamToken&&incomingTeamToken.length<8192){
+    sessionStorage.setItem(sessionKey,incomingTeamToken);
+    localStorage.setItem(localKey,incomingTeamToken);
+    history.replaceState(null,'',url.pathname);
+  }
   const incomingRef=(url.searchParams.get('ref')||'').trim().toUpperCase();
   if(incomingRef)localStorage.setItem('ops_pending_ref',incomingRef);
   let resetToken=url.searchParams.get('reset_token')||'';
@@ -117,6 +123,7 @@
   let token=sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||'';
   if(token){sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);}
   let currentUser=null;
+  let teamAccess=null;
   let activeTab=requestedAuth==='register'?'register':requestedAuth==='forgot'?'forgot':requestedAuth==='reset'?'reset':'login';
   let busy=false;
 
@@ -542,6 +549,12 @@
         topAdm.innerHTML=`<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;vertical-align:-2px;margin-right:5px"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>${escHtml(w.adminLink)}`;
         topWrap.append(topAdm);
       }
+      if(teamAccess&&teamAccess.is_team_member){
+        const ro=document.createElement('span');
+        ro.style.cssText='background:#fef7e2;color:#9c7417;border:1px solid #e7d6b6;padding:6px 10px;border-radius:99px;font-size:11.5px;font-weight:700';
+        ro.textContent='👁️ Salt-Okunur Muhasebeci';
+        topWrap.append(ro);
+      }
       topWrap.append(trigger,pop);
     }
 
@@ -745,8 +758,11 @@
             return;
           }
           currentUser=d.user;
-          saveCurrentAccount(currentUser,token);
+          teamAccess=d.team_access||null;
+          window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member);
+          if(!window.opsTeamReadOnly)saveCurrentAccount(currentUser,token);
           renderWorkspaceControls();
+          if(window.opsTeamReadOnly&&typeof window.go==='function')setTimeout(()=>window.go('tax'),80);
         })
         .catch(()=>{});
       return;
@@ -768,12 +784,15 @@
         return;
       }
       currentUser=data.user;
-      saveCurrentAccount(currentUser,token);
+      teamAccess=data.team_access||null;
+      window.opsTeamReadOnly=Boolean(teamAccess&&teamAccess.is_team_member);
+      if(!window.opsTeamReadOnly)saveCurrentAccount(currentUser,token);
       if(showBannerOnly){
         document.getElementById('ops-auth-session').hidden=false;
         lockDashboard();
       }else{
         unlockDashboard(currentUser);
+        if(window.opsTeamReadOnly&&typeof window.go==='function')setTimeout(()=>window.go('tax'),120);
       }
     }catch{
       if(!cached)lockDashboard();

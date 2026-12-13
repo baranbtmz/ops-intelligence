@@ -257,6 +257,9 @@
     adsMsg: null,
     tax: null,
     taxMsg: null,
+    team: { members: [], can_invite: false, plan: 'free', max_members: 0 },
+    teamMsg: null,
+    lastInviteLink: '',
   };
 
   function injectCss() {
@@ -841,9 +844,10 @@
 
   async function refreshTax() {
     if (!getToken()) return renderTax();
-    try {
-      st.tax = await apiCall('/tax/overview');
-    } catch {}
+    await Promise.all([
+      apiCall('/tax/overview').then((d) => { st.tax = d; }).catch(() => {}),
+      window.opsTeamReadOnly ? Promise.resolve() : apiCall('/team/members').then((d) => { st.team = d; }).catch(() => {}),
+    ]);
     renderTax();
   }
 
@@ -965,6 +969,57 @@
             ${tx.disclaimer ? `<div class="ops-cb-msg ok" style="background:#fbf6e9;color:#6d572e;border-color:#e5d3ad;margin:0">${esc(tx.disclaimer)}</div>` : ''}
           </div>
         </div>
+
+        ${window.opsTeamReadOnly ? `
+          <div class="ops-cb-msg" style="background:#fef7e2;border:1px solid #e7d6b6;color:#6e5018;margin-top:0">
+            👁️ <b>Salt-Okunur Muhasebeci Erişimi Aktif:</b> Vergi kasası, net kâr ve finansal raporları inceleyebilirsiniz; değişiklik yapma yetkisi kapalıdır.
+          </div>
+        ` : `
+          <div class="ops-cb-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+              <div>
+                <h3 style="margin:0">👥 Muhasebeci / Ekip Üyesi Salt-Okunur Erişimi (Scale)</h3>
+                <p class="ops-cb-muted" style="margin:4px 0 0">Mali müşavirinize veya ekip arkadaşınıza yalnızca Vergi &amp; Kârlılık raporlarını görebileceği salt-okunur erişim bağlantısı gönderin.</p>
+              </div>
+              <span class="ops-at-badge ${st.team?.can_invite ? 'live' : 'manual'}">${st.team?.can_invite ? `Scale Aktif (${(st.team.members || []).length}/5 Üye)` : 'Scale Paketi'}</span>
+            </div>
+            ${st.teamMsg ? `<div class="ops-cb-msg ${st.teamMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.teamMsg.text)}</div>` : ''}
+            ${st.lastInviteLink ? `
+              <div style="margin-top:10px;padding:10px 12px;border:1px dashed #c9963a;border-radius:10px;background:#fcfbf6;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <input id="ops-team-link-inp" type="text" readonly value="${esc(st.lastInviteLink)}" style="flex:1;min-width:220px;border:0;background:transparent;font-size:12px;color:#3f392f">
+                <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-copy-link">Linki Kopyala</button>
+              </div>
+            ` : ''}
+            ${st.team?.can_invite ? `
+              <div class="ops-cb-grid2" style="margin-top:12px;grid-template-columns:1.2fr 1fr 0.9fr">
+                <div class="ops-cb-field" style="margin:0"><label>Muhasebeci / Üye E-posta</label><input id="ops-team-email" type="email" placeholder="musavir@ofis.com"></div>
+                <div class="ops-cb-field" style="margin:0"><label>Ad / Ofis Etiketi</label><input id="ops-team-name" type="text" placeholder="Örn. SMMM Ahmet Bey"></div>
+                <div class="ops-cb-field" style="margin:0"><label>Yetki Rolü</label>
+                  <select id="ops-team-role">
+                    <option value="accountant">Muhasebeci (Vergi &amp; Kâr · Salt-Okunur)</option>
+                    <option value="viewer">Ekip İzleyici (Salt-Okunur)</option>
+                  </select>
+                </div>
+              </div>
+              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">Davet Linki Üret &amp; Mail Gönder</button>
+              ${(st.team.members || []).length ? `
+                <div style="margin-top:14px;border-top:1px solid #eee7da;padding-top:10px;display:grid;gap:8px">
+                  ${st.team.members.map((m) => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#faf8f4;border:1px solid #e7dfd0;border-radius:10px;font-size:12.5px">
+                      <div><strong>${esc(m.member_name)}</strong> · <span style="color:#786f60">${esc(m.member_email)}</span> <span class="ops-at-badge live">${esc(m.role)}</span></div>
+                      <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:#9e2a2b" data-team-revoke="${esc(m.member_email)}">Erişimi Kapat</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            ` : `
+              <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e7dfd0;border-radius:12px;background:#fbf9f4">
+                <span style="font-size:13px;color:#5a5245">Muhasebeci ve ekip üyesi davet etmek için <b>Scale ($99)</b> paketine geçin (10 mağaza + salt-okunur ekip erişimi).</span>
+                <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">Scale Paketine Bak →</button>
+              </div>
+            `}
+          </div>
+        `}
       </div>
     `;
 
@@ -1028,6 +1083,66 @@
         renderTax();
       }
     };
+
+    if (window.opsTeamReadOnly) {
+      ['#ops-tax-from-ledger', '#ops-tax-save', '#ops-tax-add', '#ops-tax-fill'].forEach((sel) => {
+        const el = sec.querySelector(sel);
+        if (el) el.style.display = 'none';
+      });
+    }
+
+    const goPlansBtn = sec.querySelector('#ops-team-go-plans');
+    if (goPlansBtn) goPlansBtn.onclick = () => { if (typeof window.go === 'function') window.go('plans'); };
+
+    const copyLinkBtn = sec.querySelector('#ops-team-copy-link');
+    if (copyLinkBtn) {
+      copyLinkBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(st.lastInviteLink);
+          copyLinkBtn.textContent = 'Kopyalandı ✓';
+        } catch {
+          sec.querySelector('#ops-team-link-inp')?.select();
+        }
+      };
+    }
+
+    const invBtn = sec.querySelector('#ops-team-invite-btn');
+    if (invBtn) {
+      invBtn.onclick = async () => {
+        const member_email = sec.querySelector('#ops-team-email')?.value.trim() || '';
+        const member_name = sec.querySelector('#ops-team-name')?.value.trim() || '';
+        const role = sec.querySelector('#ops-team-role')?.value || 'accountant';
+        if (!member_email) {
+          st.teamMsg = { text: 'Lütfen muhasebeci veya ekip üyesi e-posta adresini girin.', ok: false };
+          return renderTax();
+        }
+        invBtn.disabled = true; invBtn.textContent = l.working;
+        try {
+          const res = await apiCall('/team/invite', { member_email, member_name, role, send_email: true });
+          st.lastInviteLink = res.invite_link || '';
+          st.teamMsg = { text: `${member_email} için salt-okunur erişim linki oluşturuldu${res.emailed ? ' ve mail ile gönderildi' : ''}.`, ok: true };
+          await refreshTax();
+        } catch (err) {
+          st.teamMsg = { text: err.message, ok: false };
+          renderTax();
+        }
+      };
+    }
+
+    sec.querySelectorAll('[data-team-revoke]').forEach((rb) => {
+      rb.onclick = async () => {
+        const em = rb.getAttribute('data-team-revoke');
+        rb.disabled = true;
+        try {
+          await apiCall(`/team/members?member_email=${encodeURIComponent(em)}`, undefined, 'DELETE');
+          st.teamMsg = { text: `${em} erişimi iptal edildi.`, ok: true };
+          await refreshTax();
+        } catch (err) {
+          st.teamMsg = { text: err.message, ok: false };
+          renderTax();
+        }
+      };
+    });
   }
 
   function checkMetaCallbackHash() {

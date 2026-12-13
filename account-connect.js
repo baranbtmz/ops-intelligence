@@ -611,15 +611,17 @@
     }
   }
 
+  let channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
   function displayStores(){
     const t=w();
     if(kpiBox){
       const activeShopify=stores.filter(s=>s.status==='connected').length;
       const totalCh=activeShopify+marketplaces.length;
+      const maxCh=Number(channelQuota.max_stores||1);
       const totalOrd=marketplaces.reduce((s,m)=>s+Number(m.last_orders_count||0),0);
       const totalProd=marketplaces.reduce((s,m)=>s+Number(m.last_products_count||0),0);
       kpiBox.innerHTML=`
-        <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh}</b></span>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh} / ${maxCh}</b></span>
         <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${totalOrd>0?totalOrd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
         <span class="ops-conn-kpi-pill">${esc(t.kpiProducts)}: <b>${totalProd>0?totalProd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
       `;
@@ -960,6 +962,7 @@
       summary.textContent=`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
       marketplaces=Array.isArray(mp.stores)?mp.stores:[];
+      if(mp.quota){channelQuota=mp.quota;}else{channelQuota={used:Number(shop.connected_count||stores.length+marketplaces.length),max_stores:Number(shop.max_stores||1),plan:planKey,can_add_store:Boolean(shop.can_add_store)};}
       displayStores();
       setStatus('',false);
       const cached=loadLastAnalysis();
