@@ -39,3 +39,73 @@ def test_legacy_api_never_creates_charge(monkeypatch):
     out = asyncio.run(main.shopify_embedded_billing(req, {'shop': 'test.myshopify.com'}))
     assert out.status_code == 409
     post.assert_not_called()
+
+
+def test_uninstall_and_reinstall_resets_plan_for_fresh_approval(monkeypatch):
+    user_row = {
+        'email': 'merchant@example.com',
+        'plan': 'scale',
+        'stores': [{
+            'platform': 'shopify',
+            'domain': 'demo-shop.myshopify.com',
+            'status': 'connected',
+            'billing_provider': 'shopify',
+            'billing_plan': 'scale',
+            'billing_status': 'active',
+        }],
+    }
+    updates = []
+
+    class FakeQuery:
+        def __init__(self):
+            self._eq_email = None
+            self._update_payload = None
+
+        def select(self, *_):
+            return self
+
+        def update(self, payload):
+            self._update_payload = payload
+            return self
+
+        def eq(self, _col, val):
+            self._eq_email = val
+            return self
+
+        def execute(self):
+            if self._update_payload is not None and self._eq_email == user_row['email']:
+                user_row.update(self._update_payload)
+                updates.append(dict(self._update_payload))
+                return type('Resp', (), {'data': [user_row]})()
+            return type('Resp', (), {'data': [user_row]})()
+
+    class FakeDb:
+        def table(self, _name):
+            return FakeQuery()
+
+    monkeypatch.setattr(main, 'get_supabase', lambda: FakeDb())
+    main.disconnect_shopify_store('demo-shop.myshopify.com')
+    assert user_row['plan'] == 'free'
+    assert user_row['stores'][0]['status'] == 'uninstalled'
+    assert user_row['stores'][0]['billing_status'] == 'cancelled'
+
+    main.save_shopify_store('merchant@example.com', 'demo-shop.myshopify.com', 'new-tok', 'read_orders')
+    assert user_row['stores'][0]['status'] == 'connected'
+    assert user_row['stores'][0].get('billing_status') is None
+
+
+def test_public_pricing_and_shopify_lock_have_no_stripe_copy():
+    with open('pricing.js', 'r', encoding='utf-8') as f:
+        pricing_src = f.read().lower()
+    with open('checkout.js', 'r', encoding='utf-8') as f:
+        checkout_src = f.read().lower()
+    with open('workspace-ai.js', 'r', encoding='utf-8') as f:
+        ws_src = f.read().lower()
+
+    assert 'stripe' not in pricing_src
+    assert 'stripe' not in checkout_src
+    assert '/shopify/install' in checkout_src
+    assert 'stripe ile web' not in ws_src
+    assert 'stripe web checkout' not in ws_src
+    assert 'stripe-webzahlungen' not in ws_src
+

@@ -1101,9 +1101,10 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     for idx, store in enumerate(stores):
         if store.get("platform") == "shopify" and store.get("domain") == shop:
             store_record["connected_at"] = store.get("connected_at", now)
-            for key in ("billing_provider", "billing_plan", "billing_status", "billing_pending_plan", "billing_updated_at"):
-                if store.get(key):
-                    store_record[key] = store.get(key)
+            if store.get("status") == "connected" and store.get("billing_status") == "active":
+                for key in ("billing_provider", "billing_plan", "billing_status", "billing_pending_plan", "billing_updated_at"):
+                    if store.get(key):
+                        store_record[key] = store.get(key)
             stores[idx] = store_record
             replaced = True
             break
@@ -1355,11 +1356,15 @@ def disconnect_shopify_store(shop: str) -> None:
         for store in stores:
             if isinstance(store, dict) and store.get("platform") == "shopify" and store.get("domain") == shop:
                 store["status"] = "uninstalled"
+                store["billing_status"] = "cancelled"
+                store.pop("billing_pending_plan", None)
                 store.pop("access_token", None)
                 store["updated_at"] = datetime.utcnow().isoformat()
                 changed = True
         if changed:
-            db.table("users").update({"stores": stores}).eq("email", user["email"]).execute()
+            active_store = active_shopify_billing_store(stores)
+            next_plan = str(active_store.get("billing_plan") or "free") if active_store else "free"
+            db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", user["email"]).execute()
 
 
 def redact_shopify_store_data(shop: str) -> int:
@@ -2023,6 +2028,22 @@ async def shopify_app_home(request: Request):
     user = connected["user"]
     store = connected["store"]
     plan_key = user.get("plan", "free")
+    billing_return = str(request.query_params.get("billing_return") or "")
+    billing_notice = ""
+    if billing_return == "1" and plan_key == "free":
+        billing_notice = (
+            '<div class="ops-status-msg" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;'
+            'background:#fff8eb;border:1px solid #e6cfa0;color:#6c5220;font-size:13px">'
+            'Subscription approval was declined or cancelled in Shopify. Choose Starter, Growth, or Scale below whenever you want to approve a plan again.'
+            '</div>'
+        )
+    elif billing_return == "1" and plan_key != "free":
+        billing_notice = (
+            f'<div class="ops-status-msg" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;'
+            f'background:#edf7ed;border:1px solid #b9dec3;color:#1b5e20;font-size:13px">'
+            f'Your {plan_key.upper()} plan is approved and active via Shopify Billing.'
+            f'</div>'
+        )
     plan = PLANS.get(plan_key, PLANS["free"])
     app_token = create_shopify_embedded_token(user["email"], shop)
     safe_scope = (store.get("scope") or "").replace("<", "").replace(">", "")
@@ -2215,11 +2236,12 @@ async def shopify_app_home(request: Request):
       </section>
       <section class="card">
         <div class="card-head"><div><h2>Plans & Shopify Billing</h2><div class="small muted">All upgrades, downgrades, and cancellations stay inside Shopify Billing.</div></div><span class="pill">Billing</span></div>
+        {billing_notice}
         <div class="plan-grid">
           <div class="plan {'active' if plan_key == 'free' else ''}"><div class="plan-name">Free</div><div class="price">$0</div><div class="plan-copy">1 store, basic live check.</div></div>
           <div class="plan {'active' if plan_key == 'starter' else ''}"><div class="plan-name">Starter</div><div class="plan-copy">View the current price in Shopify before confirming. 1 store, AI brief, PDF, 10 analyses.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')">View Starter in Shopify</button></div>
-          <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">2 stores, 50 analyses, AI Finance Coach, Pricing & ROAS Simulator, Segmentation & 30-day forecasts. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
-          <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">Up to 5 stores, 500 analyses, AI Ad & ROAS Coach, Risk Radar, Weekly Action Plan & Priority Support. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'growth' else ''}"><div class="plan-name">Growth</div><div class="plan-copy">3 stores, 50 analyses, AI Finance Coach, Pricing & ROAS Simulator, Segmentation & 30-day forecasts. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')">View Growth in Shopify</button></div>
+          <div class="plan {'active' if plan_key == 'scale' else ''}"><div class="plan-name">Scale</div><div class="plan-copy">Up to 10 stores, 500 analyses, AI Ad & ROAS Coach, Risk Radar, Weekly Action Plan & Priority Support. View features and price in Shopify.</div><button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')">View Scale in Shopify</button></div>
         </div>
         <p class="small muted" style="margin-top:16px">Plan changes and cancellations are handled directly inside Shopify.</p>
       </section>

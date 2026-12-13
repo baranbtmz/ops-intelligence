@@ -4,7 +4,7 @@
       nav: 'Fiyatlandırma',
       label: 'PLANLAR',
       heading: 'İşinizle birlikte büyüyen planlar.',
-      note: 'Stripe ile aylık abonelik seçebilirsiniz. Başlangıç planı temel takip için sade tutulur; Growth ve Scale paketleri yapay zekâ ve ölçekleme araçlarıyla güçlendirilmiştir.',
+      note: 'Tüm Shopify mağaza abonelikleri doğrudan Shopify App Pricing üzerinden onaylanır ve faturalandırılır. Başlangıç planı temel takip için sade tutulur; Growth ve Scale paketleri yapay zekâ ve ölçekleme araçlarıyla güçlendirilmiştir.',
       month: '/ ay',
       plans: [
         [
@@ -46,14 +46,14 @@
         ],
       ],
       badge: 'ÖNERİLEN',
-      button: 'Aboneliğe devam et',
-      foot: 'Ödeme ABD doları üzerinden aylık alınır; 14 gün garanti kapsamında iade veya Standart sürüme düşürme desteklenir.',
+      button: 'Shopify ile Planı Başlat',
+      foot: 'Tüm Shopify planları ve ücret onayları Shopify App Pricing üzerinden aylık USD olarak yönetilir.',
     },
     en: {
       nav: 'Pricing',
       label: 'PLANS',
       heading: 'Plans that grow with your business.',
-      note: 'Choose a monthly Stripe subscription. Starter stays lean for essentials, while Growth and Scale unlock expanded AI copilots and multi-store tooling.',
+      note: 'All Shopify store subscriptions are approved and billed directly through Shopify App Pricing. Starter stays lean for essentials, while Growth and Scale unlock expanded AI copilots and multi-store tooling.',
       month: '/ month',
       plans: [
         [
@@ -95,14 +95,14 @@
         ],
       ],
       badge: 'RECOMMENDED',
-      button: 'Continue to subscription',
-      foot: 'Monthly billing is in USD; 14-day guarantee refunds and anytime downgrade to Standard are supported.',
+      button: 'Continue via Shopify App Pricing',
+      foot: 'All Shopify app charges, upgrades, downgrades, and reinstall approvals are managed natively through Shopify App Pricing in USD.',
     },
     de: {
       nav: 'Preise',
       label: 'TARIFE',
       heading: 'Tarife, die mit Ihrem Geschäft wachsen.',
-      note: 'Wählen Sie ein monatliches Stripe-Abonnement. Starter bleibt schlank für den Einstieg, während Growth und Scale erweiterte KI-Werkzeuge freischalten.',
+      note: 'Alle Shopify-Shop-Abonnements werden direkt über Shopify App Pricing genehmigt und abgerechnet. Starter bleibt schlank für den Einstieg, während Growth und Scale erweiterte KI-Werkzeuge freischalten.',
       month: '/ Monat',
       plans: [
         [
@@ -144,8 +144,8 @@
         ],
       ],
       badge: 'EMPFOHLEN',
-      button: 'Zum Abonnement',
-      foot: 'Monatliche Abrechnung in USD; 14-Tage-Erstattungsgarantie und jederzeitige Herabstufung auf Standard inklusive.',
+      button: 'Über Shopify App Pricing fortfahren',
+      foot: 'Alle Shopify-App-Gebühren, Upgrades und erneuten Genehmigungen nach Neuinstallation erfolgen nativ über Shopify App Pricing in USD.',
     },
   };
 

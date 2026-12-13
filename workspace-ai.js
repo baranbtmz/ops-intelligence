@@ -28,13 +28,15 @@
       repTitle:'✦ AI Yönetici Rapor Özeti',repSub:'PDF veya Excel raporunuzu paylaşmadan önce yönetici veya ortaklar için tek tıkla net özet metin üretin.',repBtn:'✦ AI Yönetici Özeti Yaz',
       plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
       plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
-      activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify Faturalandırma',viaStripe:'Web Ödeme (Stripe)',viaFree:'Ücretsiz Standart',
-      shopifyLockNote:'Bu hesapta bağlı bir Shopify mağazası olduğu için abonelikler Shopify App Store kuralları gereği Shopify üzerinden yönetilir. Stripe ile web kart ödemesi almak için mağazasız bir web hesabıyla giriş yapın veya ana sayfadaki Fiyatlandırma alanını kullanın.',
+      activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify App Pricing',viaStripe:'Pazaryeri Web Aboneliği',viaFree:'Ücretsiz Standart',
+      shopifyLockNote:'Bu hesapta bağlı bir Shopify mağazası olduğu için tüm abonelikler, yükseltmeler ve yeniden yükleme onayları Shopify App Store kuralları gereği Shopify App Pricing üzerinden yönetilir.',
+      connectShopifyPlan:'Shopify Bağla & Planı Onayla →',
+      connectShopifyNote:'Shopify abonelik planınızı başlatmak veya onaylamak için önce Bağlantılar sekmesinden Shopify mağazanızı bağlayın; onay işlemi doğrudan Shopify App Pricing içinde gerçekleşir.',
       downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
       selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',
       portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
       refundTitle:'İade Talebi veya Standart Sürüme Düşürme',
-      refundDesc:'14 gün garanti kapsamındaki web ödemeleriniz için iade talebi oluşturabilirsiniz. Talebiniz yönetici onayına düşer ve onaylandığında Stripe iadeniz işlenip hesabınız Standart sürüme düşürülür.',
+      refundDesc:'14 gün garanti kapsamındaki bağımsız pazaryeri abonelikleriniz için iade talebi oluşturabilirsiniz. Talebiniz onaylandığında hesabınız Standart sürüme düşürülür.',
       refundPlaceholder:'İsterseniz kısa bir neden yazabilirsiniz (isteğe bağlı)…',
       refundConfirm:'İade Talebi Gönder',cancelDowngradeConfirm:'Dönem sonunda Standart (Ücretsiz) sürüme düşürmek istediğinize emin misiniz? Ödenmiş süreniz bitene kadar mevcut özellikleriniz açık kalır.',
       refTitle:'🎁 Arkadaşını Davet Et · İndirim & Ek Analiz Kazan',
@@ -44,8 +46,8 @@
       planCards:[
         {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
         {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
-        {key:'growth',name:'Growth',price:'$49 / ay',features:['2 mağaza bağlantısı · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Kampanya Stüdyosu (HTML Taslak + Mail)','30 Günlük Tahmin, AI Rapor Özeti & Davet Bonusu']},
-        {key:'scale',name:'Scale',price:'$99 / ay',features:['5 mağazaya kadar çoklu şirket & mağaza','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','Kişiselleştirilebilir Çalışma Alanı + Katkı Ödülleri','Öncelikli canlı destek & özel onboarding']}
+        {key:'growth',name:'Growth',price:'$49 / ay',features:['3 mağaza / pazaryeri · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Kampanya Stüdyosu (HTML Taslak + Mail)','30 Günlük Tahmin, AI Rapor Özeti & Davet Bonusu']},
+        {key:'scale',name:'Scale',price:'$99 / ay',features:['10 mağaza / pazaryerine kadar çoklu şirket','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','Kişiselleştirilebilir Çalışma Alanı + Katkı Ödülleri','Öncelikli canlı destek & özel onboarding']}
       ]
     },
     en:{
@@ -74,13 +76,15 @@
       repTitle:'✦ AI Executive Report Summary',repSub:'Generate a clean narrative summary to attach with your PDF or Excel report.',repBtn:'✦ Write AI Executive Summary',
       plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
       plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
-      activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify Billing',viaStripe:'Web Billing (Stripe)',viaFree:'Free Standard',
-      shopifyLockNote:'Because a Shopify store is connected to this account, subscriptions are managed via Shopify Billing per Shopify App Store rules. To test or pay via Stripe web checkout, use an account without a connected Shopify store or the Pricing section on the home page.',
+      activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify App Pricing',viaStripe:'Marketplace Web Billing',viaFree:'Free Standard',
+      shopifyLockNote:'Because a Shopify store is connected to this account, all subscriptions, upgrades, downgrades, and reinstall charge approvals are managed natively through Shopify App Pricing.',
+      connectShopifyPlan:'Connect Shopify & Approve Plan →',
+      connectShopifyNote:'Connect your Shopify store in Connections first to start or approve a paid plan directly inside Shopify Admin via Shopify App Pricing.',
       downgradeStandard:'Downgrade to Standard (Free)',
       selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',
       portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
       refundTitle:'Refund Request or Downgrade to Standard',
-      refundDesc:'You can submit a 14-day refund request for web subscriptions. Requests go to founder approval; once approved, your Stripe refund is processed and your account moves to Free Standard.',
+      refundDesc:'You can submit a 14-day refund request for standalone marketplace subscriptions. Once approved, your account moves to Free Standard.',
       refundPlaceholder:'Optional reason…',
       refundConfirm:'Submit Refund Request',cancelDowngradeConfirm:'Schedule downgrade to Free Standard at the end of the current paid period?',
       refTitle:'🎁 Refer a Friend · Give 20% Off, Get +15 Bonus Analyses',
@@ -90,8 +94,8 @@
       planCards:[
         {key:'free',name:'Standard',price:'$0',features:['Sample workspace','Basic income & expense tracking','OPS Assistant']},
         {key:'starter',name:'Starter',price:'$19 / mo',features:['1 store connection','Live AI brief','10 store analyses / month']},
-        {key:'growth',name:'Growth',price:'$49 / mo',features:['2 store connections · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Campaign Studio (HTML Drafts + Email App)','30-day AI Forecast, Report Summary & Referrals']},
-        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 5 stores with multi-company switching','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','Customizable Workspace + Co-Build Rewards','Priority support & onboarding help']}
+        {key:'growth',name:'Growth',price:'$49 / mo',features:['3 stores / marketplaces · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Campaign Studio (HTML Drafts + Email App)','30-day AI Forecast, Report Summary & Referrals']},
+        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 10 stores & marketplaces across brands','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','Customizable Workspace + Co-Build Rewards','Priority support & onboarding help']}
       ]
     },
     de:{
@@ -120,13 +124,15 @@
       repTitle:'✦ KI-Management-Zusammenfassung',repSub:'Erstellen Sie einen kompakten Executive-Text für Ihren PDF-/Excel-Bericht.',repBtn:'✦ KI-Zusammenfassung erstellen',
       plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
       plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
-      activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify-Abrechnung',viaStripe:'Web-Abrechnung (Stripe)',viaFree:'Kostenlos Standard',
-      shopifyLockNote:'Da ein Shopify-Shop verbunden ist, werden Abonnements gemäß Shopify-Richtlinien über Shopify abgerechnet. Für Stripe-Webzahlungen melden Sie sich mit einem Konto ohne verbundenen Shopify-Shop an.',
+      activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify App Pricing',viaStripe:'Marktplatz-Web-Abrechnung',viaFree:'Kostenlos Standard',
+      shopifyLockNote:'Da ein Shopify-Shop verbunden ist, werden alle Abonnements, Upgrades und erneuten Genehmigungen direkt über Shopify App Pricing verwaltet.',
+      connectShopifyPlan:'Shopify verbinden & Tarif bestätigen →',
+      connectShopifyNote:'Verbinden Sie Ihren Shopify-Shop unter Verbindungen, um Ihren Tarif direkt im Shopify-Adminbereich über Shopify App Pricing zu genehmigen.',
       downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
       selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',
       portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
       refundTitle:'Erstattungsanfrage oder Herabstufung',
-      refundDesc:'Sie können innerhalb von 14 Tagen eine Erstattungsanfrage für Web-Zahlungen einreichen. Nach Freigabe erfolgt die Stripe-Erstattung und die Umstellung auf Standard.',
+      refundDesc:'Sie können innerhalb von 14 Tagen eine Erstattungsanfrage für eigenständige Marktplatz-Abonnements einreichen. Nach Freigabe erfolgt die Umstellung auf Standard.',
       refundPlaceholder:'Optionaler Grund…',
       refundConfirm:'Erstattungsanfrage senden',cancelDowngradeConfirm:'Am Ende des bezahlten Zeitraums auf Standard (Kostenlos) wechseln?',
       refTitle:'🎁 Freunde werben · 20 % Rabatt & +15 Bonus-Analysen',
@@ -136,8 +142,8 @@
       planCards:[
         {key:'free',name:'Standard',price:'$0',features:['Beispiel-Arbeitsbereich','Basis-Einnahmen & Ausgaben','OPS-Assistent']},
         {key:'starter',name:'Starter',price:'$19 / Monat',features:['1 Shop-Verbindung','Live KI-Briefing','10 Analysen / Monat']},
-        {key:'growth',name:'Growth',price:'$49 / Monat',features:['2 Shops · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Kampagnenstudio (HTML & E-Mail)','30-Tage-Prognose, Summary & Empfehlungsbonus']},
-        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 5 Shops mit Unternehmenswechsel','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','Anpassbarer Arbeitsbereich + Mitentwickler-Boni','Bevorzugter Support & Onboarding']}
+        {key:'growth',name:'Growth',price:'$49 / Monat',features:['3 Shops / Marktplätze · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Kampagnenstudio (HTML & E-Mail)','30-Tage-Prognose, Summary & Empfehlungsbonus']},
+        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 10 Shops & Marktplätze','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','Anpassbarer Arbeitsbereich + Mitentwickler-Boni','Bevorzugter Support & Onboarding']}
       ]
     }
   };
@@ -838,19 +844,26 @@
     section.id='plans';section.className='section';
     content.append(section);
 
-    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:'',isLockedToShopify:false,canUseStripe:true,referral_code:'',share_url:'',bonus_analyses:0,total_referrals:0};
+    let billingState={plan:'free',billing_provider:'none',shopify_pricing_url:'',isLockedToShopify:false,hasStandaloneMarketplace:false,canUseStripe:false,referral_code:'',share_url:'',bonus_analyses:0,total_referrals:0};
 
     async function loadBillingState(){
       if(!getToken()){renderPlans();return;}
       try{
-        const [d,ref]=await Promise.all([callBackend('/auth/me'),callBackend('/referrals/me').catch(()=>({}))]);
+        const [d,ref,mp]=await Promise.all([
+          callBackend('/auth/me'),
+          callBackend('/referrals/me').catch(()=>({})),
+          callBackend('/marketplaces/status').catch(()=>({stores:[]}))
+        ]);
         const b=d.billing||{};
+        const mpStores=Array.isArray(mp?.stores)?mp.stores:[];
+        const hasStandalone=mpStores.some(s=>String(s?.platform||'').toLowerCase()!=='shopify');
         billingState={
           plan:(b.plan||d.user?.plan||'free').toLowerCase(),
           billing_provider:b.billing_provider||'none',
           shopify_pricing_url:b.shopify_pricing_url||b.manage_url||'',
           isLockedToShopify:Boolean(b.is_locked_to_shopify||b.has_shopify_store||b.shopify_billing_active),
-          canUseStripe:b.can_use_stripe_checkout!==undefined?Boolean(b.can_use_stripe_checkout):!(b.is_locked_to_shopify||b.has_shopify_store),
+          hasStandaloneMarketplace:hasStandalone,
+          canUseStripe:Boolean(hasStandalone&&!(b.is_locked_to_shopify||b.has_shopify_store)),
           referral_code:ref.referral_code||d.user?.referral_code||'',
           share_url:ref.share_url||(d.user?.referral_code?`https://opsintelligence.org/app.html?auth=register&ref=${d.user.referral_code}`:''),
           bonus_analyses:Number(ref.bonus_analyses??d.user?.bonus_analyses??0),
@@ -872,14 +885,16 @@
       navBtn.querySelector('span').textContent=l.navPlans;
       const cur=billingState.plan||'free';
       const isShopify=billingState.billing_provider==='shopify'||billingState.isLockedToShopify;
-      const viaLabel=isShopify?l.viaShopify:(billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
+      const hasStandalone=!isShopify&&Boolean(billingState.hasStandaloneMarketplace);
+      const needsShopifyConnect=!isShopify&&!hasStandalone;
+      const viaLabel=isShopify?l.viaShopify:(hasStandalone&&billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
       const cards=l.planCards;
 
       section.innerHTML=`
         <div class="heading">
           <div><div class="eyebrow">${esc(l.plansEyebrow)}</div><h1>${esc(l.plansTitle)}</h1><p class="muted">${esc(l.plansSub)}</p></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${!isShopify&&cur!=='free'?`<button type="button" class="secondary" id="ops-portal-btn">${esc(l.portalBtn)}</button>`:''}
+            ${hasStandalone&&cur!=='free'?`<button type="button" class="secondary" id="ops-portal-btn">${esc(l.portalBtn)}</button>`:''}
             ${isShopify&&billingState.shopify_pricing_url?`<a class="primary" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`:''}
           </div>
         </div>
@@ -888,6 +903,7 @@
           <div><div class="muted">${esc(l.billingVia)}</div><strong>${esc(viaLabel)}</strong></div>
         </div>
         ${isShopify?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.shopifyLockNote)}</div>`:''}
+        ${needsShopifyConnect?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.connectShopifyNote)}</div>`:''}
         ${billingState.scheduled_plan?`<div class="ops-status-msg" style="background:#edf7ed;border:1px solid #b9dec3;color:#1b5e20">Dönem sonu plan değişikliği planlandı: <b>${esc(cur.toUpperCase())}</b> → <b>${esc(String(billingState.scheduled_plan).toUpperCase())}</b> (${billingState.scheduled_effective_at?new Date(billingState.scheduled_effective_at).toLocaleDateString('tr-TR'):'sonraki fatura dönemi'}).</div>`:''}
         <div id="ops-plan-status" hidden></div>
         <div class="ops-plans-grid">
@@ -896,6 +912,8 @@
             let btnHtml='';
             if(isCur)btnHtml=`<button type="button" class="secondary" disabled>${esc(l.currentPlan)}</button>`;
             else if(isShopify&&billingState.shopify_pricing_url)btnHtml=`<a class="primary" style="text-align:center" href="${esc(billingState.shopify_pricing_url)}" target="_top">${esc(l.manageInShopify)}</a>`;
+            else if(needsShopifyConnect&&c.key==='free')btnHtml=`<button type="button" class="secondary" disabled>${esc(l.currentPlan)}</button>`;
+            else if(needsShopifyConnect)btnHtml=`<button type="button" class="primary" data-connect-shopify="${esc(c.key)}">${esc(l.connectShopifyPlan)}</button>`;
             else if(c.key==='free')btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
             else btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
             return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
@@ -916,6 +934,7 @@
           </div>
           <button type="button" class="primary" id="ops-ref-copy-btn">${esc(l.refCopy)}</button>
         </div>
+        ${hasStandalone&&billingState.billing_provider==='stripe'?`
         <div class="ops-refund-box">
           <div style="max-width:650px">
             <h3 style="margin:0 0 6px">${esc(l.refundTitle)}</h3>
@@ -923,7 +942,7 @@
             <input type="text" id="ops-refund-reason" maxlength="300" placeholder="${esc(l.refundPlaceholder)}" style="margin-top:12px;max-width:440px">
           </div>
           <button type="button" class="secondary" id="ops-refund-btn" style="color:#8c2d2d;border-color:#e8c4bf">${esc(l.refundBtn)}</button>
-        </div>
+        </div>`:''}
       `;
 
       const refCopyBtn=document.getElementById('ops-ref-copy-btn');
@@ -956,6 +975,12 @@
           finally{portalBtn.disabled=false;}
         };
       }
+
+      section.querySelectorAll('[data-connect-shopify]').forEach(btn=>{
+        btn.onclick=()=>{
+          document.querySelector('aside .nav button[data-page="connections"]')?.click();
+        };
+      });
 
       section.querySelectorAll('[data-switch-plan]').forEach(btn=>{
         btn.onclick=async ()=>{
