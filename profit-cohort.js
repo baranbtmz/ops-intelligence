@@ -45,16 +45,21 @@
       repeatRate: 'Tekrar Satın Alma',
       uniqCust: 'Benzersiz Müşteri',
       liveBadge: '✓ Canlı Mağaza Verisi',
+      noConnTitle: 'Mağaza veya Pazaryeri Bağlı Değil',
+      allChannelsLbl: 'Tüm Bağlı Kanallar',
+      tabSkus: 'Ürünler & Maliyetler',
+      tabSettings: 'Kargo & Komisyon Ayarları',
+      tabDigest: 'Sabah Özeti (Mail / Telegram / Slack)',
       working: 'İşleniyor…',
     },
     en: {
       navProfit: 'SKU & Net Profit',
       eyebrow: 'Unit Economics & True Net Profit',
       title: 'True net profit after COGS, shipping, fees, and ads.',
-      sub: 'Configure per-SKU cost of goods, shipping, and gateway fees to calculate true net profitability across live Shopify orders and ad spend.',
-      refreshBtn: '↻ Sync Live Shopify Data',
-      noShopMsg: 'Connect your Shopify store from Connections to unlock live SKU profitability and Cohort LTV analytics.',
-      connectBtn: 'Connect Shopify Store →',
+      sub: 'Configure per-SKU cost of goods, shipping, and fees to calculate true net profit across Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
+      refreshBtn: '↻ Sync Live Data Now',
+      noShopMsg: 'Connect Shopify, Amazon, Etsy, Trendyol, Hepsiburada, or WooCommerce from Connections to unlock live SKU profitability & Cohort LTV.',
+      connectBtn: 'Connect Store / Marketplace →',
       kpiNetSales: 'Net Sales',
       kpiCogsFees: 'COGS + Shipping + Fees',
       kpiAds: 'Total Ad Spend',
@@ -90,16 +95,21 @@
       repeatRate: 'Repeat Rate',
       uniqCust: 'Unique Customers',
       liveBadge: '✓ Live Store Data',
+      noConnTitle: 'No Store or Marketplace Connected',
+      allChannelsLbl: 'All Connected Channels',
+      tabSkus: 'Products & Costs',
+      tabSettings: 'Shipping & Fee Settings',
+      tabDigest: 'Morning Digest (Email / Telegram / Slack)',
       working: 'Working…',
     },
     de: {
       navProfit: 'SKU & Nettogewinn',
       eyebrow: 'Deckungsbeitrag & Echter Nettogewinn',
       title: 'Echter Nettogewinn nach COGS, Versand & Werbung.',
-      sub: 'Definieren Sie Produktkosten (COGS), Versand und Zahlungsgebühren für echte Netto-Margen auf Basis Ihrer Live-Bestellungen.',
-      refreshBtn: '↻ Live-Shop-Daten laden',
-      noShopMsg: 'Verbinden Sie Ihren Shopify-Shop unter Verbindungen für Live-SKU-Gewinne und Kohortenanalysen.',
-      connectBtn: 'Shopify verbinden →',
+      sub: 'Definieren Sie Produktkosten (COGS), Versand und Gebühren für echte Nettogewinne über Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
+      refreshBtn: '↻ Live-Daten laden',
+      noShopMsg: 'Verbinden Sie Shopify, Amazon, Etsy, Trendyol, Hepsiburada oder WooCommerce unter Verbindungen für Live-SKU-Gewinne.',
+      connectBtn: 'Shop / Marktplatz verbinden →',
       kpiNetSales: 'Nettoumsatz',
       kpiCogsFees: 'COGS + Versand + Gebühren',
       kpiAds: 'Werbeausgaben',
@@ -135,6 +145,11 @@
       repeatRate: 'Wiederkaufrate',
       uniqCust: 'Eindeutige Kunden',
       liveBadge: '✓ Live-Shop-Daten',
+      noConnTitle: 'Kein Shop oder Marktplatz verbunden',
+      allChannelsLbl: 'Alle verbundenen Kanäle',
+      tabSkus: 'Produkte & Kosten',
+      tabSettings: 'Versand & Gebühren',
+      tabDigest: 'Morgenbericht (E-Mail / Telegram / Slack)',
       working: 'Wird verarbeitet…',
     },
   };
@@ -498,7 +513,7 @@
         ${!p.connected ? `
           <div class="ops-cb-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fbf9f3">
             <div>
-              <strong>Mağaza veya Pazaryeri Bağlı Değil</strong>
+              <strong>${esc(l.noConnTitle)}</strong>
               <p class="ops-cb-muted" style="margin:4px 0 0">${esc(l.noShopMsg)}</p>
               ${p.sync_error ? `<p style="color:#9e2a2b;font-size:12px;margin:6px 0 0">${esc(p.sync_error)}</p>` : ''}
             </div>
@@ -506,11 +521,11 @@
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} sipariş · Dün: ${fmt(y.net_profit || 0)})</span>
+            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · Dün: ${fmt(y.net_profit || 0)})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
                 <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid #dcd3c4;border-radius:8px;font-size:12.5px;background:#fff">
-                  <option value=""${!st.shopFilter ? ' selected' : ''}>Tüm Bağlı Kanallar (${p.connected_channels.length})</option>
+                  <option value=""${!st.shopFilter ? ' selected' : ''}>${esc(l.allChannelsLbl)} (${p.connected_channels.length})</option>
                   ${p.connected_channels.map((ch) => `<option value="${esc(ch.key)}"${st.shopFilter === ch.key ? ' selected' : ''}>${esc(ch.label)}</option>`).join('')}
                 </select>
               ` : ''}
@@ -520,7 +535,7 @@
         `}
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:#fbf6e9;border:1px solid #e5d3ad;color:#6d572e;margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
-        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ Stok Uyarısı: <strong>${Number(p.critical_stock_skus)}</strong> ürün tükendi veya mevcut satış hızıyla 14 gün içinde tükenebilir!</div>` : ''}
+        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ ${Number(p.critical_stock_skus)} SKU stock &lt; 14d</div>` : ''}
 
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${fmt(pnl.net_sales || 0)}</strong></div>
@@ -530,9 +545,9 @@
         </div>
 
         <div class="ops-cb-subtabs" style="margin:4px 0 0">
-          <button type="button" class="ops-cb-subtab${st.profitTab === 'skus' ? ' active' : ''}" data-pr-tab="skus">Ürünler &amp; Maliyetler (${skus.length})</button>
-          <button type="button" class="ops-cb-subtab${st.profitTab === 'settings' ? ' active' : ''}" data-pr-tab="settings">Kargo &amp; Komisyon Ayarları</button>
-          <button type="button" class="ops-cb-subtab${st.profitTab === 'digest' ? ' active' : ''}" data-pr-tab="digest">Sabah Özeti (Mail / Telegram / Slack)</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'skus' ? ' active' : ''}" data-pr-tab="skus">${esc(l.tabSkus)} (${skus.length})</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'settings' ? ' active' : ''}" data-pr-tab="settings">${esc(l.tabSettings)}</button>
+          <button type="button" class="ops-cb-subtab${st.profitTab === 'digest' ? ' active' : ''}" data-pr-tab="digest">${esc(l.tabDigest)}</button>
         </div>
 
         ${st.profitTab === 'settings' ? `

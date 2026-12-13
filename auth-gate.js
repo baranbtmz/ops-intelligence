@@ -8,13 +8,15 @@
       login:'Giriş yap',register:'Hesap oluştur',
       forgotTitle:'Şifrenizi mi unuttunuz?',forgotSub:'Kayıtlı e-posta adresinizi girin, size hemen güvenli bir sıfırlama bağlantısı gönderelim.',
       resetTitle:'Yeni şifre belirle',resetSub:'Hesabınız için yeni bir şifre girin.',
-      heroBadge:'Canlı mağaza zekâsı',
-      heroTitle:'Mağazanızı net görün.',heroTitleEm:'Daha hızlı büyüyün.',
-      heroSub:'Shopify siparişleriniz, kâr marjınız ve yapay zekâ önerileriniz tek bir çalışma alanında buluşur.',
-      sparkLabel:'Aylık net kâr ivmesi',sparkVal:'+34,8%',sparkNote:'Canlı senkronizasyon hazır',
-      feat1Title:'Tek tıkla Shopify analizi',feat1Desc:'Sipariş, ciro ve ürün performansını otomatik izleyin.',
-      feat2Title:'OPS Yapay Zekâ Asistanı',feat2Desc:'Her sekmede kârlılık ve stok fırsatlarını anında yorumlayın.',
-      feat3Title:'Çoklu şirket desteği',feat3Desc:'Birden fazla mağaza ve hesabı tek oturumdan yönetin.',
+      heroBadge:'Çoklu Pazaryeri Zekâsı',
+      heroTitle:'Tüm kanallarınızı net görün.',heroTitleEm:'Daha hızlı büyüyün.',
+      heroSub:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce siparişleriniz, net kârınız ve yapay zekâ önerileriniz tek bir çalışma alanında buluşur.',
+      sparkLabel:'Çoklu kanal net kâr ivmesi',sparkVal:'+34,8%',sparkNote:'Canlı çoklu kanal hazır',
+      feat1Title:'Çoklu mağaza & pazaryeri senkronizasyonu',feat1Desc:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce verilerini tek panelde birleştirin.',
+      feat2Title:'OPS Yapay Zekâ Asistanı',feat2Desc:'Her sekmede kârlılık, reklam ROAS ve stok fırsatlarını anında yorumlayın.',
+      feat3Title:'Çoklu şirket & döviz desteği',feat3Desc:'TRY, USD ve EUR hesaplarıyla birden fazla mağazayı tek oturumdan yönetin.',
+      quoteText:'“Trendyol, Amazon ve Shopify net kârını tek ekranda görmek saatlerce Excel hazırlamayı bitirdi.”',
+      quoteAuthor:'Kurgusal Senaryo · Çoklu Kanal Marka Örneği',
       name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 6 karakter)',confirmPass:'Yeni şifre (tekrar)',
       forgotLink:'Şifremi unuttum?',loginBtn:'Giriş yap →',registerBtn:'Hesap oluştur →',forgotBtn:'Sıfırlama bağlantısı gönder',
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
@@ -37,13 +39,15 @@
       login:'Sign in',register:'Create account',
       forgotTitle:'Forgot your password?',forgotSub:'Enter your account email and we will send you a secure reset link.',
       resetTitle:'Set a new password',resetSub:'Choose a new password for your account.',
-      heroBadge:'Live store intelligence',
-      heroTitle:'See your business clearly.',heroTitleEm:'Grow faster.',
-      heroSub:'Your Shopify orders, profit margins, and AI insights come together in one focused workspace.',
-      sparkLabel:'Monthly net profit momentum',sparkVal:'+34.8%',sparkNote:'Live sync ready',
-      feat1Title:'One-click Shopify sync',feat1Desc:'Automatically track orders, revenue, and top-performing products.',
-      feat2Title:'OPS AI Assistant',feat2Desc:'Turn real numbers into clear margin and retention actions.',
-      feat3Title:'Multi-store switching',feat3Desc:'Manage multiple companies and accounts from a single session.',
+      heroBadge:'Multi-Marketplace Intelligence',
+      heroTitle:'See every channel clearly.',heroTitleEm:'Grow faster.',
+      heroSub:'Your Shopify, Amazon, Etsy, Trendyol, Hepsiburada, and WooCommerce orders, true net margins, and AI insights come together in one focused workspace.',
+      sparkLabel:'Multi-channel net profit momentum',sparkVal:'+34.8%',sparkNote:'Live multi-channel ready',
+      feat1Title:'Unified store & marketplace sync',feat1Desc:'Track orders, unit costs, ad ROAS, and stock across Shopify, Amazon, Etsy, Trendyol, and WooCommerce.',
+      feat2Title:'OPS AI Assistant',feat2Desc:'Turn live numbers into clear margin, pricing, and retention actions.',
+      feat3Title:'Multi-store & multi-currency',feat3Desc:'Manage multiple stores across TRY, USD, and EUR from a single session.',
+      quoteText:'“Seeing Shopify, Amazon, and Etsy net profit side by side ended hours of weekly spreadsheet work.”',
+      quoteAuthor:'Fictional Scenario · Multi-Channel Seller',
       name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (at least 6 characters)',confirmPass:'Confirm password',
       forgotLink:'Forgot password?',loginBtn:'Sign in →',registerBtn:'Create account →',forgotBtn:'Send reset link',
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
@@ -66,13 +70,15 @@
       login:'Anmelden',register:'Konto erstellen',
       forgotTitle:'Passwort vergessen?',forgotSub:'Geben Sie Ihre E-Mail-Adresse ein, um einen sicheren Link zum Zurücksetzen zu erhalten.',
       resetTitle:'Neues Passwort festlegen',resetSub:'Wählen Sie ein neues Passwort für Ihr Konto.',
-      heroBadge:'Live-Shop-Intelligenz',
-      heroTitle:'Klarheit für Ihr Geschäft.',heroTitleEm:'Schneller wachsen.',
-      heroSub:'Shopify-Bestellungen, Gewinnmargen und KI-Einblicke vereint in einem Arbeitsbereich.',
-      sparkLabel:'Monatliche Gewinnentwicklung',sparkVal:'+34,8%',sparkNote:'Live-Sync bereit',
-      feat1Title:'Shopify-Analyse mit einem Klick',feat1Desc:'Bestellungen, Umsatz und Produktleistung automatisch verfolgen.',
-      feat2Title:'OPS KI-Assistent',feat2Desc:'Machen Sie aus Zahlen sofortige Empfehlungen für Marge und Kundenbindung.',
-      feat3Title:'Mehrere Shops verwalten',feat3Desc:'Zwischen Konten und Unternehmen nahtlos wechseln.',
+      heroBadge:'Multi-Marktplatz-Intelligenz',
+      heroTitle:'Alle Kanäle klar im Blick.',heroTitleEm:'Schneller wachsen.',
+      heroSub:'Bestellungen, Nettogewinne und KI-Einblicke von Shopify, Amazon, Etsy, Trendyol, Hepsiburada und WooCommerce vereint in einem Arbeitsbereich.',
+      sparkLabel:'Multi-Channel-Gewinnentwicklung',sparkVal:'+34,8%',sparkNote:'Multi-Channel Live-Sync',
+      feat1Title:'Shop- & Marktplatz-Synchronisierung',feat1Desc:'Verbinden Sie Shopify, Amazon, Etsy, Trendyol, Hepsiburada und WooCommerce an einem Ort.',
+      feat2Title:'OPS KI-Assistent',feat2Desc:'Machen Sie aus Live-Zahlen sofortige Empfehlungen für Marge, ROAS und Bestand.',
+      feat3Title:'Mehrere Shops & Währungen',feat3Desc:'Zwischen Konten, Marktplätzen und Währungen (TRY, USD, EUR) nahtlos wechseln.',
+      quoteText:'“Shopify-, Amazon- und Etsy-Nettogewinne nebeneinander zu sehen erspart uns jede Woche Stunden.”',
+      quoteAuthor:'Fiktives Beispiel · Multi-Channel-Händler',
       name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 6 Zeichen)',confirmPass:'Passwort bestätigen',
       forgotLink:'Passwort vergessen?',loginBtn:'Anmelden →',registerBtn:'Konto erstellen →',forgotBtn:'Link senden',
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
@@ -168,7 +174,11 @@
     .ops-auth-pulse { width: 8px; height: 8px; border-radius: 50%; background: #c9963a; box-shadow: 0 0 0 0 rgba(201, 150, 58, .55); animation: opsPulseDot 2.2s ease-out infinite; }
     .ops-auth-hero-h { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(34px, 3.6vw, 48px); line-height: 1.06; letter-spacing: -.03em; margin: 0 0 14px; color: #171510; }
     .ops-auth-hero-h em { color: #b9852e; font-style: italic; font-weight: 400; }
-    .ops-auth-hero-p { margin: 0 0 22px; color: #6a6357; font-size: 15px; line-height: 1.65; max-width: 48ch; }
+    .ops-auth-hero-p { margin: 0 0 16px; color: #6a6357; font-size: 15px; line-height: 1.65; max-width: 48ch; }
+    .ops-auth-channels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .ops-auth-ch-pill { font-size: 11.5px; font-weight: 700; color: #544b3c; background: rgba(255,255,255,.88); border: 1px solid #e1d7c4; border-radius: 99px; padding: 4px 10px; }
+    .ops-auth-quote { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.68); border: 1px dashed #d8ccb8; font-size: 12.5px; color: #4d4538; line-height: 1.5; }
+    .ops-auth-quote small { display: block; margin-top: 4px; font-size: 11px; color: #8c7b5c; font-weight: 600; }
     .ops-auth-preview { background: rgba(255, 255, 255, .86); backdrop-filter: blur(8px); border: 1px solid #e4ddd2; border-radius: 16px; padding: 18px 20px; box-shadow: 0 18px 42px rgba(68, 53, 27, .07); margin-bottom: 18px; }
     .ops-auth-preview-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .ops-auth-preview-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #8a8071; font-weight: 700; }
@@ -311,6 +321,14 @@
         <div class="ops-auth-badge"><span class="ops-auth-pulse" aria-hidden="true"></span><span data-auth-t="heroBadge"></span></div>
         <h2 class="ops-auth-hero-h"><span data-auth-t="heroTitle"></span><br><em data-auth-t="heroTitleEm"></em></h2>
         <p class="ops-auth-hero-p" data-auth-t="heroSub"></p>
+        <div class="ops-auth-channels" aria-label="Supported channels">
+          <span class="ops-auth-ch-pill">Shopify</span>
+          <span class="ops-auth-ch-pill">Trendyol</span>
+          <span class="ops-auth-ch-pill">Amazon</span>
+          <span class="ops-auth-ch-pill">Etsy</span>
+          <span class="ops-auth-ch-pill">Hepsiburada</span>
+          <span class="ops-auth-ch-pill">WooCommerce</span>
+        </div>
         <div class="ops-auth-preview">
           <div class="ops-auth-preview-top">
             <div>
@@ -336,6 +354,10 @@
           <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div><strong data-auth-t="feat1Title"></strong><span data-auth-t="feat1Desc"></span></div></div>
           <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></div><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
           <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg></div><div><strong data-auth-t="feat3Title"></strong><span data-auth-t="feat3Desc"></span></div></div>
+        </div>
+        <div class="ops-auth-quote">
+          <span data-auth-t="quoteText"></span>
+          <small data-auth-t="quoteAuthor"></small>
         </div>
       </div>
       <div class="ops-auth-card">

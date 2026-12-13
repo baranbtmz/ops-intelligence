@@ -24,7 +24,7 @@
           'Büyümeye odaklanan işletmeler için',
           [
             'Starter özelliklerinin tümü',
-            '<span class="price-strong">2 Shopify mağazası</span> bağlantısı ve aylık 50 canlı analiz',
+            '<span class="price-strong">2 Mağaza / Pazaryeri</span> (Shopify, Trendyol, Amazon, Etsy, Hepsiburada) ve aylık 50 canlı analiz',
             '<span class="price-hl">AI Finans Koçu:</span> doğal dilde kayıt, nakit akışı ve marj denetimi',
             '<span class="price-hl">AI Fiyatlandırma &amp; Başabaş (ROAS) Simülatörü</span>',
             '<span class="price-hl">AI Müşteri Kampanya Stüdyosu</span> (HTML taslak kopyala + Mail aktarımı)',
@@ -38,7 +38,7 @@
           'Daha kapsamlı operasyonlar için',
           [
             'Growth özelliklerinin tümü',
-            '<span class="price-hl">5 mağazaya kadar çoklu şirket</span> ve konsolide yönetim',
+            '<span class="price-hl">5 mağaza / pazaryerine kadar</span> çoklu şirket ve konsolide yönetim',
             '<span class="price-strong">Yüksek hacimli canlı analiz</span> (500 analiz/ay)',
             '<span class="price-hl">AI Reklam Bütçesi, Kanal Dağılımı &amp; ROAS Koçu</span>',
             '<span class="price-hl">AI Anomali, Kâr Erimesi &amp; Risk Radarı</span>',
@@ -75,7 +75,7 @@
           'For businesses focused on growth',
           [
             'Everything in Starter',
-            '<span class="price-strong">2 Shopify stores</span> and 50 live analyses / month',
+            '<span class="price-strong">2 Stores / Marketplaces</span> (Shopify, Amazon, Etsy, Trendyol &amp; WooCommerce) + 50 live analyses / mo',
             '<span class="price-hl">AI Finance Coach:</span> plain-language entries, cashflow &amp; margin audit',
             '<span class="price-hl">AI Pricing &amp; Break-Even ROAS Simulator</span>',
             '<span class="price-hl">AI Customer Campaign Studio</span> (HTML draft copy + Email handoff)',
@@ -89,7 +89,7 @@
           'For more complex operations',
           [
             'Everything in Growth',
-            '<span class="price-hl">Up to 5 stores</span> with multi-company consolidated switching',
+            '<span class="price-hl">Up to 5 stores &amp; marketplaces</span> with multi-company consolidated switching',
             '<span class="price-strong">High-volume live analytics</span> (up to 500 analyses / month)',
             '<span class="price-hl">AI Ad Budget, Channel Split &amp; ROAS Coach</span>',
             '<span class="price-hl">AI Anomaly, Margin Erosion &amp; Risk Radar</span>',
@@ -126,7 +126,7 @@
           'Für wachstumsorientierte Unternehmen',
           [
             'Alle Starter-Funktionen',
-            '<span class="price-strong">2 Shopify-Shops</span> und 50 Live-Analysen pro Monat',
+            '<span class="price-strong">2 Shops / Marktplätze</span> (Shopify, Amazon, Etsy, Trendyol &amp; WooCommerce) + 50 Live-Analysen / Mon.',
             '<span class="price-hl">KI-Finanzcoach:</span> Spracheingabe, Cashflow- &amp; Margenprüfung',
             '<span class="price-hl">KI-Preis- &amp; Break-Even-ROAS-Simulator</span>',
             '<span class="price-hl">KI-Kampagnenstudio</span> (HTML-Entwurf &amp; E-Mail-App-Export)',
@@ -140,7 +140,7 @@
           'Für komplexere Abläufe',
           [
             'Alle Growth-Funktionen',
-            '<span class="price-hl">Bis zu 5 Shops</span> mit unternehmensübergreifendem Wechsel',
+            '<span class="price-hl">Bis zu 5 Shops &amp; Marktplätze</span> mit unternehmensübergreifendem Wechsel',
             '<span class="price-strong">Hohes Analysekontingent</span> (bis zu 500 Analysen pro Monat)',
             '<span class="price-hl">KI-Werbebudget-, Kanal- &amp; ROAS-Coach</span>',
             '<span class="price-hl">KI-Anomalie-, Margen- &amp; Risikoradar</span>',
