@@ -268,4 +268,28 @@ def test_out_of_order_cancelled_webhook_never_wipes_active_starter_plan(monkeypa
     assert user_row['stores'][0]['billing_status'] == 'active'
 
 
+def test_embedded_shopify_app_suite_and_no_stripe_copy(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(main, 'JWT_SECRET', 'test-only-long-secret-key-32-bytes-minimum')
+    monkeypatch.setattr(main, 'refresh_shopify_store', lambda _e, s: s)
+    monkeypatch.setattr(main, 'sync_shopify_active_subscription', lambda *_a: 'growth')
+    monkeypatch.setattr(main, 'reconcile_sandbox_growth', lambda *_a: False)
+    monkeypatch.setattr(main, 'find_shopify_store_by_domain', lambda shop: {
+        'user': {'email': f'shopify-{shop}@ops.local', 'plan': 'growth', 'analyses_this_month': 2},
+        'store': {'platform': 'shopify', 'domain': shop, 'status': 'connected', 'scope': 'read_orders,read_products', 'access_token': 'tok'},
+    })
+
+    session = main.create_shopify_embedded_token('shopify-demo.myshopify.com@ops.local', 'demo.myshopify.com')
+    res = TestClient(main.app).get(f'/shopify/app?shop=demo.myshopify.com&session={session}&locale=en')
+    assert res.status_code == 200
+    html = res.text
+    assert 'stripe' not in html.lower()
+    assert 'SKU Profit &amp; Stock Radar' in html or 'SKU Profit & Stock Radar' in html
+    assert "openOpsDashboard('sku-profit')" in html
+    assert "startBilling('starter')" in html
+    assert 'Shopify App Pricing' in html
+
+
+
 

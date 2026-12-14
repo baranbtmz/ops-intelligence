@@ -102,6 +102,7 @@
   const hashParams=new URLSearchParams(url.hash.slice(1));
   const hashToken=hashParams.get('token');
   const isShopifyCallback=hashParams.get('shopify_connected')==='1';
+  const requestedSection=(hashParams.get('section')||url.searchParams.get('section')||'').trim();
   if(hashToken&&hashToken.length<8192){
     sessionStorage.setItem(sessionKey,hashToken);
     localStorage.setItem(localKey,hashToken);
@@ -694,7 +695,15 @@
     document.documentElement.classList.remove('ops-auth-locked');
     gate.hidden=true;
     gate.classList.remove('is-closing');
-    if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
+    if(requestedSection){
+      const jump=()=>{
+        const navTarget=document.querySelector(`aside .nav button[data-page="${requestedSection}"]`);
+        if(navTarget){navTarget.click();return true;}
+        if(typeof window.go==='function'&&document.getElementById(requestedSection)){window.go(requestedSection);return true;}
+        return false;
+      };
+      if(!jump())setTimeout(jump,120);
+    }else if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
     if(token&&(!currentUser||typeof currentUser.is_admin!=='boolean')){
       fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
