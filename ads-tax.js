@@ -220,6 +220,9 @@
   function w() {
     return WORDS[localStorage.getItem('ops-language') || 'tr'] || WORDS.tr;
   }
+  function tr3(tr, en, de) {
+    return ({ tr, en, de })[localStorage.getItem('ops-language') || 'tr'] || tr;
+  }
   function getToken() {
     return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
   }
@@ -245,7 +248,7 @@
   }
   function acctStatusLabel(status) {
     const n = Number(status || 0);
-    return n === 1 ? 'Aktif' : n === 2 ? 'Pasif' : n === 101 ? 'Kapalı' : 'Bilinmiyor';
+    return n === 1 ? tr3('Aktif', 'Active', 'Aktiv') : n === 2 ? tr3('Pasif', 'Paused', 'Pausiert') : n === 101 ? tr3('Kapalı', 'Closed', 'Geschlossen') : tr3('Bilinmiyor', 'Unknown', 'Unbekannt');
   }
 
   const st = {
@@ -439,45 +442,45 @@
             <button type="button" class="ops-cb-subtab${st.adsTab === 'meta' ? ' active' : ''}" data-ads-tab="meta">Meta Ads ${st.metaOAuth.connected ? '✓' : ''}</button>
             <button type="button" class="ops-cb-subtab${st.adsTab === 'google' ? ' active' : ''}" data-ads-tab="google">Google Ads ${st.adChannels.google?.connected ? '✓' : ''}</button>
             <button type="button" class="ops-cb-subtab${st.adsTab === 'tiktok' ? ' active' : ''}" data-ads-tab="tiktok">TikTok Ads ${st.adChannels.tiktok?.connected ? '✓' : ''}</button>
-            <button type="button" class="ops-cb-subtab${st.adsTab === 'manual' ? ' active' : ''}" data-ads-tab="manual">+ Manuel Gider</button>
+            <button type="button" class="ops-cb-subtab${st.adsTab === 'manual' ? ' active' : ''}" data-ads-tab="manual">${esc(tr3('+ Manuel Gider', '+ Manual Expense', '+ Manuelle Ausgabe'))}</button>
           </div>
 
           ${st.adsTab === 'google' ? `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3>Google Ads Bağlantısı</h3>
-              <span class="ops-at-badge ${st.adChannels.google?.connected ? 'live' : 'manual'}">${st.adChannels.google?.connected ? '✓ Google Ads Bağlı' : (st.adChannels.google?.oauth_configured ? 'OAuth Hazır' : 'Token / Customer ID')}</span>
+              <h3>${esc(tr3('Google Ads Bağlantısı', 'Google Ads Connection', 'Google Ads-Verbindung'))}</h3>
+              <span class="ops-at-badge ${st.adChannels.google?.connected ? 'live' : 'manual'}">${st.adChannels.google?.connected ? esc(tr3('✓ Google Ads Bağlı', '✓ Google Ads Connected', '✓ Google Ads verbunden')) : (st.adChannels.google?.oauth_configured ? esc(tr3('OAuth Hazır', 'OAuth Ready', 'OAuth bereit')) : 'Token / Customer ID')}</span>
             </div>
-            <p class="ops-cb-muted" style="margin-top:6px">Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.</p>
+            <p class="ops-cb-muted" style="margin-top:6px">${esc(tr3('Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.', 'Sync live Google Ads campaign spend, clicks, and conversion value.', 'Rufen Sie Google Ads-Ausgaben, Klicks und Conversions live ab.'))}</p>
             ${st.adChannels.google?.connected ? `
-              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">Google Bağlantısını Kes</button>
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">${esc(tr3('Bağlı:', 'Connected:', 'Verbunden:'))} <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('Google Bağlantısını Kes', 'Disconnect Google Ads', 'Google Ads trennen'))}</button>
             ` : `
-              ${st.adChannels.google?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">Google Ads ile Bağlan →</button></div>' : ''}
+              ${st.adChannels.google?.oauth_configured ? `<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">${esc(tr3('Google Ads ile Bağlan →', 'Connect with Google Ads →', 'Mit Google Ads verbinden →'))}</button></div>` : ''}
               <div class="ops-cb-grid2" style="gap:8px">
                 <div class="ops-cb-field"><label>Customer ID</label><input id="ops-gads-cid" type="text" placeholder="123-456-7890"></div>
-                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-gads-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+                <div class="ops-cb-field"><label>${esc(tr3('Para Birimi', 'Currency', 'Währung'))}</label><select id="ops-gads-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
               </div>
               <div class="ops-cb-field"><label>OAuth Access Token</label><input id="ops-gads-tok" type="password" placeholder="ya29..."></div>
-              <div class="ops-cb-field"><label>Developer Token (Opsiyonel / Env yoksa)</label><input id="ops-gads-dev" type="password" placeholder="Developer Token"></div>
-              <button type="button" class="ops-cb-btn" id="ops-gads-connect">Google Ads Verilerini Çek</button>
+              <div class="ops-cb-field"><label>${esc(tr3('Developer Token (Opsiyonel / Env yoksa)', 'Developer Token (Optional)', 'Developer-Token (Optional)'))}</label><input id="ops-gads-dev" type="password" placeholder="Developer Token"></div>
+              <button type="button" class="ops-cb-btn" id="ops-gads-connect">${esc(tr3('Google Ads Verilerini Çek', 'Fetch Google Ads Data', 'Google Ads-Daten abrufen'))}</button>
             `}
           ` : st.adsTab === 'tiktok' ? `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3>TikTok Ads Bağlantısı</h3>
-              <span class="ops-at-badge ${st.adChannels.tiktok?.connected ? 'live' : 'manual'}">${st.adChannels.tiktok?.connected ? '✓ TikTok Ads Bağlı' : (st.adChannels.tiktok?.oauth_configured ? 'OAuth Hazır' : 'Token / Advertiser ID')}</span>
+              <h3>${esc(tr3('TikTok Ads Bağlantısı', 'TikTok Ads Connection', 'TikTok Ads-Verbindung'))}</h3>
+              <span class="ops-at-badge ${st.adChannels.tiktok?.connected ? 'live' : 'manual'}">${st.adChannels.tiktok?.connected ? esc(tr3('✓ TikTok Ads Bağlı', '✓ TikTok Ads Connected', '✓ TikTok Ads verbunden')) : (st.adChannels.tiktok?.oauth_configured ? esc(tr3('OAuth Hazır', 'OAuth Ready', 'OAuth bereit')) : 'Token / Advertiser ID')}</span>
             </div>
-            <p class="ops-cb-muted" style="margin-top:6px">TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.</p>
+            <p class="ops-cb-muted" style="margin-top:6px">${esc(tr3('TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.', 'Sync campaign spend, CPC, and ROAS metrics via TikTok Marketing API.', 'Rufen Sie Ausgaben, CPC und ROAS über die TikTok Marketing API ab.'))}</p>
             ${st.adChannels.tiktok?.connected ? `
-              <div class="ops-cb-msg ok" style="margin:0 0 10px">Bağlı: <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">TikTok Bağlantısını Kes</button>
+              <div class="ops-cb-msg ok" style="margin:0 0 10px">${esc(tr3('Bağlı:', 'Connected:', 'Verbunden:'))} <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('TikTok Bağlantısını Kes', 'Disconnect TikTok Ads', 'TikTok Ads trennen'))}</button>
             ` : `
-              ${st.adChannels.tiktok?.oauth_configured ? '<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">TikTok Ads ile Bağlan →</button></div>' : ''}
+              ${st.adChannels.tiktok?.oauth_configured ? `<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">${esc(tr3('TikTok Ads ile Bağlan →', 'Connect with TikTok Ads →', 'Mit TikTok Ads verbinden →'))}</button></div>` : ''}
               <div class="ops-cb-grid2" style="gap:8px">
                 <div class="ops-cb-field"><label>Advertiser ID</label><input id="ops-tt-adv" type="text" placeholder="7123456789"></div>
-                <div class="ops-cb-field"><label>Para Birimi</label><select id="ops-tt-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
+                <div class="ops-cb-field"><label>${esc(tr3('Para Birimi', 'Currency', 'Währung'))}</label><select id="ops-tt-cur"><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></div>
               </div>
               <div class="ops-cb-field"><label>TikTok Marketing Access Token</label><input id="ops-tt-tok" type="password" placeholder="Access Token"></div>
-              <button type="button" class="ops-cb-btn" id="ops-tt-connect">TikTok Ads Verilerini Çek</button>
+              <button type="button" class="ops-cb-btn" id="ops-tt-connect">${esc(tr3('TikTok Ads Verilerini Çek', 'Fetch TikTok Ads Data', 'TikTok Ads-Daten abrufen'))}</button>
             `}
           ` : st.adsTab === 'manual' ? `
             <h3>${esc(l.manualTitle)}</h3>
@@ -509,38 +512,38 @@
           ` : `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <h3>${esc(l.metaTitle)}</h3>
-              <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? '✓ Meta Bağlı' : 'System User Token'}</span>
+              <span class="ops-at-badge ${st.metaOAuth.connected ? 'live' : 'manual'}">${st.metaOAuth.connected ? esc(tr3('✓ Meta Bağlı', '✓ Meta Connected', '✓ Meta verbunden')) : 'System User Token'}</span>
             </div>
-            <p class="ops-cb-muted" style="margin-top:6px">Meta Business Manager üzerinden kendi Reklam Hesabı ID (<code>act_...</code>) ve System User Access Token bilginizi bir kez kaydederek tüm kampanya CPC, CTR ve ROAS verilerinizi canlı çekin.</p>
+            <p class="ops-cb-muted" style="margin-top:6px">${esc(tr3('Meta Business Manager üzerinden kendi Reklam Hesabı ID (act_...) ve System User Access Token bilginizi bir kez kaydederek tüm kampanya CPC, CTR ve ROAS verilerinizi canlı çekin.', 'Save your Meta Ad Account ID (act_...) and System User Access Token once to sync live campaign CPC, CTR, and ROAS.', 'Speichern Sie Ihre Meta-Werbekonto-ID (act_...) und System User Token einmalig für Live-CPC, CTR und ROAS.'))}</p>
             ${st.metaOAuth.connected ? `
               <div class="ops-cb-msg ok" style="margin:0 0 12px">
-                Bağlı Hesap: <strong>${esc(selectedAcct?.name || st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
+                ${esc(tr3('Bağlı Hesap:', 'Connected Account:', 'Verbundenes Konto:'))} <strong>${esc(selectedAcct?.name || st.metaOAuth.ad_account_name || st.metaOAuth.ad_account_id)}</strong>
                 ${selectedAcct ? ` · <span>${esc(acctStatusLabel(selectedAcct.status))} · ${esc(selectedAcct.currency || 'USD')}</span>` : ''}
               </div>
               <div class="ops-cb-grid2" style="gap:10px">
                 ${sortedAccts.length ? `
                   <div class="ops-cb-field">
-                    <label for="ops-meta-oauth-acct">Reklam Hesabı Seçin</label>
+                    <label for="ops-meta-oauth-acct">${esc(tr3('Reklam Hesabı Seçin', 'Select Ad Account', 'Werbekonto wählen'))}</label>
                     <select id="ops-meta-oauth-acct">
                       ${sortedAccts.map((a) => `<option value="${esc(a.id)}"${a.id === st.metaOAuth.ad_account_id ? ' selected' : ''}>${esc(a.name)} [${acctStatusLabel(a.status)}] · ${esc(a.currency || 'USD')} (${esc(a.id)})</option>`).join('')}
                     </select>
                   </div>
                 ` : ''}
                 <div class="ops-cb-field">
-                  <label for="ops-meta-preset">Tarih Aralığı</label>
+                  <label for="ops-meta-preset">${esc(tr3('Tarih Aralığı', 'Date Range', 'Zeitraum'))}</label>
                   <select id="ops-meta-preset">
-                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)</option>
-                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>Son 90 Gün</option>
-                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>Tüm Zamanlar (Maximum)</option>
+                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>${esc(tr3('Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)', 'Last 30 Days (Auto All-Time Fallback)', 'Letzte 30 Tage'))}</option>
+                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>${esc(tr3('Son 90 Gün', 'Last 90 Days', 'Letzte 90 Tage'))}</option>
+                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>${esc(tr3('Tüm Zamanlar (Maximum)', 'All Time (Maximum)', 'Gesamter Zeitraum'))}</option>
                   </select>
                 </div>
               </div>
               <div class="ops-cb-actions">
-                <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ Meta Verilerini Şimdi Çek</button>
-                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">Bağlantıyı Kes</button>
+                <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ ${esc(tr3('Meta Verilerini Şimdi Çek', 'Sync Meta Ads Now', 'Meta-Daten jetzt abrufen'))}</button>
+                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('Bağlantıyı Kes', 'Disconnect', 'Verbindung trennen'))}</button>
               </div>
               <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
-                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">Farklı Hesap ID / Token ile Güncelle</summary>
+                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">${esc(tr3('Farklı Hesap ID / Token ile Güncelle', 'Update Account ID / Token', 'Konto-ID / Token aktualisieren'))}</summary>
                 <div style="margin-top:10px">
                   <div class="ops-cb-field">
                     <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
@@ -552,7 +555,7 @@
                   </div>
                   <div class="ops-cb-actions">
                     <button type="button" class="ops-cb-btn-ghost" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
-                    <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>Token Rehberi</button>
+                    <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>${esc(tr3('Token Rehberi', 'Token Guide', 'Token-Anleitung'))}</button>
                   </div>
                 </div>
               </details>
@@ -563,11 +566,11 @@
                   <input id="ops-meta-act" type="text" placeholder="act_1234567890">
                 </div>
                 <div class="ops-cb-field">
-                  <label for="ops-meta-preset-conn">Tarih Aralığı</label>
+                  <label for="ops-meta-preset-conn">${esc(tr3('Tarih Aralığı', 'Date Range', 'Zeitraum'))}</label>
                   <select id="ops-meta-preset-conn">
-                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)</option>
-                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>Son 90 Gün</option>
-                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>Tüm Zamanlar (Maximum)</option>
+                    <option value="last_30d"${st.metaPreset === 'last_30d' ? ' selected' : ''}>${esc(tr3('Son 30 Gün (Otomatik Tüm Zamanlar Yedeği)', 'Last 30 Days (Auto All-Time Fallback)', 'Letzte 30 Tage'))}</option>
+                    <option value="last_90d"${st.metaPreset === 'last_90d' ? ' selected' : ''}>${esc(tr3('Son 90 Gün', 'Last 90 Days', 'Letzte 90 Tage'))}</option>
+                    <option value="maximum"${st.metaPreset === 'maximum' ? ' selected' : ''}>${esc(tr3('Tüm Zamanlar (Maximum)', 'All Time (Maximum)', 'Gesamter Zeitraum'))}</option>
                   </select>
                 </div>
               </div>
@@ -577,10 +580,10 @@
               </div>
               <div class="ops-cb-actions">
                 <button type="button" class="ops-cb-btn" id="ops-meta-sync">${esc(l.metaSyncBtn)}</button>
-                <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>Adım Adım Token Rehberi</button>
+                <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>${esc(tr3('Adım Adım Token Rehberi', 'Step-by-Step Token Guide', 'Schritt-für-Schritt-Anleitung'))}</button>
               </div>
-              <p class="ops-cb-muted" style="margin:10px 0 0;font-size:12px">İşletme doğrulaması gerekmez · Token bir kez girilir, sonraki güncellemeler tek tıkla çalışır.</p>
-              ${st.metaOAuth.configured ? '<details style="margin-top:12px;border-top:1px dashed #e2dac9;padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:#786f60">Alternatif (Yalnızca Yetkili Test Hesapları)</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">Meta OAuth ile Bağlan</button></div></details>' : ''}
+              <p class="ops-cb-muted" style="margin:10px 0 0;font-size:12px">${esc(tr3('İşletme doğrulaması gerekmez · Token bir kez girilir, sonraki güncellemeler tek tıkla çalışır.', 'No Business Verification required · Enter token once; subsequent refreshes take one click.', 'Keine Unternehmensverifizierung nötig · Token einmalig eingeben.'))}</p>
+              ${st.metaOAuth.configured ? `<details style="margin-top:12px;border-top:1px dashed #e2dac9;padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:#786f60">${esc(tr3('Alternatif (Yalnızca Yetkili Test Hesapları)', 'Alternative (Authorized Test Accounts)', 'Alternativ (Autorisierte Testkonten)'))}</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">${esc(tr3('Meta OAuth ile Bağlan', 'Connect via Meta OAuth', 'Mit Meta OAuth verbinden'))}</button></div></details>` : ''}
             `}
           `}
         </div>
@@ -996,35 +999,35 @@
             ` : ''}
             ${st.team?.can_invite ? `
               <div class="ops-cb-grid2" style="margin-top:12px">
-                <div class="ops-cb-field" style="margin:0"><label>Çalışan / Muhasebeci E-posta</label><input id="ops-team-email" type="email" placeholder="personel@magaza.com"></div>
-                <div class="ops-cb-field" style="margin:0"><label>Ad / Görev Etiketi</label><input id="ops-team-name" type="text" placeholder="Örn. Ayşe · Operasyon"></div>
-                <div class="ops-cb-field" style="margin:0"><label>Hazır Rol Şablonu</label>
+                <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Çalışan / Muhasebeci E-posta', 'Staff / Accountant Email', 'Mitarbeiter-/Steuerberater-E-Mail'))}</label><input id="ops-team-email" type="email" placeholder="team@store.com"></div>
+                <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Ad / Görev Etiketi', 'Name / Role Label', 'Name / Rollenlabel'))}</label><input id="ops-team-name" type="text" placeholder="${esc(tr3('Örn. Ayşe · Operasyon', 'e.g. Alex · Operations', 'z. B. Alex · Betrieb'))}"></div>
+                <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Hazır Rol Şablonu', 'Role Preset', 'Rollenvorlage'))}</label>
                   <select id="ops-team-role">
-                    <option value="ops">Operasyon Çalışanı (Ürün/COGS, Bağlantı · Düzenleme)</option>
-                    <option value="marketing">Pazarlama Çalışanı (Reklamlar, Müşteriler · Düzenleme)</option>
-                    <option value="accountant">Muhasebeci (Vergi, Raporlar, Kârlılık · Salt-Okunur)</option>
-                    <option value="viewer">Genel İzleyici (Salt-Okunur)</option>
-                    <option value="custom">Özel Modül İzinleri Seç…</option>
+                    <option value="ops">${esc(tr3('Operasyon Çalışanı (Ürün/COGS, Bağlantı · Düzenleme)', 'Operations Staff (SKU/COGS, Connections · Editor)', 'Betriebsmitarbeiter (SKU/COGS, Verbindungen · Bearbeiter)'))}</option>
+                    <option value="marketing">${esc(tr3('Pazarlama Çalışanı (Reklamlar, Müşteriler · Düzenleme)', 'Marketing Staff (Ads, Customers · Editor)', 'Marketing-Mitarbeiter (Ads, Kunden · Bearbeiter)'))}</option>
+                    <option value="accountant">${esc(tr3('Muhasebeci (Vergi, Raporlar, Kârlılık · Salt-Okunur)', 'Accountant (Tax, Reports, Profit · Read-Only)', 'Steuerberater (Steuern, Berichte · Lesezugriff)'))}</option>
+                    <option value="viewer">${esc(tr3('Genel İzleyici (Salt-Okunur)', 'General Viewer (Read-Only)', 'Allgemeiner Betrachter (Lesezugriff)'))}</option>
+                    <option value="custom">${esc(tr3('Özel Modül İzinleri Seç…', 'Select Custom Module Permissions…', 'Benutzerdefinierte Modulrechte…'))}</option>
                   </select>
                 </div>
-                <div class="ops-cb-field" style="margin:0"><label>Yetki Düzeyi</label>
+                <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Yetki Düzeyi', 'Access Mode', 'Zugriffsmodus'))}</label>
                   <select id="ops-team-mode">
-                    <option value="editor">Düzenleme Yetkili (Seçili Modüller)</option>
-                    <option value="read_only">Salt-Okunur (Sadece Görüntüleme)</option>
+                    <option value="editor">${esc(tr3('Düzenleme Yetkili (Seçili Modüller)', 'Editor (Selected Modules)', 'Bearbeiter (Ausgewählte Module)'))}</option>
+                    <option value="read_only">${esc(tr3('Salt-Okunur (Sadece Görüntüleme)', 'Read-Only (View Only)', 'Nur Lesen'))}</option>
                   </select>
                 </div>
               </div>
               <div style="margin-top:10px;padding:11px;border:1px solid #e7dfd0;border-radius:10px;background:#faf8f4">
-                <div style="font-size:11.5px;font-weight:700;color:#6e6556;margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Açık Olacak Modül İzinleri:</div>
+                <div style="font-size:11.5px;font-weight:700;color:#6e6556;margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">${esc(tr3('Açık Olacak Modül İzinleri:', 'Allowed Modules:', 'Freigegebene Module:'))}</div>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px">
                   ${[
-                    ['overview', 'Genel Bakış & Defter'],
-                    ['profit', 'Ürünler, COGS & Tahmin'],
-                    ['ads', 'Reklamlar & ROAS'],
-                    ['tax', 'Vergi & Kasa'],
-                    ['customers', 'Müşteriler'],
-                    ['connections', 'Mağaza Bağlantıları'],
-                    ['reports', 'PDF / Excel Raporları'],
+                    ['overview', tr3('Genel Bakış & Defter', 'Overview & Ledger', 'Übersicht & Buchungen')],
+                    ['profit', tr3('Ürünler, COGS & Tahmin', 'Products, COGS & Forecast', 'Produkte, COGS & Prognose')],
+                    ['ads', l.navAds],
+                    ['tax', l.navTax],
+                    ['customers', tr3('Müşteriler', 'Customers', 'Kunden')],
+                    ['connections', tr3('Mağaza Bağlantıları', 'Store Connections', 'Shop-Verbindungen')],
+                    ['reports', tr3('PDF / Excel Raporları', 'PDF / Excel Reports', 'PDF / Excel-Berichte')],
                   ].map(([k, lbl]) => `
                     <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
                       <input type="checkbox" class="ops-team-perm-chk" value="${k}"${['overview', 'profit', 'connections'].includes(k) ? ' checked' : ''} style="width:auto">
@@ -1033,7 +1036,7 @@
                   `).join('')}
                 </div>
               </div>
-              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">Özel Yetki Linki Üret &amp; Mail Gönder</button>
+              <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">${esc(tr3('Özel Yetki Linki Üret & Mail Gönder', 'Generate Access Link & Send Invite', 'Zugangslink erstellen & einladen'))}</button>
               ${(st.team.members || []).length ? `
                 <div style="margin-top:14px;border-top:1px solid #eee7da;padding-top:10px;display:grid;gap:8px">
                   ${st.team.members.map((m) => `
@@ -1041,19 +1044,19 @@
                       <div>
                         <strong>${esc(m.member_name)}</strong> · <span style="color:#786f60">${esc(m.member_email)}</span>
                         <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
-                          <span class="ops-at-badge ${m.access_mode === 'editor' ? 'live' : 'manual'}">${m.access_mode === 'editor' ? 'Düzenleme Yetkili' : 'Salt-Okunur'} · ${esc(m.role)}</span>
+                          <span class="ops-at-badge ${m.access_mode === 'editor' ? 'live' : 'manual'}">${m.access_mode === 'editor' ? esc(tr3('Düzenleme Yetkili', 'Editor', 'Bearbeiter')) : esc(tr3('Salt-Okunur', 'Read-Only', 'Nur Lesen'))} · ${esc(m.role)}</span>
                           ${(m.permissions || []).map((pm) => `<span class="ops-at-badge" style="background:#fff;border:1px solid #e4ddd2;color:#5a5245">${esc(pm)}</span>`).join('')}
                         </div>
                       </div>
-                      <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:#9e2a2b" data-team-revoke="${esc(m.member_email)}">Erişimi Kapat</button>
+                      <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:#9e2a2b" data-team-revoke="${esc(m.member_email)}">${esc(tr3('Erişimi Kapat', 'Revoke Access', 'Zugriff entziehen'))}</button>
                     </div>
                   `).join('')}
                 </div>
               ` : ''}
             ` : `
               <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e7dfd0;border-radius:12px;background:#fbf9f4">
-                <span style="font-size:13px;color:#5a5245">Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).</span>
-                <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">Scale Paketine Bak →</button>
+                <span style="font-size:13px;color:#5a5245">${tr3('Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).', 'Upgrade to <b>Scale ($99)</b> to grant custom module access for staff and accountants (up to 10 seats).', 'Wechseln Sie zu <b>Scale ($99)</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.')}</span>
+                <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">${esc(tr3('Scale Paketine Bak →', 'View Scale Plan →', 'Scale-Tarif ansehen →'))}</button>
               </div>
             `}
           </div>
@@ -1090,7 +1093,7 @@
       btn.disabled = true; btn.textContent = l.working;
       try {
         st.tax = await apiCall('/tax/profile', currentPayload());
-        st.taxMsg = { text: 'Vergi profili ve eşik hesabı güncellendi.', ok: true };
+        st.taxMsg = { text: tr3('Vergi profili ve eşik hesabı güncellendi.', 'Tax profile and threshold updated.', 'Steuerprofil & Schwellenwert aktualisiert.'), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1103,7 +1106,7 @@
       if (delta <= 0) return;
       try {
         st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_delta: delta });
-        st.taxMsg = { text: `Vergi kasasına +${delta} eklendi.`, ok: true };
+        st.taxMsg = { text: tr3(`Vergi kasasına +${delta} eklendi.`, `Added +${delta} to Tax Vault.`, `+${delta} zum Steuertresor hinzugefügt.`), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1114,7 +1117,7 @@
     sec.querySelector('#ops-tax-fill').onclick = async () => {
       try {
         st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_saved: Number(c.estimated_tax_due || 0) });
-        st.taxMsg = { text: 'Vergi kasası tahmini hedef tutara tamamlandı.', ok: true };
+        st.taxMsg = { text: tr3('Vergi kasası tahmini hedef tutara tamamlandı.', 'Tax Vault funded up to estimated target.', 'Steuertresor bis zum geschätzten Zielbetrag aufgefüllt.'), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1236,8 +1239,17 @@
     checkMetaCallbackHash();
   }
 
-  window.addEventListener('ops-language-change', () => setTimeout(() => { ensureNavAndSections(); renderAds(); renderTax(); }, 40));
-  window.addEventListener('ops-auth-changed', () => setTimeout(() => { refreshAds(); refreshTax(); }, 80));
+  document.addEventListener('ops-language-change', () => {
+    ensureNavAndSections();
+    renderAds();
+    renderTax();
+    const active = document.querySelector('aside .nav button.active');
+    if (active && ['ads', 'tax'].includes(active.dataset.page)) {
+      const cr = document.getElementById('crumb');
+      if (cr) cr.textContent = (active.querySelector('span')?.textContent || '').trim();
+    }
+  });
+  document.addEventListener('ops-auth-changed', () => setTimeout(() => { refreshAds(); refreshTax(); }, 80));
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

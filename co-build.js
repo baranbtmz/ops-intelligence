@@ -439,6 +439,9 @@
   function t() {
     return I18N[getLangKey()];
   }
+  function tr3(tr, en, de) {
+    return ({ tr, en, de })[getLangKey()] || tr;
+  }
   function getToken() {
     return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
   }
@@ -817,7 +820,7 @@
     };
     const locked = new Set(Array.isArray(bm.locked_fields) ? bm.locked_fields : []);
     const isShopifyVerified = bm.verification_tier === 'shopify_verified' || locked.size > 0;
-    const lockBadge = (k) => (locked.has(k) ? ' <span style="color:#1b5e20;font-size:11px;font-weight:700">🔒 Shopify Doğrulamalı</span>' : '');
+    const lockBadge = (k) => (locked.has(k) ? ` <span style="color:#1b5e20;font-size:11px;font-weight:700">🔒 ${esc(tr3('Shopify Doğrulamalı', 'Shopify Verified', 'Shopify-verifiziert'))}</span>` : '');
 
     const rangeSvg = (c) => {
       const maxScale = Math.max(60, Number(c.range_high || 40) * 1.25, Number(c.mine || 0) * 1.15, Number(c.ref_top25 || 0) * 1.15);
@@ -872,7 +875,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <h3>${esc(bw.consentTitle)}</h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <span class="ops-mt-reward" style="background:${isShopifyVerified ? '#edf7ed' : '#fbf6e9'};color:${isShopifyVerified ? '#1b5e20' : '#5c4514'}">${isShopifyVerified ? '✓ Shopify Doğrulamalı + Kilitli' : '🛡 Tutarlılık Kontrollü Beyan'}</span>
+              <span class="ops-mt-reward" style="background:${isShopifyVerified ? '#edf7ed' : '#fbf6e9'};color:${isShopifyVerified ? '#1b5e20' : '#5c4514'}">${isShopifyVerified ? esc(tr3('✓ Shopify Doğrulamalı + Kilitli', '✓ Shopify Verified & Locked', '✓ Shopify-verifiziert & gesperrt')) : esc(tr3('🛡 Tutarlılık Kontrollü Beyan', '🛡 Integrity-Checked Self-Report', '🛡 Geprüfte Selbstauskunft'))}</span>
               <span class="ops-mt-reward">${esc(opted ? bw.consentStatusOn : bw.consentStatusOff)}</span>
             </div>
           </div>
@@ -1349,7 +1352,7 @@
                   </div>
                   <p class="ops-mt-desc">${esc(tpl.description || '')}</p>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                    <small style="color:#787063">${esc(tpl.author_name || 'OPS Üye')}</small>
+                    <small style="color:#787063">${esc(tpl.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
                     <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-clone-tpl="${esc(tpl.id)}">${esc(words.tplCloneBtn)}</button>
                   </div>
                 </div>
@@ -1447,7 +1450,7 @@
                     ${r.last_result ? `<small style="color:#5c4514">${esc(r.last_result)}</small>` : ''}
                   </div>
                   <div class="ops-vote-ctrl">
-                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-tog-rule="${esc(r.id)}">${r.is_active ? 'Duraklat' : 'Aktifleştir'}</button>
+                    <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-tog-rule="${esc(r.id)}">${r.is_active ? esc(tr3('Duraklat', 'Pause', 'Pausieren')) : esc(tr3('Aktifleştir', 'Activate', 'Aktivieren'))}</button>
                     <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-rule="${esc(r.id)}">✕</button>
                   </div>
                 </div>
@@ -1475,7 +1478,7 @@
                 <div class="ops-mt-top">
                   <div>
                     <h4>${esc(q.title)}</h4>
-                    <small style="color:#787063">${esc(q.author_name || 'OPS Üye')}</small>
+                    <small style="color:#787063">${esc(q.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px">
                     <span class="ops-mt-reward">${q.status === 'solved' ? esc(words.qaSolved) : esc(words.qaOpen)}</span>
@@ -1485,7 +1488,7 @@
                 <p class="ops-mt-desc">${esc(q.body)}</p>
                 ${(q.answers || []).map((a) => `
                   <div class="ops-qa-ans${a.is_accepted ? ' accepted' : ''}">
-                    <div><b>${esc(a.author_name || 'Üye')}:</b> ${esc(a.body)}</div>
+                    <div><b>${esc(a.author_name || tr3('Üye', 'Member', 'Mitglied'))}:</b> ${esc(a.body)}</div>
                     ${q.is_mine && q.status !== 'solved' && !a.is_mine ? `<div><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-accept-ans="${esc(a.id)}">${esc(words.qaAcceptBtn)}</button></div>` : ''}
                   </div>
                 `).join('')}
@@ -1627,7 +1630,7 @@
         const title = (sec.querySelector('#ops-tpl-title')?.value || '').trim();
         const kind = sec.querySelector('#ops-tpl-kind')?.value || 'layout';
         const description = (sec.querySelector('#ops-tpl-desc')?.value || '').trim();
-        if (title.length < 3) return setNotice('Şablon başlığı en az 3 karakter olmalıdır.', false);
+        if (title.length < 3) return setNotice(tr3('Şablon başlığı en az 3 karakter olmalıdır.', 'Template title must be at least 3 characters.', 'Titel muss mindestens 3 Zeichen haben.'), false);
         pubTplBtn.disabled = true;
         try {
           const payload_json = kind === 'layout' ? loadPrefs() : { prompt: description };
@@ -1662,7 +1665,7 @@
       memBtn.onclick = async () => {
         const ctx = sec.querySelector('#ops-mem-ctx')?.value || 'general';
         const rule = (sec.querySelector('#ops-mem-rule')?.value || '').trim();
-        if (rule.length < 4) return setNotice('Lütfen AI için kısa bir kural yazın.', false);
+        if (rule.length < 4) return setNotice(tr3('Lütfen AI için kısa bir kural yazın.', 'Please write a short rule for the AI.', 'Bitte geben Sie eine kurze KI-Regel ein.'), false);
         memBtn.disabled = true;
         try {
           await apiCall('/cobuild/ai-memory', { context_key: ctx, feedback_type: 'edited', user_correction: rule });
@@ -1688,11 +1691,11 @@
         const operator = sec.querySelector('#ops-au-op')?.value;
         const threshold = Number(sec.querySelector('#ops-au-thresh')?.value || 0);
         const action_type = sec.querySelector('#ops-au-act')?.value;
-        if (name.length < 3) return setNotice('Kural adı en az 3 karakter olmalıdır.', false);
+        if (name.length < 3) return setNotice(tr3('Kural adı en az 3 karakter olmalıdır.', 'Rule name must be at least 3 characters.', 'Regelname muss mindestens 3 Zeichen haben.'), false);
         autoAdd.disabled = true;
         try {
           await apiCall('/cobuild/automations', { name, metric, operator, threshold, action_type });
-          state.notice = { text: 'Otomasyon kuralı eklendi.', ok: true };
+          state.notice = { text: tr3('Otomasyon kuralı eklendi.', 'Automation rule added.', 'Automationsregel hinzugefügt.'), ok: true };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };
@@ -1703,7 +1706,7 @@
         autoEval.disabled = true; autoEval.textContent = words.sending;
         try {
           const d = await apiCall('/cobuild/automations/evaluate', collectWorkspaceSnapshot());
-          state.notice = { text: `${d.evaluated || 0} kural kontrol edildi, ${(d.triggered || []).length} kural tetiklendi.`, ok: true };
+          state.notice = { text: tr3(`${d.evaluated || 0} kural kontrol edildi, ${(d.triggered || []).length} kural tetiklendi.`, `Evaluated ${d.evaluated || 0} rules, ${(d.triggered || []).length} triggered.`, `${d.evaluated || 0} Regeln geprüft, ${(d.triggered || []).length} ausgelöst.`), ok: true };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };
@@ -1730,11 +1733,11 @@
       qaAsk.onclick = async () => {
         const title = (sec.querySelector('#ops-qa-title')?.value || '').trim();
         const body = (sec.querySelector('#ops-qa-body')?.value || '').trim();
-        if (title.length < 5 || body.length < 10) return setNotice('Soru başlığı ve açıklaması girin.', false);
+        if (title.length < 5 || body.length < 10) return setNotice(tr3('Soru başlığı ve açıklaması girin.', 'Please enter a question title and details.', 'Bitte Titel und Beschreibung eingeben.'), false);
         qaAsk.disabled = true;
         try {
           await apiCall('/cobuild/qa/questions', { title, body });
-          state.notice = { text: 'Sorunuz topluluk havuzunda açıldı!', ok: true };
+          state.notice = { text: tr3('Sorunuz topluluk havuzunda açıldı!', 'Your question is now live in the Q&A pool!', 'Ihre Frage wurde veröffentlicht!'), ok: true };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };
@@ -1743,11 +1746,11 @@
       b.onclick = async () => {
         const qid = b.dataset.postAns;
         const body = (sec.querySelector(`#ops-qa-ans-inp-${qid}`)?.value || '').trim();
-        if (body.length < 10) return setNotice('Yanıtınız en az 10 karakter olmalıdır.', false);
+        if (body.length < 10) return setNotice(tr3('Yanıtınız en az 10 karakter olmalıdır.', 'Your answer must be at least 10 characters.', 'Ihre Antwort muss mindestens 10 Zeichen lang sein.'), false);
         b.disabled = true;
         try {
           await apiCall(`/cobuild/qa/questions/${qid}/answers`, { body });
-          state.notice = { text: 'Yanıtınız paylaşıldı!', ok: true };
+          state.notice = { text: tr3('Yanıtınız paylaşıldı!', 'Your answer was posted!', 'Ihre Antwort wurde veröffentlicht!'), ok: true };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };
@@ -1757,7 +1760,7 @@
         b.disabled = true;
         try {
           const d = await apiCall(`/cobuild/qa/answers/${b.dataset.acceptAns}/accept`, {});
-          state.notice = { text: `Çözüm onaylandı! Yanıt sahibine +${d.bounty_granted || 0} bonus analiz aktarıldı.`, ok: true };
+          state.notice = { text: tr3(`Çözüm onaylandı! Yanıt sahibine +${d.bounty_granted || 0} bonus analiz aktarıldı.`, `Solution accepted! +${d.bounty_granted || 0} bonus analyses granted to the author.`, `Lösung akzeptiert! +${d.bounty_granted || 0} Bonus-Analysen gutgeschrieben.`), ok: true };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };
@@ -1816,7 +1819,7 @@
     refreshBenchmark();
   }
 
-  window.addEventListener('ops-auth-changed', () => {
+  document.addEventListener('ops-auth-changed', () => {
     setTimeout(() => {
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
@@ -1825,13 +1828,16 @@
     }, 60);
   });
 
-  window.addEventListener('ops-language-change', () => {
-    setTimeout(() => {
-      ensureSidebarAndSections();
-      renderPersonalizeSection();
-      renderBenchmarkSection();
-      renderCobuildSection();
-    }, 40);
+  document.addEventListener('ops-language-change', () => {
+    ensureSidebarAndSections();
+    renderPersonalizeSection();
+    renderBenchmarkSection();
+    renderCobuildSection();
+    const active = document.querySelector('aside .nav button.active');
+    if (active && ['personalize', 'cobuild', 'benchmark'].includes(active.dataset.page)) {
+      const cr = document.getElementById('crumb');
+      if (cr) cr.textContent = (active.querySelector('span')?.textContent || '').trim();
+    }
   });
 
   if (document.readyState === 'loading') {

@@ -166,6 +166,9 @@
   function w() {
     return WORDS[localStorage.getItem('ops-language') || 'tr'] || WORDS.tr;
   }
+  function tr3(tr, en, de) {
+    return ({ tr, en, de })[localStorage.getItem('ops-language') || 'tr'] || tr;
+  }
   function getToken() {
     return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
   }
@@ -237,10 +240,10 @@
     const s3 = Boolean((adsSnap?.summary?.has_live_meta) || (Array.isArray(adsSnap?.campaigns) && adsSnap.campaigns.length > 0));
     const s4 = Boolean(dg.enabled);
     const steps = [
-      { id: 's1', done: s1, title: '1. Mağaza veya Pazaryeri Bağla', desc: 'Shopify, Trendyol, Amazon, Etsy veya Hepsiburada siparişlerini çekin.', page: 'connections', cta: 'Bağla →' },
-      { id: 's2', done: s2, title: '2. Ürün Maliyetlerini (COGS) Gir', desc: 'Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', page: 'sku-profit', sub: 'skus', cta: 'COGS Gir →' },
-      { id: 's3', done: s3, title: '3. Reklam Kanalını Bağla', desc: 'Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', page: 'ads', cta: 'Reklam Bağla →' },
-      { id: 's4', done: s4, title: '4. Sabah Kâr & ROAS Özeti Aç', desc: 'Her sabah E-posta, Telegram veya Slack’e özet alın.', page: 'sku-profit', sub: 'digest', cta: 'Özeti Aç →' },
+      { id: 's1', done: s1, title: tr3('1. Mağaza veya Pazaryeri Bağla', '1. Connect Store or Marketplace', '1. Shop oder Marktplatz verbinden'), desc: tr3('Shopify, Trendyol, Amazon, Etsy veya Hepsiburada siparişlerini çekin.', 'Sync orders from Shopify, Trendyol, Amazon, Etsy, or Hepsiburada.', 'Bestellungen von Shopify, Amazon, Etsy oder Trendyol abrufen.'), page: 'connections', cta: tr3('Bağla →', 'Connect →', 'Verbinden →') },
+      { id: 's2', done: s2, title: tr3('2. Ürün Maliyetlerini (COGS) Gir', '2. Enter Product Costs (COGS)', '2. Produktkosten (COGS) eingeben'), desc: tr3('Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', 'Add unit costs or upload a CSV to unlock true Net Profit.', 'Stückkosten oder CSV hochladen für echten Nettogewinn.'), page: 'sku-profit', sub: 'skus', cta: tr3('COGS Gir →', 'Set COGS →', 'COGS setzen →') },
+      { id: 's3', done: s3, title: tr3('3. Reklam Kanalını Bağla', '3. Connect Ad Channels', '3. Werbekanäle verbinden'), desc: tr3('Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', 'Calculate true ROAS across Meta, Google, or TikTok.', 'ROAS für Meta, Google oder TikTok berechnen.'), page: 'ads', cta: tr3('Reklam Bağla →', 'Connect Ads →', 'Werbung →') },
+      { id: 's4', done: s4, title: tr3('4. Sabah Kâr & ROAS Özeti Aç', '4. Enable Morning Digest', '4. Morgen-Digest aktivieren'), desc: tr3('Her sabah E-posta, Telegram veya Slack’e özet alın.', 'Receive daily summaries via Email, Telegram, or Slack.', 'Tägliche Zusammenfassung per E-Mail, Telegram oder Slack.'), page: 'sku-profit', sub: 'digest', cta: tr3('Özeti Aç →', 'Enable Digest →', 'Aktivieren →') },
     ];
     const doneCount = steps.filter((x) => x.done).length;
     const pct = Math.round((doneCount / steps.length) * 100);
@@ -249,12 +252,12 @@
     wiz.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">Kurulum Sihirbazı · ${doneCount}/4 Tamamlandı (%${pct})</div>
-          <h3 style="margin:3px 0 0;font-size:16.5px">${doneCount === 4 ? '✓ Tüm kurulum adımları hazır!' : 'Paneli tam canlı kullanmak için 4 hızlı adım'}</h3>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">${esc(tr3(`Kurulum Sihirbazı · ${doneCount}/4 Tamamlandı (%${pct})`, `Setup Wizard · ${doneCount}/4 Complete (${pct}%)`, `Einrichtungsassistent · ${doneCount}/4 (${pct}%)`))}</div>
+          <h3 style="margin:3px 0 0;font-size:16.5px">${doneCount === 4 ? esc(tr3('✓ Tüm kurulum adımları hazır!', '✓ All setup steps ready!', '✓ Alle Schritte abgeschlossen!')) : esc(tr3('Paneli tam canlı kullanmak için 4 hızlı adım', '4 quick steps to activate your live workspace', '4 schnelle Schritte für Ihren Live-Bereich'))}</h3>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          ${!isStandalone ? '<button type="button" class="secondary" id="ops-pwa-install-btn" style="padding:7px 12px;font-size:12px">📱 Uygulamayı Telefona / PC’ye Kur</button>' : ''}
-          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:#786f60;font-size:12px;cursor:pointer;text-decoration:underline">Gizle</button>
+          ${!isStandalone ? `<button type="button" class="secondary" id="ops-pwa-install-btn" style="padding:7px 12px;font-size:12px">📱 ${esc(tr3('Uygulamayı Telefona / PC’ye Kur', 'Install App (Mobile / Desktop)', 'App installieren'))}</button>` : ''}
+          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:#786f60;font-size:12px;cursor:pointer;text-decoration:underline">${esc(tr3('Gizle', 'Hide', 'Ausblenden'))}</button>
         </div>
       </div>
       ${doneCount < 4 ? `
@@ -268,7 +271,7 @@
                 <div style="font-size:12.5px;font-weight:700;color:${x.done ? '#1b5e20' : '#171510'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
                 <div style="font-size:11.5px;color:#6f685d;margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
               </div>
-              ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" data-onb-sub="${esc(x.sub || '')}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : '<span style="font-size:11px;font-weight:700;color:#1b5e20">Tamamlandı</span>'}
+              ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" data-onb-sub="${esc(x.sub || '')}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : `<span style="font-size:11px;font-weight:700;color:#1b5e20">${esc(tr3('Tamamlandı', 'Done', 'Erledigt'))}</span>`}
             </div>
           `).join('')}
         </div>
@@ -296,7 +299,11 @@
           st.deferredPrompt = null;
           renderOnboardingAndPwa();
         } else {
-          alert('iPhone / iPad Safari: Alt menüden "Paylaş (↑) → Ana Ekrana Ekle" seçin.\nMasaüstü Chrome / Edge: Adres çubuğunun sağındaki "Yükle" ikonuna tıklayın.');
+          alert(tr3(
+            'iPhone / iPad Safari: Alt menüden "Paylaş (↑) → Ana Ekrana Ekle" seçin.\nMasaüstü Chrome / Edge: Adres çubuğunun sağındaki "Yükle" ikonuna tıklayın.',
+            'iPhone / iPad Safari: Tap Share (↑) → Add to Home Screen.\nDesktop Chrome / Edge: Click the Install icon in the address bar.',
+            'iPhone / iPad Safari: Teilen (↑) → Zum Home-Bildschirm.\nDesktop Chrome / Edge: Auf das Installieren-Symbol in der Adressleiste klicken.'
+          ));
         }
       };
     }
@@ -305,10 +312,11 @@
   function thumbHtml(url, title, size) {
     const px = size || 48;
     const clean = String(url || '').trim();
+    const fallbackLbl = esc(tr3('Ürün', 'SKU', 'Art.'));
     if (clean && /^https?:\/\//i.test(clean)) {
-      return `<img src="${esc(clean)}" alt="${esc(title)}" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;flex:0 0 ${px}px" onerror="this.outerHTML='<div style=\\'width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px\\'>Ürün</div>'">`;
+      return `<img src="${esc(clean)}" alt="${esc(title)}" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;flex:0 0 ${px}px" onerror="this.outerHTML='<div style=\\'width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px\\'>${fallbackLbl}</div>'">`;
     }
-    return `<div style="width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px">Ürün</div>`;
+    return `<div style="width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px">${fallbackLbl}</div>`;
   }
 
   function ensureProfitNavAndSection() {
@@ -355,7 +363,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} sipariş · Net Kâr: <strong>${fmt(pnl.net_profit)}</strong> (%${Number(pnl.net_margin_pct || 0).toFixed(1)})</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">Ürünler &amp; Net Kâr →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -368,7 +376,7 @@
     if (revEl) revEl.textContent = fmt(pnl.net_sales);
     if (expEl) expEl.textContent = fmt(totalCost);
     if (profEl) profEl.textContent = fmt(pnl.net_profit);
-    if (marEl) marEl.textContent = `%${Number(pnl.net_margin_pct || 0).toFixed(1)} net kâr marjı`;
+    if (marEl) marEl.textContent = `${Number(pnl.net_margin_pct || 0).toFixed(1)}% ${tr3('net kâr marjı', 'net margin', 'Nettomarge')}`;
 
     // Update #recent and #transactions with live Shopify + Ads ledger feed
     const txs = Array.isArray(p.transactions) ? p.transactions : [];
@@ -376,7 +384,7 @@
     if (recentEl && txs.length) {
       recentEl.innerHTML = txs.slice(0, 4).map((x) => `
         <div class="row">
-          <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(x.description)}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? 'Canlı Sipariş' : 'Maliyet / Reklam'}</span></small></div>
+          <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(x.description)}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? esc(tr3('Canlı Sipariş', 'Live Order', 'Live-Bestellung')) : esc(tr3('Maliyet / Reklam', 'Cost / Ads', 'Kosten / Ads'))}</span></small></div>
           <span class="amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
         </div>
       `).join('');
@@ -386,13 +394,13 @@
       txTbody.innerHTML = txs.map((x) => `
         <tr>
           <td>${esc(x.description)}</td>
-          <td>${x.type === 'income' ? 'Gelir (Canlı)' : 'Gider (Canlı)'}</td>
+          <td>${x.type === 'income' ? esc(tr3('Gelir (Canlı)', 'Income (Live)', 'Einnahme (Live)')) : esc(tr3('Gider (Canlı)', 'Expense (Live)', 'Ausgabe (Live)'))}</td>
           <td>${esc(x.date)}</td>
           <td class="${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
         </tr>
       `).join('');
       const finHeadNote = document.querySelector('#finance .panelhead p');
-      if (finHeadNote) finHeadNote.textContent = `✓ Canlı ${p.shop_domain} siparişleri ve reklam giderleri otomatik aktarılıyor.`;
+      if (finHeadNote) finHeadNote.textContent = tr3(`✓ Canlı ${p.shop_domain} siparişleri ve reklam giderleri otomatik aktarılıyor.`, `✓ Live ${p.shop_domain} orders and ad expenses sync automatically.`, `✓ Live-Bestellungen & Werbekosten von ${p.shop_domain} werden synchronisiert.`);
     }
 
     // 2. Replace #customers placeholder table with live customers + LTV/Cohort section
@@ -402,8 +410,8 @@
       const table = custSec.querySelector('table.table');
       const headH2 = custSec.querySelector('.panelhead h2');
       const headP = custSec.querySelector('.panelhead p');
-      if (headH2) headH2.textContent = 'Canlı Mağaza Müşterileri';
-      if (headP) headP.textContent = `${p.shop_domain} gerçek sipariş geçmişinden hesaplanan LTV ve tekrar satın alma segmentleri.`;
+      if (headH2) headH2.textContent = tr3('Canlı Mağaza Müşterileri', 'Live Store Customers', 'Live-Shopkunden');
+      if (headP) headP.textContent = tr3(`${p.shop_domain} gerçek sipariş geçmişinden hesaplanan LTV ve tekrar satın alma segmentleri.`, `LTV and repeat-purchase segments calculated from live ${p.shop_domain} order history.`, `LTV- & Wiederkauf-Segmente aus der Live-Bestellhistorie von ${p.shop_domain}.`);
 
       if (table && custs.length) {
         const hasAiCol = Boolean(table.querySelector('#ops-cust-ai-th'));
@@ -467,13 +475,13 @@
         ${cohs.length ? `
           <div style="overflow-x:auto;margin-top:14px">
             <table class="table" style="margin-top:0">
-              <thead><tr><th>Cohort Ayı</th><th>Müşteri</th><th>Tekrar %</th><th>1. Ay Gelir</th><th>2. Ay Gelir</th><th>3.+ Ay Gelir</th><th>Ort. LTV</th></tr></thead>
+              <thead><tr><th>${esc(tr3('Cohort Ayı', 'Cohort Month', 'Kohortenmonat'))}</th><th>${esc(tr3('Müşteri', 'Customers', 'Kunden'))}</th><th>${esc(tr3('Tekrar %', 'Repeat %', 'Wiederkauf %'))}</th><th>${esc(tr3('1. Ay Gelir', 'Month 1 Rev', 'Monat 1 Umsatz'))}</th><th>${esc(tr3('2. Ay Gelir', 'Month 2 Rev', 'Monat 2 Umsatz'))}</th><th>${esc(tr3('3.+ Ay Gelir', 'Month 3+ Rev', 'Monat 3+ Umsatz'))}</th><th>${esc(tr3('Ort. LTV', 'Avg LTV', 'Ø LTV'))}</th></tr></thead>
               <tbody>
                 ${cohs.map((ch) => `
                   <tr>
                     <td><strong>${esc(ch.cohort_month)}</strong></td>
-                    <td>${ch.customers} (${ch.repeat_customers} tekrar)</td>
-                    <td><span class="ops-at-badge ${ch.repeat_rate_pct >= 20 ? 'live' : 'manual'}">%${Number(ch.repeat_rate_pct).toFixed(1)}</span></td>
+                    <td>${ch.customers} (${ch.repeat_customers} ${esc(tr3('tekrar', 'repeat', 'Wiederk.'))})</td>
+                    <td><span class="ops-at-badge ${ch.repeat_rate_pct >= 20 ? 'live' : 'manual'}">${Number(ch.repeat_rate_pct).toFixed(1)}%</span></td>
                     <td>${fmt(ch.m0_rev)}</td>
                     <td>${fmt(ch.m1_rev)}</td>
                     <td>${fmt(ch.m2_rev)}</td>
@@ -483,7 +491,7 @@
               </tbody>
             </table>
           </div>
-        ` : '<p class="muted" style="margin-top:12px">Cohort matrisi için Shopify siparişlerinizde müşteri e-postalı birden fazla sipariş oluştuğunda otomatik doldurulur.</p>'}
+        ` : `<p class="muted" style="margin-top:12px">${esc(tr3('Cohort matrisi için siparişlerinizde müşteri e-postalı birden fazla sipariş oluştuğunda otomatik doldurulur.', 'Cohort matrix populates automatically once repeat customer emails appear in orders.', 'Die Kohortenmatrix füllt sich automatisch bei mehreren Bestellungen pro Kunde.'))}</p>`}
       `;
     }
   }
@@ -498,10 +506,10 @@
       <div class="ops-cb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0">⚖️ Kanal Bazlı Gerçek Net Kâr &amp; Marj Kıyaslaması</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar net kâr kaldığını kıyaslayın.</p>
+            <h3 style="margin:0">⚖️ ${esc(tr3('Kanal Bazlı Gerçek Net Kâr & Marj Kıyaslaması', 'Channel Net Profit & Margin Comparison', 'Kanal-Nettogewinn & Margenvergleich'))}</h3>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar net kâr kaldığını kıyaslayın.', 'Compare true net profit per marketplace after fees, withholding tax, shipping, and COGS.', 'Vergleichen Sie den echten Nettogewinn pro Marktplatz nach Gebühren, Steuern, Versand & COGS.'))}</p>
           </div>
-          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-pr-tab="settings">Komisyon &amp; Kargo Profillerini Düzenle →</button>
+          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-pr-tab="settings">${esc(tr3('Komisyon & Kargo Profillerini Düzenle →', 'Edit Fee & Shipping Profiles →', 'Gebühren- & Versandprofile →'))}</button>
         </div>
         ${chBreak.length ? `
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
@@ -509,24 +517,24 @@
               <div style="border:1px solid ${idx === 0 ? '#b7dfba' : '#e4ddd2'};background:${idx === 0 ? '#f6fbf6' : '#fcfbf8'};border-radius:14px;padding:14px;display:grid;gap:8px">
                 <div style="display:flex;justify-content:space-between;align-items:center">
                   <strong style="font-size:15px">${esc(chLabel(c.channel))}</strong>
-                  <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">%${Number(c.net_margin_pct || 0).toFixed(1)} Net Marj</span>
+                  <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">${Number(c.net_margin_pct || 0).toFixed(1)}% ${esc(tr3('Net Marj', 'Net Margin', 'Nettomarge'))}</span>
                 </div>
                 <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(c.net_profit)}</div>
                 <div style="font-size:12px;color:#6f685d;display:grid;gap:3px;border-top:1px dashed #e2dac9;padding-top:8px">
-                  <div>Brüt Ciro: <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} sipariş)</div>
-                  <div>COGS + Kargo: <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
-                  <div>Komisyon + Stopaj: <b>${fmt(c.total_fees)}</b></div>
-                  <div>İade Oranı: <b style="color:${Number(c.return_rate_pct) >= 10 ? '#9e2a2b' : 'inherit'}">%${Number(c.return_rate_pct || 0).toFixed(1)}</b></div>
+                  <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Best.'))})</div>
+                  <div>COGS + ${esc(tr3('Kargo:', 'Shipping:', 'Versand:'))} <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
+                  <div>${esc(tr3('Komisyon + Stopaj:', 'Fees + Tax:', 'Gebühren + Steuer:'))} <b>${fmt(c.total_fees)}</b></div>
+                  <div>${esc(tr3('İade Oranı:', 'Return Rate:', 'Retourenquote:'))} <b style="color:${Number(c.return_rate_pct) >= 10 ? '#9e2a2b' : 'inherit'}">${Number(c.return_rate_pct || 0).toFixed(1)}%</b></div>
                 </div>
               </div>
             `).join('')}
           </div>
-        ` : '<p class="ops-cb-muted" style="margin:12px 0 0">En az bir mağaza veya pazaryeri siparişi çekildiğinde kanal bazlı net kâr kırılımı otomatik oluşur.</p>'}
+        ` : `<p class="ops-cb-muted" style="margin:12px 0 0">${esc(tr3('En az bir mağaza veya pazaryeri siparişi çekildiğinde kanal bazlı net kâr kırılımı otomatik oluşur.', 'Connect and sync a store to generate channel net profit breakdowns.', 'Synchronisieren Sie mindestens einen Shop für Kanal-Gewinnanalysen.'))}</p>`}
       </div>
 
       <div class="ops-cb-card">
-        <h3 style="margin:0">🎯 Aynı Ürün (SKU) Hangi Kanalda Daha Çok Kazandırıyor?</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 0">Aynı ürünün Shopify, Trendyol, Amazon ve Etsy komisyon/kargo yükleri sonrası net kâr karşılaştırması ve fiyat artışı önerisi.</p>
+        <h3 style="margin:0">🎯 ${esc(tr3('Aynı Ürün (SKU) Hangi Kanalda Daha Çok Kazandırıyor?', 'Channel Profit Arbitrage by SKU', 'Gewinnarbitrage pro SKU nach Kanal'))}</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Aynı ürünün Shopify, Trendyol, Amazon ve Etsy komisyon/kargo yükleri sonrası net kâr karşılaştırması ve fiyat artışı önerisi.', 'Compare net profit per SKU across Shopify, Trendyol, Amazon, and Etsy after fee & shipping loads.', 'Vergleichen Sie den Nettogewinn pro SKU über Shopify, Amazon, Etsy & Trendyol.'))}</p>
         ${arb.length ? `
           <div style="display:grid;gap:12px;margin-top:14px">
             ${arb.map((a) => `
@@ -1271,8 +1279,14 @@
   });
   document.addEventListener('ops-language-change', () => {
     ensureProfitNavAndSection();
+    renderOnboardingAndPwa();
     renderProfit();
     hydrateOverviewAndLedgerAndCustomers();
+    const active = document.querySelector('aside .nav button.active');
+    if (active && active.dataset.page === 'sku-profit') {
+      const cr = document.getElementById('crumb');
+      if (cr) cr.textContent = w().navProfit;
+    }
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

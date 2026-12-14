@@ -377,7 +377,7 @@
               { value: Math.max(0.1, fresh), color: '#6b7280' },
             ],
             `${rows.length}`,
-            'Müşteri'
+            ({ tr: 'Müşteri', en: 'Customers', de: 'Kunden' })[localStorage.getItem('ops-language') || 'tr'] || 'Customers'
           )}
           <div class="ops-ch-legend">
             <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (%${Math.round((loyal / cntTotal) * 100)})</b></div>
@@ -529,9 +529,9 @@
     }
   }
 
-  window.addEventListener('ops-language-change', () => setTimeout(renderAllCharts, 40));
-  window.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 40));
-  window.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 120));
+  document.addEventListener('ops-language-change', () => setTimeout(renderAllCharts, 20));
+  document.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 20));
+  document.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 100));
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindTriggers);

@@ -28,6 +28,7 @@
       repTitle:'✦ AI Yönetici Rapor Özeti',repSub:'PDF veya Excel raporunuzu paylaşmadan önce yönetici veya ortaklar için tek tıkla net özet metin üretin.',repBtn:'✦ AI Yönetici Özeti Yaz',
       plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
       plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
+      plansSubShopify:'Mevcut Shopify aboneliğinizi görüntüleyin veya Shopify App Pricing üzerinden plan değiştirin.',
       activePlan:'Aktif Paket',billingVia:'Ödeme Kanalı',viaShopify:'Shopify App Pricing',viaStripe:'Pazaryeri Web Aboneliği',viaFree:'Ücretsiz Standart',
       shopifyLockNote:'Bu hesapta bağlı bir Shopify mağazası olduğu için tüm abonelikler, yükseltmeler ve yeniden yükleme onayları Shopify App Store kuralları gereği Shopify App Pricing üzerinden yönetilir.',
       connectShopifyPlan:'Shopify Bağla & Planı Onayla →',
@@ -76,6 +77,7 @@
       repTitle:'✦ AI Executive Report Summary',repSub:'Generate a clean narrative summary to attach with your PDF or Excel report.',repBtn:'✦ Write AI Executive Summary',
       plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
       plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
+      plansSubShopify:'View your active Shopify plan or upgrade and manage changes directly inside Shopify App Pricing.',
       activePlan:'Active Plan',billingVia:'Billing Channel',viaShopify:'Shopify App Pricing',viaStripe:'Marketplace Web Billing',viaFree:'Free Standard',
       shopifyLockNote:'Because a Shopify store is connected to this account, all subscriptions, upgrades, downgrades, and reinstall charge approvals are managed natively through Shopify App Pricing.',
       connectShopifyPlan:'Connect Shopify & Approve Plan →',
@@ -124,6 +126,7 @@
       repTitle:'✦ KI-Management-Zusammenfassung',repSub:'Erstellen Sie einen kompakten Executive-Text für Ihren PDF-/Excel-Bericht.',repBtn:'✦ KI-Zusammenfassung erstellen',
       plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
       plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
+      plansSubShopify:'Aktiven Shopify-Tarif einsehen oder direkt über Shopify App Pricing anpassen.',
       activePlan:'Aktiver Tarif',billingVia:'Zahlungsweg',viaShopify:'Shopify App Pricing',viaStripe:'Marktplatz-Web-Abrechnung',viaFree:'Kostenlos Standard',
       shopifyLockNote:'Da ein Shopify-Shop verbunden ist, werden alle Abonnements, Upgrades und erneuten Genehmigungen direkt über Shopify App Pricing verwaltet.',
       connectShopifyPlan:'Shopify verbinden & Tarif bestätigen →',
@@ -892,7 +895,7 @@
 
       section.innerHTML=`
         <div class="heading">
-          <div><div class="eyebrow">${esc(l.plansEyebrow)}</div><h1>${esc(l.plansTitle)}</h1><p class="muted">${esc(l.plansSub)}</p></div>
+          <div><div class="eyebrow">${esc(l.plansEyebrow)}</div><h1>${esc(isShopify?l.navPlans:l.plansTitle)}</h1><p class="muted">${esc(isShopify?l.plansSubShopify:l.plansSub)}</p></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${hasStandalone&&cur!=='free'?`<button type="button" class="secondary" id="ops-portal-btn">${esc(l.portalBtn)}</button>`:''}
             ${isShopify?`<button type="button" class="secondary" id="ops-sync-shopify-btn">${esc(l.refreshShopifyPlan)}</button>`:''}
@@ -1061,7 +1064,7 @@
     navBtn.onclick=()=>{if(typeof window.go==='function')window.go('plans');loadBillingState();};
     window.addEventListener('focus',()=>{if(section.classList.contains('active')&&getToken())loadBillingState();});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&section.classList.contains('active')&&getToken())loadBillingState();});
-    document.addEventListener('ops-language-change',renderPlans);
+    document.addEventListener('ops-language-change',()=>{renderPlans();if(section.classList.contains('active')){const cr=document.getElementById('crumb');if(cr)cr.textContent=w().navPlans;}});
     document.addEventListener('ops-auth-changed',loadBillingState);
     renderPlans();
     if(getToken())loadBillingState();
