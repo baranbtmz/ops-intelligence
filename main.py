@@ -2177,6 +2177,36 @@ async def shopify_app_home(request: Request):
     ops_launch_url = build_shopify_app_launch_url(shop, app_token)
     ops_plans_url = build_shopify_app_launch_url(shop, app_token, "plans")
     install_url = build_shopify_install_url(shop)
+    latest_snapshot = None
+    try:
+        db = get_supabase()
+        snap_res = (
+            db.table("analyses")
+            .select("health_score,total_revenue,findings,created_at")
+            .eq("user_email", user["email"].lower().strip())
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if snap_res.data:
+            row0 = snap_res.data[0]
+            vm = ((row0.get("findings") or {}).get("verified_metrics") or {}) if isinstance(row0.get("findings"), dict) else {}
+            latest_snapshot = {
+                "score": int(row0.get("health_score") or 0),
+                "revenue": float(row0.get("total_revenue") or 0),
+                "repeat_rate": vm.get("repeat_rate"),
+                "refund_rate": vm.get("refund_rate"),
+            }
+    except Exception:
+        latest_snapshot = None
+    snap_score_str = f"{latest_snapshot['score']}/100" if latest_snapshot else "—"
+    if latest_snapshot and latest_snapshot["revenue"] >= 1000:
+        snap_rev_str = f"{latest_snapshot['revenue']/1000:.1f}K"
+    elif latest_snapshot:
+        snap_rev_str = f"{latest_snapshot['revenue']:.0f}"
+    else:
+        snap_rev_str = "—"
+    snap_repeat_str = f"{latest_snapshot['repeat_rate']}%" if (latest_snapshot and latest_snapshot.get("repeat_rate") is not None) else "Live"
     if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
         billing_status = "Shopify App Pricing"
     elif SHOPIFY_BILLING_MODE == "billing_api" and SHOPIFY_BILLING_ENABLED:
@@ -2200,14 +2230,14 @@ async def shopify_app_home(request: Request):
   <style>
     :root{{--ink:#171510;--ink2:#191711;--muted:#6e675a;--muted2:#918779;--line:#e4ddd2;--cream:#faf8f3;--sand:#f3eee4;--soft:#f8f6f1;--gold:#c9963a;--gold2:#e8b84b;--green:#237a4b;--shadow:0 22px 54px rgba(23,21,16,.07)}}
     *{{box-sizing:border-box}}
-    body{{margin:0;background:radial-gradient(circle at 12% 0%,#f3ead8 0%,transparent 38%),var(--cream);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}}
-    .shell{{max-width:1240px;margin:0 auto;padding:20px 24px 56px}}
-    .appbar{{background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border:1px solid #e8e1d5;border-radius:18px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 8px 24px rgba(23,21,16,.04)}}
+    body{{margin:0;background:radial-gradient(circle at 10% 0%,#f2e8d4 0%,transparent 36%),var(--cream);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}}
+    .shell{{max-width:1240px;margin:0 auto;padding:18px 24px 56px}}
+    .appbar{{background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border:1px solid #e8e1d5;border-radius:16px;padding:11px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 8px 24px rgba(23,21,16,.04)}}
     .brand{{display:flex;align-items:center;gap:14px;min-width:0}}
     .brand-logo-wrap{{display:flex;flex-direction:column;align-items:center;flex-shrink:0}}
-    .ops-logo-mark{{display:block;width:104px;height:34px;background:transparent url(https://opsintelligence.org/ops-logo-dark.png) center center / 175% auto no-repeat}}
+    .ops-logo-mark{{display:block;width:102px;height:33px;background:transparent url(https://opsintelligence.org/ops-logo-dark.png) center center / 175% auto no-repeat}}
     .brand-sub{{font-size:8px;letter-spacing:2.2px;font-weight:700;color:#6f685d;margin-top:1px}}
-    .store-pill{{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;background:#f7f3ea;border:1px solid #e5dac5;color:#4f4637;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}}
+    .store-pill{{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:99px;background:#f7f3ea;border:1px solid #e5dac5;color:#4f4637;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}}
     .pulse{{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(35,122,75,.16);flex:0 0 8px}}
     .muted{{color:var(--muted)}} .small{{font-size:13px;line-height:1.55}}
     .actions{{display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
@@ -2218,37 +2248,48 @@ async def shopify_app_home(request: Request):
     button.secondary:hover{{background:#f8f5ee;box-shadow:0 6px 14px rgba(68,53,27,.07)}}
     button.gold{{background:var(--gold2);color:#171510;font-weight:700;box-shadow:0 8px 20px rgba(232,184,75,.28)}}
     button.gold:hover{{background:#dfa938}}
-    .hero{{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:34px 36px;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(320px,.88fr);gap:30px;align-items:center;box-shadow:var(--shadow);position:relative;overflow:hidden}}
-    .hero::after{{content:'';position:absolute;width:260px;height:260px;right:-90px;top:-110px;border-radius:50%;background:radial-gradient(circle,rgba(232,184,75,.22),transparent 70%);pointer-events:none}}
-    .kicker{{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:#f7efe0;border:1px solid #e6d3ad;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8e6420;font-weight:700;margin-bottom:16px}}
-    h1{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(36px,4.1vw,54px);line-height:1.01;letter-spacing:-.03em;margin:0 0 14px;color:var(--ink)}}
+    .hero{{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:34px 36px;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr);gap:30px;align-items:center;box-shadow:var(--shadow);position:relative;overflow:hidden}}
+    .hero::after{{content:'';position:absolute;width:280px;height:280px;right:-100px;top:-120px;border-radius:50%;background:radial-gradient(circle,rgba(232,184,75,.24),transparent 70%);pointer-events:none}}
+    .kicker{{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:#f7efe0;border:1px solid #e6d3ad;font-size:11px;text-transform:uppercase;letter-spacing:1.3px;color:#8e6420;font-weight:700;margin-bottom:14px}}
+    h1{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(36px,4vw,52px);line-height:1.02;letter-spacing:-.03em;margin:0 0 14px;color:var(--ink)}}
     h1 em{{color:var(--gold);font-style:italic;font-weight:400}}
     .hero-copy p{{margin:0;color:var(--muted);font-size:15px;line-height:1.62;max-width:52ch}}
-    .hero-cta-row{{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px}}
+    .hero-cta-row{{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}}
     .hero-cta-row button{{min-height:46px;padding:12px 22px;font-size:14px}}
-    .hero-chips{{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}}
-    .micro{{border:1px solid #ebe3d5;background:#faf8f3;border-radius:99px;padding:6px 12px;color:#5d5446;font-size:12px;font-weight:600}}
-    .cockpit{{background:linear-gradient(155deg,#1d1a13 0%,#12100c 100%);color:#faf7f0;border:1px solid #352e20;border-radius:18px;padding:22px;position:relative;z-index:1;box-shadow:0 22px 48px rgba(23,21,16,.2)}}
-    .cockpit-top{{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.09)}}
-    .cockpit-brand{{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold2)}}
+    .hero-chips{{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}}
+    .micro{{border:1px solid #ebe3d5;background:#faf8f3;border-radius:99px;padding:5px 11px;color:#5d5446;font-size:11.5px;font-weight:600;white-space:nowrap}}
+    .cockpit{{background:linear-gradient(155deg,#1d1a13 0%,#12100c 100%);color:#faf7f0;border:1px solid #3c3322;border-radius:20px;padding:22px;position:relative;z-index:1;box-shadow:0 24px 52px rgba(23,21,16,.24)}}
+    .cockpit-top{{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:13px;border-bottom:1px solid rgba(255,255,255,.09)}}
+    .cockpit-brand{{font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold2)}}
     .cockpit-status{{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.35);color:#6ee7b7;font-size:11.5px;font-weight:700}}
-    .cockpit-kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}}
-    .ck-tile{{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:12px}}
-    .ck-tile span{{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:#a99f8d;font-weight:700;margin-bottom:5px}}
-    .ck-tile b{{display:block;font-size:20px;font-weight:700;color:#fff;letter-spacing:-.02em}}
-    .ck-tile small{{display:block;font-size:11px;color:#c9bfa9;margin-top:3px}}
-    .ck-bar{{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:14px}}
+    .cockpit-hero-stat{{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px}}
+    .cockpit-hero-stat .big-lbl{{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#b8ad99;font-weight:700;margin-bottom:4px}}
+    .cockpit-hero-stat .big-val{{font-size:32px;font-weight:700;letter-spacing:-.03em;color:#fff;line-height:1}}
+    .cockpit-hero-stat .big-sub{{font-size:12px;color:#6ee7b7;font-weight:600;margin-top:4px}}
+    .cockpit-spark{{width:128px;height:40px;flex-shrink:0}}
+    .cockpit-kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:14px}}
+    .ck-tile{{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px}}
+    .ck-tile span{{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#b8ad99;font-weight:700;margin-bottom:4px}}
+    .ck-tile b{{display:block;font-size:18px;font-weight:700;color:#fff;letter-spacing:-.02em}}
+    .ck-tile small{{display:block;font-size:11px;color:#d6ccb8;margin-top:3px}}
+    .ck-bar-wrap{{margin-top:13px}}
+    .ck-bar-head{{display:flex;justify-content:space-between;font-size:11px;color:#c9bfa9;font-weight:600;margin-bottom:6px}}
+    .ck-bar{{height:6px;border-radius:99px;background:rgba(255,255,255,.11);overflow:hidden}}
     .ck-bar span{{display:block;height:100%;width:{usage_pct}%;background:linear-gradient(90deg,var(--gold),var(--gold2))}}
     .ck-quick{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}}
-    .ck-jump{{background:rgba(255,255,255,.07);border:1px solid rgba(232,184,75,.28);color:#f6eedc;border-radius:10px;min-height:36px;padding:8px 10px;font-size:12px;font-weight:600;justify-content:center}}
-    .ck-jump:hover{{background:rgba(232,184,75,.18);border-color:var(--gold2);box-shadow:none}}
+    .ck-jump{{background:rgba(255,255,255,.07);border:1px solid rgba(232,184,75,.3);color:#f6eedc;border-radius:10px;min-height:36px;padding:7px 9px;font-size:12px;font-weight:600;justify-content:center}}
+    .ck-jump:hover{{background:rgba(232,184,75,.2);border-color:var(--gold2);box-shadow:none}}
     .modules-grid{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}}
-    .mod-card{{background:var(--soft);border:1px solid #e6dfd2;border-radius:15px;padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}}
-    .mod-card:hover{{transform:translateY(-2px);box-shadow:0 12px 28px rgba(68,53,27,.08);border-color:#d4be96}}
-    .mod-top{{display:flex;justify-content:space-between;align-items:center;gap:8px}}
+    .mod-card{{background:var(--soft);border:1px solid #e6dfd2;border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease}}
+    .mod-card:hover{{transform:translateY(-2px);background:#fff;box-shadow:0 14px 30px rgba(68,53,27,.08);border-color:#d4be96}}
+    .mod-top{{display:flex;justify-content:space-between;align-items:center;gap:10px}}
+    .mod-head-left{{display:flex;align-items:center;gap:10px}}
+    .mod-ico{{width:36px;height:36px;border-radius:10px;background:linear-gradient(145deg,#221f17,#12100c);color:var(--gold2);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 10px rgba(23,21,16,.14)}}
+    .mod-ico svg{{width:17px;height:17px;display:block}}
     .mod-badge{{display:inline-flex;padding:4px 9px;border-radius:99px;background:#fff;border:1px solid #e3dbce;color:#916b2b;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}}
-    .mod-arrow{{font-size:13px;font-weight:700;color:#916b2b}}
-    .mod-card h3{{margin:8px 0 4px;font-size:15.5px;color:var(--ink)}}
+    .mod-arrow{{font-size:14px;font-weight:700;color:#916b2b;transition:transform .18s ease}}
+    .mod-card:hover .mod-arrow{{transform:translateX(3px)}}
+    .mod-card h3{{margin:10px 0 4px;font-size:15.5px;color:var(--ink)}}
     .mod-card p{{margin:0;color:var(--muted);font-size:12.8px;line-height:1.5}}
     .grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}}
     .card{{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 10px 28px rgba(23,21,16,.04)}}
@@ -2297,7 +2338,6 @@ async def shopify_app_home(request: Request):
           <option value="tr">TR</option>
           <option value="de">DE</option>
         </select>
-        <button class="secondary" onclick="runAnalysis()" data-t="runCheckBtn">Quick sync</button>
         <button class="gold" onclick="openOpsDashboard()" data-t="openFullBtn">Open Full Workspace →</button>
       </div>
     </header>
@@ -2309,27 +2349,40 @@ async def shopify_app_home(request: Request):
         <p data-t="heroSub">Turn raw Shopify orders into true SKU net profit, AI cashflow &amp; reorder alerts, multi-marketplace comparisons, and live Meta/Google ROAS in one clear cockpit.</p>
         <div class="hero-cta-row">
           <button class="gold" onclick="openOpsDashboard()" data-t="openFullBtn">Open Full Workspace →</button>
-          <button class="secondary" onclick="runAnalysisAndScroll()" data-t="quickCheckBtn">Run Quick Store Sync</button>
+          <button class="secondary" onclick="runAnalysis()" data-t="quickCheckBtn">Run Quick Store Sync</button>
         </div>
         <div class="hero-chips">
           <div class="micro" data-t="chip1">SKU Net Profit &amp; COGS</div>
           <div class="micro" data-t="chip2">Meta, Google &amp; TikTok ROAS</div>
-          <div class="micro" data-t="chip3">Multi-Channel Arbitrage</div>
-          <div class="micro" data-t="chip4">AI Finance Coach</div>
+          <div class="micro" data-t="chip3">AI Coach &amp; Arbitrage</div>
         </div>
       </div>
 
       <div class="cockpit">
         <div class="cockpit-top">
           <span class="cockpit-brand" data-t="cockpitTitle">LIVE STORE SNAPSHOT</span>
-          <span class="cockpit-status"><span class="pulse"></span><span data-t="liveTag">Live Sync</span></span>
+          <span class="cockpit-status"><span class="pulse"></span><span id="ckLiveBadge" data-t="liveTag">Live Sync</span></span>
+        </div>
+        <div class="cockpit-hero-stat">
+          <div>
+            <div class="big-lbl" data-t="ckMainLbl">STORE HEALTH &amp; REVENUE</div>
+            <div class="big-val" id="ckMainVal">{snap_score_str}</div>
+            <div class="big-sub" id="ckMainSub">{(f'Rev: {snap_rev_str} · Repeat: {snap_repeat_str}' if latest_snapshot else 'Click Quick Store Sync to load live metrics')}</div>
+          </div>
+          <svg class="cockpit-spark" viewBox="0 0 128 40" fill="none" aria-hidden="true">
+            <path d="M2 34 C20 33, 30 24, 48 26 C66 28, 76 14, 96 16 C112 18, 120 7, 126 4" stroke="#E8B84B" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="126" cy="4" r="3" fill="#6EE7B7"/>
+          </svg>
         </div>
         <div class="cockpit-kpis">
           <div class="ck-tile"><span data-t="statPlan">Plan</span><b>{plan_key.upper()}</b><small data-t="billChip">Shopify Billing</small></div>
           <div class="ck-tile"><span data-t="statUsage">Analyses</span><b>{used}/{max_analyses}</b><small data-t="monthlyTag">This month</small></div>
-          <div class="ck-tile"><span data-t="statAccess">Sync</span><b style="color:#6ee7b7" data-t="readyTag">Ready</b><small>{shop.split('.')[0]}</small></div>
+          <div class="ck-tile"><span data-t="ckTile3Lbl">Last Revenue</span><b id="ckRevVal" style="color:#6ee7b7">{snap_rev_str}</b><small id="ckRevSub">{shop.split('.')[0]}</small></div>
         </div>
-        <div class="ck-bar"><span></span></div>
+        <div class="ck-bar-wrap">
+          <div class="ck-bar-head"><span data-t="ckQuotaLbl">Monthly Quota</span><span>{used}/{max_analyses} ({usage_pct}%)</span></div>
+          <div class="ck-bar"><span></span></div>
+        </div>
         <div class="ck-quick">
           <button class="ck-jump" onclick="openOpsDashboard('sku-profit')" data-t="jumpProfit">SKU &amp; Net Profit</button>
           <button class="ck-jump" onclick="openOpsDashboard('ads')" data-t="jumpAds">Ads &amp; ROAS</button>
@@ -2349,42 +2402,78 @@ async def shopify_app_home(request: Request):
       <div class="modules-grid">
         <article class="mod-card" onclick="openOpsDashboard('sku-profit')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m1Tag">Products &amp; Margin</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+                <span class="mod-badge" data-t="m1Tag">Products &amp; Margin</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m1Title">SKU Profit &amp; Stock Radar</h3>
             <p data-t="m1Desc">See product photos, unit cost (COGS), channel fees, true net profit per SKU, and reorder dates.</p>
           </div>
         </article>
         <article class="mod-card" onclick="openOpsDashboard('insights')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m2Tag">AI Copilot</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></span>
+                <span class="mod-badge" data-t="m2Tag">AI Copilot</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m2Title">AI Finance Coach &amp; Simulators</h3>
             <p data-t="m2Desc">Run break-even discount &amp; ROAS simulations, weekly action plans, and 30-day revenue forecasts.</p>
           </div>
         </article>
         <article class="mod-card" onclick="openOpsDashboard('connections')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m3Tag">Omnichannel</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                <span class="mod-badge" data-t="m3Tag">Omnichannel</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m3Title">Multi-Marketplace Arbitrage</h3>
             <p data-t="m3Desc">Connect Amazon, Etsy, Trendyol, Hepsiburada &amp; WooCommerce and compare real net margin per channel.</p>
           </div>
         </article>
         <article class="mod-card" onclick="openOpsDashboard('ads')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m4Tag">Growth &amp; Tax</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+                <span class="mod-badge" data-t="m4Tag">Growth &amp; Tax</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m4Title">Ads ROAS &amp; Tax Vault</h3>
             <p data-t="m4Desc">Sync Meta Ads CPC/ROAS, track Google &amp; TikTok spend, and reserve taxes automatically.</p>
           </div>
         </article>
         <article class="mod-card" onclick="openOpsDashboard('reports')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m5Tag">Reporting &amp; Team</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+                <span class="mod-badge" data-t="m5Tag">Reporting &amp; Team</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m5Title">PDF/XLSX Reports &amp; Access</h3>
             <p data-t="m5Desc">Export executive PDF &amp; multi-sheet Excel packs and invite accountants with read-only access.</p>
           </div>
         </article>
         <article class="mod-card" onclick="openOpsDashboard('cobuild')">
           <div>
-            <div class="mod-top"><span class="mod-badge" data-t="m6Tag">Benchmarks &amp; Rewards</span><span class="mod-arrow">→</span></div>
+            <div class="mod-top">
+              <div class="mod-head-left">
+                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
+                <span class="mod-badge" data-t="m6Tag">Benchmarks &amp; Rewards</span>
+              </div>
+              <span class="mod-arrow">→</span>
+            </div>
             <h3 data-t="m6Title">Peer Benchmarks &amp; Co-Build</h3>
             <p data-t="m6Desc">Compare opt-in industry KPIs, customize your dashboard layout, and earn +15 bonus analyses.</p>
           </div>
@@ -2460,18 +2549,19 @@ async def shopify_app_home(request: Request):
     const opsLaunchUrl = {json.dumps(ops_launch_url)};
     const opsPlansUrl = {json.dumps(ops_plans_url)};
     const defaultLang = {json.dumps(default_lang)};
+    const hasInitialSnapshot = {json.dumps(bool(latest_snapshot))};
 
     const I18N = {{
       en: {{
         reinstallBtn:'Refresh Permissions', openFullBtn:'Open Full Workspace →',
-        runCheckBtn:'Quick sync',
         heroKicker:'Shopify Profit & Operations Cockpit',
         heroTitle:'Know every dollar<br><em>your store keeps.</em>',
         heroSub:'Turn raw Shopify orders into true SKU net profit, AI cashflow & reorder alerts, multi-marketplace comparisons, and live Meta/Google ROAS in one clear cockpit.',
         quickCheckBtn:'Run Quick Store Sync',
-        chip1:'SKU Net Profit & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'Multi-Channel Arbitrage', chip4:'AI Finance Coach',
-        cockpitTitle:'LIVE STORE SNAPSHOT', liveTag:'Live Sync', billChip:'Shopify Billing', monthlyTag:'This month', readyTag:'Ready',
-        statPlan:'Plan', statUsage:'Analyses', statAccess:'Sync',
+        chip1:'SKU Net Profit & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'AI Coach & Arbitrage',
+        cockpitTitle:'LIVE STORE SNAPSHOT', liveTag:'Live Sync', billChip:'Shopify Billing', monthlyTag:'This month',
+        ckMainLbl:'STORE HEALTH SCORE', ckTile3Lbl:'Last Revenue', ckQuotaLbl:'Monthly Quota',
+        statPlan:'Plan', statUsage:'Analyses',
         jumpProfit:'SKU & Net Profit', jumpAds:'Ads & ROAS', jumpAi:'AI Insights',
         modHead:'Explore Your OPS Modules', modSub:'Click any card to jump directly to that tool inside your full workspace.', modPill:'6 Core Suites',
         m1Tag:'Products & Margin', m1Title:'SKU Profit & Stock Radar', m1Desc:'See product photos, unit cost (COGS), channel fees, true net profit per SKU, and reorder dates.',
@@ -2496,14 +2586,14 @@ async def shopify_app_home(request: Request):
       }},
       tr: {{
         reinstallBtn:'İzinleri Yenile', openFullBtn:'Tam Çalışma Alanını Aç →',
-        runCheckBtn:'Hızlı senkron',
         heroKicker:'Shopify Kâr & Operasyon Kokpiti',
         heroTitle:'Mağazanızda net kalan<br><em>her kuruşu görün.</em>',
         heroSub:'Shopify siparişlerinizi ürün bazlı gerçek net kâr (COGS), AI nakit akışı ve stok uyarıları, çoklu pazaryeri kıyaslaması ve canlı reklam ROAS verileriyle tek ekranda birleştirin.',
         quickCheckBtn:'Hızlı Mağaza Kontrolü Başlat',
-        chip1:'SKU Net Kâr & Maliyet', chip2:'Meta, Google & TikTok ROAS', chip3:'Çoklu Kanal Arbitrajı', chip4:'AI Finans Koçu',
-        cockpitTitle:'CANLI MAĞAZA ÖZETİ', liveTag:'Canlı Bağlı', billChip:'Shopify Billing', monthlyTag:'Bu ay', readyTag:'Hazır',
-        statPlan:'Paket', statUsage:'Analiz Hakkı', statAccess:'Durum',
+        chip1:'SKU Net Kâr & Maliyet', chip2:'Meta, Google & TikTok ROAS', chip3:'AI Koç & Arbitraj',
+        cockpitTitle:'CANLI MAĞAZA ÖZETİ', liveTag:'Canlı Bağlı', billChip:'Shopify Billing', monthlyTag:'Bu ay',
+        ckMainLbl:'MAĞAZA SAĞLIK SKORU', ckTile3Lbl:'Son Ciro', ckQuotaLbl:'Aylık Kota',
+        statPlan:'Paket', statUsage:'Analiz Hakkı',
         jumpProfit:'Ürün & Net Kâr', jumpAds:'Reklam & ROAS', jumpAi:'Akıllı İçgörüler',
         modHead:'OPS Modüllerini Keşfedin', modSub:'Tam paneldeki ilgili araca doğrudan atlamak için herhangi bir karta tıklayın.', modPill:'6 Temel Modül',
         m1Tag:'Ürün & Kâr', m1Title:'SKU Kâr & Stok Radarı', m1Desc:'Ürün görsellerini, birim maliyeti (COGS), kanal kesintilerini, net kârı ve stok yenileme tarihini görün.',
@@ -2528,14 +2618,14 @@ async def shopify_app_home(request: Request):
       }},
       de: {{
         reinstallBtn:'Rechte erneuern', openFullBtn:'Arbeitsbereich öffnen →',
-        runCheckBtn:'Schnellsync',
         heroKicker:'Shopify Gewinn- & Operations-Cockpit',
         heroTitle:'Jeden Euro sehen,<br><em>der netto bleibt.</em>',
         heroSub:'Verwandeln Sie Shopify-Bestellungen in echte SKU-Nettomargen, KI-Cashflow-Prognosen, Marktplatz-Vergleiche und Live-Meta/Google-ROAS in einem Cockpit.',
         quickCheckBtn:'Schnellen Shop-Check starten',
-        chip1:'SKU-Gewinn & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'Multi-Kanal-Arbitrage', chip4:'KI-Finanzcoach',
-        cockpitTitle:'LIVE-SHOP-ÜBERSICHT', liveTag:'Verbunden', billChip:'Shopify Billing', monthlyTag:'Diesen Monat', readyTag:'Bereit',
-        statPlan:'Tarif', statUsage:'Analysen', statAccess:'Sync',
+        chip1:'SKU-Gewinn & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'KI-Coach & Arbitrage',
+        cockpitTitle:'LIVE-SHOP-ÜBERSICHT', liveTag:'Verbunden', billChip:'Shopify Billing', monthlyTag:'Diesen Monat',
+        ckMainLbl:'SHOP-GESUNDHEITSSCORE', ckTile3Lbl:'Letzter Umsatz', ckQuotaLbl:'Monatskontingent',
+        statPlan:'Tarif', statUsage:'Analysen',
         jumpProfit:'SKU & Nettogewinn', jumpAds:'Ads & ROAS', jumpAi:'KI-Einblicke',
         modHead:'OPS-Module entdecken', modSub:'Klicken Sie auf eine Karte, um direkt ins entsprechende Modul zu springen.', modPill:'6 Kernmodule',
         m1Tag:'Produkte & Marge', m1Title:'SKU-Gewinn- & Bestandsradar', m1Desc:'Produktfotos, Einkaufskosten (COGS), Gebühren, Netto-Marge pro SKU und Nachbestelldaten.',
@@ -2577,6 +2667,10 @@ async def shopify_app_home(request: Request):
         const k = el.getAttribute('data-t-html');
         if (dict[k]) el.innerHTML = dict[k];
       }});
+      if (!hasInitialSnapshot) {{
+        const sub = document.getElementById('ckMainSub');
+        if (sub) sub.textContent = lang === 'tr' ? 'Canlı veri için Hızlı Mağaza Kontrolü başlatın' : (lang === 'de' ? 'Starten Sie den Shop-Check für Live-Daten' : 'Click Quick Store Sync to load live metrics');
+      }}
     }}
     embSel.addEventListener('change', () => applyLang(embSel.value));
     applyLang(embSel.value);
@@ -2636,15 +2730,14 @@ async def shopify_app_home(request: Request):
       }} catch(e) {{}}
     }}
 
-    function runAnalysisAndScroll() {{
-      const sc = document.getElementById('sync-card');
-      if (sc) sc.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
-      runAnalysis();
-    }}
-
     async function runAnalysis(){{
       const box=document.getElementById('result');
-      box.innerHTML='<div class="result-k">OPS is syncing</div><div class="result-title">Fetching Shopify data...</div><div class="result-copy">This can take up to 2 minutes while OPS checks orders, products, inventory and fulfillment signals.</div><div class="result-loading" style="margin-top:16px"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
+      const ckVal=document.getElementById('ckMainVal');
+      const ckSub=document.getElementById('ckMainSub');
+      const ckRev=document.getElementById('ckRevVal');
+      const lang=document.documentElement.lang||'en';
+      if(ckSub) ckSub.textContent=lang==='tr'?'Shopify verileri senkronize ediliyor…':(lang==='de'?'Shopify-Daten werden synchronisiert…':'Syncing live Shopify data…');
+      box.innerHTML='<div class="result-k">'+(lang==='tr'?'OPS senkronize ediyor':'OPS is syncing')+'</div><div class="result-title">'+(lang==='tr'?'Shopify verileri alınıyor…':'Fetching Shopify data...')+'</div><div class="result-copy">'+(lang==='tr'?'Siparişler, ürünler ve stok sinyalleri kontrol ediliyor.':'Checking live orders, products, inventory and fulfillment signals.')+'</div><div class="result-loading" style="margin-top:16px"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
       try{{
         const res=await fetch('/shopify/app/analyze',{{
           method:'POST',
@@ -2656,14 +2749,20 @@ async def shopify_app_home(request: Request):
         const rev=data.metrics.revenue||{{}};
         const inv=data.metrics.inventory||{{}};
         const counts=data.record_counts||{{}};
+        const scoreVal=(data.analysis&&data.analysis.overall_health_score)||0;
+        const totRev=Number(rev.total||0);
+        const revCompact=totRev>=1000?(totRev/1000).toFixed(1)+'K':totRev.toFixed(0);
+        if(ckVal) ckVal.textContent=scoreVal+'/100';
+        if(ckRev) ckRev.textContent=revCompact;
+        if(ckSub) ckSub.textContent=(lang==='tr'?'Sipariş: ':'Orders: ')+(rev.orders||0)+' · '+(lang==='tr'?'Ürün: ':'Products: ')+(counts.products||0);
         const warning=data.warning ? '<div class="result-note" style="margin-bottom:12px">Note: '+escapeHtml(data.warning)+'</div>' : '';
         box.innerHTML =
           warning+
           '<div class="result-k">Live Shopify summary</div>'+
-          '<div class="result-title">Health score: '+escapeHtml(data.analysis.overall_health_score || 0)+'/100</div>'+
+          '<div class="result-title">Health score: '+escapeHtml(scoreVal)+'/100</div>'+
           '<div class="result-copy">'+escapeHtml(data.analysis.executive_summary || 'Analysis completed.')+'</div>'+
           '<div class="result-grid">'+
-            '<div class="result-stat"><span>Revenue</span><b>'+Number(rev.total || 0).toLocaleString()+'</b></div>'+
+            '<div class="result-stat"><span>Revenue</span><b>'+totRev.toLocaleString()+'</b></div>'+
             '<div class="result-stat"><span>Orders</span><b>'+escapeHtml(rev.orders || 0)+'</b></div>'+
             '<div class="result-stat"><span>Products</span><b>'+escapeHtml(counts.products || 0)+'</b></div>'+
             '<div class="result-stat"><span>AOV</span><b>'+Number(rev.aov || 0).toFixed(2)+'</b></div>'+
@@ -2674,7 +2773,8 @@ async def shopify_app_home(request: Request):
           '</div>';
         if (window.shopify && shopify.toast) shopify.toast.show('OPS analysis complete');
       }}catch(e){{
-        box.innerHTML='<div class="result-k">Analysis error</div><div class="result-title">'+escapeHtml(e.message)+'</div><div class="result-copy">Use Reinstall permissions if Shopify access was recently changed, then run the check again.</div>';
+        if(ckSub) ckSub.textContent=e.message;
+        box.innerHTML='<div class="result-k">Analysis error</div><div class="result-title">'+escapeHtml(e.message)+'</div><div class="result-copy">Use Refresh Permissions if Shopify access was recently changed, then run the check again.</div>';
         if (window.shopify && shopify.toast) shopify.toast.show('OPS analysis failed', {{isError:true}});
       }}
     }}
