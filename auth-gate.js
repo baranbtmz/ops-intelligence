@@ -130,6 +130,9 @@
   let teamAccess=null;
   let activeTab=requestedAuth==='register'?'register':requestedAuth==='forgot'?'forgot':requestedAuth==='reset'?'reset':'login';
   let busy=false;
+  let sessionCheckSeq=0;
+  function safeSet(store,k,v){try{store.setItem(k,v);}catch{}}
+  function safeRemove(store,k){try{store.removeItem(k);}catch{}}
 
   function loadSavedAccounts(){
     try{
@@ -436,6 +439,7 @@
 
   let topWrap=null,sideAcctBox=null,popoverOpen=false;
   function openAddAccountModal(){
+    sessionCheckSeq++;
     popoverOpen=false;
     const banner=document.getElementById('ops-auth-session');
     if(banner&&currentUser){banner.hidden=false;}
@@ -444,12 +448,13 @@
   }
 
   async function switchToAccount(email){
+    sessionCheckSeq++;
     popoverOpen=false;
     const saved=loadSavedAccounts().find(x=>x.email===email);
     if(!saved)return;
     token=saved.token;
-    sessionStorage.setItem(sessionKey,token);
-    localStorage.setItem(localKey,token);
+    safeSet(sessionStorage,sessionKey,token);
+    safeSet(localStorage,localKey,token);
     await verifySession(false);
   }
 
@@ -732,12 +737,13 @@
   }
 
   function signOut(clearAllToken){
+    sessionCheckSeq++;
     if(clearAllToken&&currentUser&&currentUser.email){
       persistSavedAccounts(loadSavedAccounts().filter(x=>x.email!==currentUser.email));
     }
     token='';currentUser=null;
-    sessionStorage.removeItem(sessionKey);
-    localStorage.removeItem(localKey);
+    safeRemove(sessionStorage,sessionKey);
+    safeRemove(localStorage,localKey);
     document.getElementById('ops-auth-session').hidden=true;
     setTab('login');
     lockDashboard();
@@ -773,18 +779,27 @@
   }
 
   async function verifySession(showBannerOnly){
-    if(!token){lockDashboard();return;}
-    const claims=parseJwtClaims(token);
+    const reqSeq=++sessionCheckSeq;
+    const reqToken=token;
+    if(!reqToken){lockDashboard();return;}
+    const claims=parseJwtClaims(reqToken);
+    if(claims&&claims.exp&&(claims.exp*1000<=Date.now())){
+      token='';safeRemove(sessionStorage,sessionKey);safeRemove(localStorage,localKey);
+      document.getElementById('ops-auth-session').hidden=true;
+      lockDashboard();
+      return;
+    }
     const notExpired=Boolean(claims&&claims.sub&&(!claims.exp||(claims.exp*1000>Date.now()+10000)));
     const cached=notExpired?loadSavedAccounts().find(x=>x.email&&x.email.toLowerCase()===String(claims.sub).toLowerCase()):null;
     if(!showBannerOnly&&cached){
       unlockDashboard({email:cached.email,name:cached.name,plan:cached.plan||'free',is_admin:Boolean(cached.is_admin)});
-      fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+      fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+reqToken},cache:'no-store'})
         .then(r=>r.json().then(d=>({ok:r.ok,status:r.status,d})).catch(()=>({ok:r.ok,status:r.status,d:{}})))
         .then(({ok,status,d})=>{
+          if(reqSeq!==sessionCheckSeq||token!==reqToken)return;
           if(!ok||!d.user){
             if([401,403,404].includes(status)){
-              token='';sessionStorage.removeItem(sessionKey);localStorage.removeItem(localKey);
+              token='';safeRemove(sessionStorage,sessionKey);safeRemove(localStorage,localKey);
               document.getElementById('ops-auth-session').hidden=true;
               lockDashboard();
             }
@@ -812,11 +827,13 @@
       return;
     }
     try{
-      const res=await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const res=await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+reqToken},cache:'no-store'});
+      if(reqSeq!==sessionCheckSeq||token!==reqToken)return;
       const data=await res.json().catch(()=>({}));
+      if(reqSeq!==sessionCheckSeq||token!==reqToken)return;
       if(!res.ok||!data.user){
         if([401,403,404].includes(res.status)){
-          token='';sessionStorage.removeItem(sessionKey);localStorage.removeItem(localKey);
+          token='';safeRemove(sessionStorage,sessionKey);safeRemove(localStorage,localKey);
         }
         document.getElementById('ops-auth-session').hidden=true;
         lockDashboard();
@@ -839,6 +856,7 @@
         }
       }
     }catch{
+      if(reqSeq!==sessionCheckSeq||token!==reqToken)return;
       if(!cached)lockDashboard();
     }
   }
@@ -851,18 +869,24 @@
     history.replaceState(null,'',url.pathname+'?auth=login');
     setTab('login');
   };
-  document.getElementById('ops-auth-cont').onclick=()=>unlockDashboard(currentUser);
+  document.getElementById('ops-auth-cont').onclick=()=>{
+    sessionCheckSeq++;
+    if(requestedAuth)history.replaceState(null,'',url.pathname);
+    unlockDashboard(currentUser);
+  };
   document.getElementById('ops-auth-switch').onclick=()=>signOut(false);
 
   document.getElementById('ops-form-login').onsubmit=async e=>{
     e.preventDefault();if(busy)return;
+    sessionCheckSeq++;
     const f=e.target,email=f.email.value.trim(),password=f.password.value;
     setMsg('ops-msg-login','');busy=true;
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       const d=await apiPost('/auth/login',{email,password});
       if(!d.token)throw Error(lang().genericErr);
-      token=d.token;sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);
+      sessionCheckSeq++;
+      token=d.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);
       f.password.value='';f.password.type='password';
       if(requestedAuth)history.replaceState(null,'',url.pathname);
       unlockDashboard(d.user||{email});
@@ -878,6 +902,7 @@
 
   document.getElementById('ops-form-register').onsubmit=async e=>{
     e.preventDefault();if(busy)return;
+    sessionCheckSeq++;
     const f=e.target,name=f.name.value.trim(),email=f.email.value.trim(),password=f.password.value;
     const referral_code=(f.referral_code?.value||localStorage.getItem('ops_pending_ref')||'').trim().toUpperCase();
     if(password.length<6){setMsg('ops-msg-register',lang().shortPass,false);return;}
@@ -887,7 +912,8 @@
       const d=await apiPost('/auth/register',{name,email,password,referral_code});
       localStorage.removeItem('ops_pending_ref');
       if(!d.token)throw Error(lang().genericErr);
-      token=d.token;sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);
+      sessionCheckSeq++;
+      token=d.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);
       f.password.value='';f.password.type='password';
       if(requestedAuth)history.replaceState(null,'',url.pathname);
       unlockDashboard(d.user||{name,email});
