@@ -1,5 +1,5 @@
 [build]
-  command = "mkdir -p netlify-public && cp *.html *.js *.css *.png *.json netlify-public/ && cp _headers netlify-public/_headers && cp _redirects netlify-public/_redirects && cp -R assets netlify-public/"
+  command = "mkdir -p netlify-public && cp *.html *.js *.css *.png *.json *.txt *.xml netlify-public/ && cp _headers netlify-public/_headers && cp _redirects netlify-public/_redirects && cp -R assets netlify-public/"
   publish = "netlify-public"
 
 [[headers]]
