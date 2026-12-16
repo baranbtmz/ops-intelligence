@@ -21,9 +21,13 @@
     showQuickAdd: true,
     showProfitGoal: true,
     blurSensitiveAmounts: false,
+    targetMonthlyRevenue: 500000,
     targetMonthlyProfit: 150000,
     targetMarginPct: 22,
     minRoasThreshold: 2.5,
+    targetDailyOrders: 25,
+    goalDeadline: '',
+    customGoals: [],
     aiTone: 'executive',
   };
 
@@ -95,27 +99,39 @@
       fonts: { sans: 'Modern Sans (DM Sans)', editorial: 'Editoryal Başlık (Serif)', mono: 'Finansal Mono Rakamlar' },
       radiusLbl: 'Köşe Yumuşaklığı',
       radii: { crisp: 'Keskin (6px)', soft: 'Yumuşak (14px)', pill: 'Modern Hap (20px)' },
-      targetsTitle: 'Kişisel Finansal Hedefler & AI Koçu Tonu',
+      targetsTitle: 'Finansal Hedefler & AI Koçu Tonu',
+      targetRevLbl: 'Aylık Ciro Hedefi',
       targetProfitLbl: 'Aylık Net Kâr Hedefi',
       targetMarginLbl: 'Hedef Net Marj (%)',
       minRoasLbl: 'Minimum Kârlı ROAS Eşiği (×)',
+      targetDailyOrdersLbl: 'Günlük Sipariş Hedefi',
+      goalDeadlineLbl: 'Hedef Bitiş Tarihi',
       aiToneLbl: 'AI Finans Koçu İletişim Tonu',
       aiTones: { executive: 'Net & Yönetici (Executive)', growth: 'Agresif Büyüme & Ölçekleme', conservative: 'Temkinli & Nakit Korumacı' },
       navVisTitle: 'Sol Menü Sekmelerini Sadeleştir (Gizlemek istediklerini kapat)',
-      passkeyTitle: 'Parmak İzi / Touch ID (Passkey) & Cihaz Güvenliği',
-      passkeySub: 'Bu cihaza Touch ID / Face ID tanımlayın; oturum açma ekranında parmak izinizle tek dokunuşta ve otomatik giriş yapın.',
-      passkeyDevPh: 'Cihaz adı (Örn. MacBook Touch ID)',
-      passkeyAddBtn: '+ Bu Cihaza Parmak İzi / Touch ID Ekle',
-      passkeyEmpty: 'Henüz kayıtlı Touch ID / Passkey yok.',
-      passkeyDelBtn: 'Kaldır',
-      passkeyOk: 'Touch ID / Passkey bu cihaz için eklendi!',
-      passkeyNoSup: 'Bu tarayıcı Passkey desteklemiyor (Safari / Chrome güncel sürüm kullanın).',
+      goalsCardTitle: 'Kişisel Hedefler & Büyüme Kilometretaşları (OKR)',
+      goalsCardSub: 'Ciro, net kâr, ROAS veya operasyonel hedeflerinizi belirleyin; ilerlemenizi Genel Bakış kokpitinizde anlık takip edin.',
+      msTitleLbl: 'Hedef / Kilometretaşı Başlığı',
+      msTitlePh: 'Örn. Q2 sonunda aylık ₺500K ciro ve %24 net marj',
+      msTargetLbl: 'Hedef Değer / Not',
+      msTargetPh: 'Örn. 500.000 TRY · %24 marj',
+      msCatLbl: 'Kategori',
+      msCats: { revenue: 'Ciro & Büyüme', profit: 'Net Kâr & Marj', roas: 'Reklam & ROAS', ops: 'Operasyon & Stok' },
+      msDueLbl: 'Tarih',
+      msAddBtn: '+ Kişisel Hedef Ekle',
+      msEmpty: 'Henüz kişisel kilometretaşı eklenmedi. Yukarıdan ilk hedefinizi oluşturun.',
+      msDelBtn: 'Sil',
+      msAddedMsg: 'Kişisel hedef eklendi ve kaydedildi ✓',
+      msEnterTitle: 'Lütfen bir hedef başlığı yazın.',
+      goalManageBtn: 'Hedefleri Yönet →',
+      goalRevEyebrow: 'AYLIK CİRO HEDEFİ',
       exportBtn: 'Ayarları İndir (JSON)',
       importBtn: 'JSON Yükle',
-      goalCardEyebrow: 'KİŞİSEL KÂR HEDEFİ',
+      goalCardEyebrow: 'KİŞİSEL KÂR & BÜYÜME HEDEFLERİ',
       goalTargetLbl: 'Hedef',
       goalMarginLbl: 'Hedef Marj',
       goalRoasLbl: 'Min ROAS',
+      goalDailyLbl: 'Günlük Sipariş',
       cloudSynced: 'Buluta senkronize edildi ✓',
     },
     en: {
@@ -135,26 +151,38 @@
       radiusLbl: 'Corner Radius',
       radii: { crisp: 'Crisp (6px)', soft: 'Soft (14px)', pill: 'Pill (20px)' },
       targetsTitle: 'Personal Financial Targets & AI Tone',
+      targetRevLbl: 'Monthly Revenue Goal',
       targetProfitLbl: 'Monthly Net Profit Goal',
       targetMarginLbl: 'Target Net Margin (%)',
       minRoasLbl: 'Minimum Profitable ROAS (×)',
+      targetDailyOrdersLbl: 'Daily Order Goal',
+      goalDeadlineLbl: 'Target Horizon Date',
       aiToneLbl: 'AI Finance Coach Tone',
       aiTones: { executive: 'Direct & Executive', growth: 'Growth & Scale Focus', conservative: 'Cash-Preserving & Cautious' },
       navVisTitle: 'Sidebar Declutter (Show / Hide Optional Tabs)',
-      passkeyTitle: 'Touch ID / Passkey & Device Biometrics',
-      passkeySub: 'Enroll Touch ID or Face ID on this device so biometric authentication signs you straight into your workspace.',
-      passkeyDevPh: 'Device label (e.g. MacBook Touch ID)',
-      passkeyAddBtn: '+ Add Touch ID / Passkey to This Device',
-      passkeyEmpty: 'No Passkeys enrolled yet.',
-      passkeyDelBtn: 'Remove',
-      passkeyOk: 'Touch ID / Passkey saved for this device!',
-      passkeyNoSup: 'Passkeys are not supported in this browser.',
+      goalsCardTitle: 'Personal Goals & Growth Milestones (OKR)',
+      goalsCardSub: 'Define revenue, net profit, ROAS, or operational milestones and track live progress directly on your Overview cockpit.',
+      msTitleLbl: 'Goal / Milestone Title',
+      msTitlePh: 'e.g. Reach $25K monthly net profit at 24% margin',
+      msTargetLbl: 'Target Metric / Note',
+      msTargetPh: 'e.g. $25,000 net · 24% margin',
+      msCatLbl: 'Category',
+      msCats: { revenue: 'Revenue & Scale', profit: 'Net Profit & Margin', roas: 'Ads & ROAS', ops: 'Ops & Inventory' },
+      msDueLbl: 'Target Date',
+      msAddBtn: '+ Add Personal Goal',
+      msEmpty: 'No custom milestones added yet. Create your first personal goal above.',
+      msDelBtn: 'Delete',
+      msAddedMsg: 'Personal goal added and synced ✓',
+      msEnterTitle: 'Please enter a goal title.',
+      goalManageBtn: 'Manage Goals →',
+      goalRevEyebrow: 'MONTHLY REVENUE GOAL',
       exportBtn: 'Export JSON',
       importBtn: 'Import JSON',
-      goalCardEyebrow: 'PERSONAL PROFIT GOAL',
+      goalCardEyebrow: 'PERSONAL PROFIT & GROWTH GOALS',
       goalTargetLbl: 'Goal',
       goalMarginLbl: 'Target Margin',
       goalRoasLbl: 'Min ROAS',
+      goalDailyLbl: 'Daily Orders',
       cloudSynced: 'Synced across devices ✓',
     },
     de: {
@@ -174,26 +202,38 @@
       radiusLbl: 'Eckenradius',
       radii: { crisp: 'Kantig (6px)', soft: 'Weich (14px)', pill: 'Modern (20px)' },
       targetsTitle: 'Finanzielle Ziele & KI-Ton',
+      targetRevLbl: 'Monatliches Umsatzziel',
       targetProfitLbl: 'Monatliches Nettogewinnziel',
       targetMarginLbl: 'Ziel-Nettomarge (%)',
       minRoasLbl: 'Mindest-ROAS (×)',
+      targetDailyOrdersLbl: 'Tägliches Bestellziel',
+      goalDeadlineLbl: 'Zieldatum',
       aiToneLbl: 'KI-Finanzcoach Tonalität',
       aiTones: { executive: 'Direkt & Executive', growth: 'Wachstum & Skalierung', conservative: 'Konservativ & Cash-Fokus' },
       navVisTitle: 'Seitenleiste aufräumen (Optionale Tabs ein-/ausblenden)',
-      passkeyTitle: 'Touch ID / Passkey & Gerätesicherheit',
-      passkeySub: 'Speichern Sie Touch ID oder Face ID für direkte, passwortlose Anmeldung auf diesem Gerät.',
-      passkeyDevPh: 'Gerätename (z.B. MacBook Touch ID)',
-      passkeyAddBtn: '+ Touch ID / Passkey hinzufügen',
-      passkeyEmpty: 'Noch keine Passkeys gespeichert.',
-      passkeyDelBtn: 'Entfernen',
-      passkeyOk: 'Touch ID / Passkey gespeichert!',
-      passkeyNoSup: 'Passkeys werden von diesem Browser nicht unterstützt.',
+      goalsCardTitle: 'Persönliche Ziele & Meilensteine (OKR)',
+      goalsCardSub: 'Definieren Sie Umsatz-, Gewinn-, ROAS- oder Betriebsziele und verfolgen Sie den Fortschritt live in Ihrer Übersicht.',
+      msTitleLbl: 'Ziel- / Meilenstein-Titel',
+      msTitlePh: 'z.B. 25.000 € Monatsgewinn bei 24 % Marge erreichen',
+      msTargetLbl: 'Zielwert / Notiz',
+      msTargetPh: 'z.B. 25.000 € · 24 % Marge',
+      msCatLbl: 'Kategorie',
+      msCats: { revenue: 'Umsatz & Wachstum', profit: 'Nettogewinn & Marge', roas: 'Ads & ROAS', ops: 'Betrieb & Bestand' },
+      msDueLbl: 'Zieldatum',
+      msAddBtn: '+ Persönliches Ziel hinzufügen',
+      msEmpty: 'Noch keine eigenen Meilensteine erstellt.',
+      msDelBtn: 'Löschen',
+      msAddedMsg: 'Persönliches Ziel gespeichert ✓',
+      msEnterTitle: 'Bitte geben Sie einen Zieltitel ein.',
+      goalManageBtn: 'Ziele verwalten →',
+      goalRevEyebrow: 'MONATLICHES UMSATZZIEL',
       exportBtn: 'JSON exportieren',
       importBtn: 'JSON laden',
-      goalCardEyebrow: 'PERSÖNLICHES GEWINNZIEL',
+      goalCardEyebrow: 'PERSÖNLICHE GEWINN- & WACHSTUMSZIELE',
       goalTargetLbl: 'Ziel',
       goalMarginLbl: 'Zielmarge',
       goalRoasLbl: 'Min ROAS',
+      goalDailyLbl: 'Bestellungen/Tag',
       cloudSynced: 'In der Cloud gespeichert ✓',
     },
   };
@@ -769,10 +809,19 @@
       .ops-p-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
       .ops-p-chip{padding:7px 12px;border-radius:99px;border:1.5px solid #dfd7c8;background:#fff;font-size:12.5px;font-weight:600;color:#2c2821;cursor:pointer}
       .ops-p-chip.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);color:#171510}
-      .ops-p-goal-card{background:#fff;border:1px solid #e6dfd2;border-radius:14px;padding:15px 18px;margin-bottom:16px;display:grid;gap:10px}
+      .ops-p-goal-card{background:#fff;border:1px solid #e6dfd2;border-radius:14px;padding:15px 18px;margin-bottom:16px;display:grid;gap:12px}
       .ops-p-goal-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+      .ops-p-goal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+      .ops-p-goal-box{background:#fcfbf8;border:1px solid #ece5d8;border-radius:11px;padding:10px 12px;display:grid;gap:6px}
       .ops-p-goal-track{height:8px;border-radius:99px;background:#efeae0;overflow:hidden}
       .ops-p-goal-fill{height:100%;border-radius:99px;transition:width .35s ease}
+      .ops-ms-list{display:grid;gap:10px;margin-top:14px}
+      .ops-ms-row{display:grid;gap:8px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8}
+      .ops-ms-row.done{background:#f2faf4;border-color:#bfe3c7}
+      .ops-ms-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+      .ops-ms-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:#171510}
+      .ops-ms-title input[type="checkbox"]{width:17px;height:17px;accent-color:var(--ops-accent,#e8b84b);cursor:pointer}
+      .ops-ms-row.done .ops-ms-name{text-decoration:line-through;color:#5a6c5e}
       @media(max-width:650px){.ops-p-preview{grid-template-columns:1fr}}
       @media(max-width:650px){
         .ops-cb-hero{padding:18px 16px}
@@ -895,31 +944,66 @@
         }
         const pc = PERS_COPY[getLangKey()] || PERS_COPY.tr;
         const targetProfit = Math.max(1, Number(p.targetMonthlyProfit || 150000));
+        const targetRev = Math.max(1, Number(p.targetMonthlyRevenue || 500000));
+        let curRev = 285000;
         let curProfit = 105700;
         if (typeof window.opsGetLedgerItems === 'function') {
           const its = window.opsGetLedgerItems();
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
           const out = its.filter((x) => x.type === 'expense').reduce((a, x) => a + Number(x.amount || 0), 0);
+          curRev = Math.max(0, inc);
           curProfit = Math.max(0, inc - out);
         }
-        const pct = Math.max(0, Math.min(100, Math.round((curProfit / targetProfit) * 100)));
+        const pctRev = Math.max(0, Math.min(100, Math.round((curRev / targetRev) * 100)));
+        const pctProfit = Math.max(0, Math.min(100, Math.round((curProfit / targetProfit) * 100)));
+        const goalsArr = Array.isArray(p.customGoals) ? p.customGoals : [];
         const fmtMoney = (n) => (window.opsFx && typeof window.opsFx.format === 'function')
           ? window.opsFx.format(n, window.opsFx.currency())
           : `${Math.round(n).toLocaleString()} TRY`;
         goalCard.innerHTML = `
           <div class="ops-p-goal-top">
-            <div>
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:${theme.accentDark || theme.accent}">${esc(pc.goalCardEyebrow)}${p.brandBadge ? ` · ${esc(p.brandBadge.toUpperCase())}` : ''}</div>
-              <div style="font-size:13.5px;font-weight:700;color:#171510;margin-top:2px" id="ops-pers-goal-val">${esc(fmtMoney(curProfit))} / ${esc(fmtMoney(targetProfit))} (${pct}%)</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:${theme.accentDark || theme.accent}">🎯 ${esc(pc.goalCardEyebrow)}${p.brandBadge ? ` · ${esc(p.brandBadge.toUpperCase())}` : ''}</span>
+              ${p.goalDeadline ? `<span class="ops-mt-reward">${esc(p.goalDeadline)}</span>` : ''}
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:700">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700">
               <span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: %${esc(p.targetMarginPct || 22)}</span>
               <span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold || 2.5)}×</span>
-              <span class="ops-mt-reward">${esc((pc.aiTones && pc.aiTones[p.aiTone]) || p.aiTone || 'Executive')}</span>
+              <span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders || 25)}/gün</span>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-pers-manage-goals">${esc(pc.goalManageBtn)}</button>
             </div>
           </div>
-          <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pct}%;background:${theme.accent}"></div></div>
+          <div class="ops-p-goal-grid">
+            <div class="ops-p-goal-box">
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalRevEyebrow)}</div>
+              <div style="font-size:13px;font-weight:700;color:#171510">${esc(fmtMoney(curRev))} / ${esc(fmtMoney(targetRev))} (${pctRev}%)</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev}%;background:${theme.accentDark || theme.accent}"></div></div>
+            </div>
+            <div class="ops-p-goal-box">
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalTargetLbl)} · ${esc(pc.targetProfitLbl)}</div>
+              <div style="font-size:13px;font-weight:700;color:#171510" id="ops-pers-goal-val">${esc(fmtMoney(curProfit))} / ${esc(fmtMoney(targetProfit))} (${pctProfit}%)</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit}%;background:${theme.accent}"></div></div>
+            </div>
+          </div>
+          ${goalsArr.length ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${goalsArr.slice(0, 4).map((g) => `
+                <span class="ops-mt-reward" style="${g.done ? 'background:#eef7f0;border-color:#bfe3c7;color:#1f512c' : ''}">
+                  ${g.done ? '✓ ' : '◎ '}${esc(g.title)} · %${esc(g.done ? 100 : (g.progressPct || 0))}
+                </span>
+              `).join('')}
+            </div>
+          ` : ''}
         `;
+        const mgBtn = goalCard.querySelector('#ops-pers-manage-goals');
+        if (mgBtn) {
+          mgBtn.onclick = () => {
+            if (typeof window.go === 'function') window.go('personalize');
+            setTimeout(() => {
+              document.getElementById('ops-p-goals-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 80);
+          };
+        }
       }
     }
   }
@@ -1610,6 +1694,10 @@
           <h3>${esc(pc.targetsTitle)}</h3>
           <div class="ops-cb-grid2" style="margin-top:12px">
             <div class="ops-cb-field">
+              <label for="ops-p-target-rev">${esc(pc.targetRevLbl)}</label>
+              <input id="ops-p-target-rev" type="number" min="0" step="1000" value="${esc(draft.targetMonthlyRevenue || 500000)}">
+            </div>
+            <div class="ops-cb-field">
               <label for="ops-p-target-profit">${esc(pc.targetProfitLbl)}</label>
               <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit)}">
             </div>
@@ -1622,12 +1710,50 @@
               <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold)}">
             </div>
             <div class="ops-cb-field">
+              <label for="ops-p-target-orders">${esc(pc.targetDailyOrdersLbl)}</label>
+              <input id="ops-p-target-orders" type="number" min="1" step="1" value="${esc(draft.targetDailyOrders || 25)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-p-goal-deadline">${esc(pc.goalDeadlineLbl)}</label>
+              <input id="ops-p-goal-deadline" type="date" value="${esc(draft.goalDeadline || '')}">
+            </div>
+            <div class="ops-cb-field">
               <label for="ops-p-ai-tone">${esc(pc.aiToneLbl)}</label>
               <select id="ops-p-ai-tone">
                 ${Object.entries(pc.aiTones).map(([ak, av]) => `<option value="${esc(ak)}"${draft.aiTone === ak ? ' selected' : ''}>${esc(av)}</option>`).join('')}
               </select>
             </div>
           </div>
+        </div>
+
+        <div class="ops-cb-card" id="ops-p-goals-card">
+          <h3>🎯 ${esc(pc.goalsCardTitle)}</h3>
+          <p class="ops-cb-muted">${esc(pc.goalsCardSub)}</p>
+          <div class="ops-cb-grid2">
+            <div class="ops-cb-field" style="margin-bottom:0">
+              <label for="ops-ms-title">${esc(pc.msTitleLbl)}</label>
+              <input id="ops-ms-title" type="text" maxlength="90" placeholder="${esc(pc.msTitlePh)}">
+            </div>
+            <div class="ops-cb-field" style="margin-bottom:0">
+              <label for="ops-ms-target">${esc(pc.msTargetLbl)}</label>
+              <input id="ops-ms-target" type="text" maxlength="60" placeholder="${esc(pc.msTargetPh)}">
+            </div>
+            <div class="ops-cb-field" style="margin-bottom:0">
+              <label for="ops-ms-cat">${esc(pc.msCatLbl)}</label>
+              <select id="ops-ms-cat">
+                ${Object.entries(pc.msCats).map(([ck, cv]) => `<option value="${esc(ck)}">${esc(cv)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="ops-cb-field" style="margin-bottom:0">
+              <label for="ops-ms-due">${esc(pc.msDueLbl)}</label>
+              <input id="ops-ms-due" type="date">
+            </div>
+          </div>
+          <div class="ops-cb-actions" style="margin-top:12px">
+            <button type="button" class="ops-cb-btn" id="ops-ms-add">${esc(pc.msAddBtn)}</button>
+          </div>
+          <div id="ops-ms-msg"></div>
+          <div class="ops-ms-list" id="ops-ms-list"></div>
         </div>
 
         <div class="ops-cb-card">
@@ -1657,20 +1783,6 @@
             <input id="ops-p-import-file" type="file" accept="application/json,.json" hidden>
           </div>
           <div id="ops-p-msg"></div>
-        </div>
-
-        <div class="ops-cb-card" id="ops-p-passkey-card">
-          <h3>🔐 ${esc(pc.passkeyTitle)}</h3>
-          <p class="ops-cb-muted">${esc(pc.passkeySub)}</p>
-          <div class="ops-cb-grid2" style="align-items:end">
-            <div class="ops-cb-field" style="margin-bottom:0">
-              <label for="ops-pk-label">${esc(pc.passkeyDevPh)}</label>
-              <input id="ops-pk-label" type="text" maxlength="60" placeholder="${esc(pc.passkeyDevPh)}">
-            </div>
-            <button type="button" class="ops-cb-btn" id="ops-pk-add">${esc(pc.passkeyAddBtn)}</button>
-          </div>
-          <div id="ops-pk-list" style="display:grid;gap:8px;margin-top:14px"></div>
-          <div id="ops-pk-msg"></div>
         </div>
       </div>
     `;
@@ -1728,16 +1840,19 @@
     bindChipGroup('data-font-style', 'fontStyle');
     bindChipGroup('data-radius-style', 'radiusStyle');
 
-    ['ops-p-title', 'ops-p-sub', 'ops-p-badge', 'ops-p-target-profit', 'ops-p-target-margin', 'ops-p-min-roas'].forEach((id) => {
+    ['ops-p-title', 'ops-p-sub', 'ops-p-badge', 'ops-p-target-rev', 'ops-p-target-profit', 'ops-p-target-margin', 'ops-p-min-roas', 'ops-p-target-orders', 'ops-p-goal-deadline'].forEach((id) => {
       const el = sec.querySelector('#' + id);
       if (!el) return;
       el.addEventListener('input', () => {
         draft.companyTitle = sec.querySelector('#ops-p-title').value.trim();
         draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
         draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
+        draft.targetMonthlyRevenue = Number(sec.querySelector('#ops-p-target-rev')?.value || 500000);
         draft.targetMonthlyProfit = Number(sec.querySelector('#ops-p-target-profit').value || 150000);
         draft.targetMarginPct = Number(sec.querySelector('#ops-p-target-margin').value || 22);
         draft.minRoasThreshold = Number(sec.querySelector('#ops-p-min-roas').value || 2.5);
+        draft.targetDailyOrders = Number(sec.querySelector('#ops-p-target-orders')?.value || 25);
+        draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
         refreshPreview();
       });
     });
@@ -1767,9 +1882,12 @@
       draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
       draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
       draft.defaultPage = sec.querySelector('#ops-p-page').value || 'overview';
+      draft.targetMonthlyRevenue = Math.max(0, Number(sec.querySelector('#ops-p-target-rev')?.value || 500000));
       draft.targetMonthlyProfit = Math.max(0, Number(sec.querySelector('#ops-p-target-profit').value || 150000));
       draft.targetMarginPct = Math.max(1, Number(sec.querySelector('#ops-p-target-margin').value || 22));
       draft.minRoasThreshold = Math.max(0.5, Number(sec.querySelector('#ops-p-min-roas').value || 2.5));
+      draft.targetDailyOrders = Math.max(1, Number(sec.querySelector('#ops-p-target-orders')?.value || 25));
+      draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
       draft.aiTone = sec.querySelector('#ops-p-ai-tone').value || 'executive';
       sec.querySelectorAll('[data-pref-flag]').forEach((cb) => {
         draft[cb.dataset.prefFlag] = !!cb.checked;
@@ -1814,60 +1932,109 @@
       }
     };
 
-    // Passkey / Touch ID enrollment & list inside Personalize
-    const pkListBox = sec.querySelector('#ops-pk-list');
-    const pkMsg = sec.querySelector('#ops-pk-msg');
-    async function refreshPasskeyList() {
-      if (!pkListBox) return;
-      if (typeof window.PublicKeyCredential === 'undefined') {
-        pkListBox.innerHTML = `<div class="ops-cb-muted">${esc(pc.passkeyNoSup)}</div>`;
-        return;
-      }
-      if (typeof window.opsListPasskeys !== 'function' || !getToken()) return;
-      const d = await window.opsListPasskeys().catch(() => ({ passkeys: [] }));
-      const list = Array.isArray(d.passkeys) ? d.passkeys : [];
+    // Personal Goals & Growth Milestones (OKR) list & builder
+    const msListBox = sec.querySelector('#ops-ms-list');
+    const msMsg = sec.querySelector('#ops-ms-msg');
+    if (!Array.isArray(draft.customGoals)) draft.customGoals = [];
+
+    function renderMilestonesList() {
+      if (!msListBox) return;
+      const list = Array.isArray(draft.customGoals) ? draft.customGoals : [];
       if (!list.length) {
-        pkListBox.innerHTML = `<div class="ops-cb-muted" style="margin:0">${esc(pc.passkeyEmpty)}</div>`;
+        msListBox.innerHTML = `<div class="ops-cb-muted" style="margin:0">${esc(pc.msEmpty)}</div>`;
         return;
       }
-      pkListBox.innerHTML = list.map((pk) => `
-        <div class="ops-vote-row">
-          <div>
-            <h4>🔐 ${esc(pk.label || 'Touch ID / Passkey')}</h4>
-            <p>${esc((pk.updated_at || '').slice(0, 10))}</p>
+      msListBox.innerHTML = list.map((g, idx) => {
+        const pct = g.done ? 100 : Math.max(0, Math.min(100, Number(g.progressPct || 0)));
+        const catLbl = (pc.msCats && pc.msCats[g.category]) || g.category || 'OKR';
+        return `
+          <div class="ops-ms-row${g.done ? ' done' : ''}">
+            <div class="ops-ms-top">
+              <label class="ops-ms-title">
+                <input type="checkbox" data-ms-done="${idx}"${g.done ? ' checked' : ''}>
+                <span class="ops-ms-name">${esc(g.title)}</span>
+              </label>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <span class="ops-mt-reward">${esc(catLbl)}</span>
+                ${g.targetLabel ? `<span class="ops-mt-reward">${esc(g.targetLabel)}</span>` : ''}
+                ${g.dueDate ? `<span class="ops-mt-reward">${esc(g.dueDate)}</span>` : ''}
+                <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-ms-del="${idx}">${esc(pc.msDelBtn)}</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="ops-p-goal-track" style="flex:1"><div class="ops-p-goal-fill" style="width:${pct}%;background:${g.done ? '#2f6b3e' : '#e8b84b'}"></div></div>
+              <input type="range" min="0" max="100" step="5" value="${pct}" data-ms-range="${idx}" style="width:110px;accent-color:var(--ops-accent,#e8b84b)">
+              <span style="font-size:12px;font-weight:700;min-width:36px;text-align:right">%${pct}</span>
+            </div>
           </div>
-          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-pk="${esc(pk.key)}">${esc(pc.passkeyDelBtn)}</button>
-        </div>
-      `).join('');
-      pkListBox.querySelectorAll('[data-del-pk]').forEach((btn) => {
-        btn.onclick = async () => {
-          btn.disabled = true;
-          try {
-            await window.opsDeletePasskey(btn.dataset.delPk);
-            await refreshPasskeyList();
-          } catch {}
+        `;
+      }).join('');
+
+      msListBox.querySelectorAll('[data-ms-done]').forEach((cb) => {
+        cb.onchange = () => {
+          const i = Number(cb.dataset.msDone);
+          if (!draft.customGoals[i]) return;
+          draft.customGoals[i].done = !!cb.checked;
+          if (draft.customGoals[i].done) draft.customGoals[i].progressPct = 100;
+          savePrefs(draft, true);
+          applyPrefs(draft);
+          renderMilestonesList();
+        };
+      });
+      msListBox.querySelectorAll('[data-ms-range]').forEach((rng) => {
+        rng.onchange = () => {
+          const i = Number(rng.dataset.msRange);
+          if (!draft.customGoals[i]) return;
+          const v = Math.max(0, Math.min(100, Number(rng.value || 0)));
+          draft.customGoals[i].progressPct = v;
+          draft.customGoals[i].done = v >= 100;
+          savePrefs(draft, true);
+          applyPrefs(draft);
+          renderMilestonesList();
+        };
+      });
+      msListBox.querySelectorAll('[data-ms-del]').forEach((btn) => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.msDel);
+          draft.customGoals.splice(i, 1);
+          savePrefs(draft, true);
+          applyPrefs(draft);
+          renderMilestonesList();
         };
       });
     }
-    const pkAddBtn = sec.querySelector('#ops-pk-add');
-    if (pkAddBtn) {
-      pkAddBtn.onclick = async () => {
-        if (typeof window.opsRegisterPasskey !== 'function') return;
-        pkAddBtn.disabled = true;
-        pkMsg.innerHTML = '';
-        try {
-          const customLbl = sec.querySelector('#ops-pk-label')?.value.trim() || '';
-          await window.opsRegisterPasskey(customLbl);
-          pkMsg.innerHTML = `<div class="ops-cb-msg ok">${esc(pc.passkeyOk)}</div>`;
-          await refreshPasskeyList();
-        } catch (err) {
-          pkMsg.innerHTML = `<div class="ops-cb-msg err">${esc(err?.message || pc.passkeyNoSup)}</div>`;
-        } finally {
-          pkAddBtn.disabled = false;
+
+    const msAddBtn = sec.querySelector('#ops-ms-add');
+    if (msAddBtn) {
+      msAddBtn.onclick = () => {
+        const title = (sec.querySelector('#ops-ms-title')?.value || '').trim();
+        const targetLabel = (sec.querySelector('#ops-ms-target')?.value || '').trim();
+        const category = sec.querySelector('#ops-ms-cat')?.value || 'revenue';
+        const dueDate = sec.querySelector('#ops-ms-due')?.value || '';
+        if (!title) {
+          if (msMsg) msMsg.innerHTML = `<div class="ops-cb-msg err">${esc(pc.msEnterTitle)}</div>`;
+          return;
         }
+        draft.customGoals.unshift({
+          id: 'g_' + Date.now(),
+          title,
+          targetLabel,
+          category,
+          dueDate,
+          progressPct: 0,
+          done: false,
+        });
+        if (draft.customGoals.length > 20) draft.customGoals = draft.customGoals.slice(0, 20);
+        if (sec.querySelector('#ops-ms-title')) sec.querySelector('#ops-ms-title').value = '';
+        if (sec.querySelector('#ops-ms-target')) sec.querySelector('#ops-ms-target').value = '';
+        if (sec.querySelector('#ops-ms-due')) sec.querySelector('#ops-ms-due').value = '';
+        savePrefs(draft, true);
+        applyPrefs(draft);
+        renderMilestonesList();
+        if (msMsg) msMsg.innerHTML = `<div class="ops-cb-msg ok">${esc(pc.msAddedMsg)}</div>`;
       };
     }
-    refreshPasskeyList();
+    renderMilestonesList();
     bindHubNav(sec);
   }
 

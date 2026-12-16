@@ -30,6 +30,17 @@
       ],
       navCompare: 'Karşılaştır',
       navTrust: 'Güven & Senaryolar',
+      navBlog: 'Blog',
+      blogTag: 'REHBERLER & KÂRLILIK BLOGU',
+      blogHead: 'E-ticarette net kâr ve büyüme rehberleri.',
+      blogSub: 'Başabaş ROAS formülleri, Trendyol %1 stopaj analizi, Etsy komisyon hesabı ve vergi kasası yönetimini adım adım inceleyin.',
+      blogAllBtn: 'Tüm Yazıları Gör (6 Rehber) →',
+      blogReadMore: 'Rehberi Oku →',
+      blogPosts: [
+        ['Reklam & ROAS', '4 dk', 'Başabaş ROAS (Break-Even ROAS) Nasıl Hesaplanır?', 'Reklam panelinizde yüksek görünen ROAS rakamının COGS, KDV ve iade sonrası neden zarar ettirebileceğini formülle görün.', 'blog.html#basabas-roas'],
+        ['Pazaryerleri', '5 dk', 'Trendyol & Hepsiburada’da %1 Stopaj ve Net Kâr Hesabı', 'Kategori komisyonu, desi kargo baremi ve %1 e-ticaret stopajını düşerek gerçek birim net kârınızı doğru hesaplayın.', 'blog.html#trendyol-stopaj-kar'],
+        ['Strateji & Vergi', '4 dk', 'Çoklu Pazaryeri Kanal Arbitrajı ve Vergi Kasası Modeli', 'Shopify, Amazon, Etsy ve Trendyol’da hangi SKU hangi kanalda daha fazla net kâr bırakıyor?', 'blog.html#coklu-pazaryeri-kokpit'],
+      ],
       featuresTag: 'OPS MODÜL EKOSİSTEMİ',
       featuresHead: 'Her birim ekonomisi kararı tek panelde.',
       featuresSub: 'Sipariş verisinden vergi rezervine, reklam ROAS analizinden AI aksiyon planına kadar tüm canlı modüller aynı çalışma alanında.',
@@ -100,6 +111,17 @@
       ],
       navCompare: 'Compare',
       navTrust: 'Trust & Cases',
+      navBlog: 'Blog',
+      blogTag: 'GUIDES & PROFITABILITY BLOG',
+      blogHead: 'Playbooks for true e-commerce net profit.',
+      blogSub: 'Step-by-step formulas on Break-Even ROAS, marketplace fee breakdowns, channel arbitrage, and cashflow tax vaults.',
+      blogAllBtn: 'Read All Guides (6) →',
+      blogReadMore: 'Read Guide →',
+      blogPosts: [
+        ['Ads & ROAS', '4 min', 'How to Calculate Break-Even ROAS Without Losing Margin', 'Why a seemingly strong ad ROAS still drains cash once COGS, shipping, payment fees, and returns are deducted.', 'blog.html#basabas-roas'],
+        ['Marketplaces', '5 min', 'Marketplace Fee Slabs, Shipping Tiers & 1% Withholding Tax', 'Model category commissions, shipping brackets, and return costs accurately before discounting any SKU.', 'blog.html#trendyol-stopaj-kar'],
+        ['Strategy & Tax', '4 min', 'Multi-Marketplace Arbitrage & Weekly Tax Vaults', 'Compare Shopify, Amazon, and Etsy net profit per SKU and ring-fence VAT & tax cash automatically.', 'blog.html#coklu-pazaryeri-kokpit'],
+      ],
       featuresTag: 'OPS MODULE SUITE',
       featuresHead: 'Every unit-economics lever in one cockpit.',
       featuresSub: 'From live order sync to tax reserve projections, ad ROAS thresholds, and AI founder digests — every live module works together.',
@@ -170,6 +192,17 @@
       ],
       navCompare: 'Vergleich',
       navTrust: 'Sicherheit & Praxis',
+      navBlog: 'Blog',
+      blogTag: 'GUIDES & RENTABILITÄTS-BLOG',
+      blogHead: 'Praxisleitfäden für echten E-Commerce-Nettogewinn.',
+      blogSub: 'Klare Formeln für Break-Even-ROAS, Marktplatzgebühren, Kanal-Arbitrage und automatische Steuerrücklagen.',
+      blogAllBtn: 'Alle 6 Leitfäden lesen →',
+      blogReadMore: 'Beitrag lesen →',
+      blogPosts: [
+        ['Ads & ROAS', '4 Min.', 'Break-Even-ROAS exakt berechnen', 'Warum ein hoher ROAS im Werbekonto nach COGS, Versand und Retouren trotzdem Geld verlieren kann.', 'blog.html#basabas-roas'],
+        ['Marktplätze', '5 Min.', 'Marktplatz-Marge: Versandstufen & Gebühren im Blick', 'Provisionen, Versandgewichte und Retourenkosten pro Artikel korrekt kalkulieren.', 'blog.html#trendyol-stopaj-kar'],
+        ['Strategie & Steuer', '4 Min.', 'Multi-Kanal-Arbitrage & Steuerrücklagen-System', 'Shopify, Amazon und Etsy pro SKU vergleichen und MwSt.-Zahllasten sauber zurücklegen.', 'blog.html#coklu-pazaryeri-kokpit'],
+      ],
       featuresTag: 'OPS MODUL-SUITE',
       featuresHead: 'Jede Marge und Kennzahl in einem Cockpit.',
       featuresSub: 'Vom Bestellsync über Steuerrücklagen bis zu Break-Even-ROAS und KI-Berichten arbeiten alle Live-Module Hand in Hand.',
@@ -230,15 +263,18 @@
   const nav = document.querySelector('.navlinks');
   const compareLink = document.createElement('a');
   const trustLink = document.createElement('a');
+  const blogLink = document.createElement('a');
   compareLink.href = '#compare';
   trustLink.href = '#trust';
+  blogLink.href = 'blog.html';
   if (nav) {
     const pricingLink = nav.querySelector('a[href="#pricing"]');
     if (pricingLink) {
       nav.insertBefore(compareLink, pricingLink);
       nav.insertBefore(trustLink, pricingLink);
+      nav.insertBefore(blogLink, pricingLink);
     } else {
-      nav.append(compareLink, trustLink);
+      nav.append(compareLink, trustLink, blogLink);
     }
   }
 
@@ -311,9 +347,18 @@
     .mk-scenario .mk-delta{display:inline-block;align-self:flex-start;padding:4px 10px;border-radius:99px;background:#eef8f0;color:#166534;font-size:12px;font-weight:700}
     .mk-scenario p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
     .mk-scenario small{margin-top:auto;font-size:12px;color:#9a8f7e;font-weight:600}
+    .mk-blog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
+    .mk-blog-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
+    .mk-blog-card{border:1px solid #e7e0d4;background:#fff;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;transition:transform .2s,box-shadow .2s,border-color .2s}
+    .mk-blog-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(68,53,27,.08);border-color:#d4ac5c}
+    .mk-blog-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#8c631c;text-transform:uppercase;letter-spacing:.08em}
+    .mk-blog-meta span.time{color:#8e8476;text-transform:none;letter-spacing:0}
+    .mk-blog-card h3{font-size:17.5px;line-height:1.3;margin:0;color:#171510}
+    .mk-blog-card p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
+    .mk-blog-more{margin-top:auto;padding-top:10px;font-size:13px;font-weight:700;color:#9a702a}
     @media(max-width:1050px){.navlinks{display:none}}
-    @media(max-width:900px){.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios{grid-template-columns:repeat(2,1fr)}.mk-calc{grid-template-columns:1fr;gap:22px}}
-    @media(max-width:600px){.mk-mp-wrap{padding:52px 20px 24px}.mk-wrap{padding:65px 20px}.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-form{grid-template-columns:1fr}.mk-calc{padding:25px}.mk-result,.mk-disclaimer{grid-column:auto}}
+    @media(max-width:900px){.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid{grid-template-columns:repeat(2,1fr)}.mk-calc{grid-template-columns:1fr;gap:22px}}
+    @media(max-width:600px){.mk-mp-wrap{padding:52px 20px 24px}.mk-wrap{padding:65px 20px}.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-form{grid-template-columns:1fr}.mk-calc{padding:25px}.mk-result,.mk-disclaimer{grid-column:auto}}
   `;
   document.head.append(style);
 
@@ -323,6 +368,7 @@
     const c = pick();
     compareLink.textContent = c.navCompare;
     trustLink.textContent = c.navTrust;
+    blogLink.textContent = c.navBlog;
 
     if (mpRoot && c.mpCards) {
       mpRoot.innerHTML = `
@@ -440,6 +486,30 @@
               <span class="mk-delta">${s[1]}</span>
               <p>${s[2]}</p>
             </article>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="mk-wrap" id="blog">
+        <div class="mk-blog-head">
+          <div>
+            <div class="eyebrow">${c.blogTag}</div>
+            <h2>${c.blogHead}</h2>
+            <p class="mk-sub" style="margin:0">${c.blogSub}</p>
+          </div>
+          <a class="btn outline" href="blog.html">${c.blogAllBtn}</a>
+        </div>
+        <div class="mk-blog-grid">
+          ${c.blogPosts.map((b) => `
+            <a class="mk-blog-card" href="${b[4]}">
+              <div class="mk-blog-meta">
+                <span>${b[0]}</span>
+                <span class="time">${b[1]}</span>
+              </div>
+              <h3>${b[2]}</h3>
+              <p>${b[3]}</p>
+              <span class="mk-blog-more">${c.blogReadMore}</span>
+            </a>
           `).join('')}
         </div>
       </section>

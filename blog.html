@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="OPS Intelligence E-Ticaret Kârlılık Blogu: Başabaş ROAS, Trendyol %1 Stopaj ve komisyon hesabı, Etsy kesintileri, çoklu pazaryeri net kâr ve vergi kasası rehberleri.">
+  <meta name="keywords" content="e-ticaret net kar hesaplama, başabaş roas nedir, trendyol stopaj ve komisyon hesabı, etsy komisyon hesaplama, çoklu pazaryeri analizi, ops intelligence">
+  <link rel="canonical" href="https://opsintelligence.org/blog.html">
+  <meta property="og:type" content="blog">
+  <meta property="og:title" content="E-Ticaret Kârlılık, ROAS &amp; Pazaryeri Rehberleri · OPS Intelligence">
+  <meta property="og:description" content="Shopify, Trendyol, Amazon, Etsy ve Hepsiburada satıcıları için gerçek net kâr, başabaş ROAS ve vergi rezervi stratejileri.">
+  <meta property="og:url" content="https://opsintelligence.org/blog.html">
+  <title>E-Ticaret Kârlılık Blogu &amp; Rehberler · OPS Intelligence</title>
+  <link rel="icon" type="image/png" href="/ops-logo.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#171510">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/premium.css?v=20261217-2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "name": "OPS Intelligence E-Ticaret Kârlılık Blogu",
+    "url": "https://opsintelligence.org/blog.html",
+    "publisher": {
+      "@type": "Organization",
+      "name": "OPS Intelligence",
+      "url": "https://opsintelligence.org"
+    },
+    "blogPost": [
+      {
+        "@type": "BlogPosting",
+        "headline": "Başabaş ROAS (Break-Even ROAS) Nasıl Hesaplanır? Reklamlarda Zarar Etmeyi Durdurun",
+        "url": "https://opsintelligence.org/blog.html#basabas-roas",
+        "datePublished": "2026-12-10",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      },
+      {
+        "@type": "BlogPosting",
+        "headline": "Trendyol ve Hepsiburada’da %1 E-Ticaret Stopajı, Kargo Barem ve Net Kâr Hesabı",
+        "url": "https://opsintelligence.org/blog.html#trendyol-stopaj-kar",
+        "datePublished": "2026-12-12",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      },
+      {
+        "@type": "BlogPosting",
+        "headline": "Shopify, Trendyol, Amazon ve Etsy’yi Tek Kokpitte Birleştiren Kanal Arbitrajı Modeli",
+        "url": "https://opsintelligence.org/blog.html#coklu-pazaryeri-kokpit",
+        "datePublished": "2026-12-14",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      },
+      {
+        "@type": "BlogPosting",
+        "headline": "Etsy Komisyonları: %6,5 İşlem Ücreti, Offsite Ads %15 ve Gerçek Net Marj",
+        "url": "https://opsintelligence.org/blog.html#etsy-komisyon-analizi",
+        "datePublished": "2026-12-15",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      },
+      {
+        "@type": "BlogPosting",
+        "headline": "İade Oranı ve Ölü Stok Kârı Nasıl Erir? Varyant Bazlı Kâr Radarı Rehberi",
+        "url": "https://opsintelligence.org/blog.html#iade-stok-erimesi",
+        "datePublished": "2026-12-16",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      },
+      {
+        "@type": "BlogPosting",
+        "headline": "E-Ticarette Vergi Kasası Sistemi: KDV, Geçici Vergi ve Döviz Rezervi Planlama",
+        "url": "https://opsintelligence.org/blog.html#vergi-kasasi-yonetimi",
+        "datePublished": "2026-12-17",
+        "author": { "@type": "Organization", "name": "OPS Intelligence" }
+      }
+    ]
+  }
+  </script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#fbfaf7;color:#171510;font-family:'DM Sans',system-ui,-apple-system,sans-serif}
+    a{text-decoration:none;color:inherit}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 6%;border-bottom:1px solid #eee8dd;background:#ffffffeb;backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}
+    .logo{display:flex;flex-direction:column;align-items:flex-start}
+    .ops-logo-mark{display:block;width:112px;height:40px;background:transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat}
+    .logo small{margin-top:-3px;align-self:center;letter-spacing:2px;font-size:8px;font-weight:700}
+    .navlinks{display:flex;gap:24px;color:#6f685d;font-size:14px}
+    .navlinks a.active{color:#171510;font-weight:700}
+    .navright{display:flex;gap:12px;align-items:center}
+    .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:99px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer;transition:transform .2s}
+    .btn:hover{transform:translateY(-2px)}
+    .btn.black{background:#11100d;color:#fff}
+    .btn.gold{background:#e8b84b;color:#171510}
+    .wrap{max-width:1160px;margin:0 auto;padding:48px 24px 76px}
+    .eyebrow{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:#9a702a;font-weight:700}
+    h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(40px,5vw,64px);line-height:1.04;margin:12px 0 14px;letter-spacing:-.025em}
+    h1 em{color:#c9963a;font-style:italic}
+    .sub{color:#6f685d;font-size:16.5px;line-height:1.65;max-width:760px;margin:0 0 26px}
+    .filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px}
+    .filter-btn{border:1px solid #dfd7c8;background:#fff;color:#4f483d;font:inherit;font-size:13px;font-weight:700;padding:8px 14px;border-radius:99px;cursor:pointer;transition:all .15s}
+    .filter-btn.active{background:#171510;color:#e8b84b;border-color:#171510}
+    .articles{display:grid;gap:24px}
+    .article{background:#fff;border:1px solid #e6dfd2;border-radius:18px;padding:30px 32px;box-shadow:0 12px 30px rgba(34,27,16,.04);scroll-margin-top:96px}
+    .art-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    .art-cat{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:4px 10px;border-radius:99px;background:#fbf6e9;color:#8c631c;border:1px solid #ebd8a4}
+    .art-time{font-size:12px;color:#8b8172;font-weight:600}
+    .article h2{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(26px,3vw,34px);line-height:1.12;margin:0 0 12px;color:#171510}
+    .article p{color:#494237;font-size:15px;line-height:1.72;margin:0 0 14px}
+    .formula{background:#171510;color:#f5efe4;border-radius:12px;padding:16px 20px;margin:16px 0;font-size:14px;line-height:1.65;border-left:4px solid #e8b84b}
+    .formula strong{color:#e8b84b}
+    .bullets{margin:10px 0 16px;padding-left:20px;color:#494237;line-height:1.7;font-size:14.5px}
+    .bullets li{margin-bottom:6px}
+    .art-foot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #efe9de;margin-top:16px}
+    .art-link{font-size:13.5px;font-weight:700;color:#9a702a}
+    .art-link:hover{text-decoration:underline}
+    .cta-box{margin-top:40px;background:#171510;color:#fff;border-radius:20px;padding:38px 32px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+    .cta-box h3{margin:0 0 8px;font-size:24px}
+    .cta-box p{margin:0;color:#ccc3b3;max-width:600px;line-height:1.6;font-size:14.5px}
+    .footer{padding:24px 6% 40px;display:flex;justify-content:space-between;color:#8e8476;font-size:13px;border-top:1px solid #efe9df;flex-wrap:wrap;gap:12px}
+    @media(max-width:860px){.navlinks{display:none}}
+    @media(max-width:540px){.wrap{padding:32px 16px}.article{padding:22px 18px}}
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a href="index.html" class="logo" aria-label="OPS Intelligence"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><small>INTELLIGENCE</small></a>
+    <nav class="navlinks">
+      <a href="index.html#pazaryerleri" data-b="navPlatforms">Platformlar</a>
+      <a href="index.html#ozellikler" data-b="navFeatures">Özellikler</a>
+      <a href="calculators.html" data-b="navCalc">Hesaplayıcılar</a>
+      <a href="blog.html" class="active" data-b="navBlog">Blog &amp; Rehberler</a>
+    </nav>
+    <div class="navright">
+      <select id="blog-lang" aria-label="Language" style="border:1px solid #e0d8cc;background:#fff;border-radius:8px;padding:7px;font-size:13px">
+        <option value="tr">TR</option><option value="en">EN</option><option value="de">DE</option>
+      </select>
+      <a class="btn black" href="app.html?auth=register" data-b="ctaTop">Ücretsiz Başla</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="eyebrow" data-b="eyebrow">OPS INTELLIGENCE BİLGİ MERKEZİ</div>
+    <h1 data-b="heroTitle">E-ticarette <em>gerçek net kâr</em>, ROAS ve pazaryeri rehberleri.</h1>
+    <p class="sub" data-b="heroSub">Yüksek ciro yapıp ay sonunda kasada para görememe sorununu bitiren pratik formüller, vergi stratejileri ve çoklu pazaryeri operasyon rehberleri.</p>
+
+    <div class="filter-bar" id="blog-filters"></div>
+    <div class="articles" id="blog-articles"></div>
+
+    <div class="cta-box">
+      <div>
+        <h3 data-b="ctaBoxTitle">Rakamlarınızı Excel'de değil, canlı kokpitte görün.</h3>
+        <p data-b="ctaBoxSub">Shopify, Trendyol, Amazon, Etsy ve Hepsiburada siparişlerinizi bağlayın; AI Finans Koçu net kârınızı, iade erimesini ve vergi rezervinizi 60 saniyede çıkarsın.</p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="btn gold" href="app.html?auth=register" data-b="ctaBoxBtn">Ücretsiz Hesap Oluştur →</a>
+        <a class="btn" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25)" href="calculators.html" data-b="ctaCalcBtn">Hesaplayıcıları Aç</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div><a href="index.html">Ana Sayfa</a> · <a href="calculators.html">Hesaplayıcılar</a> · <a href="blog.html">Blog</a> · <a href="legal.html#privacy">KVKK &amp; Gizlilik</a> · <a href="legal.html#terms">Koşullar</a></div>
+    <span>© OPS Intelligence</span>
+  </footer>
+
+  <script>
+    (() => {
+      const COPY = {
+        tr: {
+          navPlatforms: 'Platformlar', navFeatures: 'Özellikler', navCalc: 'Hesaplayıcılar', navBlog: 'Blog & Rehberler', ctaTop: 'Ücretsiz Başla',
+          eyebrow: 'OPS INTELLIGENCE BİLGİ MERKEZİ',
+          heroTitle: 'E-ticarette <em>gerçek net kâr</em>, ROAS ve pazaryeri rehberleri.',
+          heroSub: 'Yüksek ciro yapıp ay sonunda kasada para görememe sorununu bitiren pratik formüller, vergi stratejileri ve çoklu pazaryeri operasyon rehberleri.',
+          ctaBoxTitle: 'Rakamlarınızı Excel’de değil, canlı kokpitte görün.',
+          ctaBoxSub: 'Shopify, Trendyol, Amazon, Etsy ve Hepsiburada siparişlerinizi bağlayın; AI Finans Koçu net kârınızı, iade erimesini ve vergi rezervinizi 60 saniyede çıkarsın.',
+          ctaBoxBtn: 'Ücretsiz Hesap Oluştur →',
+          ctaCalcBtn: 'Hesaplayıcıları Aç',
+          cats: { all: 'Tümü (6)', roas: 'Reklam & ROAS', marketplace: 'Pazaryerleri', finance: 'Vergi & Birim Ekonomi' },
+          posts: [
+            {
+              id: 'basabas-roas', cat: 'roas', catLabel: 'Reklam & ROAS', read: '4 dk okuma · Güncel Rehber',
+              title: 'Başabaş ROAS (Break-Even ROAS) Nasıl Hesaplanır? Reklamlarda Zarar Etmeyi Durdurun',
+              p1: 'Birçok e-ticaret markası Meta Ads veya Google Ads panelinde 3.5× ROAS görünce kampanyanın kâr ettiğini sanır. Oysa komisyon, KDV, ürün maliyeti (COGS), kargo ve ödeme kesintileri düşüldüğünde 3.5× ROAS aslında her siparişte para kaybettiriyor olabilir.',
+              formula: '<strong>Formül:</strong> Başabaş ROAS = 1 ÷ Katkı Payı Oranı &nbsp;|&nbsp; Örneğin net marjınız reklam öncesi %32 ise Başabaş ROAS = 1 ÷ 0,32 = <strong>3.13×</strong> olur. Bu eşiğin altındaki her reklam harcaması kârdan yer.',
+              bullets: [
+                'Cironuzu KDV hariç net satış bedeli üzerinden baz alın.',
+                'Varyant veya kategori bazlı ortalama iade oranını % kâr hesabından mutlaka düşün.',
+                'OPS Intelligence Reklam & ROAS paneli her kampanyayı canlı başabaş eşiğinizle kıyaslayıp uyarı verir.'
+              ],
+              linkHref: 'calculators.html', linkText: 'Başabaş ROAS Hesaplayıcısında Test Edin →'
+            },
+            {
+              id: 'trendyol-stopaj-kar', cat: 'marketplace', catLabel: 'Pazaryerleri', read: '5 dk okuma · 2025/2026 Mevzuat',
+              title: 'Trendyol ve Hepsiburada’da %1 E-Ticaret Stopajı, Kargo Barem ve Net Kâr Hesabı',
+              p1: 'Türkiye pazaryerlerinde fiyatlandırma yaparken yalnızca kategori komisyonunu eklemek yetmez. KDV hariç ürün bedeli üzerinden kesilen %1 e-ticaret stopajı, hizmet/platform bedeli, desi barem kargo tarifesi ve kapıda ödeme/taksit maliyetleri brüt marjı hızla daraltır.',
+              formula: '<strong>Kritik Kontrol:</strong> Satış Fiyatı = COGS + Kargo + Platform Komisyonu + KDV Farkı + %1 Stopaj + Hedef Net Kâr. İade edilen kargolarda gidiş-dönüş taşıma maliyeti satıcıya kaldığı için %8 iade oranı birim kârı yaklaşık %11–14 azaltır.',
+              bullets: [
+                'Desi sınırındaki ürünleri 1 desi aşağı paketleyerek sabit kargo barem tasarrufu sağlayın.',
+                'Kampanya/flaş indirim dönemlerinde komisyon indirimi gerçek kâra geçiyor mu SKU bazlı ölçün.',
+                'Stopaj kesintilerini OPS Vergi Kasasında mahsup edilecek peşin vergi olarak ayrı izleyin.'
+              ],
+              linkHref: 'calculators.html#trendyol', linkText: 'Trendyol %1 Stopaj & Net Kâr Aracını Aç →'
+            },
+            {
+              id: 'coklu-pazaryeri-kokpit', cat: 'marketplace', catLabel: 'Pazaryerleri', read: '4 dk okuma · Strateji',
+              title: 'Shopify, Trendyol, Amazon ve Etsy’yi Tek Kokpitte Birleştiren Kanal Arbitrajı Modeli',
+              p1: 'Aynı SKU’yu hem kendi Shopify mağazanızda hem Trendyol, Hepsiburada, Amazon veya Etsy’de satıyorsanız hangi kanalın gün sonunda cebinize en yüksek net nakdi bıraktığını görmek büyüme bütçesinin pusulasıdır.',
+              formula: '<strong>Kanal Arbitrajı Kuralı:</strong> Direct-to-Consumer (Shopify) kanalında reklam maliyeti yüksek görünse bile sıfır pazaryeri komisyonu ve yüksek tekrar alım (LTV) sayesinde 90 günlük net kâr sıklıkla pazaryerlerini %10–15 geçer.',
+              bullets: [
+                'İlk siparişi pazaryerinden kazanıp kutu içi kart ve deneyimle ikinci siparişi doğrudan mağazaya taşıyın.',
+                'Çoklu dövizli satışlarda (USD, EUR, TRY) tüm kanalları tek temel para birimine çevirip kıyaslayın.',
+                'OPS Kanal Fiyat Paritesi matrisiyle komisyonu yüksek kanallarda doğru fiyat farkını koruyun.'
+              ],
+              linkHref: 'app.html?auth=register', linkText: 'Çoklu Pazaryeri Kokpitini Ücretsiz Deneyin →'
+            },
+            {
+              id: 'etsy-komisyon-analizi', cat: 'marketplace', catLabel: 'Pazaryerleri', read: '4 dk okuma · İhracat',
+              title: 'Etsy Komisyonları: %6,5 İşlem Ücreti, Offsite Ads %15 ve Gerçek Net Marj',
+              p1: 'Etsy’de ABD ve Avrupa’ya dolar/euro bazlı satış yaparken $0.20 listeleme ücreti, %6,5 işlem ücreti (kargo dahil toplam tutar üzerinden), %4–%6,5 ödeme altyapı kesintisi ve yıllık $10.000 ciro sonrası zorunlu %12–%15 Offsite Ads ücreti aynı anda devreye girer.',
+              formula: '<strong>Dikkat Edilecek Detay:</strong> Etsy komisyonu ürün fiyatına ek olarak kargo tahsilatından da kesilir. Ücretsiz kargo (Free Shipping Guarantee) sunuyorsanız kargo bedelini ham maliyete değil toplam satış fiyatına brüt kâr marjıyla yedirin.',
+              bullets: [
+                'Mikro ihracat (ETGB) KDV iadesi ve döviz bozdurma spread’ini net marj tablonuza ekleyin.',
+                'Offsite Ads gelen siparişleri ayrı etiketleyip birim marjın eksiye düşmediğinden emin olun.'
+              ],
+              linkHref: 'calculators.html', linkText: 'Etsy & Döviz Bazlı Kâr Simülasyonu →'
+            },
+            {
+              id: 'iade-stok-erimesi', cat: 'finance', catLabel: 'Vergi & Birim Ekonomi', read: '3 dk okuma · Operasyon',
+              title: 'İade Oranı ve Ölü Stok Kârı Nasıl Erir? Varyant Bazlı Kâr Radarı Rehberi',
+              p1: 'Çoğu işletme yüksek iade alan bir bedeni veya rengi hâlâ kârlı sanarak reklama devam eder. Ancak her iade; giden + dönen kargo, yeniden paketleme işçiliği, bozulan ürün fire oranı ve kaybedilen reklam harcamasını tek seferde zarar hanesine yazar.',
+              formula: '<strong>Ölü Stok Maliyeti:</strong> 90 gün üzerinde devir yapmayan stok, depo ve finansman maliyetiyle sermayenizi kilitler; hızlı dönen "Yıldız SKU"ların reklam ölçeğini küçültür.',
+              bullets: [
+                'İade oranı %15 üzerine çıkan varyantlarda beden tablosu ve ürün fotoğrafı iyileştirmesi reklam optimizasyonundan daha hızlı kâr getirir.',
+                'OPS Akıllı İçgörüler panelindeki Risk Radarı yüksek iadeli ürünleri otomatik işaretler.'
+              ],
+              linkHref: 'app.html?auth=register', linkText: 'Canlı SKU Kâr Radarını Çalıştırın →'
+            },
+            {
+              id: 'vergi-kasasi-yonetimi', cat: 'finance', catLabel: 'Vergi & Birim Ekonomi', read: '4 dk okuma · Finans',
+              title: 'E-Ticarette Vergi Kasası Sistemi: KDV, Geçici Vergi ve Döviz Rezervi Planlama',
+              p1: 'Büyüyen e-ticaret şirketlerinin en büyük nakit tuzağı, tahsil edilen KDV’yi ve dönem sonu ödenecek gelir/kurumlar vergisini işletme sermayesi sanıp reklam veya stok alımına harcamaktır.',
+              formula: '<strong>Altın Nakit Kuralı:</strong> Her tahsilattan doğan net KDV yükünü ve tahmini %20–25 kâr vergisi payını ayrı bir "Vergi Kasası"nda ayırın; gerçek serbest nakdi buna göre yönetin.',
+              bullets: [
+                'Giriş KDV (alış faturaları + Meta/Google reklam KDV’si) ve Çıkış KDV dengesini aylık izleyin.',
+                'OPS Vergi & Kasa sekmesi ve AI Fatura Tarayıcı, muhasebecinize paylaşılabilir aylık özet çıkarır.'
+              ],
+              linkHref: 'app.html?auth=register', linkText: 'Vergi Kasası Modülünü Keşfedin →'
+            }
+          ]
+        },
+        en: {
+          navPlatforms: 'Platforms', navFeatures: 'Features', navCalc: 'Calculators', navBlog: 'Blog & Guides', ctaTop: 'Start Free',
+          eyebrow: 'OPS INTELLIGENCE KNOWLEDGE HUB',
+          heroTitle: 'Guides on <em>true net profit</em>, ROAS, and marketplace unit economics.',
+          heroSub: 'Practical formulas, tax reserve playbooks, and multi-marketplace strategies so rising revenue turns into real cash at the end of the month.',
+          ctaBoxTitle: 'Stop tracking profit in messy spreadsheets.',
+          ctaBoxSub: 'Connect Shopify, Amazon, Etsy, Trendyol, and WooCommerce in 60 seconds and let the AI Finance Coach track net margin, returns, and tax reserves live.',
+          ctaBoxBtn: 'Create Free Account →',
+          ctaCalcBtn: 'Open Calculators',
+          cats: { all: 'All (6)', roas: 'Ads & ROAS', marketplace: 'Marketplaces', finance: 'Tax & Unit Economics' },
+          posts: [
+            {
+              id: 'basabas-roas', cat: 'roas', catLabel: 'Ads & ROAS', read: '4 min read · Core Guide',
+              title: 'How to Calculate Break-Even ROAS So Paid Ads Never Erode Net Profit',
+              p1: 'A 3.5× ROAS inside Meta or Google Ads can look profitable while actually losing money per order once COGS, shipping, payment fees, VAT, and return rates are deducted.',
+              formula: '<strong>Formula:</strong> Break-Even ROAS = 1 ÷ Pre-Ad Contribution Margin Rate. If your pre-ad margin is 32%, Break-Even ROAS = 1 ÷ 0.32 = <strong>3.13×</strong>.',
+              bullets: [
+                'Calculate contribution margin on net ex-VAT revenue.',
+                'Deduct average variant return costs before scaling ad spend.',
+                'Use OPS Ads & ROAS Radar to compare live campaign ROAS against true break-even thresholds.'
+              ],
+              linkHref: 'calculators.html', linkText: 'Test in Break-Even ROAS Calculator →'
+            },
+            {
+              id: 'trendyol-stopaj-kar', cat: 'marketplace', catLabel: 'Marketplaces', read: '5 min read · Turkey Marketplaces',
+              title: 'Trendyol & Hepsiburada Unit Economics: Withholding Tax (1% Stopaj), Shipping Tiers & Net Margin',
+              p1: 'Selling on Turkish marketplaces requires modeling category commission, shipping weight/desi slabs, service fees, VAT spread, and the 1% e-commerce withholding tax together.',
+              formula: '<strong>Check First:</strong> An 8% return rate typically reduces unit net profit by 11–14% because outbound and return freight hit the seller.',
+              bullets: [
+                'Optimize parcel size to drop into lower carrier tier brackets.',
+                'Track 1% stopaj prepayments separately inside OPS Tax Vault.'
+              ],
+              linkHref: 'calculators.html', linkText: 'Open Marketplace Fee Calculator →'
+            },
+            {
+              id: 'coklu-pazaryeri-kokpit', cat: 'marketplace', catLabel: 'Marketplaces', read: '4 min read · Multi-Channel',
+              title: 'Channel Arbitrage: Comparing Shopify, Amazon, Etsy & Marketplaces Side-by-Side',
+              p1: 'When the same SKU sells across DTC Shopify and third-party marketplaces, knowing where each dollar of ad spend yields higher net margin after commissions drives profitable growth.',
+              formula: '<strong>Arbitrage Principle:</strong> Even with paid acquisition, DTC Shopify often beats marketplace 90-day net profit by 10–15% thanks to repeat orders and zero commission.',
+              bullets: [
+                'Convert USD, EUR, and TRY orders into one reporting currency.',
+                'Use OPS Channel Price Parity Matrix to adjust pricing cleanly per channel.'
+              ],
+              linkHref: 'app.html?auth=register', linkText: 'Try Multi-Marketplace Cockpit Free →'
+            },
+            {
+              id: 'etsy-komisyon-analizi', cat: 'marketplace', catLabel: 'Marketplaces', read: '4 min read · Cross-Border',
+              title: 'Etsy True Fees Explained: 6.5% Transaction, Payment Fees & 15% Offsite Ads',
+              p1: 'Remember that Etsy applies its 6.5% transaction fee and payment processing fee on both item price and shipping charged to the buyer, plus mandatory 12–15% Offsite Ads fees above threshold.',
+              formula: '<strong>Pricing Tip:</strong> Always include shipping fees inside gross revenue fee calculations when offering Free Shipping Guarantees.',
+              bullets: ['Tag Offsite Ads orders separately to ensure positive net margin per SKU.'],
+              linkHref: 'calculators.html', linkText: 'Simulate Etsy Net Margin →'
+            },
+            {
+              id: 'iade-stok-erimesi', cat: 'finance', catLabel: 'Tax & Unit Economics', read: '3 min read · Inventory',
+              title: 'How Return Rates & Slow-Moving Inventory Quietly Drain Cashflow',
+              p1: 'Every returned unit stacks two-way shipping, repacking labor, damaged inventory loss, and wasted ad CPA.',
+              formula: '<strong>Cashflow Rule:</strong> Trimming return rate by 4 points on hero SKUs often boosts net profit faster than raising ad budgets.',
+              bullets: ['Monitor slow inventory >90 days via OPS Product & Cohort Radar.'],
+              linkHref: 'app.html?auth=register', linkText: 'Run Live SKU Profit Radar →'
+            },
+            {
+              id: 'vergi-kasasi-yonetimi', cat: 'finance', catLabel: 'Tax & Unit Economics', read: '4 min read · Cash Management',
+              title: 'The E-Commerce Tax Vault System: Never Spend VAT or Income Tax Cash on Inventory',
+              p1: 'Separating collected VAT/sales tax and estimated quarterly corporate tax from operating cash prevents painful end-of-quarter cash crunches.',
+              formula: '<strong>Vault Habit:</strong> Auto-set aside net VAT payable plus 20–25% of net profit into a ring-fenced Tax Vault every week.',
+              bullets: ['Export monthly accountant-ready PDF & Excel packs directly from OPS.'],
+              linkHref: 'app.html?auth=register', linkText: 'Explore OPS Tax Vault →'
+            }
+          ]
+        },
+        de: {
+          navPlatforms: 'Plattformen', navFeatures: 'Funktionen', navCalc: 'Rechner', navBlog: 'Blog & Guides', ctaTop: 'Kostenlos starten',
+          eyebrow: 'OPS INTELLIGENCE WISSENSHUB',
+          heroTitle: 'Leitfäden für <em>echten Nettogewinn</em>, ROAS & Marktplätze.',
+          heroSub: 'Praxisnahe Formeln für Break-Even-ROAS, Marktplatzgebühren und Steuerrücklagen im E-Commerce.',
+          ctaBoxTitle: 'Schluss mit unübersichtlichen Excel-Tabellen.',
+          ctaBoxSub: 'Verbinden Sie Shopify, Amazon, Etsy & WooCommerce in 60 Sekunden und verfolgen Sie Nettomarge, Retouren und Steuerrücklagen live.',
+          ctaBoxBtn: 'Kostenloses Konto erstellen →',
+          ctaCalcBtn: 'Rechner öffnen',
+          cats: { all: 'Alle (6)', roas: 'Ads & ROAS', marketplace: 'Marktplätze', finance: 'Steuer & Marge' },
+          posts: [
+            {
+              id: 'basabas-roas', cat: 'roas', catLabel: 'Ads & ROAS', read: '4 Min. Lesezeit',
+              title: 'Break-Even-ROAS richtig berechnen: Wann Werbung wirklich Gewinn bringt',
+              p1: 'Ein ROAS von 3,5× im Werbekonto bedeutet nach Abzug von COGS, Versand, Retouren und Zahlungsgebühren nicht automatisch Profit.',
+              formula: '<strong>Formel:</strong> Break-Even-ROAS = 1 ÷ Deckungsbeitragsquote vor Werbung.',
+              bullets: ['Nettoumsatz ohne MwSt. als Basis verwenden.', 'Retourenquote je Variante direkt einkalkulieren.'],
+              linkHref: 'calculators.html', linkText: 'Im Break-Even-ROAS-Rechner testen →'
+            },
+            {
+              id: 'trendyol-stopaj-kar', cat: 'marketplace', catLabel: 'Marktplätze', read: '4 Min. Lesezeit',
+              title: 'Marktplatz-Marge: Versandstufen, Gebühren & Quellensteuer im Blick',
+              p1: 'Neben der Kategorie-Provision schmälern Versandstaffeln und Retourenkosten die Stückmarge spürbar.',
+              formula: '<strong>Faustregel:</strong> 8 % Retouren reduzieren den Stückgewinn oft um 11–14 %.',
+              bullets: ['Gebühren und Rücksendekosten je Kanal live im OPS Cockpit vergleichen.'],
+              linkHref: 'calculators.html', linkText: 'Gebührenrechner öffnen →'
+            },
+            {
+              id: 'coklu-pazaryeri-kokpit', cat: 'marketplace', catLabel: 'Marktplätze', read: '4 Min. Lesezeit',
+              title: 'Kanal-Arbitrage: Shopify, Amazon & Etsy in einem Gewinncockpit steuern',
+              p1: 'Vergleichen Sie die echte Nettomarge derselben SKU auf verschiedenen Vertriebskanälen nach allen Gebühren.',
+              formula: '<strong>Wachstumshebel:</strong> Werbebudget konsequent in den Kanal mit dem höchsten Deckungsbeitrag lenken.',
+              bullets: ['Alle Währungen (EUR, USD, TRY) automatisch konsolidieren.'],
+              linkHref: 'app.html?auth=register', linkText: 'Multi-Kanal-Cockpit testen →'
+            },
+            {
+              id: 'etsy-komisyon-analizi', cat: 'marketplace', catLabel: 'Marktplätze', read: '3 Min. Lesezeit',
+              title: 'Etsy-Gebühren verstehen: 6,5 % Transaktion, Payment & Offsite Ads',
+              p1: 'Etsy berechnet Transaktionsgebühren sowohl auf den Artikelpreis als auch auf berechnete Versandkosten.',
+              formula: '<strong>Preistipp:</strong> Bei kostenlosem Versand die Gebührenquote auf den Gesamtpreis anwenden.',
+              bullets: ['Offsite-Ads-Bestellungen getrennt überwachen.'],
+              linkHref: 'calculators.html', linkText: 'Etsy-Marge simulieren →'
+            },
+            {
+              id: 'iade-stok-erimesi', cat: 'finance', catLabel: 'Steuer & Marge', read: '3 Min. Lesezeit',
+              title: 'Wie Retouren und Überbestände unbemerkt Liquidität fressen',
+              p1: 'Retouren verursachen doppelte Versandkosten, Bearbeitung und verlorenen Werbe-CPA.',
+              formula: '<strong>Liquiditätsregel:</strong> Bestände über 90 Tage Reichweite aktiv abverkaufen.',
+              bullets: ['Mit dem OPS Risikoradar Verlust-SKUs frühzeitig stoppen.'],
+              linkHref: 'app.html?auth=register', linkText: 'SKU-Gewinnradar starten →'
+            },
+            {
+              id: 'vergi-kasasi-yonetimi', cat: 'finance', catLabel: 'Steuer & Marge', read: '4 Min. Lesezeit',
+              title: 'Steuerrücklagen-System: MwSt. & Ertragsteuer sauber vom Betriebskapital trennen',
+              p1: 'Trennen Sie geschätzte MwSt.-Zahllast und Ertragsteuer laufend vom freien Cashflow.',
+              formula: '<strong>Praxistipp:</strong> Wöchentlich Rücklagen auf einem separaten Steuerkonto sichern.',
+              bullets: ['Monatliche Berichte per PDF & Excel für den Steuerberater exportieren.'],
+              linkHref: 'app.html?auth=register', linkText: 'Steuer-Modul entdecken →'
+            }
+          ]
+        }
+      };
+
+      const sel = document.getElementById('blog-lang');
+      let lang = localStorage.getItem('ops-language') || 'tr';
+      if (!COPY[lang]) lang = 'tr';
+      if (sel) sel.value = lang;
+      let activeCat = 'all';
+
+      function renderBlog() {
+        const c = COPY[lang] || COPY.tr;
+        document.documentElement.lang = lang;
+        document.querySelectorAll('[data-b]').forEach((el) => {
+          const k = el.getAttribute('data-b');
+          if (c[k] !== undefined) el.innerHTML = c[k];
+        });
+        const fEl = document.getElementById('blog-filters');
+        if (fEl) {
+          fEl.innerHTML = Object.entries(c.cats).map(([k, label]) =>
+            `<button type="button" class="filter-btn${activeCat === k ? ' active' : ''}" data-cat="${k}">${label}</button>`
+          ).join('');
+          fEl.querySelectorAll('[data-cat]').forEach((btn) => {
+            btn.onclick = () => { activeCat = btn.dataset.cat; renderBlog(); };
+          });
+        }
+        const aEl = document.getElementById('blog-articles');
+        if (aEl) {
+          const list = activeCat === 'all' ? c.posts : c.posts.filter((p) => p.cat === activeCat);
+          aEl.innerHTML = list.map((p) => `
+            <article class="article" id="${p.id}">
+              <div class="art-meta">
+                <span class="art-cat">${p.catLabel}</span>
+                <span class="art-time">${p.read}</span>
+              </div>
+              <h2>${p.title}</h2>
+              <p>${p.p1}</p>
+              <div class="formula">${p.formula}</div>
+              <ul class="bullets">${p.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>
+              <div class="art-foot">
+                <a class="art-link" href="${p.linkHref}">${p.linkText}</a>
+              </div>
+            </article>
+          `).join('');
+        }
+      }
+
+      if (sel) {
+        sel.addEventListener('change', () => {
+          lang = sel.value;
+          localStorage.setItem('ops-language', lang);
+          renderBlog();
+        });
+      }
+      renderBlog();
+    })();
+  </script>
+</body>
+</html>
