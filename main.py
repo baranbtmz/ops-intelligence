@@ -50,6 +50,7 @@ from starlette.concurrency import run_in_threadpool
 from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
+import webauthn_passkeys as wp
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -2078,6 +2079,299 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
             "owner_email": payload["sub"].lower().strip(),
         },
     }
+
+
+# ─────────────────────────────────────────────
+# BIOMETRIC PASSKEY (TOUCH ID / FACE ID / WEBAUTHN)
+# ─────────────────────────────────────────────
+
+class PasskeyRegisterOptionsReq(BaseModel):
+    label: Optional[str] = None
+
+
+class PasskeyRegisterVerifyReq(BaseModel):
+    challenge_token: str
+    credential_id: str
+    client_data_json: str
+    attestation_object: str
+    label: Optional[str] = None
+
+
+class PasskeyLoginOptionsReq(BaseModel):
+    email: Optional[str] = None
+
+
+class PasskeyLoginVerifyReq(BaseModel):
+    challenge_token: str
+    credential_id: str
+    client_data_json: str
+    authenticator_data: str
+    signature: str
+
+
+class WorkspacePrefsReq(BaseModel):
+    prefs: Dict[str, Any]
+
+
+@app.post("/auth/passkey/register/options")
+def passkey_register_options(
+    request: Request,
+    req: Optional[PasskeyRegisterOptionsReq] = None,
+    payload: dict = Depends(verify_token),
+):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    u_rows = db.table("users").select("email,name").eq("email", email).limit(1).execute().data or []
+    user_name = str((u_rows[0].get("name") if u_rows else "") or email)
+
+    existing_rows = db.table("profit_sku_configs").select("sku_key,currency").eq("user_email", email).limit(100).execute().data or []
+    exclude_ids = [
+        str(r.get("currency") or "")
+        for r in existing_rows
+        if str(r.get("sku_key") or "").startswith("__PASSKEY__") and r.get("currency")
+    ]
+
+    rp_id, origin_out = wp.resolve_rp_context(request.headers.get("origin"), FRONTEND_PUBLIC_URL)
+    challenge_b64 = wp.b64url_encode(secrets.token_bytes(32))
+    challenge_token = wp.create_challenge_token(
+        validate_jwt_secret(), "register", challenge_b64, rp_id, origin_out, email=email
+    )
+    user_handle = wp.b64url_encode(hashlib.sha256(email.encode("utf-8")).digest()[:32])
+
+    return {
+        "challenge_token": challenge_token,
+        "options": {
+            "challenge": challenge_b64,
+            "rp": {"name": "OPS Intelligence", "id": rp_id},
+            "user": {"id": user_handle, "name": email, "displayName": user_name},
+            "pubKeyCredParams": [
+                {"type": "public-key", "alg": -7},
+                {"type": "public-key", "alg": -257},
+            ],
+            "timeout": 60000,
+            "attestation": "none",
+            "authenticatorSelection": {
+                "authenticatorAttachment": "platform",
+                "residentKey": "required",
+                "requireResidentKey": True,
+                "userVerification": "preferred",
+            },
+            "excludeCredentials": [{"type": "public-key", "id": cid} for cid in exclude_ids if cid],
+        },
+    }
+
+
+@app.post("/auth/passkey/register/verify")
+def passkey_register_verify(req: PasskeyRegisterVerifyReq, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ch = wp.verify_challenge_token(validate_jwt_secret(), "register", req.challenge_token)
+        if ch.get("sub") != email:
+            raise ValueError("Passkey registration user mismatch.")
+        extracted = wp.extract_credential_from_attestation(
+            req.attestation_object,
+            req.client_data_json,
+            ch["challenge"],
+            ch["origin"],
+            ch["rp_id"],
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Parmak izi / Passkey doğrulaması başarısız: {exc}")
+
+    cred_id = str(extracted["credential_id"] or "")[:512]
+    if not cred_id:
+        raise HTTPException(status_code=400, detail="Passkey kimliği alınamadı.")
+
+    s_key = "__PASSKEY__" + hashlib.sha256(cred_id.encode("utf-8")).hexdigest()[:32]
+    device_lbl = (req.label or "Touch ID / Face ID").strip()[:80]
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    db = get_supabase()
+    row_data = {
+        "user_email": email,
+        "shop_domain": json.dumps(extracted["public_key"]),
+        "sku_key": s_key,
+        "product_title": device_lbl,
+        "unit_cost": float(extracted.get("sign_count") or 0),
+        "currency": cred_id,
+        "updated_at": now_iso,
+    }
+    ex = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", s_key).limit(1).execute().data or []
+    if ex:
+        db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
+    else:
+        db.table("profit_sku_configs").insert(row_data).execute()
+
+    return {"success": True, "passkey": {"key": s_key, "label": device_lbl, "updated_at": now_iso}}
+
+
+@app.get("/auth/passkey/list")
+def passkey_list(payload: dict = Depends(verify_read_or_owner_token)):
+    email = payload["sub"].lower().strip()
+    is_team = payload.get("purpose") == "team_access"
+    if is_team:
+        return {"passkeys": [], "supported": False}
+    db = get_supabase()
+    rows = db.table("profit_sku_configs").select("sku_key,product_title,updated_at").eq("user_email", email).limit(100).execute().data or []
+    items = [
+        {
+            "key": r.get("sku_key"),
+            "label": r.get("product_title") or "Passkey",
+            "updated_at": r.get("updated_at") or "",
+        }
+        for r in rows
+        if str(r.get("sku_key") or "").startswith("__PASSKEY__")
+    ]
+    return {"passkeys": items, "supported": True}
+
+
+@app.delete("/auth/passkey/{passkey_key}")
+def passkey_delete(passkey_key: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    if not str(passkey_key or "").startswith("__PASSKEY__"):
+        raise HTTPException(status_code=400, detail="Geçersiz passkey anahtarı.")
+    db = get_supabase()
+    db.table("profit_sku_configs").delete().eq("user_email", email).eq("sku_key", passkey_key).execute()
+    return {"success": True, "deleted": passkey_key}
+
+
+@app.post("/auth/passkey/login/options")
+def passkey_login_options(request: Request, req: Optional[PasskeyLoginOptionsReq] = None):
+    email = ((req.email if req else "") or "").lower().strip()
+    allow_creds: List[Dict[str, str]] = []
+    if email:
+        db = get_supabase()
+        rows = db.table("profit_sku_configs").select("sku_key,currency").eq("user_email", email).limit(30).execute().data or []
+        allow_creds = [
+            {"type": "public-key", "id": str(r.get("currency") or "")}
+            for r in rows
+            if str(r.get("sku_key") or "").startswith("__PASSKEY__") and r.get("currency")
+        ]
+
+    rp_id, origin_out = wp.resolve_rp_context(request.headers.get("origin"), FRONTEND_PUBLIC_URL)
+    challenge_b64 = wp.b64url_encode(secrets.token_bytes(32))
+    challenge_token = wp.create_challenge_token(
+        validate_jwt_secret(), "login", challenge_b64, rp_id, origin_out, email=email
+    )
+    return {
+        "challenge_token": challenge_token,
+        "options": {
+            "challenge": challenge_b64,
+            "rpId": rp_id,
+            "timeout": 60000,
+            "userVerification": "preferred",
+            "allowCredentials": allow_creds,
+        },
+    }
+
+
+@app.post("/auth/passkey/login/verify")
+def passkey_login_verify(req: PasskeyLoginVerifyReq):
+    try:
+        ch = wp.verify_challenge_token(validate_jwt_secret(), "login", req.challenge_token)
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail=f"Oturum doğrulama süresi doldu: {exc}")
+
+    cred_id = str(req.credential_id or "").strip()
+    if not cred_id:
+        raise HTTPException(status_code=401, detail="Passkey kimliği eksik.")
+
+    db = get_supabase()
+    rows = db.table("profit_sku_configs").select("*").eq("currency", cred_id).limit(10).execute().data or []
+    match = next((r for r in rows if str(r.get("sku_key") or "").startswith("__PASSKEY__")), None)
+    if not match:
+        raise HTTPException(status_code=401, detail="Bu cihazda kayıtlı bir OPS Parmak İzi / Passkey bulunamadı.")
+
+    user_email = str(match.get("user_email") or "").lower().strip()
+    expected_email = str(ch.get("sub") or "").lower().strip()
+    if expected_email and user_email != expected_email:
+        raise HTTPException(status_code=401, detail="Passkey bu e-posta hesabıyla eşleşmiyor.")
+
+    try:
+        pub_meta = json.loads(str(match.get("shop_domain") or "{}"))
+        prev_count = int(float(match.get("unit_cost") or 0))
+        new_count = wp.verify_assertion_signature(
+            pub_meta,
+            prev_count,
+            req.authenticator_data,
+            req.client_data_json,
+            req.signature,
+            ch["challenge"],
+            ch["origin"],
+            ch["rp_id"],
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail=f"Parmak izi / Passkey imzası doğrulanamadı: {exc}")
+
+    if new_count != prev_count:
+        try:
+            db.table("profit_sku_configs").update({"unit_cost": float(new_count), "updated_at": datetime.utcnow().isoformat() + "Z"}).eq("user_email", user_email).eq("sku_key", match.get("sku_key")).execute()
+        except Exception:
+            pass
+
+    res_u = db.table("users").select("email,name,plan,is_active,analyses_this_month,stores").eq("email", user_email).limit(1).execute().data or []
+    if not res_u:
+        raise HTTPException(status_code=401, detail="Kullanıcı hesabı bulunamadı.")
+    user = res_u[0]
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=403, detail="This account is disabled.")
+
+    billing_state = _billing_state_fast(user_email, user)
+    effective_plan = billing_state.get("plan", user["plan"])
+    token = create_token(user_email, effective_plan)
+    return {
+        "success": True,
+        "token": token,
+        "user": {
+            "email": user["email"],
+            "name": user["name"],
+            "plan": effective_plan,
+            "analyses_this_month": user.get("analyses_this_month", 0),
+            "billing": billing_state,
+            "is_admin": user_email in get_admin_emails(),
+        },
+    }
+
+
+@app.get("/cobuild/preferences")
+def get_workspace_preferences(payload: dict = Depends(verify_read_or_owner_token)):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    rows = db.table("profit_sku_configs").select("shop_domain,updated_at").eq("user_email", email).eq("sku_key", "__PREFS__").limit(1).execute().data or []
+    if not rows:
+        return {"prefs": None, "updated_at": ""}
+    try:
+        prefs = json.loads(str(rows[0].get("shop_domain") or "{}"))
+        if not isinstance(prefs, dict):
+            prefs = {}
+    except Exception:
+        prefs = {}
+    return {"prefs": prefs, "updated_at": rows[0].get("updated_at") or ""}
+
+
+@app.post("/cobuild/preferences")
+def save_workspace_preferences(req: WorkspacePrefsReq, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    clean = req.prefs if isinstance(req.prefs, dict) else {}
+    serialized = json.dumps(clean, ensure_ascii=False)
+    if len(serialized) > 8192:
+        raise HTTPException(status_code=400, detail="Tercih verisi çok büyük.")
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    db = get_supabase()
+    row_data = {
+        "user_email": email,
+        "shop_domain": serialized,
+        "sku_key": "__PREFS__",
+        "product_title": "Workspace Preferences",
+        "unit_cost": 0.0,
+        "currency": "TRY",
+        "updated_at": now_iso,
+    }
+    ex = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", "__PREFS__").limit(1).execute().data or []
+    if ex:
+        db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", "__PREFS__").execute()
+    else:
+        db.table("profit_sku_configs").insert(row_data).execute()
+    return {"success": True, "prefs": clean, "updated_at": now_iso}
 
 
 # ─────────────────────────────────────────────

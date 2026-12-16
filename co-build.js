@@ -4,13 +4,27 @@
   const DEFAULT_PREFS = {
     companyTitle: '',
     companySubtitle: '',
+    brandBadge: '',
     theme: 'gold',
+    customAccent: '#e8b84b',
+    sidebarStyle: 'obsidian',
+    density: 'balanced',
+    fontStyle: 'sans',
+    radiusStyle: 'soft',
     defaultPage: 'overview',
+    hiddenPages: [],
     showOverviewChart: true,
     showOverviewInsight: true,
     showOverviewFocus: true,
     showCustomerSummary: true,
     showAiBlocks: true,
+    showQuickAdd: true,
+    showProfitGoal: true,
+    blurSensitiveAmounts: false,
+    targetMonthlyProfit: 150000,
+    targetMarginPct: 22,
+    minRoasThreshold: 2.5,
+    aiTone: 'executive',
   };
 
   const THEMES = {
@@ -18,6 +32,170 @@
     emerald: { label: { tr: 'Zümrüt Yeşili', en: 'Emerald Green', de: 'Smaragdgrün' }, accent: '#2f6b3e', accentDark: '#1f512c', soft: '#eef7f0', border: '#b9dec3', textOnAccent: '#ffffff' },
     ocean: { label: { tr: 'Okyanus Mavisi', en: 'Ocean Blue', de: 'Ozeanblau' }, accent: '#2563eb', accentDark: '#1d4ed8', soft: '#eff6ff', border: '#bfdbfe', textOnAccent: '#ffffff' },
     slate: { label: { tr: 'Gece Grisi', en: 'Slate Onyx', de: 'Schiefer Onyx' }, accent: '#334155', accentDark: '#1e293b', soft: '#f1f5f9', border: '#cbd5e1', textOnAccent: '#ffffff' },
+    burgundy: { label: { tr: 'Yakut Bordo', en: 'Royal Burgundy', de: 'Burgund' }, accent: '#9f1239', accentDark: '#881337', soft: '#fff1f2', border: '#fecdd3', textOnAccent: '#ffffff' },
+    indigo: { label: { tr: 'İndigo Mor', en: 'Indigo Violet', de: 'Indigo' }, accent: '#5b21b6', accentDark: '#4c1d95', soft: '#f5f3ff', border: '#ddd6fe', textOnAccent: '#ffffff' },
+    copper: { label: { tr: 'Bakır Bronz', en: 'Copper Bronze', de: 'Kupfer' }, accent: '#b45309', accentDark: '#92400e', soft: '#fffbeb', border: '#fde68a', textOnAccent: '#ffffff' },
+    mono: { label: { tr: 'Saf Siyah', en: 'Pure Onyx', de: 'Reines Schwarz' }, accent: '#171510', accentDark: '#0b0a08', soft: '#f5f4f0', border: '#d8d2c7', textOnAccent: '#ffffff' },
+  };
+
+  const SIDEBAR_THEMES = {
+    obsidian: { label: { tr: 'Obsidian Siyah', en: 'Obsidian Black', de: 'Obsidian Schwarz' }, bg: '#171611', active: '#3a3121', border: '#40392c' },
+    charcoal: { label: { tr: 'Kömür Grafit', en: 'Charcoal Slate', de: 'Graphit' }, bg: '#1c222b', active: '#2d3746', border: '#364152' },
+    forest: { label: { tr: 'Orman Zümrütü', en: 'Deep Forest', de: 'Tannengrün' }, bg: '#102119', active: '#1b3a2c', border: '#274d3c' },
+    navy: { label: { tr: 'Gece Lacivert', en: 'Midnight Navy', de: 'Nachtblau' }, bg: '#10192b', active: '#1d2d4a', border: '#273b5e' },
+  };
+
+  const PRESETS = {
+    founder: {
+      label: { tr: 'Kurucu / CEO Kokpiti', en: 'Founder / CEO Cockpit', de: 'Gründer / CEO Cockpit' },
+      desc: { tr: 'Editoryal başlık, Obsidian altın ve tüm stratejik metrikler.', en: 'Editorial serif headings, obsidian gold, and full strategic KPIs.', de: 'Editorial-Typografie, Obsidian Gold und alle KPIs.' },
+      patch: { theme: 'gold', sidebarStyle: 'obsidian', fontStyle: 'editorial', density: 'balanced', radiusStyle: 'soft', defaultPage: 'overview', showOverviewChart: true, showOverviewInsight: true, showOverviewFocus: true, showProfitGoal: true, blurSensitiveAmounts: false, aiTone: 'executive' },
+    },
+    growth: {
+      label: { tr: 'Performans Pazarlama', en: 'Growth & Paid Ads', de: 'Performance Marketing' },
+      desc: { tr: 'Açılış Reklamlar & ROAS, kompakt yoğunluk ve Zümrüt tema.', en: 'Opens on Ads & ROAS with compact density and emerald theme.', de: 'Startet im Werbe-Tab, kompakte Dichte & Smaragd-Design.' },
+      patch: { theme: 'emerald', sidebarStyle: 'forest', fontStyle: 'sans', density: 'compact', radiusStyle: 'soft', defaultPage: 'ads', showCustomerSummary: true, showAiBlocks: true, minRoasThreshold: 3.0, aiTone: 'growth' },
+    },
+    finance: {
+      label: { tr: 'Finans & Mali Müşavir', en: 'Finance & Controller', de: 'Finanzen & Steuer' },
+      desc: { tr: 'Tablo odaklı monospace rakamlar, Vergi & Kasa açılışı.', en: 'Tabular monospace numbers opening on Tax & Cash Ledger.', de: 'Tabellen-Monospace-Zahlen, Start im Steuerbereich.' },
+      patch: { theme: 'slate', sidebarStyle: 'charcoal', fontStyle: 'mono', density: 'compact', radiusStyle: 'crisp', defaultPage: 'tax', showProfitGoal: true, targetMarginPct: 25, aiTone: 'conservative' },
+    },
+    minimal: {
+      label: { tr: 'Sade Sunum Modu', en: 'Clean Presentation Mode', de: 'Präsentations-Modus' },
+      desc: { tr: 'Ekran paylaşımı için gizli tutarlar ve sadeleştirilmiş kartlar.', en: 'Masks sensitive figures for screen sharing with clean cards.', de: 'Maskiert sensible Beträge für Bildschirmfreigaben.' },
+      patch: { theme: 'mono', sidebarStyle: 'navy', fontStyle: 'sans', density: 'comfortable', radiusStyle: 'pill', defaultPage: 'overview', showOverviewFocus: false, showAiBlocks: false, blurSensitiveAmounts: true },
+    },
+  };
+
+  function resolveTheme(p) {
+    if (p.theme === 'custom' && /^#[0-9a-f]{6}$/i.test(p.customAccent || '')) {
+      const hex = p.customAccent;
+      const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return { accent: hex, accentDark: hex, soft: '#f8f6f0', border: hex + '66', textOnAccent: lum > 0.62 ? '#14120d' : '#ffffff' };
+    }
+    return THEMES[p.theme] || THEMES.gold;
+  }
+
+  const PERS_COPY = {
+    tr: {
+      presetsTitle: 'Tek Tıkla Hazır Çalışma Profilleri',
+      presetsSub: 'Rolünüze göre tema, yoğunluk, tipografi ve başlangıç sekmesini anında uygulayın.',
+      previewLabel: 'CANLI ÖNİZLEME',
+      previewDefaultTitle: 'İşinize net bir bakış.',
+      previewDefaultSub: 'Hedef net kâr ve birim ekonomi özeti',
+      brandBadgeLbl: 'Marka / Üst Rozet (Kısa Kod)',
+      brandBadgePh: 'Örn. AURELLIA HQ',
+      customColorLbl: 'Özel Marka Rengi (HEX)',
+      sidebarLbl: 'Sol Menü (Sidebar) Yüzeyi',
+      densityLbl: 'Arayüz Yoğunluğu',
+      densities: { comfortable: 'Ferah', balanced: 'Standart', compact: 'Kompakt (Yoğun)' },
+      fontLbl: 'Yazı & Rakam Stili',
+      fonts: { sans: 'Modern Sans (DM Sans)', editorial: 'Editoryal Başlık (Serif)', mono: 'Finansal Mono Rakamlar' },
+      radiusLbl: 'Köşe Yumuşaklığı',
+      radii: { crisp: 'Keskin (6px)', soft: 'Yumuşak (14px)', pill: 'Modern Hap (20px)' },
+      targetsTitle: 'Kişisel Finansal Hedefler & AI Koçu Tonu',
+      targetProfitLbl: 'Aylık Net Kâr Hedefi',
+      targetMarginLbl: 'Hedef Net Marj (%)',
+      minRoasLbl: 'Minimum Kârlı ROAS Eşiği (×)',
+      aiToneLbl: 'AI Finans Koçu İletişim Tonu',
+      aiTones: { executive: 'Net & Yönetici (Executive)', growth: 'Agresif Büyüme & Ölçekleme', conservative: 'Temkinli & Nakit Korumacı' },
+      navVisTitle: 'Sol Menü Sekmelerini Sadeleştir (Gizlemek istediklerini kapat)',
+      passkeyTitle: 'Parmak İzi / Touch ID (Passkey) & Cihaz Güvenliği',
+      passkeySub: 'Bu cihaza Touch ID / Face ID tanımlayın; oturum açma ekranında parmak izinizle tek dokunuşta ve otomatik giriş yapın.',
+      passkeyDevPh: 'Cihaz adı (Örn. MacBook Touch ID)',
+      passkeyAddBtn: '+ Bu Cihaza Parmak İzi / Touch ID Ekle',
+      passkeyEmpty: 'Henüz kayıtlı Touch ID / Passkey yok.',
+      passkeyDelBtn: 'Kaldır',
+      passkeyOk: 'Touch ID / Passkey bu cihaz için eklendi!',
+      passkeyNoSup: 'Bu tarayıcı Passkey desteklemiyor (Safari / Chrome güncel sürüm kullanın).',
+      exportBtn: 'Ayarları İndir (JSON)',
+      importBtn: 'JSON Yükle',
+      goalCardEyebrow: 'KİŞİSEL KÂR HEDEFİ',
+      goalTargetLbl: 'Hedef',
+      goalMarginLbl: 'Hedef Marj',
+      goalRoasLbl: 'Min ROAS',
+      cloudSynced: 'Buluta senkronize edildi ✓',
+    },
+    en: {
+      presetsTitle: '1-Click Role Presets',
+      presetsSub: 'Apply a curated theme, density, typography, and default tab for your role.',
+      previewLabel: 'LIVE PREVIEW',
+      previewDefaultTitle: 'A clear view of your business.',
+      previewDefaultSub: 'Net profit target & unit economics focus',
+      brandBadgeLbl: 'Workspace Badge / Short Code',
+      brandBadgePh: 'e.g. AURELLIA HQ',
+      customColorLbl: 'Custom Brand Color (HEX)',
+      sidebarLbl: 'Sidebar Surface',
+      densityLbl: 'Layout Density',
+      densities: { comfortable: 'Spacious', balanced: 'Balanced', compact: 'Compact (Dense)' },
+      fontLbl: 'Typography & Figures',
+      fonts: { sans: 'Modern Sans (DM Sans)', editorial: 'Editorial Serif', mono: 'Tabular Financial Mono' },
+      radiusLbl: 'Corner Radius',
+      radii: { crisp: 'Crisp (6px)', soft: 'Soft (14px)', pill: 'Pill (20px)' },
+      targetsTitle: 'Personal Financial Targets & AI Tone',
+      targetProfitLbl: 'Monthly Net Profit Goal',
+      targetMarginLbl: 'Target Net Margin (%)',
+      minRoasLbl: 'Minimum Profitable ROAS (×)',
+      aiToneLbl: 'AI Finance Coach Tone',
+      aiTones: { executive: 'Direct & Executive', growth: 'Growth & Scale Focus', conservative: 'Cash-Preserving & Cautious' },
+      navVisTitle: 'Sidebar Declutter (Show / Hide Optional Tabs)',
+      passkeyTitle: 'Touch ID / Passkey & Device Biometrics',
+      passkeySub: 'Enroll Touch ID or Face ID on this device so biometric authentication signs you straight into your workspace.',
+      passkeyDevPh: 'Device label (e.g. MacBook Touch ID)',
+      passkeyAddBtn: '+ Add Touch ID / Passkey to This Device',
+      passkeyEmpty: 'No Passkeys enrolled yet.',
+      passkeyDelBtn: 'Remove',
+      passkeyOk: 'Touch ID / Passkey saved for this device!',
+      passkeyNoSup: 'Passkeys are not supported in this browser.',
+      exportBtn: 'Export JSON',
+      importBtn: 'Import JSON',
+      goalCardEyebrow: 'PERSONAL PROFIT GOAL',
+      goalTargetLbl: 'Goal',
+      goalMarginLbl: 'Target Margin',
+      goalRoasLbl: 'Min ROAS',
+      cloudSynced: 'Synced across devices ✓',
+    },
+    de: {
+      presetsTitle: '1-Klick Rollen-Vorlagen',
+      presetsSub: 'Passen Sie Design, Dichte, Typografie und Start-Tab mit einem Klick an.',
+      previewLabel: 'LIVE-VORSCHAU',
+      previewDefaultTitle: 'Ein klarer Blick auf Ihr Geschäft.',
+      previewDefaultSub: 'Gewinnziel & Unit-Economics-Fokus',
+      brandBadgeLbl: 'Workspace-Badge / Kürzel',
+      brandBadgePh: 'z.B. AURELLIA HQ',
+      customColorLbl: 'Eigene Markenfarbe (HEX)',
+      sidebarLbl: 'Seitenleisten-Stil',
+      densityLbl: 'Layout-Dichte',
+      densities: { comfortable: 'Großzügig', balanced: 'Ausgewogen', compact: 'Kompakt' },
+      fontLbl: 'Schrift & Zahlen',
+      fonts: { sans: 'Modern Sans (DM Sans)', editorial: 'Editorial Serif', mono: 'Finanz-Monospace' },
+      radiusLbl: 'Eckenradius',
+      radii: { crisp: 'Kantig (6px)', soft: 'Weich (14px)', pill: 'Modern (20px)' },
+      targetsTitle: 'Finanzielle Ziele & KI-Ton',
+      targetProfitLbl: 'Monatliches Nettogewinnziel',
+      targetMarginLbl: 'Ziel-Nettomarge (%)',
+      minRoasLbl: 'Mindest-ROAS (×)',
+      aiToneLbl: 'KI-Finanzcoach Tonalität',
+      aiTones: { executive: 'Direkt & Executive', growth: 'Wachstum & Skalierung', conservative: 'Konservativ & Cash-Fokus' },
+      navVisTitle: 'Seitenleiste aufräumen (Optionale Tabs ein-/ausblenden)',
+      passkeyTitle: 'Touch ID / Passkey & Gerätesicherheit',
+      passkeySub: 'Speichern Sie Touch ID oder Face ID für direkte, passwortlose Anmeldung auf diesem Gerät.',
+      passkeyDevPh: 'Gerätename (z.B. MacBook Touch ID)',
+      passkeyAddBtn: '+ Touch ID / Passkey hinzufügen',
+      passkeyEmpty: 'Noch keine Passkeys gespeichert.',
+      passkeyDelBtn: 'Entfernen',
+      passkeyOk: 'Touch ID / Passkey gespeichert!',
+      passkeyNoSup: 'Passkeys werden von diesem Browser nicht unterstützt.',
+      exportBtn: 'JSON exportieren',
+      importBtn: 'JSON laden',
+      goalCardEyebrow: 'PERSÖNLICHES GEWINNZIEL',
+      goalTargetLbl: 'Ziel',
+      goalMarginLbl: 'Zielmarge',
+      goalRoasLbl: 'Min ROAS',
+      cloudSynced: 'In der Cloud gespeichert ✓',
+    },
   };
 
   const I18N = {
@@ -39,21 +217,28 @@
       defaultPageLbl: 'Oturum Açıldığında Açılacak Varsayılan Sekme',
       pages: {
         overview: 'Genel bakış',
-        ledger: 'Gelir & gider',
+        'sku-profit': 'Ürünler & Net Kâr',
+        finance: 'Gelir & gider',
+        ads: 'Reklamlar & ROAS',
+        tax: 'Vergi & Kasa',
         customers: 'Müşteriler',
         insights: 'Akıllı içgörüler',
         connections: 'Bağlantılar',
         reports: 'Raporlar',
+        benchmark: 'Sektör Kıyaslama',
         plans: 'Plan & Abonelik',
       },
       themeTitle: 'Renk Teması',
-      blocksTitle: 'Görünürlük Seçenekleri',
+      blocksTitle: 'Görünürlük & Gizlilik Seçenekleri',
       blocks: {
         showOverviewChart: 'Genel bakış finansal grafik ve metrik kartları',
         showOverviewInsight: 'Yapay zekâ işletme özeti kartı',
         showOverviewFocus: 'Odak görevler ve hızlı aksiyon alanı',
         showCustomerSummary: 'Müşteri sekmesi özet KPI şeridi',
         showAiBlocks: 'Çalışma alanı Yapay Zekâ öneri ve koç barları',
+        showQuickAdd: 'Hızlı "+ İşlem ekle" butonunu göster',
+        showProfitGoal: 'Genel bakışta Kişisel Net Kâr Hedefi çubuğunu göster',
+        blurSensitiveAmounts: 'Sunum / Gizlilik Modu (Üzerine gelene kadar tutarları bulanıklaştır)',
       },
       savePrefs: 'Tercihleri Kaydet ve Uygula',
       resetPrefs: 'Varsayılana Sıfırla',
@@ -182,21 +367,28 @@
       defaultPageLbl: 'Default Tab After Sign-In',
       pages: {
         overview: 'Overview',
-        ledger: 'Revenue & expenses',
+        'sku-profit': 'Products & Net Profit',
+        finance: 'Revenue & expenses',
+        ads: 'Ads & ROAS',
+        tax: 'Tax & Vault',
         customers: 'Customers',
         insights: 'Smart insights',
         connections: 'Connections',
         reports: 'Reports',
+        benchmark: 'Benchmarks',
         plans: 'Plan & Billing',
       },
       themeTitle: 'Accent Theme',
-      blocksTitle: 'Visible Dashboard Blocks',
+      blocksTitle: 'Visibility & Privacy Controls',
       blocks: {
         showOverviewChart: 'Overview financial chart & KPI strip',
         showOverviewInsight: 'AI Business Summary card',
         showOverviewFocus: 'Focus tasks & quick action area',
         showCustomerSummary: 'Customers tab KPI strip',
         showAiBlocks: 'Workspace AI advisor & coach bars',
+        showQuickAdd: 'Show "+ Add transaction" button',
+        showProfitGoal: 'Show Personal Monthly Profit Goal bar on Overview',
+        blurSensitiveAmounts: 'Presentation / Privacy Blur (blur financial amounts until hover)',
       },
       savePrefs: 'Save & Apply Preferences',
       resetPrefs: 'Reset to Defaults',
@@ -323,10 +515,10 @@
       companySubLbl: 'Untertitel / Slogan',
       companySubPh: 'z.B. Tägliche Margen- und Bestandskontrolle',
       defaultPageLbl: 'Standard-Tab nach Anmeldung',
-      pages: { overview: 'Übersicht', ledger: 'Einnahmen & Ausgaben', customers: 'Kunden', insights: 'Smarte Einblicke', connections: 'Verbindungen', reports: 'Berichte', plans: 'Tarif & Abo' },
+      pages: { overview: 'Übersicht', 'sku-profit': 'Produkte & Gewinn', finance: 'Einnahmen & Ausgaben', ads: 'Werbung & ROAS', tax: 'Steuer & Reserve', customers: 'Kunden', insights: 'Smarte Einblicke', connections: 'Verbindungen', reports: 'Berichte', benchmark: 'Benchmark', plans: 'Tarif & Abo' },
       themeTitle: 'Farbthema',
-      blocksTitle: 'Sichtbarkeit der Blöcke',
-      blocks: { showOverviewChart: 'Übersicht Finanzgrafik & Kennzahlen', showOverviewInsight: 'KI-Unternehmenszusammenfassung', showOverviewFocus: 'Fokus-Aufgaben & Schnellaktionen', showCustomerSummary: 'Kunden-Tab KPI-Leiste', showAiBlocks: 'KI-Assistent & Berater-Leisten' },
+      blocksTitle: 'Sichtbarkeit & Datenschutz',
+      blocks: { showOverviewChart: 'Übersicht Finanzgrafik & Kennzahlen', showOverviewInsight: 'KI-Unternehmenszusammenfassung', showOverviewFocus: 'Fokus-Aufgaben & Schnellaktionen', showCustomerSummary: 'Kunden-Tab KPI-Leiste', showAiBlocks: 'KI-Assistent & Berater-Leisten', showQuickAdd: 'Schnell-Button "+ Transaktion hinzufügen" anzeigen', showProfitGoal: 'Monatliches Gewinnziel auf Übersicht anzeigen', blurSensitiveAmounts: 'Präsentations-Modus (Beträge bis Hover verschleiern)' },
       savePrefs: 'Einstellungen speichern',
       resetPrefs: 'Zurücksetzen',
       prefsSaved: 'Anpassungen gespeichert und direkt angewendet.',
@@ -458,14 +650,31 @@
   function loadPrefs() {
     try {
       const raw = JSON.parse(localStorage.getItem(prefsKey()) || '{}');
-      return { ...DEFAULT_PREFS, ...(raw && typeof raw === 'object' ? raw : {}) };
+      const out = { ...DEFAULT_PREFS, ...(raw && typeof raw === 'object' ? raw : {}) };
+      if (out.defaultPage === 'ledger') out.defaultPage = 'finance';
+      return out;
     } catch {
       return { ...DEFAULT_PREFS };
     }
   }
-  function savePrefs(p) {
+  function savePrefs(p, pushCloud) {
     try {
       localStorage.setItem(prefsKey(), JSON.stringify(p));
+    } catch {}
+    if (pushCloud !== false && getToken()) {
+      apiCall('/cobuild/preferences', { prefs: p }).catch(() => {});
+    }
+  }
+  async function syncCloudPrefs() {
+    if (!getToken()) return;
+    try {
+      const d = await apiCall('/cobuild/preferences');
+      if (d && d.prefs && typeof d.prefs === 'object' && Object.keys(d.prefs).length) {
+        const merged = { ...DEFAULT_PREFS, ...d.prefs };
+        savePrefs(merged, false);
+        applyPrefs(merged);
+        renderPersonalizeSection();
+      }
     } catch {}
   }
   function esc(s) {
@@ -547,6 +756,24 @@
       .ops-qa-item{border:1px solid #e7e1d5;border-radius:14px;padding:15px 16px;background:#fcfbf8;display:grid;gap:10px}
       .ops-qa-ans{padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #ece5d8;font-size:13px;display:grid;gap:6px}
       .ops-qa-ans.accepted{border-color:#74b384;background:#f0f9f2}
+      .ops-p-preview{display:grid;grid-template-columns:180px 1fr;border-radius:16px;overflow:hidden;border:1px solid #e2d9ca;background:#f8f7f4;box-shadow:0 12px 30px rgba(23,21,16,.08)}
+      .ops-p-pv-side{padding:14px;color:#e6dfd2;display:grid;gap:8px;align-content:start}
+      .ops-p-pv-nav{padding:7px 10px;border-radius:7px;font-size:11.5px;font-weight:600;opacity:.75}
+      .ops-p-pv-nav.on{opacity:1;color:#fff}
+      .ops-p-pv-main{padding:16px;display:grid;gap:10px;background:#fff}
+      .ops-p-preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
+      .ops-p-preset{text-align:left;padding:13px 14px;border-radius:12px;border:1.5px solid #e3dbce;background:#fcfbf8;cursor:pointer;display:grid;gap:4px;transition:all .15s}
+      .ops-p-preset:hover{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);transform:translateY(-1px)}
+      .ops-p-preset strong{font-size:13.5px;color:#171510}
+      .ops-p-preset small{font-size:12px;color:#6f675b;line-height:1.45}
+      .ops-p-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+      .ops-p-chip{padding:7px 12px;border-radius:99px;border:1.5px solid #dfd7c8;background:#fff;font-size:12.5px;font-weight:600;color:#2c2821;cursor:pointer}
+      .ops-p-chip.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);color:#171510}
+      .ops-p-goal-card{background:#fff;border:1px solid #e6dfd2;border-radius:14px;padding:15px 18px;margin-bottom:16px;display:grid;gap:10px}
+      .ops-p-goal-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+      .ops-p-goal-track{height:8px;border-radius:99px;background:#efeae0;overflow:hidden}
+      .ops-p-goal-fill{height:100%;border-radius:99px;transition:width .35s ease}
+      @media(max-width:650px){.ops-p-preview{grid-template-columns:1fr}}
       @media(max-width:650px){
         .ops-cb-hero{padding:18px 16px}
         .ops-cb-hero h2{font-size:19px}
@@ -566,9 +793,26 @@
 
   let origTitle = null;
   let origSub = null;
+  let origBrandEyebrow = null;
   function applyPrefs(prefs) {
     const p = { ...DEFAULT_PREFS, ...(prefs || {}) };
-    const theme = THEMES[p.theme] || THEMES.gold;
+    const theme = resolveTheme(p);
+    const side = SIDEBAR_THEMES[p.sidebarStyle] || SIDEBAR_THEMES.obsidian;
+    const rad = p.radiusStyle === 'crisp' ? '6px' : p.radiusStyle === 'pill' ? '20px' : '14px';
+    const densityCss = p.density === 'compact'
+      ? `.content{padding:24px 28px 50px}.card.stat{padding:14px}.card.panel{padding:16px}.table th,.table td{padding:9px 10px;font-size:13px}`
+      : p.density === 'comfortable'
+        ? `.content{padding:44px 48px 80px}.card.stat{padding:24px}.card.panel{padding:28px}.stats{gap:20px}`
+        : '';
+    const fontCss = p.fontStyle === 'editorial'
+      ? `#overview .heading h1,.heading h1{font-family:'Instrument Serif',Georgia,serif!important;font-weight:400;letter-spacing:-.025em;font-size:clamp(32px,3.6vw,44px)}`
+      : p.fontStyle === 'mono'
+        ? `.stat .value,.table td,.amount,#mk-profit{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace!important;font-variant-numeric:tabular-nums!important;letter-spacing:-.03em}`
+        : '';
+    const blurCss = p.blurSensitiveAmounts
+      ? `#revenue,#expenses,#profit,.amount,#transactions td:nth-child(4),[data-fx-try],#ops-pers-goal-val{filter:blur(7px);transition:filter .18s ease;cursor:pointer}#revenue:hover,#expenses:hover,#profit:hover,.amount:hover,#transactions td:nth-child(4):hover,[data-fx-try]:hover,#ops-pers-goal-val:hover{filter:none}`
+      : '';
+
     document.documentElement.style.setProperty('--ops-accent', theme.accent);
     document.documentElement.style.setProperty('--ops-accent-soft', theme.soft);
     document.documentElement.style.setProperty('--ops-accent-border', theme.border);
@@ -581,12 +825,21 @@
       document.head.appendChild(dynStyle);
     }
     dynStyle.textContent = `
-      .nav button.active, .nav [data-page].active { border-color: ${theme.accent}66 !important; color: ${theme.accent} !important; }
-      .btn-gold, .ops-btn-gold { background: ${theme.accent} !important; color: ${theme.textOnAccent} !important; }
+      aside{background:${side.bg}!important}
+      aside .side-bottom{border-color:${side.border}!important}
+      aside .nav button.active,aside .nav button:hover,.nav button.active,.nav [data-page].active{background:${side.active}!important;box-shadow:inset 3px 0 ${theme.accent}!important;color:${theme.accent}!important}
+      aside .nav button.active i,.nav button.active i{color:${theme.accent}!important}
+      .card,.stat,.panel,.ops-cb-card{border-radius:${rad}!important}
+      .primary,.btn-gold,.ops-btn-gold,.ops-cb-btn{background:${theme.accent}!important;color:${theme.textOnAccent}!important}
+      .eyebrow{color:${theme.accentDark || theme.accent}}
+      ${densityCss}
+      ${fontCss}
+      ${blurCss}
     `;
 
     const h1 = document.querySelector('#overview .heading h1');
     const sub = document.querySelector('#overview .heading p.muted, #overview .heading .muted');
+    const eye = document.querySelector('#overview .heading .eyebrow');
     if (h1) {
       if (origTitle === null) origTitle = h1.textContent;
       h1.textContent = p.companyTitle && p.companyTitle.trim() ? p.companyTitle.trim() : origTitle;
@@ -594,6 +847,10 @@
     if (sub) {
       if (origSub === null) origSub = sub.textContent;
       sub.textContent = p.companySubtitle && p.companySubtitle.trim() ? p.companySubtitle.trim() : origSub;
+    }
+    if (eye) {
+      if (origBrandEyebrow === null) origBrandEyebrow = eye.textContent;
+      eye.textContent = p.brandBadge && p.brandBadge.trim() ? p.brandBadge.trim().toUpperCase() : origBrandEyebrow;
     }
 
     const setVis = (selectors, show) => {
@@ -608,6 +865,63 @@
     setVis(['#overview .bottom'], p.showOverviewFocus !== false);
     setVis(['#customers .ops-cust-kpis', '#customers .kpis'], p.showCustomerSummary !== false);
     setVis(['.ops-ai-panel', '.ops-ai-box', '.ops-ai-card', '#ops-overview-ai', '#ops-cust-ai', '#ops-insights-ai'], p.showAiBlocks !== false);
+    setVis(['#overview .add', '#finance .add'], p.showQuickAdd !== false);
+
+    if (!(window.opsTeamAccess && window.opsTeamAccess.is_team_member)) {
+      const hidden = new Set(Array.isArray(p.hiddenPages) ? p.hiddenPages : []);
+      document.querySelectorAll('aside nav.nav button[data-page]').forEach((btn) => {
+        const pg = btn.dataset.page || '';
+        if (pg === 'overview' || pg === 'personalize') {
+          btn.style.display = '';
+        } else {
+          btn.style.display = hidden.has(pg) ? 'none' : '';
+        }
+      });
+    }
+
+    // Personal Monthly Net Profit Goal Card on Overview
+    const overviewSec = document.getElementById('overview');
+    const statsEl = overviewSec?.querySelector('.stats');
+    if (overviewSec && statsEl) {
+      let goalCard = document.getElementById('ops-pers-goal-bar');
+      if (p.showProfitGoal === false) {
+        if (goalCard) goalCard.remove();
+      } else {
+        if (!goalCard) {
+          goalCard = document.createElement('div');
+          goalCard.id = 'ops-pers-goal-bar';
+          goalCard.className = 'ops-p-goal-card';
+          statsEl.before(goalCard);
+        }
+        const pc = PERS_COPY[getLangKey()] || PERS_COPY.tr;
+        const targetProfit = Math.max(1, Number(p.targetMonthlyProfit || 150000));
+        let curProfit = 105700;
+        if (typeof window.opsGetLedgerItems === 'function') {
+          const its = window.opsGetLedgerItems();
+          const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
+          const out = its.filter((x) => x.type === 'expense').reduce((a, x) => a + Number(x.amount || 0), 0);
+          curProfit = Math.max(0, inc - out);
+        }
+        const pct = Math.max(0, Math.min(100, Math.round((curProfit / targetProfit) * 100)));
+        const fmtMoney = (n) => (window.opsFx && typeof window.opsFx.format === 'function')
+          ? window.opsFx.format(n, window.opsFx.currency())
+          : `${Math.round(n).toLocaleString()} TRY`;
+        goalCard.innerHTML = `
+          <div class="ops-p-goal-top">
+            <div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:${theme.accentDark || theme.accent}">${esc(pc.goalCardEyebrow)}${p.brandBadge ? ` · ${esc(p.brandBadge.toUpperCase())}` : ''}</div>
+              <div style="font-size:13.5px;font-weight:700;color:#171510;margin-top:2px" id="ops-pers-goal-val">${esc(fmtMoney(curProfit))} / ${esc(fmtMoney(targetProfit))} (${pct}%)</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:700">
+              <span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: %${esc(p.targetMarginPct || 22)}</span>
+              <span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold || 2.5)}×</span>
+              <span class="ops-mt-reward">${esc((pc.aiTones && pc.aiTones[p.aiTone]) || p.aiTone || 'Executive')}</span>
+            </div>
+          </div>
+          <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pct}%;background:${theme.accent}"></div></div>
+        `;
+      }
+    }
   }
 
   let lastAppliedLandingFor = '';
@@ -1073,6 +1387,7 @@
       apiCall('/cobuild/ai-memory').then((d) => { state.memories = d.memories || []; }).catch(() => {}),
       apiCall('/cobuild/automations').then((d) => { state.automations = d.rules || []; }).catch(() => {}),
       apiCall('/cobuild/qa').then((d) => { state.questions = d.questions || []; }).catch(() => {}),
+      syncCloudPrefs(),
     ];
     await Promise.all(jobs);
     renderCobuildSection();
@@ -1150,7 +1465,46 @@
     if (!sec) return;
     const words = t();
     const langKey = getLangKey();
+    const pc = PERS_COPY[langKey] || PERS_COPY.tr;
     const prefs = loadPrefs();
+    let draft = { ...DEFAULT_PREFS, ...prefs, hiddenPages: Array.isArray(prefs.hiddenPages) ? [...prefs.hiddenPages] : [] };
+
+    const optionalPages = ['sku-profit', 'finance', 'ads', 'tax', 'customers', 'insights', 'connections', 'reports', 'benchmark', 'cobuild'];
+    const hiddenSet = new Set(draft.hiddenPages);
+
+    const buildPreviewHtml = (p) => {
+      const th = resolveTheme(p);
+      const sd = SIDEBAR_THEMES[p.sidebarStyle] || SIDEBAR_THEMES.obsidian;
+      const rad = p.radiusStyle === 'crisp' ? '6px' : p.radiusStyle === 'pill' ? '20px' : '14px';
+      const titleFont = p.fontStyle === 'editorial' ? "'Instrument Serif',Georgia,serif" : "inherit";
+      const valFont = p.fontStyle === 'mono' ? "ui-monospace,'SFMono-Regular',Menlo,monospace" : "inherit";
+      return `
+        <div class="ops-p-preview" style="border-radius:${rad}">
+          <div class="ops-p-pv-side" style="background:${sd.bg}">
+            <div style="font-weight:800;font-size:13px;color:#fff;margin-bottom:4px">OPS<span style="color:${th.accent}">.</span></div>
+            <div class="ops-p-pv-nav on" style="background:${sd.active};color:${th.accent};border-left:3px solid ${th.accent}">${esc(words.pages.overview || 'Overview')}</div>
+            <div class="ops-p-pv-nav">${esc(words.pages['sku-profit'] || 'SKU Profit')}</div>
+            <div class="ops-p-pv-nav">${esc(words.pages.ads || 'Ads & ROAS')}</div>
+            <div class="ops-p-pv-nav">${esc(words.pages.tax || 'Tax Vault')}</div>
+          </div>
+          <div class="ops-p-pv-main">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div>
+                <div style="font-size:10px;font-weight:700;letter-spacing:.1em;color:${th.accentDark || th.accent}">${esc((p.brandBadge || pc.previewLabel).toUpperCase())}</div>
+                <div style="font-family:${titleFont};font-size:20px;color:#171510;margin-top:2px">${esc(p.companyTitle || pc.previewDefaultTitle)}</div>
+                <div style="font-size:12px;color:#746c5e">${esc(p.companySubtitle || pc.previewDefaultSub)}</div>
+              </div>
+              <span style="padding:7px 13px;border-radius:${rad};background:${th.accent};color:${th.textOnAccent};font-size:12px;font-weight:700">+ ${esc(pc.previewLabel)}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalTargetLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#171510;margin-top:2px;${p.blurSensitiveAmounts ? 'filter:blur(5px)' : ''}">${Number(p.targetMonthlyProfit || 150000).toLocaleString()}</div></div>
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalMarginLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#166534;margin-top:2px">%${esc(p.targetMarginPct || 22)}</div></div>
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalRoasLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:${th.accentDark || th.accent};margin-top:2px">${esc(p.minRoasThreshold || 2.5)}×</div></div>
+            </div>
+          </div>
+        </div>
+      `;
+    };
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
@@ -1161,6 +1515,22 @@
             <h2>${esc(words.persTitle)}</h2>
             <p>${esc(words.persSub)}</p>
           </div>
+          <span class="ops-mt-reward">${esc(pc.cloudSynced)}</span>
+        </div>
+
+        <div id="ops-p-live-preview">${buildPreviewHtml(draft)}</div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(pc.presetsTitle)}</h3>
+          <p class="ops-cb-muted">${esc(pc.presetsSub)}</p>
+          <div class="ops-p-preset-grid">
+            ${Object.entries(PRESETS).map(([pk, pv]) => `
+              <button type="button" class="ops-p-preset" data-preset="${esc(pk)}">
+                <strong>${esc(pv.label[langKey] || pv.label.en)}</strong>
+                <small>${esc(pv.desc[langKey] || pv.desc.en)}</small>
+              </button>
+            `).join('')}
+          </div>
         </div>
 
         <div class="ops-cb-card">
@@ -1168,18 +1538,22 @@
           <div class="ops-cb-grid2" style="margin-top:12px">
             <div class="ops-cb-field">
               <label for="ops-p-title">${esc(words.companyTitleLbl)}</label>
-              <input id="ops-p-title" type="text" value="${esc(prefs.companyTitle)}" placeholder="${esc(words.companyTitlePh)}">
+              <input id="ops-p-title" type="text" maxlength="80" value="${esc(draft.companyTitle)}" placeholder="${esc(words.companyTitlePh)}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-sub">${esc(words.companySubLbl)}</label>
-              <input id="ops-p-sub" type="text" value="${esc(prefs.companySubtitle)}" placeholder="${esc(words.companySubPh)}">
+              <input id="ops-p-sub" type="text" maxlength="120" value="${esc(draft.companySubtitle)}" placeholder="${esc(words.companySubPh)}">
             </div>
-          </div>
-          <div class="ops-cb-field" style="max-width:360px">
-            <label for="ops-p-page">${esc(words.defaultPageLbl)}</label>
-            <select id="ops-p-page">
-              ${Object.entries(words.pages).map(([k, v]) => `<option value="${esc(k)}"${prefs.defaultPage === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}
-            </select>
+            <div class="ops-cb-field">
+              <label for="ops-p-badge">${esc(pc.brandBadgeLbl)}</label>
+              <input id="ops-p-badge" type="text" maxlength="32" value="${esc(draft.brandBadge)}" placeholder="${esc(pc.brandBadgePh)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-p-page">${esc(words.defaultPageLbl)}</label>
+              <select id="ops-p-page">
+                ${Object.entries(words.pages).map(([k, v]) => `<option value="${esc(k)}"${draft.defaultPage === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1187,11 +1561,72 @@
           <h3>${esc(words.themeTitle)}</h3>
           <div class="ops-cb-swatches" id="ops-p-swatches" style="margin-top:10px">
             ${Object.entries(THEMES).map(([k, th]) => `
-              <button type="button" class="ops-cb-swatch${prefs.theme === k ? ' active' : ''}" data-theme="${esc(k)}">
+              <button type="button" class="ops-cb-swatch${draft.theme === k ? ' active' : ''}" data-theme="${esc(k)}">
                 <span class="ops-cb-dot" style="background:${th.accent}"></span>
                 <span>${esc(th.label[langKey] || th.label.en)}</span>
               </button>
             `).join('')}
+            <label class="ops-cb-swatch${draft.theme === 'custom' ? ' active' : ''}" style="gap:6px">
+              <input id="ops-p-custom-color" type="color" value="${esc(draft.customAccent || '#e8b84b')}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer">
+              <span>${esc(pc.customColorLbl)}</span>
+            </label>
+          </div>
+
+          <div style="margin-top:18px">
+            <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.sidebarLbl)}</label>
+            <div class="ops-p-chips">
+              ${Object.entries(SIDEBAR_THEMES).map(([sk, sv]) => `
+                <button type="button" class="ops-p-chip${draft.sidebarStyle === sk ? ' active' : ''}" data-sidebar-style="${esc(sk)}">
+                  <span class="ops-cb-dot" style="background:${sv.bg};width:10px;height:10px;margin-right:6px;vertical-align:middle"></span>${esc(sv.label[langKey] || sv.label.en)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="ops-cb-grid2" style="margin-top:18px">
+            <div>
+              <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.densityLbl)}</label>
+              <div class="ops-p-chips">
+                ${Object.entries(pc.densities).map(([dk, dl]) => `<button type="button" class="ops-p-chip${draft.density === dk ? ' active' : ''}" data-density="${esc(dk)}">${esc(dl)}</button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.fontLbl)}</label>
+              <div class="ops-p-chips">
+                ${Object.entries(pc.fonts).map(([fk, fl]) => `<button type="button" class="ops-p-chip${draft.fontStyle === fk ? ' active' : ''}" data-font-style="${esc(fk)}">${esc(fl)}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:16px">
+            <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.radiusLbl)}</label>
+            <div class="ops-p-chips">
+              ${Object.entries(pc.radii).map(([rk, rl]) => `<button type="button" class="ops-p-chip${draft.radiusStyle === rk ? ' active' : ''}" data-radius-style="${esc(rk)}">${esc(rl)}</button>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="ops-cb-card">
+          <h3>${esc(pc.targetsTitle)}</h3>
+          <div class="ops-cb-grid2" style="margin-top:12px">
+            <div class="ops-cb-field">
+              <label for="ops-p-target-profit">${esc(pc.targetProfitLbl)}</label>
+              <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-p-target-margin">${esc(pc.targetMarginLbl)}</label>
+              <input id="ops-p-target-margin" type="number" min="1" max="90" step="0.5" value="${esc(draft.targetMarginPct)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-p-min-roas">${esc(pc.minRoasLbl)}</label>
+              <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold)}">
+            </div>
+            <div class="ops-cb-field">
+              <label for="ops-p-ai-tone">${esc(pc.aiToneLbl)}</label>
+              <select id="ops-p-ai-tone">
+                ${Object.entries(pc.aiTones).map(([ak, av]) => `<option value="${esc(ak)}"${draft.aiTone === ak ? ' selected' : ''}>${esc(av)}</option>`).join('')}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1201,52 +1636,238 @@
             ${Object.entries(words.blocks).map(([k, label]) => `
               <label class="ops-cb-toggle">
                 <span>${esc(label)}</span>
-                <input type="checkbox" data-pref-flag="${esc(k)}"${prefs[k] !== false ? ' checked' : ''}>
+                <input type="checkbox" data-pref-flag="${esc(k)}"${draft[k] !== false ? ' checked' : ''}>
               </label>
             `).join('')}
           </div>
-          <div class="ops-cb-actions" style="margin-top:16px">
+
+          <h4 style="margin:18px 0 8px;font-size:13.5px;color:#171510">${esc(pc.navVisTitle)}</h4>
+          <div class="ops-p-chips" id="ops-p-nav-chips">
+            ${optionalPages.map((pg) => {
+              const shown = !hiddenSet.has(pg);
+              return `<button type="button" class="ops-p-chip${shown ? ' active' : ''}" data-nav-vis="${esc(pg)}">${shown ? '✓ ' : '✕ '}${esc(words.pages[pg] || pg)}</button>`;
+            }).join('')}
+          </div>
+
+          <div class="ops-cb-actions" style="margin-top:18px">
             <button type="button" class="ops-cb-btn" id="ops-p-save">${esc(words.savePrefs)}</button>
             <button type="button" class="ops-cb-btn-ghost" id="ops-p-reset">${esc(words.resetPrefs)}</button>
+            <button type="button" class="ops-cb-btn-ghost" id="ops-p-export">${esc(pc.exportBtn)}</button>
+            <button type="button" class="ops-cb-btn-ghost" id="ops-p-import">${esc(pc.importBtn)}</button>
+            <input id="ops-p-import-file" type="file" accept="application/json,.json" hidden>
           </div>
           <div id="ops-p-msg"></div>
+        </div>
+
+        <div class="ops-cb-card" id="ops-p-passkey-card">
+          <h3>🔐 ${esc(pc.passkeyTitle)}</h3>
+          <p class="ops-cb-muted">${esc(pc.passkeySub)}</p>
+          <div class="ops-cb-grid2" style="align-items:end">
+            <div class="ops-cb-field" style="margin-bottom:0">
+              <label for="ops-pk-label">${esc(pc.passkeyDevPh)}</label>
+              <input id="ops-pk-label" type="text" maxlength="60" placeholder="${esc(pc.passkeyDevPh)}">
+            </div>
+            <button type="button" class="ops-cb-btn" id="ops-pk-add">${esc(pc.passkeyAddBtn)}</button>
+          </div>
+          <div id="ops-pk-list" style="display:grid;gap:8px;margin-top:14px"></div>
+          <div id="ops-pk-msg"></div>
         </div>
       </div>
     `;
 
-    let selectedTheme = prefs.theme || 'gold';
+    const refreshPreview = () => {
+      const box = sec.querySelector('#ops-p-live-preview');
+      if (box) box.innerHTML = buildPreviewHtml(draft);
+      applyPrefs(draft);
+    };
+
+    sec.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.onclick = () => {
+        const pr = PRESETS[btn.dataset.preset];
+        if (!pr) return;
+        draft = { ...draft, ...pr.patch };
+        savePrefs(draft);
+        applyPrefs(draft);
+        renderPersonalizeSection();
+        const mb = document.querySelector('#personalize #ops-p-msg');
+        if (mb) mb.innerHTML = `<div class="ops-cb-msg ok">${esc(words.prefsSaved)}</div>`;
+      };
+    });
+
     sec.querySelectorAll('[data-theme]').forEach((btn) => {
       btn.onclick = () => {
-        selectedTheme = btn.dataset.theme;
-        sec.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('active', b === btn));
-        applyPrefs({ ...prefs, theme: selectedTheme });
+        draft.theme = btn.dataset.theme;
+        sec.querySelectorAll('[data-theme], #ops-p-custom-color').forEach((el) => {
+          const holder = el.closest('.ops-cb-swatch');
+          if (holder) holder.classList.toggle('active', holder === btn);
+        });
+        refreshPreview();
+      };
+    });
+    const customInp = sec.querySelector('#ops-p-custom-color');
+    if (customInp) {
+      customInp.oninput = () => {
+        draft.theme = 'custom';
+        draft.customAccent = customInp.value;
+        sec.querySelectorAll('.ops-cb-swatch').forEach((b) => b.classList.toggle('active', b.contains(customInp)));
+        refreshPreview();
+      };
+    }
+
+    const bindChipGroup = (attr, key) => {
+      sec.querySelectorAll(`[${attr}]`).forEach((btn) => {
+        btn.onclick = () => {
+          draft[key] = btn.getAttribute(attr);
+          sec.querySelectorAll(`[${attr}]`).forEach((b) => b.classList.toggle('active', b === btn));
+          refreshPreview();
+        };
+      });
+    };
+    bindChipGroup('data-sidebar-style', 'sidebarStyle');
+    bindChipGroup('data-density', 'density');
+    bindChipGroup('data-font-style', 'fontStyle');
+    bindChipGroup('data-radius-style', 'radiusStyle');
+
+    ['ops-p-title', 'ops-p-sub', 'ops-p-badge', 'ops-p-target-profit', 'ops-p-target-margin', 'ops-p-min-roas'].forEach((id) => {
+      const el = sec.querySelector('#' + id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        draft.companyTitle = sec.querySelector('#ops-p-title').value.trim();
+        draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
+        draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
+        draft.targetMonthlyProfit = Number(sec.querySelector('#ops-p-target-profit').value || 150000);
+        draft.targetMarginPct = Number(sec.querySelector('#ops-p-target-margin').value || 22);
+        draft.minRoasThreshold = Number(sec.querySelector('#ops-p-min-roas').value || 2.5);
+        refreshPreview();
+      });
+    });
+    sec.querySelectorAll('[data-pref-flag]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        draft[cb.dataset.prefFlag] = !!cb.checked;
+        refreshPreview();
+      });
+    });
+    sec.querySelectorAll('[data-nav-vis]').forEach((btn) => {
+      btn.onclick = () => {
+        const pg = btn.dataset.navVis;
+        const s = new Set(draft.hiddenPages || []);
+        if (s.has(pg)) s.delete(pg);
+        else s.add(pg);
+        draft.hiddenPages = Array.from(s);
+        const shown = !s.has(pg);
+        btn.classList.toggle('active', shown);
+        btn.textContent = `${shown ? '✓ ' : '✕ '}${words.pages[pg] || pg}`;
+        refreshPreview();
       };
     });
 
     const msgBox = sec.querySelector('#ops-p-msg');
     sec.querySelector('#ops-p-save').onclick = () => {
-      const next = {
-        companyTitle: sec.querySelector('#ops-p-title').value.trim(),
-        companySubtitle: sec.querySelector('#ops-p-sub').value.trim(),
-        defaultPage: sec.querySelector('#ops-p-page').value || 'overview',
-        theme: selectedTheme,
-      };
+      draft.companyTitle = sec.querySelector('#ops-p-title').value.trim();
+      draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
+      draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
+      draft.defaultPage = sec.querySelector('#ops-p-page').value || 'overview';
+      draft.targetMonthlyProfit = Math.max(0, Number(sec.querySelector('#ops-p-target-profit').value || 150000));
+      draft.targetMarginPct = Math.max(1, Number(sec.querySelector('#ops-p-target-margin').value || 22));
+      draft.minRoasThreshold = Math.max(0.5, Number(sec.querySelector('#ops-p-min-roas').value || 2.5));
+      draft.aiTone = sec.querySelector('#ops-p-ai-tone').value || 'executive';
       sec.querySelectorAll('[data-pref-flag]').forEach((cb) => {
-        next[cb.dataset.prefFlag] = !!cb.checked;
+        draft[cb.dataset.prefFlag] = !!cb.checked;
       });
-      savePrefs(next);
-      applyPrefs(next);
+      savePrefs(draft, true);
+      applyPrefs(draft);
       msgBox.innerHTML = `<div class="ops-cb-msg ok">${esc(words.prefsSaved)}</div>`;
     };
 
     sec.querySelector('#ops-p-reset').onclick = () => {
       const next = { ...DEFAULT_PREFS };
-      savePrefs(next);
+      savePrefs(next, true);
       applyPrefs(next);
       renderPersonalizeSection();
       const box = document.querySelector('#personalize #ops-p-msg');
       if (box) box.innerHTML = `<div class="ops-cb-msg ok">${esc(words.prefsReset)}</div>`;
     };
+
+    sec.querySelector('#ops-p-export').onclick = () => {
+      const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ops-workspace-preferences.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    const fileInp = sec.querySelector('#ops-p-import-file');
+    sec.querySelector('#ops-p-import').onclick = () => fileInp.click();
+    fileInp.onchange = async () => {
+      const f = fileInp.files && fileInp.files[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        const next = { ...DEFAULT_PREFS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+        savePrefs(next, true);
+        applyPrefs(next);
+        renderPersonalizeSection();
+        const box = document.querySelector('#personalize #ops-p-msg');
+        if (box) box.innerHTML = `<div class="ops-cb-msg ok">${esc(words.prefsSaved)}</div>`;
+      } catch {
+        msgBox.innerHTML = `<div class="ops-cb-msg err">JSON okunamadı.</div>`;
+      }
+    };
+
+    // Passkey / Touch ID enrollment & list inside Personalize
+    const pkListBox = sec.querySelector('#ops-pk-list');
+    const pkMsg = sec.querySelector('#ops-pk-msg');
+    async function refreshPasskeyList() {
+      if (!pkListBox) return;
+      if (typeof window.PublicKeyCredential === 'undefined') {
+        pkListBox.innerHTML = `<div class="ops-cb-muted">${esc(pc.passkeyNoSup)}</div>`;
+        return;
+      }
+      if (typeof window.opsListPasskeys !== 'function' || !getToken()) return;
+      const d = await window.opsListPasskeys().catch(() => ({ passkeys: [] }));
+      const list = Array.isArray(d.passkeys) ? d.passkeys : [];
+      if (!list.length) {
+        pkListBox.innerHTML = `<div class="ops-cb-muted" style="margin:0">${esc(pc.passkeyEmpty)}</div>`;
+        return;
+      }
+      pkListBox.innerHTML = list.map((pk) => `
+        <div class="ops-vote-row">
+          <div>
+            <h4>🔐 ${esc(pk.label || 'Touch ID / Passkey')}</h4>
+            <p>${esc((pk.updated_at || '').slice(0, 10))}</p>
+          </div>
+          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-pk="${esc(pk.key)}">${esc(pc.passkeyDelBtn)}</button>
+        </div>
+      `).join('');
+      pkListBox.querySelectorAll('[data-del-pk]').forEach((btn) => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await window.opsDeletePasskey(btn.dataset.delPk);
+            await refreshPasskeyList();
+          } catch {}
+        };
+      });
+    }
+    const pkAddBtn = sec.querySelector('#ops-pk-add');
+    if (pkAddBtn) {
+      pkAddBtn.onclick = async () => {
+        if (typeof window.opsRegisterPasskey !== 'function') return;
+        pkAddBtn.disabled = true;
+        pkMsg.innerHTML = '';
+        try {
+          const customLbl = sec.querySelector('#ops-pk-label')?.value.trim() || '';
+          await window.opsRegisterPasskey(customLbl);
+          pkMsg.innerHTML = `<div class="ops-cb-msg ok">${esc(pc.passkeyOk)}</div>`;
+          await refreshPasskeyList();
+        } catch (err) {
+          pkMsg.innerHTML = `<div class="ops-cb-msg err">${esc(err?.message || pc.passkeyNoSup)}</div>`;
+        } finally {
+          pkAddBtn.disabled = false;
+        }
+      };
+    }
+    refreshPasskeyList();
     bindHubNav(sec);
   }
 

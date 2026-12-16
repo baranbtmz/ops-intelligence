@@ -32,6 +32,11 @@
       mismatch:'Şifreler eşleşmiyor.',invalidLink:'Geçersiz veya eksik şifre sıfırlama bağlantısı.',
       genericErr:'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.',
       timeoutErr:'Sunucu yanıtı gecikti. Lütfen birkaç saniye sonra tekrar deneyin.',
+      passkeyBtn:'Parmak İzi / Touch ID ile Giriş',passkeyEnroll:'Parmak İzi / Touch ID Ekle',
+      passkeyWorking:'Parmak izi / Touch ID bekleniyor…',
+      passkeyRegOk:'Touch ID / Parmak İzi tanımlandı! Artık parmak izinizi okutunca otomatik oturum açılacak.',
+      passkeyCancelled:'Parmak izi doğrulaması iptal edildi veya cihazda kayıtlı OPS Passkey bulunamadı.',
+      passkeyNoSupport:'Bu tarayıcı Passkey / Touch ID desteklemiyor.',
       legal:'Devam ederek <a href="legal.html#terms">kullanım koşullarını</a> ve <a href="legal.html#privacy">gizlilik bildirimini</a> inceleyebilirsiniz.'
     },
     en:{
@@ -64,6 +69,11 @@
       mismatch:'Passwords do not match.',invalidLink:'Invalid or missing password reset link.',
       genericErr:'Unable to complete the request. Please check your details and try again.',
       timeoutErr:'Request timed out. Please try again in a few seconds.',
+      passkeyBtn:'Sign in with Touch ID / Passkey',passkeyEnroll:'Add Touch ID / Passkey',
+      passkeyWorking:'Waiting for Touch ID / biometrics…',
+      passkeyRegOk:'Touch ID / Passkey saved! Next time biometrics will sign you in automatically.',
+      passkeyCancelled:'Biometric sign-in cancelled or no OPS Passkey registered on this device yet.',
+      passkeyNoSupport:'Passkey / Touch ID is not supported in this browser.',
       legal:'By continuing you can review the <a href="legal.html#terms">terms of use</a> and <a href="legal.html#privacy">privacy notice</a>.'
     },
     de:{
@@ -96,6 +106,11 @@
       mismatch:'Passwörter stimmen nicht überein.',invalidLink:'Ungültiger oder fehlender Link zum Zurücksetzen.',
       genericErr:'Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Angaben.',
       timeoutErr:'Zeitüberschreitung der Anfrage. Bitte versuchen Sie es in wenigen Sekunden erneut.',
+      passkeyBtn:'Mit Touch ID / Passkey anmelden',passkeyEnroll:'Touch ID / Passkey hinzufügen',
+      passkeyWorking:'Warte auf Touch ID / Biometrie…',
+      passkeyRegOk:'Touch ID / Passkey gespeichert! Künftig melden Sie sich direkt per Fingerabdruck an.',
+      passkeyCancelled:'Biometrische Anmeldung abgebrochen oder noch kein OPS-Passkey auf diesem Gerät hinterlegt.',
+      passkeyNoSupport:'Passkey / Touch ID wird von diesem Browser nicht unterstützt.',
       legal:'Beim Fortfahren können Sie die <a href="legal.html#terms">Nutzungsbedingungen</a> und den <a href="legal.html#privacy">Datenschutzhinweis</a> lesen.'
     }
   };
@@ -131,6 +146,7 @@
   let activeTab=requestedAuth==='register'?'register':requestedAuth==='forgot'?'forgot':requestedAuth==='reset'?'reset':'login';
   let busy=false;
   let sessionCheckSeq=0;
+  let conditionalAbortCtrl=null;
   function safeSet(store,k,v){try{store.setItem(k,v);}catch{}}
   function safeRemove(store,k){try{store.removeItem(k);}catch{}}
 
@@ -257,6 +273,10 @@
     .ops-auth-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(201, 150, 58, .32); filter: brightness(.98); }
     .ops-auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
     .ops-auth-submit.is-loading::before { content: ''; width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(23, 21, 16, .25); border-top-color: #171510; animation: opsSpin .7s linear infinite; }
+    .ops-passkey-btn { width: 100%; margin-top: 10px; border: 1px solid #2b271e; border-radius: 11px; padding: 12px 14px; background: #171510; color: #f6e7c1; font-weight: 700; font-size: 13.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .ops-passkey-btn:hover { background: #26221a; transform: translateY(-1px); box-shadow: 0 8px 20px rgba(23, 21, 16, .18); }
+    .ops-passkey-btn:disabled { opacity: .65; cursor: wait; transform: none; }
+    .ops-passkey-btn svg { width: 18px; height: 18px; stroke: #e8b84b; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 18px; }
     .ops-auth-gate { transition: opacity .24s ease, transform .24s ease; }
     .ops-auth-gate.is-closing { opacity: 0; transform: scale(.992); pointer-events: none; }
     .ops-auth-checking { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 36px 12px; text-align: center; color: #5d5446; font-size: 14px; font-weight: 600; }
@@ -404,11 +424,12 @@
           <span data-auth-t="checking"></span>
         </div>
         <form class="ops-auth-form" id="ops-form-login">
-          <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+          <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email webauthn" required maxlength="254"></label>
           <label><span data-auth-t="password"></span><div class="ops-pass-wrap"><input type="password" name="password" autocomplete="current-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
           <div class="ops-auth-inline"><button type="button" class="ops-auth-link" id="ops-forgot-inline" data-auth-t="forgotLink"></button></div>
           <p class="ops-auth-msg" id="ops-msg-login" role="alert"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="loginBtn"></button>
+          <button type="button" class="ops-passkey-btn" id="ops-passkey-login-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg><span data-auth-t="passkeyBtn"></span></button>
         </form>
         <form class="ops-auth-form" id="ops-form-register">
           <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
@@ -528,6 +549,23 @@
       addBtn.textContent=w.addAccountBtn;
       addBtn.onclick=openAddAccountModal;
       acts.append(addBtn);
+
+      if(typeof window.PublicKeyCredential!=='undefined'&&!(teamAccess&&teamAccess.is_team_member)){
+        const pkPopBtn=document.createElement('button');
+        pkPopBtn.type='button';
+        pkPopBtn.className='ops-pop-btn';
+        pkPopBtn.textContent='🔐 '+w.passkeyEnroll;
+        pkPopBtn.onclick=async()=>{
+          popoverOpen=false;pop.hidden=true;
+          try{
+            await window.opsRegisterPasskey();
+            alert(lang().passkeyRegOk);
+          }catch(err){
+            if(err&&err.name!=='AbortError')alert(err?.message||lang().passkeyCancelled);
+          }
+        };
+        acts.append(pkPopBtn);
+      }
 
       if(isAdmin){
         const adm=document.createElement('a');
@@ -667,6 +705,7 @@
 
   function setTab(tab){
     activeTab=tab;
+    if(tab!=='login'&&typeof abortConditionalPasskey==='function')abortConditionalPasskey();
     const tabsWrap=document.getElementById('ops-auth-tabs');
     if(tabsWrap)tabsWrap.hidden=(tab==='reset'||tab==='forgot');
     gate.querySelectorAll('[data-auth-tab]').forEach(b=>b.classList.toggle('active',b.dataset.authTab===tab));
@@ -685,9 +724,13 @@
         setTimeout(()=>{try{firstInp.focus({preventScroll:true});}catch{}},40);
       }
     }
+    if(tab==='login'&&document.documentElement.classList.contains('ops-auth-locked')&&typeof startConditionalPasskey==='function'){
+      startConditionalPasskey();
+    }
   }
 
   function unlockDashboard(user){
+    if(typeof abortConditionalPasskey==='function')abortConditionalPasskey();
     currentUser=user||currentUser;
     const card=gate.querySelector('.ops-auth-card');
     if(card)card.classList.remove('is-checking');
@@ -734,6 +777,7 @@
     document.documentElement.classList.add('ops-auth-locked');
     gate.hidden=false;
     renderText();
+    if(activeTab==='login'&&typeof startConditionalPasskey==='function')startConditionalPasskey();
   }
 
   function signOut(clearAllToken){
@@ -876,8 +920,207 @@
   };
   document.getElementById('ops-auth-switch').onclick=()=>signOut(false);
 
+  function b64urlToBytes(b64){
+    const pad='='.repeat((4-(String(b64||'').length%4))%4);
+    const bin=atob((String(b64||'')+pad).replace(/-/g,'+').replace(/_/g,'/'));
+    const out=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64url(buf){
+    const bytes=buf instanceof Uint8Array?buf:new Uint8Array(buf);
+    let bin='';
+    for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function abortConditionalPasskey(){
+    try{if(conditionalAbortCtrl)conditionalAbortCtrl.abort();}catch{}
+    conditionalAbortCtrl=null;
+  }
+
+  async function submitPasskeyAssertion(cred,challengeToken){
+    sessionCheckSeq++;
+    const res=await apiPost('/auth/passkey/login/verify',{
+      challenge_token:challengeToken,
+      credential_id:cred.id||bytesToB64url(cred.rawId),
+      client_data_json:bytesToB64url(cred.response.clientDataJSON),
+      authenticator_data:bytesToB64url(cred.response.authenticatorData),
+      signature:bytesToB64url(cred.response.signature)
+    });
+    if(!res.token)throw Error(lang().genericErr);
+    sessionCheckSeq++;
+    token=res.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);
+    if(res.user&&res.user.email)safeSet(localStorage,'ops_passkey_email',res.user.email);
+    if(requestedAuth)history.replaceState(null,'',url.pathname);
+    unlockDashboard(res.user||{});
+  }
+
+  async function loginWithPasskey(explicitEmail){
+    if(typeof window.PublicKeyCredential==='undefined'||!navigator.credentials){
+      setMsg('ops-msg-login',lang().passkeyNoSupport,false);
+      return;
+    }
+    if(busy)return;
+    abortConditionalPasskey();
+    busy=true;
+    const pkBtn=document.getElementById('ops-passkey-login-btn');
+    if(pkBtn)pkBtn.disabled=true;
+    setMsg('ops-msg-login',lang().passkeyWorking,true);
+    try{
+      const emailHint=String(explicitEmail||document.querySelector('#ops-form-login input[name="email"]')?.value||'').trim();
+      const optRes=await apiPost('/auth/passkey/login/options',{email:emailHint||''});
+      const o=optRes.options||{};
+      const pkOpts={
+        challenge:b64urlToBytes(o.challenge),
+        rpId:o.rpId,
+        timeout:o.timeout||60000,
+        userVerification:o.userVerification||'preferred'
+      };
+      if(Array.isArray(o.allowCredentials)&&o.allowCredentials.length){
+        pkOpts.allowCredentials=o.allowCredentials.map(c=>({type:'public-key',id:b64urlToBytes(c.id)}));
+      }
+      const cred=await navigator.credentials.get({publicKey:pkOpts});
+      if(!cred)throw Error(lang().passkeyCancelled);
+      await submitPasskeyAssertion(cred,optRes.challenge_token);
+    }catch(err){
+      if(err&&err.name==='AbortError')return;
+      const msg=(err&&err.name==='NotAllowedError')?lang().passkeyCancelled:(err?.message||lang().passkeyCancelled);
+      setMsg('ops-msg-login',msg,false);
+    }finally{
+      busy=false;
+      if(pkBtn)pkBtn.disabled=false;
+    }
+  }
+
+  async function startConditionalPasskey(){
+    try{
+      if(typeof window.PublicKeyCredential==='undefined'||typeof PublicKeyCredential.isConditionalMediationAvailable!=='function'||!navigator.credentials)return;
+      const ok=await PublicKeyCredential.isConditionalMediationAvailable();
+      if(!ok||!document.documentElement.classList.contains('ops-auth-locked')||activeTab!=='login')return;
+      abortConditionalPasskey();
+      const optRes=await apiPost('/auth/passkey/login/options',{email:''});
+      const o=optRes.options||{};
+      conditionalAbortCtrl=typeof AbortController!=='undefined'?new AbortController():null;
+      const cred=await navigator.credentials.get({
+        mediation:'conditional',
+        signal:conditionalAbortCtrl?conditionalAbortCtrl.signal:undefined,
+        publicKey:{
+          challenge:b64urlToBytes(o.challenge),
+          rpId:o.rpId,
+          timeout:300000,
+          userVerification:'preferred'
+        }
+      });
+      if(cred&&!busy&&document.documentElement.classList.contains('ops-auth-locked')){
+        busy=true;
+        setMsg('ops-msg-login',lang().passkeyWorking,true);
+        try{await submitPasskeyAssertion(cred,optRes.challenge_token);}
+        finally{busy=false;}
+      }
+    }catch{}
+  }
+
+  window.opsRegisterPasskey=async function(customLabel){
+    if(typeof window.PublicKeyCredential==='undefined'||!navigator.credentials)throw Error(lang().passkeyNoSupport);
+    const activeTok=sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||token;
+    if(!activeTok)throw Error(lang().genericErr);
+    const ua=String(navigator.userAgent||'');
+    const guessDevice=/iPhone|iPad/i.test(ua)?'iPhone / Face ID':/Mac/i.test(ua)?'Mac Touch ID':/Windows/i.test(ua)?'Windows Hello':'Passkey / Parmak İzi';
+    const r1=await fetch(api+'/auth/passkey/register/options',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+activeTok},
+      body:JSON.stringify({label:customLabel||guessDevice})
+    });
+    const d1=await r1.json().catch(()=>({}));
+    if(!r1.ok||!d1.options)throw Error(d1.detail||lang().genericErr);
+    const o=d1.options;
+    const pubKey={
+      challenge:b64urlToBytes(o.challenge),
+      rp:o.rp,
+      user:{id:b64urlToBytes(o.user.id),name:o.user.name,displayName:o.user.displayName||o.user.name},
+      pubKeyCredParams:o.pubKeyCredParams||[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      timeout:o.timeout||60000,
+      attestation:o.attestation||'none',
+      authenticatorSelection:o.authenticatorSelection||{authenticatorAttachment:'platform',residentKey:'required',userVerification:'preferred'},
+      excludeCredentials:(o.excludeCredentials||[]).map(c=>({type:'public-key',id:b64urlToBytes(c.id)}))
+    };
+    const cred=await navigator.credentials.create({publicKey:pubKey});
+    if(!cred)throw Error(lang().passkeyCancelled);
+    const r2=await fetch(api+'/auth/passkey/register/verify',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+activeTok},
+      body:JSON.stringify({
+        challenge_token:d1.challenge_token,
+        credential_id:cred.id||bytesToB64url(cred.rawId),
+        client_data_json:bytesToB64url(cred.response.clientDataJSON),
+        attestation_object:bytesToB64url(cred.response.attestationObject),
+        label:customLabel||guessDevice
+      })
+    });
+    const d2=await r2.json().catch(()=>({}));
+    if(!r2.ok)throw Error(d2.detail||lang().genericErr);
+    if(currentUser&&currentUser.email)safeSet(localStorage,'ops_passkey_email',currentUser.email);
+    return d2;
+  };
+  window.opsListPasskeys=async function(){
+    const activeTok=sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||token;
+    if(!activeTok)return {passkeys:[],supported:false};
+    const r=await fetch(api+'/auth/passkey/list',{headers:{Authorization:'Bearer '+activeTok},cache:'no-store'});
+    if(!r.ok)return {passkeys:[],supported:true};
+    return await r.json();
+  };
+  window.opsDeletePasskey=async function(pkKey){
+    const activeTok=sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||token;
+    if(!activeTok)return;
+    const r=await fetch(api+'/auth/passkey/'+encodeURIComponent(pkKey),{method:'DELETE',headers:{Authorization:'Bearer '+activeTok}});
+    if(!r.ok)throw Error(lang().genericErr);
+    return await r.json();
+  };
+
+  const pkLoginBtn=document.getElementById('ops-passkey-login-btn');
+  if(pkLoginBtn&&typeof window.PublicKeyCredential!=='undefined'&&navigator.credentials){
+    pkLoginBtn.hidden=false;
+    pkLoginBtn.onclick=()=>loginWithPasskey();
+  }
+
+  // Auto-submit login automatically when Touch ID / Safari Password Manager autofills both fields without manual typing
+  const loginFormEl=document.getElementById('ops-form-login');
+  const loginEmailInp=loginFormEl?.querySelector('input[name="email"]');
+  const loginPassInp=loginFormEl?.querySelector('input[name="password"]');
+  let lastPwKeyAt=0,autofillTimer=null,lastAutofillTried='';
+  if(loginPassInp&&loginEmailInp){
+    loginPassInp.addEventListener('keydown',ev=>{
+      if(ev.key&&ev.key.length===1||ev.key==='Backspace'||ev.key==='Delete'||ev.key==='v'||ev.key==='V'){
+        lastPwKeyAt=Date.now();
+      }
+    });
+    const maybeAutoSubmitAutofill=ev=>{
+      if(busy||activeTab!=='login'||!document.documentElement.classList.contains('ops-auth-locked'))return;
+      const it=ev&&ev.inputType?String(ev.inputType):'';
+      if(it==='insertText'||it==='insertFromPaste'||it.startsWith('delete'))return;
+      if(Date.now()-lastPwKeyAt<220)return;
+      const em=loginEmailInp.value.trim(),pw=loginPassInp.value;
+      if(!em.includes('@')||pw.length<6)return;
+      const sig=em+'::'+pw.length;
+      if(lastAutofillTried===sig)return;
+      clearTimeout(autofillTimer);
+      autofillTimer=setTimeout(()=>{
+        if(busy||activeTab!=='login'||!document.documentElement.classList.contains('ops-auth-locked'))return;
+        const em2=loginEmailInp.value.trim(),pw2=loginPassInp.value;
+        if(em2.includes('@')&&pw2.length>=6&&Date.now()-lastPwKeyAt>220){
+          lastAutofillTried=em2+'::'+pw2.length;
+          if(typeof loginFormEl.requestSubmit==='function')loginFormEl.requestSubmit();
+          else loginFormEl.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
+        }
+      },140);
+    };
+    loginPassInp.addEventListener('input',maybeAutoSubmitAutofill);
+    loginEmailInp.addEventListener('input',maybeAutoSubmitAutofill);
+  }
+
   document.getElementById('ops-form-login').onsubmit=async e=>{
     e.preventDefault();if(busy)return;
+    abortConditionalPasskey();
     sessionCheckSeq++;
     const f=e.target,email=f.email.value.trim(),password=f.password.value;
     setMsg('ops-msg-login','');busy=true;
