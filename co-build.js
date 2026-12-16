@@ -1815,17 +1815,20 @@
     renderCobuildSection();
     applyPrefs(loadPrefs());
     maybeApplyDefaultLanding(false);
-    refreshAllCobuildData();
-    refreshBenchmark();
+    if (!document.documentElement.classList.contains('ops-auth-locked')) {
+      refreshAllCobuildData();
+      refreshBenchmark();
+    }
   }
 
-  document.addEventListener('ops-auth-changed', () => {
+  document.addEventListener('ops-auth-changed', (e) => {
+    if (!e || !e.detail || !e.detail.token) return;
     setTimeout(() => {
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
       refreshAllCobuildData();
       refreshBenchmark();
-    }, 60);
+    }, 340);
   });
 
   document.addEventListener('ops-language-change', () => {

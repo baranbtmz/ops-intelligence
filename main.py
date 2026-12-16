@@ -1344,7 +1344,11 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
     return "free"
 
 
-def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None) -> Optional[dict]:
+_SHOPIFY_BILLING_SYNC_CACHE: Dict[str, float] = {}
+SHOPIFY_BILLING_SYNC_TTL_SECONDS = 45.0
+
+
+def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None, force: bool = False) -> Optional[dict]:
     """Refresh active Shopify subscription state from Admin GraphQL when connected."""
     db = get_supabase()
     row = user_row
@@ -1357,21 +1361,33 @@ def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None) -> Op
     shopify_stores = connected_shopify_stores(stores)
     if not shopify_stores:
         return row
+    cache_key = (email or "").lower().strip()
+    now = time.time()
+    if not force and cache_key:
+        with SHOPIFY_TOKEN_LOCK:
+            last_sync = _SHOPIFY_BILLING_SYNC_CACHE.get(cache_key, 0.0)
+            if now - last_sync < SHOPIFY_BILLING_SYNC_TTL_SECONDS:
+                return row
     synced_any = False
-    for store in shopify_stores:
-        tok = store.get("access_token") or ""
-        if not tok:
-            continue
-        try:
-            refreshed = refresh_shopify_store(email, store)
-            tok = (refreshed or {}).get("access_token") or tok
-        except Exception:
-            pass
-        try:
-            sync_shopify_active_subscription(email, store["domain"], tok)
-            synced_any = True
-        except Exception as exc:
-            logger.warning("Shopify subscription sync skipped for %s: %s", store.get("domain"), type(exc).__name__)
+    try:
+        for store in shopify_stores:
+            tok = store.get("access_token") or ""
+            if not tok:
+                continue
+            try:
+                refreshed = refresh_shopify_store(email, store)
+                tok = (refreshed or {}).get("access_token") or tok
+            except Exception:
+                pass
+            try:
+                sync_shopify_active_subscription(email, store["domain"], tok)
+                synced_any = True
+            except Exception as exc:
+                logger.warning("Shopify subscription sync skipped for %s: %s", store.get("domain"), type(exc).__name__)
+    finally:
+        if cache_key:
+            with SHOPIFY_TOKEN_LOCK:
+                _SHOPIFY_BILLING_SYNC_CACHE[cache_key] = time.time()
     if synced_any:
         try:
             fresh = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
@@ -1864,7 +1880,7 @@ async def send_subscription_welcome_email(to_email: str, name: str, plan_key: st
 # ─────────────────────────────────────────────
 
 @app.post("/auth/register")
-async def register(req: RegisterRequest):
+def register(req: RegisterRequest):
     db = get_supabase()
     email = req.email.lower().strip()
 
@@ -1995,7 +2011,7 @@ async def forgot_password(req: ForgotPasswordRequest):
 
 
 @app.post("/auth/reset-password")
-async def reset_password(req: ResetPasswordRequest):
+def reset_password(req: ResetPasswordRequest):
     if len(req.new_password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
     if len(req.new_password.encode("utf-8")) > 72:
@@ -2018,7 +2034,7 @@ async def reset_password(req: ResetPasswordRequest):
 
 
 @app.get("/auth/me")
-async def me(payload: dict = Depends(verify_read_or_owner_token)):
+def me(payload: dict = Depends(verify_read_or_owner_token)):
     db = get_supabase()
     try:
         result = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq(
@@ -2034,7 +2050,7 @@ async def me(payload: dict = Depends(verify_read_or_owner_token)):
 
     is_team = payload.get("purpose") == "team_access"
     user = result.data[0]
-    user = await run_in_threadpool(sync_user_shopify_billing, payload["sub"], user) or user
+    user = sync_user_shopify_billing(payload["sub"], user) or user
     billing_state = _billing_state_fast(payload["sub"], user)
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
     user["stores"] = [
@@ -2069,12 +2085,12 @@ async def me(payload: dict = Depends(verify_read_or_owner_token)):
 # ─────────────────────────────────────────────
 
 @app.get("/screencast", response_class=HTMLResponse)
-async def app_review_screencast():
+def app_review_screencast():
     return FileResponse(os.path.join(os.path.dirname(__file__), "screencast.html"))
 
 
 @app.get("/shopify/install")
-async def shopify_install(shop: str):
+def shopify_install(shop: str):
     if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
         raise HTTPException(status_code=500, detail="Shopify OAuth environment variables are missing.")
 
@@ -2752,10 +2768,10 @@ async def shopify_app_home(request: Request):
 
 
 @app.get("/shopify/app/launch")
-async def shopify_app_launch(shop: str, app_token: str, section: str = ""):
+def shopify_app_launch(shop: str, app_token: str, section: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
-    await run_in_threadpool(sync_user_shopify_billing, payload["sub"], None)
+    sync_user_shopify_billing(payload["sub"], None, force=True)
     db = get_supabase()
     user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
     plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
@@ -2773,7 +2789,7 @@ async def shopify_app_launch(shop: str, app_token: str, section: str = ""):
 
 
 @app.post("/shopify/app/session")
-async def shopify_embedded_session(
+def shopify_embedded_session(
     req: ShopifyConnectStartRequest,
     shopify_session: dict = Depends(verify_shopify_session_token),
 ):
@@ -3028,7 +3044,7 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
 
 
 @app.post("/shopify/connect/start")
-async def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depends(verify_token)):
+def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depends(verify_token)):
     if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
         raise HTTPException(
             status_code=500,
@@ -3058,7 +3074,7 @@ async def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict =
 
 
 @app.get("/shopify/callback")
-async def shopify_callback(request: Request):
+def shopify_callback(request: Request):
     params = dict(request.query_params)
     shop = normalize_shop_domain(params.get("shop", ""))
     state = params.get("state", "")
@@ -3141,11 +3157,11 @@ async def shopify_callback(request: Request):
 
 
 @app.get("/shopify/status")
-async def shopify_status(payload: dict = Depends(verify_token)):
+def shopify_status(payload: dict = Depends(verify_token)):
     db = get_supabase()
     result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     user_row = result.data[0] if result.data else {}
-    user_row = await run_in_threadpool(sync_user_shopify_billing, payload["sub"], user_row) or user_row
+    user_row = sync_user_shopify_billing(payload["sub"], user_row) or user_row
     stores = user_row.get("stores", []) if user_row else []
     if not isinstance(stores, list):
         stores = []
@@ -3445,7 +3461,7 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
 
 
 @app.post("/report/pdf")
-async def create_pdf_report(req: PDFReportRequest, payload: dict = Depends(verify_token)):
+def create_pdf_report(req: PDFReportRequest, payload: dict = Depends(verify_token)):
     result = make_json_safe(req.result or {})
     shop_name = (req.shop_name or result.get("shop_name") or "OPS Store").strip()
     meta_result = req.meta if req.meta is not None else result.get("meta")
@@ -3841,13 +3857,13 @@ def has_active_stripe_subscription(stripe_module, email: str) -> bool:
 
 
 @app.get("/billing/status")
-async def billing_status(payload: dict = Depends(verify_token)):
+def billing_status(payload: dict = Depends(verify_token)):
     state = get_user_billing_state(payload["sub"])
     return {"success": True, **state}
 
 
 @app.post("/payments/create-checkout")
-async def create_checkout(req: CheckoutRequest, payload: dict = Depends(verify_token)):
+def create_checkout(req: CheckoutRequest, payload: dict = Depends(verify_token)):
     billing = get_user_billing_state(payload["sub"])
     if billing.get("has_shopify_store"):
         raise HTTPException(
@@ -4125,7 +4141,7 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
 
 
 @app.post("/payments/portal")
-async def create_billing_portal(payload: dict = Depends(verify_token)):
+def create_billing_portal(payload: dict = Depends(verify_token)):
     email = payload["sub"]
     billing = get_user_billing_state(email)
     if billing.get("shopify_billing_active") or billing.get("is_locked_to_shopify"):
@@ -4302,7 +4318,7 @@ async def cancel_subscription(payload: dict = Depends(verify_token)):
     return await cancel_subscription_for_user(payload)
 
 @app.put("/user/plan")
-async def update_plan(plan: str, payload: dict = Depends(verify_token)):
+def update_plan(plan: str, payload: dict = Depends(verify_token)):
     if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Invalid plan.")
     if plan != "free":
@@ -5027,7 +5043,7 @@ async def admin_decide_refund(req: AdminRefundDecisionRequest, admin_payload: di
 
 
 @app.get("/referrals/me")
-async def get_my_referrals(payload: dict = Depends(verify_token)):
+def get_my_referrals(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     code = referral_code_for_email(email)
@@ -5070,7 +5086,7 @@ class ClaimReferralRequest(BaseModel):
 
 
 @app.post("/referrals/claim")
-async def claim_referral_code(req: ClaimReferralRequest, payload: dict = Depends(verify_token)):
+def claim_referral_code(req: ClaimReferralRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     incoming = (req.code or "").strip().upper()
     if not incoming:
@@ -5120,7 +5136,7 @@ TASK_REWARDS = {
 
 
 @app.get("/feedback/summary")
-async def feedback_summary(payload: dict = Depends(verify_token)):
+def feedback_summary(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     completed_tasks: List[str] = []
@@ -5233,7 +5249,7 @@ class AdminFeedbackAwardRequest(BaseModel):
 
 
 @app.post("/admin/customers/manage")
-async def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: dict = Depends(require_admin)):
+def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: dict = Depends(require_admin)):
     target_email = (req.email or "").lower().strip()
     if not target_email:
         raise HTTPException(status_code=400, detail="Customer email is required.")
@@ -5325,7 +5341,7 @@ async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = 
 
 
 @app.post("/admin/feedback/award")
-async def admin_award_feedback(req: AdminFeedbackAwardRequest, admin_payload: dict = Depends(require_admin)):
+def admin_award_feedback(req: AdminFeedbackAwardRequest, admin_payload: dict = Depends(require_admin)):
     target_email = (req.email or "").lower().strip()
     amt = max(1, min(100, int(req.bonus_amount or 5)))
     if not target_email:
@@ -5403,7 +5419,7 @@ class PeerReviewRequest(BaseModel):
 
 
 @app.get("/cobuild/peer-queue")
-async def get_peer_review_queue(payload: dict = Depends(verify_token)):
+def get_peer_review_queue(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     items: List[Dict[str, Any]] = []
@@ -5435,7 +5451,7 @@ async def get_peer_review_queue(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/peer-review")
-async def submit_peer_review(req: PeerReviewRequest, payload: dict = Depends(verify_token)):
+def submit_peer_review(req: PeerReviewRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     decision = (req.decision or "").strip().lower()
     if decision not in ("helpful", "needs_work"):
@@ -5498,7 +5514,7 @@ class CommunityTemplateRequest(BaseModel):
 
 
 @app.get("/cobuild/templates")
-async def list_community_templates(payload: dict = Depends(verify_token)):
+def list_community_templates(payload: dict = Depends(verify_token)):
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
     try:
@@ -5521,7 +5537,7 @@ async def list_community_templates(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/templates")
-async def publish_community_template(req: CommunityTemplateRequest, payload: dict = Depends(verify_token)):
+def publish_community_template(req: CommunityTemplateRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     kind = (req.kind or "layout").strip().lower()
     if kind not in ("layout", "prompt", "rule"):
@@ -5554,7 +5570,7 @@ async def publish_community_template(req: CommunityTemplateRequest, payload: dic
 
 
 @app.post("/cobuild/templates/{template_id}/clone")
-async def clone_community_template(template_id: int, payload: dict = Depends(verify_token)):
+def clone_community_template(template_id: int, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     res = db.table("community_templates").select("*").eq("id", template_id).limit(1).execute()
@@ -5587,7 +5603,7 @@ class WorkspaceMemoryRequest(BaseModel):
 
 
 @app.get("/cobuild/ai-memory")
-async def get_ai_memory(payload: dict = Depends(verify_token)):
+def get_ai_memory(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -5598,7 +5614,7 @@ async def get_ai_memory(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/ai-memory")
-async def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(verify_token)):
+def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     correction = (req.user_correction or "").strip()[:500]
     if len(correction) < 4:
@@ -5620,7 +5636,7 @@ async def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(ve
 
 
 @app.delete("/cobuild/ai-memory/{memory_id}")
-async def delete_ai_memory(memory_id: int, payload: dict = Depends(verify_token)):
+def delete_ai_memory(memory_id: int, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     db.table("workspace_ai_memory").delete().eq("id", memory_id).eq("user_email", email).execute()
@@ -5656,7 +5672,7 @@ def _compare_metric(val: float, op: str, threshold: float) -> bool:
 
 
 @app.get("/cobuild/automations")
-async def list_automations(payload: dict = Depends(verify_token)):
+def list_automations(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -5667,7 +5683,7 @@ async def list_automations(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/automations")
-async def create_automation_rule(req: AutomationRuleRequest, payload: dict = Depends(verify_token)):
+def create_automation_rule(req: AutomationRuleRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     metric = (req.metric or "").strip().lower()
     op = (req.operator or "").strip()
@@ -5697,7 +5713,7 @@ async def create_automation_rule(req: AutomationRuleRequest, payload: dict = Dep
 
 
 @app.post("/cobuild/automations/{rule_id}/toggle")
-async def toggle_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
+def toggle_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     res = db.table("automation_rules").select("id,is_active").eq("id", rule_id).eq("user_email", email).limit(1).execute()
@@ -5709,7 +5725,7 @@ async def toggle_automation_rule(rule_id: int, payload: dict = Depends(verify_to
 
 
 @app.delete("/cobuild/automations/{rule_id}")
-async def delete_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
+def delete_automation_rule(rule_id: int, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     db.table("automation_rules").delete().eq("id", rule_id).eq("user_email", email).execute()
@@ -5763,7 +5779,7 @@ class QAAnswerRequest(BaseModel):
 
 
 @app.get("/cobuild/qa")
-async def list_community_qa(payload: dict = Depends(verify_token)):
+def list_community_qa(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     questions: List[Dict[str, Any]] = []
@@ -5801,7 +5817,7 @@ async def list_community_qa(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/qa/questions")
-async def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verify_token)):
+def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     title = (req.title or "").strip()[:160]
     body = (req.body or "").strip()[:1500]
@@ -5828,7 +5844,7 @@ async def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verif
 
 
 @app.post("/cobuild/qa/questions/{question_id}/answers")
-async def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depends(verify_token)):
+def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     body = (req.body or "").strip()[:1500]
     if len(body) < 10:
@@ -5856,7 +5872,7 @@ async def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict =
 
 
 @app.post("/cobuild/qa/answers/{answer_id}/accept")
-async def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
+def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     a_res = db.table("community_answers").select("*").eq("id", answer_id).limit(1).execute()
@@ -6157,14 +6173,14 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
 
 
 @app.get("/cobuild/benchmark")
-async def get_store_benchmark(industry: Optional[str] = None, revenue_band: Optional[str] = None, payload: dict = Depends(verify_token)):
+def get_store_benchmark(industry: Optional[str] = None, revenue_band: Optional[str] = None, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     return _build_benchmark_response(db, email, industry=industry, revenue_band=revenue_band)
 
 
 @app.post("/cobuild/benchmark/consent")
-async def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends(verify_token)):
+def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends(verify_token)):
     if not req.consent_accepted:
         raise HTTPException(status_code=400, detail="Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.")
     email = payload["sub"].lower().strip()
@@ -6240,7 +6256,7 @@ async def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = D
 
 
 @app.post("/cobuild/benchmark/withdraw")
-async def withdraw_store_benchmark(payload: dict = Depends(verify_token)):
+def withdraw_store_benchmark(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     db.table("store_benchmarks").delete().eq("user_email", email).execute()
@@ -6251,7 +6267,7 @@ async def withdraw_store_benchmark(payload: dict = Depends(verify_token)):
 
 
 @app.post("/cobuild/report")
-async def report_community_item(req: CommunityReportRequest, payload: dict = Depends(verify_token)):
+def report_community_item(req: CommunityReportRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     target_type = (req.target_type or "").strip().lower()
     if target_type not in ("question", "answer", "template"):
@@ -6344,7 +6360,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 @app.get("/ads/overview")
-async def get_ads_overview(payload: dict = Depends(verify_module_access("ads", write=False))):
+def get_ads_overview(payload: dict = Depends(verify_module_access("ads", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
@@ -6357,7 +6373,7 @@ async def get_ads_overview(payload: dict = Depends(verify_module_access("ads", w
 
 
 @app.post("/ads/entry")
-async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_module_access("ads", write=True))):
+def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_module_access("ads", write=True))):
     email = payload["sub"].lower().strip()
     channel = (req.channel or "other").strip().lower()
     if channel not in ("meta", "google", "tiktok", "organic", "influencer", "other"):
@@ -6398,7 +6414,7 @@ async def add_ad_entry(req: AdEntryRequest, payload: dict = Depends(verify_modul
 
 
 @app.delete("/ads/entry/{entry_id}")
-async def delete_ad_entry(entry_id: int, payload: dict = Depends(verify_module_access("ads", write=True))):
+def delete_ad_entry(entry_id: int, payload: dict = Depends(verify_module_access("ads", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     db.table("ad_campaigns_expenses").delete().eq("id", entry_id).eq("user_email", email).execute()
@@ -6598,7 +6614,7 @@ class MetaSyncRequest(BaseModel):
 
 
 @app.get("/ads/meta/oauth-status")
-async def meta_oauth_status(payload: dict = Depends(verify_token)):
+def meta_oauth_status(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     app_id, app_secret, _ = _meta_oauth_config()
     configured = bool(app_id and app_secret)
@@ -6620,7 +6636,7 @@ async def meta_oauth_status(payload: dict = Depends(verify_token)):
 
 
 @app.get("/ads/meta/login")
-async def meta_oauth_login(payload: dict = Depends(verify_token)):
+def meta_oauth_login(payload: dict = Depends(verify_token)):
     app_id, app_secret, redirect_uri = _meta_oauth_config()
     if not app_id or not app_secret:
         raise HTTPException(
@@ -6761,7 +6777,7 @@ async def sync_connected_meta_ads(req: MetaSyncRequest, payload: dict = Depends(
 
 
 @app.post("/ads/meta/disconnect")
-async def disconnect_meta_ads(payload: dict = Depends(verify_token)):
+def disconnect_meta_ads(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -6922,7 +6938,7 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @app.get("/tax/overview")
-async def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
+def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     profile: Dict[str, Any] = {}
@@ -6936,7 +6952,7 @@ async def get_tax_overview(payload: dict = Depends(verify_module_access("tax", w
 
 
 @app.post("/tax/profile")
-async def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_module_access("tax", write=True))):
+def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     existing_rows = []
@@ -7252,7 +7268,7 @@ def _serialize_team_row(row: dict) -> Dict[str, Any]:
 
 
 @app.get("/team/members")
-async def list_team_members(payload: dict = Depends(verify_token)):
+def list_team_members(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     u_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
@@ -7341,7 +7357,7 @@ async def invite_team_member(req: TeamInviteRequest, payload: dict = Depends(ver
 
 
 @app.delete("/team/members")
-async def revoke_team_member(member_email: str, payload: dict = Depends(verify_token)):
+def revoke_team_member(member_email: str, payload: dict = Depends(verify_token)):
     owner_email = payload["sub"].lower().strip()
     mem = (member_email or "").lower().strip()
     if not mem:
@@ -7505,7 +7521,7 @@ def _tiktok_ads_oauth_cfg() -> tuple[str, str, str]:
 
 
 @app.get("/ads/channels/status")
-async def get_all_ad_channels_status(payload: dict = Depends(verify_token)):
+def get_all_ad_channels_status(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     meta_id, meta_sec, _ = _meta_oauth_config()
@@ -7612,7 +7628,7 @@ def _replace_channel_live_rows(db, email: str, channel: str, source_tag: str, ro
 
 
 @app.get("/ads/google/login")
-async def google_ads_oauth_login(payload: dict = Depends(verify_token)):
+def google_ads_oauth_login(payload: dict = Depends(verify_token)):
     cid, csec, dev_tok, redir = _google_ads_oauth_cfg()
     if not cid or not csec or not dev_tok:
         raise HTTPException(
@@ -7693,7 +7709,7 @@ async def connect_google_ads(req: GoogleAdsConnectRequest, payload: dict = Depen
 
 
 @app.post("/ads/google/disconnect")
-async def disconnect_google_ads(payload: dict = Depends(verify_token)):
+def disconnect_google_ads(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -7704,7 +7720,7 @@ async def disconnect_google_ads(payload: dict = Depends(verify_token)):
 
 
 @app.get("/ads/tiktok/login")
-async def tiktok_ads_oauth_login(payload: dict = Depends(verify_token)):
+def tiktok_ads_oauth_login(payload: dict = Depends(verify_token)):
     aid, asec, redir = _tiktok_ads_oauth_cfg()
     if not aid or not asec:
         raise HTTPException(
@@ -7770,7 +7786,7 @@ async def connect_tiktok_ads(req: TikTokAdsConnectRequest, payload: dict = Depen
 
 
 @app.post("/ads/tiktok/disconnect")
-async def disconnect_tiktok_ads(payload: dict = Depends(verify_token)):
+def disconnect_tiktok_ads(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -7781,7 +7797,7 @@ async def disconnect_tiktok_ads(payload: dict = Depends(verify_token)):
 
 
 @app.get("/digest/settings")
-async def get_daily_digest_settings(payload: dict = Depends(verify_token)):
+def get_daily_digest_settings(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     row = None
@@ -7812,7 +7828,7 @@ async def get_daily_digest_settings(payload: dict = Depends(verify_token)):
 
 
 @app.post("/digest/settings")
-async def save_daily_digest_settings(req: DailyDigestSettingsRequest, payload: dict = Depends(verify_token)):
+def save_daily_digest_settings(req: DailyDigestSettingsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     recip = (req.recipient_email or email).strip().lower()
     if "@" not in recip:
@@ -8104,7 +8120,7 @@ def _get_channel_quota(db, email: str, user_row: Optional[dict] = None) -> Dict[
 
 
 @app.get("/marketplaces/status")
-async def get_marketplaces_status(payload: dict = Depends(verify_module_access("connections", write=False))):
+def get_marketplaces_status(payload: dict = Depends(verify_module_access("connections", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     try:
@@ -8315,7 +8331,7 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
 
 
 @app.delete("/marketplaces/{connection_id}")
-async def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(verify_token)):
+def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     rows = db.table("marketplace_connections").select("id,channel,store_identifier").eq("id", connection_id).eq("user_email", email).limit(1).execute().data or []
@@ -8332,9 +8348,9 @@ async def disconnect_marketplace_store(connection_id: str, payload: dict = Depen
 # ─────────────────────────────────────────────
 
 @app.get("/")
-async def root():
+def root():
     return {"status": "ok", "service": "OPS Intelligence API", "version": "1.0.0"}
 
 @app.get("/health")
-async def health():
+def health():
     return {"status": "healthy", "timestamp": datetime.now().isoformat()}

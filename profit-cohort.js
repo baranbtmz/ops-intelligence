@@ -1265,13 +1265,13 @@
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();
-    if (getToken()) refreshProfit(false);
+    if (getToken() && !document.documentElement.classList.contains('ops-auth-locked')) refreshProfit(false);
   }
 
-  document.addEventListener('ops-auth-changed', () => {
+  document.addEventListener('ops-auth-changed', (e) => {
     st.profit = null;
     st.shopFilter = '';
-    if (getToken()) refreshProfit(false);
+    if (e && e.detail && e.detail.token && getToken()) setTimeout(() => refreshProfit(false), 120);
     else renderProfit();
   });
   document.addEventListener('ops-stores-changed', () => {

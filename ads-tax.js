@@ -1234,8 +1234,10 @@
     ensureNavAndSections();
     renderAds();
     renderTax();
-    refreshAds();
-    refreshTax();
+    if (!document.documentElement.classList.contains('ops-auth-locked')) {
+      refreshAds();
+      refreshTax();
+    }
     checkMetaCallbackHash();
   }
 
@@ -1249,7 +1251,10 @@
       if (cr) cr.textContent = (active.querySelector('span')?.textContent || '').trim();
     }
   });
-  document.addEventListener('ops-auth-changed', () => setTimeout(() => { refreshAds(); refreshTax(); }, 80));
+  document.addEventListener('ops-auth-changed', (e) => {
+    if (!e || !e.detail || !e.detail.token) return;
+    setTimeout(() => { refreshAds(); refreshTax(); }, 220);
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

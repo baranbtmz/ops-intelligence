@@ -31,6 +31,7 @@
       badEmail:'Lütfen geçerli bir e-posta adresi girin.',shortPass:'Şifre en az 6 karakter olmalıdır.',
       mismatch:'Şifreler eşleşmiyor.',invalidLink:'Geçersiz veya eksik şifre sıfırlama bağlantısı.',
       genericErr:'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.',
+      timeoutErr:'Sunucu yanıtı gecikti. Lütfen birkaç saniye sonra tekrar deneyin.',
       legal:'Devam ederek <a href="legal.html#terms">kullanım koşullarını</a> ve <a href="legal.html#privacy">gizlilik bildirimini</a> inceleyebilirsiniz.'
     },
     en:{
@@ -62,6 +63,7 @@
       badEmail:'Please enter a valid email address.',shortPass:'Password must be at least 6 characters.',
       mismatch:'Passwords do not match.',invalidLink:'Invalid or missing password reset link.',
       genericErr:'Unable to complete the request. Please check your details and try again.',
+      timeoutErr:'Request timed out. Please try again in a few seconds.',
       legal:'By continuing you can review the <a href="legal.html#terms">terms of use</a> and <a href="legal.html#privacy">privacy notice</a>.'
     },
     de:{
@@ -93,6 +95,7 @@
       badEmail:'Bitte geben Sie eine gültige E-Mail-Adresse ein.',shortPass:'Das Passwort muss mindestens 6 Zeichen lang sein.',
       mismatch:'Passwörter stimmen nicht überein.',invalidLink:'Ungültiger oder fehlender Link zum Zurücksetzen.',
       genericErr:'Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Angaben.',
+      timeoutErr:'Zeitüberschreitung der Anfrage. Bitte versuchen Sie es in wenigen Sekunden erneut.',
       legal:'Beim Fortfahren können Sie die <a href="legal.html#terms">Nutzungsbedingungen</a> und den <a href="legal.html#privacy">Datenschutzhinweis</a> lesen.'
     }
   };
@@ -742,11 +745,22 @@
   }
 
   async function apiPost(path,body){
-    const res=await fetch(api+path,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(body)
-    });
+    const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    const timer=ctrl?setTimeout(()=>ctrl.abort(),15000):null;
+    let res;
+    try{
+      res=await fetch(api+path,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body),
+        signal:ctrl?ctrl.signal:undefined
+      });
+    }catch(err){
+      if(err&&err.name==='AbortError')throw Error(lang().timeoutErr||lang().genericErr);
+      throw err;
+    }finally{
+      if(timer)clearTimeout(timer);
+    }
     const data=await res.json().catch(()=>({}));
     if(!res.ok){
       const detail=typeof data.detail==='string'?data.detail:'';
@@ -795,6 +809,7 @@
       currentUser={email:cached.email,name:cached.name,plan:cached.plan||'free',is_admin:Boolean(cached.is_admin)};
       document.getElementById('ops-auth-session').hidden=false;
       lockDashboard();
+      return;
     }
     try{
       const res=await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});

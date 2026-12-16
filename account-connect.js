@@ -1036,5 +1036,5 @@
 
   text();
   if(callbackError)setStatus(w().failedReturn,true);
-  else if(token)refresh();
+  else if(token&&!document.documentElement.classList.contains('ops-auth-locked'))refresh();
 })();
