@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="OPS Intelligence ücretsiz e-ticaret Net Kâr, Başabaş ROAS (Break-Even ROAS) ve Vergi Yükü hesaplayıcıları.">
-  <title>Ücretsiz E-Ticaret Hesaplayıcılar · OPS Intelligence</title>
+  <meta name="description" content="OPS Intelligence ücretsiz e-ticaret Net Kâr, Başabaş ROAS, Trendyol Komisyon, Etsy Kesinti, Amazon FBA ve Vergi Yükü hesaplayıcıları.">
+  <title>Ücretsiz E-Ticaret &amp; Pazaryeri Hesaplayıcıları · OPS Intelligence</title>
   <link rel="icon" type="image/png" href="/ops-logo.png">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#171510">
@@ -20,18 +20,23 @@
     .logo{display:flex;flex-direction:column;align-items:flex-start}
     .ops-logo-mark{display:block;width:112px;height:40px;background:transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat}
     .logo small{margin-top:-3px;align-self:center;letter-spacing:2px;font-size:8px;font-weight:700}
-    .navlinks{display:flex;gap:28px;color:#6f685d;font-size:14px}
+    .navlinks{display:flex;gap:26px;color:#6f685d;font-size:14px}
     .navlinks a.active{color:#171510;font-weight:700}
     .navright{display:flex;gap:12px;align-items:center}
     .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:99px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer;transition:transform .2s}
     .btn:hover{transform:translateY(-2px)}
     .btn.black{background:#11100d;color:#fff}
     .btn.gold{background:#e8b84b;color:#171510}
-    .wrap{max-width:1200px;margin:0 auto;padding:48px 24px 72px}
+    .wrap{max-width:1240px;margin:0 auto;padding:48px 24px 72px}
     .eyebrow{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:#9a702a;font-weight:700}
-    h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(38px,5vw,60px);line-height:1.05;margin:12px 0 14px;letter-spacing:-.02em}
+    h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(38px,5vw,60px);line-height:1.04;margin:12px 0 14px;letter-spacing:-.025em}
     h1 em{color:#c9963a;font-style:italic}
-    .sub{color:#6f685d;font-size:16px;line-height:1.65;max-width:680px;margin:0 0 32px}
+    .sub{color:#6f685d;font-size:16px;line-height:1.65;max-width:740px;margin:0 0 24px}
+    .calc-tabs{display:flex;gap:8px;flex-wrap:wrap;background:#f2ede2;padding:6px;border-radius:14px;border:1px solid #e4ddd0;margin-bottom:24px}
+    .calc-tab{border:0;background:transparent;color:#5c5346;font:inherit;font-size:13px;font-weight:700;padding:10px 15px;border-radius:10px;cursor:pointer;transition:all .15s}
+    .calc-tab.active{background:#171510;color:#e8b84b;box-shadow:0 4px 12px rgba(23,21,16,.14)}
+    .calc-pane{display:none}
+    .calc-pane.active{display:block}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
     .card{background:#fff;border:1px solid #e4ddd2;border-radius:18px;padding:26px;box-shadow:0 12px 30px rgba(34,27,16,.04)}
     .card h2{margin:0 0 6px;font-size:20px}
@@ -56,6 +61,7 @@
   <header class="nav">
     <a href="index.html" class="logo" aria-label="OPS Intelligence"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><small>INTELLIGENCE</small></a>
     <nav class="navlinks">
+      <a href="index.html#pazaryerleri" data-t="navPlatforms">Platformlar</a>
       <a href="index.html#ozellikler" data-t="navFeatures">Özellikler</a>
       <a href="index.html#nasil" data-t="navHow">Nasıl çalışır?</a>
       <a href="calculators.html" class="active" data-t="navCalc">Ücretsiz Hesaplayıcılar</a>
@@ -69,57 +75,133 @@
   </header>
 
   <main class="wrap">
-    <div class="eyebrow" data-t="eyebrow">Ücretsiz E-Ticaret Araçları</div>
-    <h1 data-t="heroTitle">Gerçek kârınızı ve <em>başabaş ROAS</em>'ınızı saniyeler içinde hesaplayın.</h1>
-    <p class="sub" data-t="heroSub">Reklam açmadan veya fiyat belirlemeden önce ürün maliyeti (COGS), kargo, ödeme komisyonu, iade ve vergi yükünü düşerek gerçek başabaş noktanızı görün.</p>
+    <div class="eyebrow" data-t="eyebrow">Ücretsiz E-Ticaret &amp; Pazaryeri Araçları</div>
+    <h1 data-t="heroTitle">Gerçek kârınızı, pazaryeri komisyonunu ve <em>başabaş ROAS</em>'ı hesaplayın.</h1>
+    <p class="sub" data-t="heroSub">Shopify, Trendyol, Hepsiburada, Etsy ve Amazon satışlarınızda ürün maliyeti (COGS), pazaryeri kesintileri, kargo, iade ve vergi yükünü düşerek gerçek net kârınızı görün.</p>
 
-    <div class="grid2">
-      <!-- Calculator 1: Net Profit & Break-Even ROAS -->
+    <div class="calc-tabs" role="tablist">
+      <button type="button" class="calc-tab active" data-pane="core" data-t="tabCore">Başabaş ROAS &amp; Vergi Kasası</button>
+      <button type="button" class="calc-tab" data-pane="tr" data-t="tabTr">Trendyol &amp; Hepsiburada Kârı</button>
+      <button type="button" class="calc-tab" data-pane="etsy" data-t="tabEtsy">Etsy Kesinti &amp; Marj</button>
+      <button type="button" class="calc-tab" data-pane="amazon" data-t="tabAmazon">Amazon FBA / FBM Marjı</button>
+    </div>
+
+    <!-- PANE 1: Core ROAS & Tax -->
+    <div class="calc-pane active" id="pane-core">
+      <div class="grid2">
+        <section class="card">
+          <h2 data-t="c1Title">Net Kâr &amp; Başabaş (Break-Even) ROAS Hesaplayıcı</h2>
+          <p class="muted" data-t="c1Sub">Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.</p>
+          <div class="fgrid">
+            <div class="field"><label data-t="priceLbl">Ürün Satış Fiyatı</label><input id="c1-price" type="number" min="1" step="0.5" value="850"></div>
+            <div class="field"><label data-t="curLbl">Para Birimi</label><select id="c1-cur"><option value="₺">₺ TRY</option><option value="$">$ USD</option><option value="€">€ EUR</option></select></div>
+            <div class="field"><label data-t="cogsLbl">Ürün Maliyeti (COGS)</label><input id="c1-cogs" type="number" min="0" step="0.5" value="260"></div>
+            <div class="field"><label data-t="shipLbl">Ortalama Kargo</label><input id="c1-ship" type="number" min="0" step="0.5" value="75"></div>
+            <div class="field"><label data-t="gwLbl">Ödeme Komisyonu (%)</label><input id="c1-gw" type="number" min="0" max="25" step="0.1" value="2.9"></div>
+            <div class="field"><label data-t="refLbl">Tahmini İade Oranı (%)</label><input id="c1-ref" type="number" min="0" max="60" step="0.5" value="6"></div>
+            <div class="field"><label data-t="vatLbl">KDV / Satış Vergisi (%)</label><input id="c1-vat" type="number" min="0" max="40" step="1" value="20"></div>
+            <div class="field"><label data-t="adCpaLbl">Hedef Sipariş Başı Reklam (CPA)</label><input id="c1-cpa" type="number" min="0" step="1" value="180"></div>
+          </div>
+          <div class="resbox">
+            <div class="rk"><span data-t="rBeRoas">Başabaş ROAS (Min.)</span><strong id="r1-beroas">0.00×</strong></div>
+            <div class="rk"><span data-t="rMaxCpa">Maks. Kârlı CPA</span><strong id="r1-maxcpa">₺0</strong></div>
+            <div class="rk"><span data-t="rUnitNet">Sipariş Başı Net Kâr (CPA Sonrası)</span><strong id="r1-net">₺0</strong></div>
+            <div class="rk"><span data-t="rMonth100">Aylık 300 Siparişte Net Kâr</span><strong id="r1-m300">₺0</strong></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 data-t="c2Title">E-Ticaret Vergi Yükü &amp; Kasa Rezervi Hesaplayıcı</h2>
+          <p class="muted" data-t="c2Sub">Yıllık veya aylık kârınıza göre tahmini gelir vergisi yükünü ve her ay ayırmanız gereken nakit rezervi görün.</p>
+          <div class="fgrid">
+            <div class="field"><label data-t="countryLbl">Ülke Mevzuatı</label><select id="c2-country"><option value="TR">Türkiye (GİB Rehber)</option><option value="DE">Almanya (Finanzamt)</option><option value="US">ABD (IRS)</option><option value="UK">İngiltere (HMRC)</option></select></div>
+            <div class="field"><label data-t="btypeLbl">Şirket Türü</label><select id="c2-btype"><option value="sole">Şahıs Şirketi</option><option value="ecommerce_micro">Genç Girişimci / Mikro</option><option value="ltd">Limited / A.Ş. / LLC</option></select></div>
+            <div class="field"><label data-t="mRevLbl">Aylık Ortalama Ciro</label><input id="c2-rev" type="number" min="0" step="100" value="180000"></div>
+            <div class="field"><label data-t="mExpLbl">Aylık Gider (COGS + Reklam + Kargo)</label><input id="c2-exp" type="number" min="0" step="100" value="125000"></div>
+          </div>
+          <div class="resbox">
+            <div class="rk"><span data-t="rYtdProfit">Yıllık Tahmini Vergi Matrahı</span><strong id="r2-matrah">₺0</strong></div>
+            <div class="rk"><span data-t="rRate">Tahmini Efektif Oran</span><strong id="r2-rate">%0</strong></div>
+            <div class="rk"><span data-t="rMonthReserve">Her Ay Vergi Kasasına Ayrılacak</span><strong id="r2-reserve">₺0</strong></div>
+            <div class="rk"><span data-t="rExempt">Muafiyet / İstisna Durumu</span><strong id="r2-exempt" style="font-size:15px">—</strong></div>
+          </div>
+          <p style="margin:14px 0 0;font-size:12px;color:#81776a;line-height:1.55" data-t="taxWarn">Bilgilendirme amaçlı rehber tahmindir; kesin vergi beyanı için mali müşavirinize danışın.</p>
+        </section>
+      </div>
+    </div>
+
+    <!-- PANE 2: Trendyol & Hepsiburada -->
+    <div class="calc-pane" id="pane-tr">
       <section class="card">
-        <h2 data-t="c1Title">Net Kâr &amp; Başabaş (Break-Even) ROAS Hesaplayıcı</h2>
-        <p class="muted" data-t="c1Sub">Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.</p>
+        <h2 data-t="tyTitle">Trendyol &amp; Hepsiburada Komisyon, %1 Stopaj ve Net Kâr Hesaplayıcı</h2>
+        <p class="muted" data-t="tySub">Komisyon, 2025 %1 e-ticaret stopajı, KDV mahsup farkı, kargo ve iade oranını düşerek gerçek elinize geçen net tutarı hesaplayın.</p>
         <div class="fgrid">
-          <div class="field"><label data-t="priceLbl">Ürün Satış Fiyatı</label><input id="c1-price" type="number" min="1" step="0.5" value="850"></div>
-          <div class="field"><label data-t="curLbl">Para Birimi</label><select id="c1-cur"><option value="₺">₺ TRY</option><option value="$">$ USD</option><option value="€">€ EUR</option></select></div>
-          <div class="field"><label data-t="cogsLbl">Ürün Maliyeti (COGS)</label><input id="c1-cogs" type="number" min="0" step="0.5" value="260"></div>
-          <div class="field"><label data-t="shipLbl">Ortalama Kargo</label><input id="c1-ship" type="number" min="0" step="0.5" value="75"></div>
-          <div class="field"><label data-t="gwLbl">Ödeme Komisyonu (%)</label><input id="c1-gw" type="number" min="0" max="25" step="0.1" value="2.9"></div>
-          <div class="field"><label data-t="refLbl">Tahmini İade Oranı (%)</label><input id="c1-ref" type="number" min="0" max="60" step="0.5" value="6"></div>
-          <div class="field"><label data-t="vatLbl">KDV / Satış Vergisi (%)</label><input id="c1-vat" type="number" min="0" max="40" step="1" value="20"></div>
-          <div class="field"><label data-t="adCpaLbl">Hedef Sipariş Başı Reklam (CPA)</label><input id="c1-cpa" type="number" min="0" step="1" value="180"></div>
+          <div class="field"><label data-t="tyPrice">Satış Fiyatı (KDV Dahil ₺)</label><input id="ty-price" type="number" min="1" step="1" value="799"></div>
+          <div class="field"><label data-t="tyCogs">Alış / Üretim Maliyeti (KDV Dahil ₺)</label><input id="ty-cogs" type="number" min="0" step="1" value="280"></div>
+          <div class="field"><label data-t="tyComm">Kategori Komisyonu (%)</label><input id="ty-comm" type="number" min="0" max="45" step="0.5" value="21"></div>
+          <div class="field"><label data-t="tyShip">Kargo + Paketleme Bedeli (₺)</label><input id="ty-ship" type="number" min="0" step="1" value="72"></div>
+          <div class="field"><label data-t="tyVat">Ürün KDV Oranı (%)</label><input id="ty-vat" type="number" min="0" max="20" step="1" value="20"></div>
+          <div class="field"><label data-t="tyWht">E-Ticaret Stopajı (%)</label><input id="ty-wht" type="number" min="0" max="5" step="0.1" value="1"></div>
+          <div class="field"><label data-t="tyRef">Tahmini İade Oranı (%)</label><input id="ty-ref" type="number" min="0" max="40" step="0.5" value="8"></div>
+          <div class="field"><label data-t="tyAds">Sipariş Başı Reklam / Kupon (₺)</label><input id="ty-ads" type="number" min="0" step="1" value="35"></div>
         </div>
         <div class="resbox">
-          <div class="rk"><span data-t="rBeRoas">Başabaş ROAS (Min.)</span><strong id="r1-beroas">0.00×</strong></div>
-          <div class="rk"><span data-t="rMaxCpa">Maks. Kârlı CPA</span><strong id="r1-maxcpa">₺0</strong></div>
-          <div class="rk"><span data-t="rUnitNet">Sipariş Başı Net Kâr (CPA Sonrası)</span><strong id="r1-net">₺0</strong></div>
-          <div class="rk"><span data-t="rMonth100">Aylık 300 Siparişte Net Kâr</span><strong id="r1-m300">₺0</strong></div>
+          <div class="rk"><span data-t="rTyPayout">Pazaryeri Kesintisi + Stopaj</span><strong id="ty-fees">₺0</strong></div>
+          <div class="rk"><span data-t="rTyVatDiff">Net KDV Yükü</span><strong id="ty-vat-net">₺0</strong></div>
+          <div class="rk"><span data-t="rTyNet">Sipariş Başı Gerçek Net Kâr</span><strong id="ty-net">₺0</strong></div>
+          <div class="rk"><span data-t="rTyMargin">Gerçek Net Kâr Marjı</span><strong id="ty-margin">%0</strong></div>
         </div>
       </section>
+    </div>
 
-      <!-- Calculator 2: E-Commerce Tax & Reserve -->
+    <!-- PANE 3: Etsy -->
+    <div class="calc-pane" id="pane-etsy">
       <section class="card">
-        <h2 data-t="c2Title">E-Ticaret Vergi Yükü &amp; Kasa Rezervi Hesaplayıcı</h2>
-        <p class="muted" data-t="c2Sub">Yıllık veya aylık kârınıza göre tahmini gelir vergisi yükünü ve her ay ayırmanız gereken nakit rezervi görün.</p>
+        <h2 data-t="etTitle">Etsy Komisyon (%6.5 İşlem + Ödeme + Listeleme + Offsite Ads) Hesaplayıcı</h2>
+        <p class="muted" data-t="etSub">Etsy mağazanızdaki ürün fiyatı, kargo ücreti ve opsiyonel %12/%15 Offsite Ads kesintisi sonrası net USD/EUR kazancınızı görün.</p>
         <div class="fgrid">
-          <div class="field"><label data-t="countryLbl">Ülke Mevzuatı</label><select id="c2-country"><option value="TR">Türkiye (GİB Rehber)</option><option value="DE">Almanya (Finanzamt)</option><option value="US">ABD (IRS)</option><option value="UK">İngiltere (HMRC)</option></select></div>
-          <div class="field"><label data-t="btypeLbl">Şirket Türü</label><select id="c2-btype"><option value="sole">Şahıs Şirketi</option><option value="ecommerce_micro">Genç Girişimci / Mikro</option><option value="ltd">Limited / A.Ş. / LLC</option></select></div>
-          <div class="field"><label data-t="mRevLbl">Aylık Ortalama Ciro</label><input id="c2-rev" type="number" min="0" step="100" value="180000"></div>
-          <div class="field"><label data-t="mExpLbl">Aylık Gider (COGS + Reklam + Kargo)</label><input id="c2-exp" type="number" min="0" step="100" value="125000"></div>
+          <div class="field"><label data-t="etPrice">Ürün Satış Fiyatı ($)</label><input id="et-price" type="number" min="1" step="0.5" value="58"></div>
+          <div class="field"><label data-t="etShipCharge">Müşteriden Alınan Kargo ($)</label><input id="et-ship-in" type="number" min="0" step="0.5" value="12"></div>
+          <div class="field"><label data-t="etCogs">Ürün Maliyeti COGS ($)</label><input id="et-cogs" type="number" min="0" step="0.5" value="18"></div>
+          <div class="field"><label data-t="etShipReal">Gerçek Kargo Maliyetiniz ($)</label><input id="et-ship-out" type="number" min="0" step="0.5" value="11"></div>
+          <div class="field"><label data-t="etPayPct">Etsy Payments Oranı (% + $0.25)</label><input id="et-pay" type="number" min="0" max="15" step="0.1" value="4.0"></div>
+          <div class="field"><label data-t="etOffsite">Offsite Ads Kesintisi (%)</label><select id="et-offsite"><option value="0">0% (Offsite Ads Yok)</option><option value="12">12% ($10K+ Mağaza)</option><option value="15">15% (Standart Offsite Ads)</option></select></div>
         </div>
         <div class="resbox">
-          <div class="rk"><span data-t="rYtdProfit">Yıllık Tahmini Vergi Matrahı</span><strong id="r2-matrah">₺0</strong></div>
-          <div class="rk"><span data-t="rRate">Tahmini Efektif Oran</span><strong id="r2-rate">%0</strong></div>
-          <div class="rk"><span data-t="rMonthReserve">Her Ay Vergi Kasasına Ayrılacak</span><strong id="r2-reserve">₺0</strong></div>
-          <div class="rk"><span data-t="rExempt">Muafiyet / İstisna Durumu</span><strong id="r2-exempt" style="font-size:15px">—</strong></div>
+          <div class="rk"><span data-t="rEtFees">Toplam Etsy Kesintileri ($0.20 + %6.5 + Ödeme)</span><strong id="et-fees">$0</strong></div>
+          <div class="rk"><span data-t="rEtEff">Efektif Kesinti Oranı</span><strong id="et-eff">%0</strong></div>
+          <div class="rk"><span data-t="rEtNet">Sipariş Başı Net Kâr</span><strong id="et-net">$0</strong></div>
+          <div class="rk"><span data-t="rEtMargin">Net Kâr Marjı</span><strong id="et-margin">%0</strong></div>
         </div>
-        <p style="margin:14px 0 0;font-size:12px;color:#81776a;line-height:1.55" data-t="taxWarn">Bilgilendirme amaçlı rehber tahmindir; kesin vergi beyanı için mali müşavirinize danışın.</p>
+      </section>
+    </div>
+
+    <!-- PANE 4: Amazon FBA / FBM -->
+    <div class="calc-pane" id="pane-amazon">
+      <section class="card">
+        <h2 data-t="amTitle">Amazon FBA / FBM Marj &amp; ROI Hesaplayıcı</h2>
+        <p class="muted" data-t="amSub">Amazon Referral komisyonu, FBA Lojistik/Pick&amp;Pack ücreti, PPC reklam ve iade oranı sonrası net kâr &amp; ROI.</p>
+        <div class="fgrid">
+          <div class="field"><label data-t="amPrice">Amazon Satış Fiyatı ($)</label><input id="am-price" type="number" min="1" step="0.5" value="44"></div>
+          <div class="field"><label data-t="amCogs">Birim Maliyet + Çin/Depo Lojistik ($)</label><input id="am-cogs" type="number" min="0" step="0.5" value="12"></div>
+          <div class="field"><label data-t="amRefPct">Referral Komisyonu (%)</label><input id="am-refpct" type="number" min="0" max="30" step="0.5" value="15"></div>
+          <div class="field"><label data-t="amFbaFee">FBA Fulfillment / Kargo Ücreti ($)</label><input id="am-fba" type="number" min="0" step="0.2" value="6.4"></div>
+          <div class="field"><label data-t="amPpc">Sipariş Başı Amazon PPC ($)</label><input id="am-ppc" type="number" min="0" step="0.2" value="5.5"></div>
+          <div class="field"><label data-t="amRetPct">Tahmini İade Oranı (%)</label><input id="am-ret" type="number" min="0" max="30" step="0.5" value="5"></div>
+        </div>
+        <div class="resbox">
+          <div class="rk"><span data-t="rAmFees">Amazon Kesintileri (Referral + FBA)</span><strong id="am-fees">$0</strong></div>
+          <div class="rk"><span data-t="rAmRoi">Maliyet Getirisi (ROI)</span><strong id="am-roi">%0</strong></div>
+          <div class="rk"><span data-t="rAmNet">Sipariş Başı Net Kâr</span><strong id="am-net">$0</strong></div>
+          <div class="rk"><span data-t="rAmMargin">Net Kâr Marjı</span><strong id="am-margin">%0</strong></div>
+        </div>
       </section>
     </div>
 
     <section class="cta-box">
       <div>
         <h3 data-t="ctaTitle">Bu hesapları her gün Excel'de elle yapmayı bırakın.</h3>
-        <p data-t="ctaSub">Shopify mağazanızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.</p>
+        <p data-t="ctaSub">Shopify, Trendyol, Amazon, Etsy, Hepsiburada mağazalarınızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.</p>
       </div>
       <a class="btn gold" href="app.html?auth=register" data-t="ctaBig">Ücretsiz Paneli Başlat →</a>
     </section>
@@ -127,12 +209,21 @@
 
   <script>
     const DICT = {
-      tr: { navFeatures:'Özellikler', navHow:'Nasıl çalışır?', navCalc:'Ücretsiz Hesaplayıcılar', ctaBtn:'Ücretsiz Başla', eyebrow:'Ücretsiz E-Ticaret Araçları', heroTitle:'Gerçek kârınızı ve <em>başabaş ROAS</em>\'ınızı saniyeler içinde hesaplayın.', heroSub:'Reklam açmadan veya fiyat belirlemeden önce ürün maliyeti (COGS), kargo, ödeme komisyonu, iade ve vergi yükünü düşerek gerçek başabaş noktanızı görün.', c1Title:'Net Kâr & Başabaş (Break-Even) ROAS Hesaplayıcı', c1Sub:'Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.', priceLbl:'Ürün Satış Fiyatı', curLbl:'Para Birimi', cogsLbl:'Ürün Maliyeti (COGS)', shipLbl:'Ortalama Kargo', gwLbl:'Ödeme Komisyonu (%)', refLbl:'Tahmini İade Oranı (%)', vatLbl:'KDV / Satış Vergisi (%)', adCpaLbl:'Hedef Sipariş Başı Reklam (CPA)', rBeRoas:'Başabaş ROAS (Min.)', rMaxCpa:'Maks. Kârlı CPA', rUnitNet:'Sipariş Başı Net Kâr (CPA Sonrası)', rMonth100:'Aylık 300 Siparişte Net Kâr', c2Title:'E-Ticaret Vergi Yükü & Kasa Rezervi Hesaplayıcı', c2Sub:'Aylık ciro ve giderinize göre tahmini vergi diliminizi ve her ay ayırmanız gereken nakit rezervi görün.', countryLbl:'Ülke Mevzuatı', btypeLbl:'Şirket Türü', mRevLbl:'Aylık Ortalama Ciro', mExpLbl:'Aylık Gider (COGS + Reklam + Kargo)', rYtdProfit:'Yıllık Tahmini Matrah', rRate:'Tahmini Efektif Oran', rMonthReserve:'Her Ay Vergi Kasasına Ayrılacak', rExempt:'Muafiyet / İstisna', taxWarn:'Bilgilendirme amaçlı rehber tahmindir; kesin beyan için mali müşavirinize danışın.', ctaTitle:'Bu hesapları her gün Excel\'de elle yapmayı bırakın.', ctaSub:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada mağazalarınızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence\'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.', ctaBig:'Ücretsiz Paneli Başlat →' },
-      en: { navFeatures:'Features', navHow:'How it works', navCalc:'Free Calculators', ctaBtn:'Start Free', eyebrow:'Free E-Commerce Tools', heroTitle:'Calculate true net profit & <em>Break-Even ROAS</em> in seconds.', heroSub:'Factor in COGS, shipping, payment fees, returns, and VAT before scaling ads.', c1Title:'Net Profit & Break-Even ROAS Calculator', c1Sub:'Minimum ROAS and maximum profitable CPA before launching campaigns.', priceLbl:'Product Selling Price', curLbl:'Currency', cogsLbl:'Product Cost (COGS)', shipLbl:'Avg Shipping Cost', gwLbl:'Gateway Fee (%)', refLbl:'Refund Rate (%)', vatLbl:'VAT / Sales Tax (%)', adCpaLbl:'Target Ad CPA', rBeRoas:'Break-Even ROAS', rMaxCpa:'Max Profitable CPA', rUnitNet:'Net Profit / Order (After CPA)', rMonth100:'Monthly Profit (300 Orders)', c2Title:'E-Commerce Tax & Reserve Calculator', c2Sub:'Estimate your effective annual tax bracket and monthly cash reserve target.', countryLbl:'Country Regime', btypeLbl:'Business Type', mRevLbl:'Monthly Revenue', mExpLbl:'Monthly Expenses (COGS + Ads + Ship)', rYtdProfit:'Annual Estimated Taxable Profit', rRate:'Estimated Effective Rate', rMonthReserve:'Set Aside Monthly for Tax Vault', rExempt:'Exemption Status', taxWarn:'Informational estimate only; consult a certified accountant for final filings.', ctaTitle:'Stop calculating unit economics manually in spreadsheets.', ctaSub:'Connect Shopify, Amazon, Etsy, Trendyol & Hepsiburada plus Meta/Google/TikTok Ads to OPS Intelligence for automatic SKU profit & daily ROAS digests.', ctaBig:'Open Free Workspace →' },
-      de: { navFeatures:'Funktionen', navHow:'So funktioniert es', navCalc:'Kostenlose Rechner', ctaBtn:'Kostenlos starten', eyebrow:'Kostenlose E-Commerce-Tools', heroTitle:'Nettogewinn & <em>Break-Even-ROAS</em> in Sekunden berechnen.', heroSub:'Berechnen Sie COGS, Versand, Gebühren, Retouren und MwSt. vor dem Skalieren Ihrer Anzeigen.', c1Title:'Nettogewinn & Break-Even-ROAS Rechner', c1Sub:'Mindest-ROAS und maximaler profitabler CPA für Ihre Kampagnen.', priceLbl:'Verkaufspreis', curLbl:'Währung', cogsLbl:'Einkaufspreis (COGS)', shipLbl:'Versandkosten', gwLbl:'Zahlungsgebühr (%)', refLbl:'Retourenquote (%)', vatLbl:'MwSt. (%)', adCpaLbl:'Ziel-CPA', rBeRoas:'Break-Even-ROAS', rMaxCpa:'Max. profitabler CPA', rUnitNet:'Nettogewinn / Bestellung', rMonth100:'Monatsgewinn (300 Best.)', c2Title:'Steuer- & Rücklagenrechner', c2Sub:'Schätzen Sie Ihre effektive Steuerquote und monatliche Rücklage.', countryLbl:'Steuerland', btypeLbl:'Rechtsform', mRevLbl:'Monatsumsatz', mExpLbl:'Monatsausgaben', rYtdProfit:'Jahresgewinn (geschätzt)', rRate:'Effektiver Steuersatz', rMonthReserve:'Monatliche Rücklage', rExempt:'Freibetrag', taxWarn:'Unverbindliche Orientierung; wenden Sie sich an einen Steuerberater.', ctaTitle:'Schluss mit manuellen Excel-Rechnungen.', ctaSub:'Verbinden Sie Shopify, Amazon, Etsy, Trendyol & Hepsiburada sowie Ihre Werbekanäle mit OPS Intelligence.', ctaBig:'Kostenlos testen →' }
+      tr: { navPlatforms:'Platformlar', navFeatures:'Özellikler', navHow:'Nasıl çalışır?', navCalc:'Ücretsiz Hesaplayıcılar', ctaBtn:'Ücretsiz Başla', eyebrow:'Ücretsiz E-Ticaret & Pazaryeri Araçları', heroTitle:'Gerçek kârınızı, pazaryeri komisyonunu ve <em>başabaş ROAS</em>\'ı hesaplayın.', heroSub:'Shopify, Trendyol, Hepsiburada, Etsy ve Amazon satışlarınızda ürün maliyeti (COGS), pazaryeri kesintileri, kargo, iade ve vergi yükünü düşerek gerçek net kârınızı görün.', tabCore:'Başabaş ROAS & Vergi Kasası', tabTr:'Trendyol & Hepsiburada Kârı', tabEtsy:'Etsy Kesinti & Marj', tabAmazon:'Amazon FBA / FBM Marjı', c1Title:'Net Kâr & Başabaş (Break-Even) ROAS Hesaplayıcı', c1Sub:'Bir reklamın size kâr bırakması için yakalamanız gereken minimum ROAS ve maksimum CPA.', priceLbl:'Ürün Satış Fiyatı', curLbl:'Para Birimi', cogsLbl:'Ürün Maliyeti (COGS)', shipLbl:'Ortalama Kargo', gwLbl:'Ödeme Komisyonu (%)', refLbl:'Tahmini İade Oranı (%)', vatLbl:'KDV / Satış Vergisi (%)', adCpaLbl:'Hedef Sipariş Başı Reklam (CPA)', rBeRoas:'Başabaş ROAS (Min.)', rMaxCpa:'Maks. Kârlı CPA', rUnitNet:'Sipariş Başı Net Kâr (CPA Sonrası)', rMonth100:'Aylık 300 Siparişte Net Kâr', c2Title:'E-Ticaret Vergi Yükü & Kasa Rezervi Hesaplayıcı', c2Sub:'Aylık ciro ve giderinize göre tahmini vergi diliminizi ve her ay ayırmanız gereken nakit rezervi görün.', countryLbl:'Ülke Mevzuatı', btypeLbl:'Şirket Türü', mRevLbl:'Aylık Ortalama Ciro', mExpLbl:'Aylık Gider (COGS + Reklam + Kargo)', rYtdProfit:'Yıllık Tahmini Matrah', rRate:'Tahmini Efektif Oran', rMonthReserve:'Her Ay Vergi Kasasına Ayrılacak', rExempt:'Muafiyet / İstisna', taxWarn:'Bilgilendirme amaçlı rehber tahmindir; kesin beyan için mali müşavirinize danışın.', tyTitle:'Trendyol & Hepsiburada Komisyon, %1 Stopaj ve Net Kâr Hesaplayıcı', tySub:'Komisyon, e-ticaret stopajı, KDV mahsup farkı, kargo ve iade oranını düşerek gerçek elinize geçen net tutarı hesaplayın.', tyPrice:'Satış Fiyatı (KDV Dahil ₺)', tyCogs:'Alış / Üretim Maliyeti (KDV Dahil ₺)', tyComm:'Kategori Komisyonu (%)', tyShip:'Kargo + Paketleme Bedeli (₺)', tyVat:'Ürün KDV Oranı (%)', tyWht:'E-Ticaret Stopajı (%)', tyRef:'Tahmini İade Oranı (%)', tyAds:'Sipariş Başı Reklam / Kupon (₺)', rTyPayout:'Pazaryeri Kesintisi + Stopaj', rTyVatDiff:'Net KDV Yükü', rTyNet:'Sipariş Başı Gerçek Net Kâr', rTyMargin:'Gerçek Net Kâr Marjı', etTitle:'Etsy Komisyon (%6.5 İşlem + Ödeme + Listeleme + Offsite Ads) Hesaplayıcı', etSub:'Etsy mağazanızdaki ürün fiyatı, kargo ücreti ve opsiyonel %12/%15 Offsite Ads kesintisi sonrası net kazancınızı görün.', etPrice:'Ürün Satış Fiyatı ($)', etShipCharge:'Müşteriden Alınan Kargo ($)', etCogs:'Ürün Maliyeti COGS ($)', etShipReal:'Gerçek Kargo Maliyetiniz ($)', etPayPct:'Etsy Payments Oranı (% + $0.25)', etOffsite:'Offsite Ads Kesintisi (%)', rEtFees:'Toplam Etsy Kesintileri', rEtEff:'Efektif Kesinti Oranı', rEtNet:'Sipariş Başı Net Kâr', rEtMargin:'Net Kâr Marjı', amTitle:'Amazon FBA / FBM Marj & ROI Hesaplayıcı', amSub:'Amazon Referral komisyonu, FBA Lojistik/Pick&Pack ücreti, PPC reklam ve iade oranı sonrası net kâr & ROI.', amPrice:'Amazon Satış Fiyatı ($)', amCogs:'Birim Maliyet + Depo Lojistik ($)', amRefPct:'Referral Komisyonu (%)', amFbaFee:'FBA Fulfillment / Kargo Ücreti ($)', amPpc:'Sipariş Başı Amazon PPC ($)', amRetPct:'Tahmini İade Oranı (%)', rAmFees:'Amazon Kesintileri (Referral + FBA)', rAmRoi:'Maliyet Getirisi (ROI)', rAmNet:'Sipariş Başı Net Kâr', rAmMargin:'Net Kâr Marjı', ctaTitle:'Bu hesapları her gün Excel\'de elle yapmayı bırakın.', ctaSub:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada mağazalarınızı ve Meta/Google/TikTok reklamlarınızı OPS Intelligence\'a bağlayın; her sabah gerçek net kârınız, SKU marjlarınız ve ROAS özetiniz e-postanıza gelsin.', ctaBig:'Ücretsiz Paneli Başlat →' },
+      en: { navPlatforms:'Platforms', navFeatures:'Features', navHow:'How it works', navCalc:'Free Calculators', ctaBtn:'Start Free', eyebrow:'Free E-Commerce & Marketplace Calculators', heroTitle:'Calculate net profit, marketplace fees, and <em>Break-Even ROAS</em>.', heroSub:'Factor in COGS, marketplace commissions, shipping, returns, and tax across Shopify, Trendyol, Amazon, and Etsy before scaling.', tabCore:'Break-Even ROAS & Tax Vault', tabTr:'Trendyol & Hepsiburada', tabEtsy:'Etsy Fee & Margin', tabAmazon:'Amazon FBA / FBM Margin', c1Title:'Net Profit & Break-Even ROAS Calculator', c1Sub:'Minimum ROAS and maximum profitable CPA before launching campaigns.', priceLbl:'Product Selling Price', curLbl:'Currency', cogsLbl:'Product Cost (COGS)', shipLbl:'Avg Shipping Cost', gwLbl:'Gateway Fee (%)', refLbl:'Refund Rate (%)', vatLbl:'VAT / Sales Tax (%)', adCpaLbl:'Target Ad CPA', rBeRoas:'Break-Even ROAS', rMaxCpa:'Max Profitable CPA', rUnitNet:'Net Profit / Order (After CPA)', rMonth100:'Monthly Profit (300 Orders)', c2Title:'E-Commerce Tax & Reserve Calculator', c2Sub:'Estimate your effective annual tax bracket and monthly cash reserve target.', countryLbl:'Country Regime', btypeLbl:'Business Type', mRevLbl:'Monthly Revenue', mExpLbl:'Monthly Expenses (COGS + Ads + Ship)', rYtdProfit:'Annual Estimated Taxable Profit', rRate:'Estimated Effective Rate', rMonthReserve:'Set Aside Monthly for Tax Vault', rExempt:'Exemption Status', taxWarn:'Informational estimate only; consult a certified accountant for final filings.', tyTitle:'Trendyol & Hepsiburada Commission, 1% Withholding & Profit Calculator', tySub:'Calculate true net profit after category commission, 1% withholding tax, net VAT difference, shipping, and returns.', tyPrice:'Selling Price (VAT Incl. ₺)', tyCogs:'Unit COGS (VAT Incl. ₺)', tyComm:'Category Commission (%)', tyShip:'Shipping + Packaging (₺)', tyVat:'Product VAT Rate (%)', tyWht:'Withholding Tax (%)', tyRef:'Estimated Return Rate (%)', tyAds:'Ad Spend / Coupon per Order (₺)', rTyPayout:'Marketplace Fee + Withholding', rTyVatDiff:'Net VAT Payable', rTyNet:'True Net Profit / Order', rTyMargin:'True Net Margin', etTitle:'Etsy Fee Calculator (6.5% Transaction + Payments + Listing + Offsite Ads)', etSub:'Calculate exact USD profit per Etsy order including optional 12%/15% Offsite Ads fees.', etPrice:'Item Price ($)', etShipCharge:'Shipping Charged to Buyer ($)', etCogs:'Product Cost COGS ($)', etShipReal:'Actual Shipping Cost ($)', etPayPct:'Etsy Payments (% + $0.25)', etOffsite:'Offsite Ads Fee (%)', rEtFees:'Total Etsy Fees', rEtEff:'Effective Fee Rate', rEtNet:'Net Profit / Order', rEtMargin:'Net Margin', amTitle:'Amazon FBA / FBM Margin & ROI Calculator', amSub:'Net profit and ROI after Amazon Referral fee, FBA fulfillment fee, PPC spend, and return rate.', amPrice:'Amazon Selling Price ($)', amCogs:'Landed Unit Cost COGS ($)', amRefPct:'Referral Fee (%)', amFbaFee:'FBA Fulfillment / Shipping ($)', amPpc:'Amazon PPC / Order ($)', amRetPct:'Return Rate (%)', rAmFees:'Amazon Fees (Referral + FBA)', rAmRoi:'Return on COGS (ROI)', rAmNet:'Net Profit / Order', rAmMargin:'Net Margin', ctaTitle:'Stop calculating unit economics manually in spreadsheets.', ctaSub:'Connect Shopify, Amazon, Etsy, Trendyol & Hepsiburada plus Meta/Google/TikTok Ads to OPS Intelligence for automatic SKU profit & daily ROAS digests.', ctaBig:'Open Free Workspace →' },
+      de: { navPlatforms:'Plattformen', navFeatures:'Funktionen', navHow:'So funktioniert es', navCalc:'Kostenlose Rechner', ctaBtn:'Kostenlos starten', eyebrow:'Kostenlose E-Commerce- & Marktplatz-Rechner', heroTitle:'Nettogewinn, Gebühren & <em>Break-Even-ROAS</em> berechnen.', heroSub:'Berechnen Sie COGS, Marktplatzgebühren, Versand, Retouren und Steuern für Shopify, Amazon, Etsy & Trendyol.', tabCore:'Break-Even-ROAS & Steuer', tabTr:'Trendyol & Hepsiburada', tabEtsy:'Etsy Gebühren & Marge', tabAmazon:'Amazon FBA / FBM Marge', c1Title:'Nettogewinn & Break-Even-ROAS Rechner', c1Sub:'Mindest-ROAS und maximaler profitabler CPA für Ihre Kampagnen.', priceLbl:'Verkaufspreis', curLbl:'Währung', cogsLbl:'Einkaufspreis (COGS)', shipLbl:'Versandkosten', gwLbl:'Zahlungsgebühr (%)', refLbl:'Retourenquote (%)', vatLbl:'MwSt. (%)', adCpaLbl:'Ziel-CPA', rBeRoas:'Break-Even-ROAS', rMaxCpa:'Max. profitabler CPA', rUnitNet:'Nettogewinn / Bestellung', rMonth100:'Monatsgewinn (300 Best.)', c2Title:'Steuer- & Rücklagenrechner', c2Sub:'Schätzen Sie Ihre effektive Steuerquote und monatliche Rücklage.', countryLbl:'Steuerland', btypeLbl:'Rechtsform', mRevLbl:'Monatsumsatz', mExpLbl:'Monatsausgaben', rYtdProfit:'Jahresgewinn (geschätzt)', rRate:'Effektiver Steuersatz', rMonthReserve:'Monatliche Rücklage', rExempt:'Freibetrag', taxWarn:'Unverbindliche Orientierung; wenden Sie sich an einen Steuerberater.', tyTitle:'Trendyol & Hepsiburada Gebühren- & Nettogewinnrechner', tySub:'Berechnen Sie den Nettogewinn nach Provision, 1 % Quellensteuer, MwSt., Versand und Retouren.', tyPrice:'Verkaufspreis (inkl. MwSt.)', tyCogs:'Einkaufspreis (COGS)', tyComm:'Kategorie-Provision (%)', tyShip:'Versand + Verpackung', tyVat:'MwSt.-Satz (%)', tyWht:'Quellensteuer (%)', tyRef:'Retourenquote (%)', tyAds:'Werbung pro Bestellung', rTyPayout:'Marktplatzgebühr + Steuer', rTyVatDiff:'Netto-MwSt.-Zahllast', rTyNet:'Nettogewinn / Bestellung', rTyMargin:'Nettomarge', etTitle:'Etsy Gebühren- & Margenrechner', etSub:'Berechnen Sie Ihren Etsy-Gewinn nach 6,5 % Transaktionsgebühr, Payments, Listing & Offsite Ads.', etPrice:'Artikelpreis ($)', etShipCharge:'Versand vom Käufer ($)', etCogs:'Produktkosten COGS ($)', etShipReal:'Echte Versandkosten ($)', etPayPct:'Etsy Payments (%)', etOffsite:'Offsite Ads Gebühr (%)', rEtFees:'Etsy-Gebühren gesamt', rEtEff:'Effektiver Gebührensatz', rEtNet:'Nettogewinn / Bestellung', rEtMargin:'Nettomarge', amTitle:'Amazon FBA / FBM Margen- & ROI-Rechner', amSub:'Nettogewinn und ROI nach Amazon-Provision, FBA-Gebühr, PPC und Retouren.', amPrice:'Amazon-Verkaufspreis ($)', amCogs:'Einkaufspreis + Logistik ($)', amRefPct:'Verkaufsprovision (%)', amFbaFee:'FBA-Versandgebühr ($)', amPpc:'Amazon PPC / Bestellung ($)', amRetPct:'Retourenquote (%)', rAmFees:'Amazon-Gebühren (Prov. + FBA)', rAmRoi:'ROI auf Wareneinsatz', rAmNet:'Nettogewinn / Bestellung', rAmMargin:'Nettomarge', ctaTitle:'Schluss mit manuellen Excel-Rechnungen.', ctaSub:'Verbinden Sie Shopify, Amazon, Etsy, Trendyol & Hepsiburada sowie Ihre Werbekanäle mit OPS Intelligence.', ctaBig:'Kostenlos testen →' }
     };
 
+    document.querySelectorAll('.calc-tab').forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.getAttribute('data-pane');
+        document.querySelectorAll('.calc-tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.calc-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${key}`));
+      };
+    });
+
     function calc() {
+      // 1. Core ROAS
       const p = Number(document.getElementById('c1-price').value || 0);
       const cur = document.getElementById('c1-cur').value || '₺';
       const cogs = Number(document.getElementById('c1-cogs').value || 0);
@@ -158,6 +249,7 @@
       mEl.textContent = `${cur}${m300.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
       mEl.className = m300 >= 0 ? 'good' : 'bad';
 
+      // 2. Tax Reserve
       const cntry = document.getElementById('c2-country').value;
       const btype = document.getElementById('c2-btype').value;
       const mRev = Number(document.getElementById('c2-rev').value || 0);
@@ -168,12 +260,67 @@
       const taxable = Math.max(0, yrProfit - exempt);
       const rate = btype === 'ltd' ? (cntry === 'TR' ? 25 : cntry === 'DE' ? 30 : 21) : (taxable > 500000 ? 27 : taxable > 150000 ? 20 : 15);
       const yrTax = taxable * (rate / 100);
-      const mRes = yrTax / 12;
-
       document.getElementById('r2-matrah').textContent = `${c2Cur}${yrProfit.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
       document.getElementById('r2-rate').textContent = `%${yrProfit > 0 ? ((yrTax / yrProfit) * 100).toFixed(1) : '0.0'}`;
-      document.getElementById('r2-reserve').textContent = `${c2Cur}${mRes.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-      document.getElementById('r2-exempt').textContent = exempt > 0 ? `${c2Cur}${exempt.toLocaleString('en-US')}` : 'Yok';
+      document.getElementById('r2-reserve').textContent = `${c2Cur}${(yrTax / 12).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+      document.getElementById('r2-exempt').textContent = exempt > 0 ? `${c2Cur}${exempt.toLocaleString('en-US')}` : '—';
+
+      // 3. Trendyol / Hepsiburada
+      const tyP = Number(document.getElementById('ty-price').value || 0);
+      const tyCogs = Number(document.getElementById('ty-cogs').value || 0);
+      const tyComm = Number(document.getElementById('ty-comm').value || 0) / 100;
+      const tyShip = Number(document.getElementById('ty-ship').value || 0);
+      const tyVat = Number(document.getElementById('ty-vat').value || 0) / 100;
+      const tyWht = Number(document.getElementById('ty-wht').value || 0) / 100;
+      const tyRef = Number(document.getElementById('ty-ref').value || 0) / 100;
+      const tyAds = Number(document.getElementById('ty-ads').value || 0);
+      const tyOutVat = tyP - (tyP / (1 + tyVat));
+      const tyCommVal = tyP * tyComm;
+      const tyWhtVal = (tyP / (1 + tyVat)) * tyWht;
+      const tyInVat = (tyCogs * (tyVat / (1 + tyVat))) + (tyCommVal * 0.20 / 1.20) + (tyShip * 0.20 / 1.20);
+      const tyNetVat = Math.max(0, tyOutVat - tyInVat);
+      const tyNetRaw = tyP - tyCogs - tyCommVal - tyWhtVal - tyShip - tyNetVat - tyAds;
+      const tyNet = (tyNetRaw * (1 - tyRef)) - (tyShip * tyRef);
+      document.getElementById('ty-fees').textContent = `₺${(tyCommVal + tyWhtVal).toFixed(2)}`;
+      document.getElementById('ty-vat-net').textContent = `₺${tyNetVat.toFixed(2)}`;
+      const tyNetEl = document.getElementById('ty-net');
+      tyNetEl.textContent = `₺${tyNet.toFixed(2)}`;
+      tyNetEl.className = tyNet >= 0 ? 'good' : 'bad';
+      document.getElementById('ty-margin').textContent = tyP > 0 ? `%${((tyNet / tyP) * 100).toFixed(1)}` : '—';
+
+      // 4. Etsy
+      const etP = Number(document.getElementById('et-price').value || 0);
+      const etShipIn = Number(document.getElementById('et-ship-in').value || 0);
+      const etCogs = Number(document.getElementById('et-cogs').value || 0);
+      const etShipOut = Number(document.getElementById('et-ship-out').value || 0);
+      const etPay = Number(document.getElementById('et-pay').value || 0) / 100;
+      const etOff = Number(document.getElementById('et-offsite').value || 0) / 100;
+      const etTot = etP + etShipIn;
+      const etFeeSum = 0.20 + (etTot * 0.065) + (etTot * etPay) + 0.25 + (etTot * etOff);
+      const etNet = etTot - etFeeSum - etCogs - etShipOut;
+      document.getElementById('et-fees').textContent = `$${etFeeSum.toFixed(2)}`;
+      document.getElementById('et-eff').textContent = etTot > 0 ? `%${((etFeeSum / etTot) * 100).toFixed(1)}` : '—';
+      const etNetEl = document.getElementById('et-net');
+      etNetEl.textContent = `$${etNet.toFixed(2)}`;
+      etNetEl.className = etNet >= 0 ? 'good' : 'bad';
+      document.getElementById('et-margin').textContent = etTot > 0 ? `%${((etNet / etTot) * 100).toFixed(1)}` : '—';
+
+      // 5. Amazon FBA / FBM
+      const amP = Number(document.getElementById('am-price').value || 0);
+      const amCogs = Number(document.getElementById('am-cogs').value || 0);
+      const amRefPct = Number(document.getElementById('am-refpct').value || 0) / 100;
+      const amFba = Number(document.getElementById('am-fba').value || 0);
+      const amPpc = Number(document.getElementById('am-ppc').value || 0);
+      const amRet = Number(document.getElementById('am-ret').value || 0) / 100;
+      const amFeeTot = (amP * amRefPct) + amFba;
+      const amNet = ((amP - amFeeTot - amCogs - amPpc) * (1 - amRet)) - (amFba * amRet);
+      const amRoi = amCogs > 0 ? (amNet / amCogs) * 100 : 0;
+      document.getElementById('am-fees').textContent = `$${amFeeTot.toFixed(2)}`;
+      document.getElementById('am-roi').textContent = `%${amRoi.toFixed(1)}`;
+      const amNetEl = document.getElementById('am-net');
+      amNetEl.textContent = `$${amNet.toFixed(2)}`;
+      amNetEl.className = amNet >= 0 ? 'good' : 'bad';
+      document.getElementById('am-margin').textContent = amP > 0 ? `%${((amNet / amP) * 100).toFixed(1)}` : '—';
     }
 
     function applyLang(lang) {

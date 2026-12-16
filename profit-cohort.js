@@ -570,6 +570,41 @@
               </div>
             `).join('')}
           </div>
+          <div style="margin-top:18px;border-top:1px dashed #e2dac9;padding-top:14px">
+            <h4 style="margin:0 0 6px;font-size:14.5px">🏷️ ${esc(tr3('Kanal Bazlı Eşit Net Kâr Fiyat Tablosu', 'Equal-Net-Profit Channel Price Parity', 'Kanal-Preisparität für gleichen Nettogewinn'))}</h4>
+            <p class="ops-cb-muted" style="margin:0 0 10px">${esc(tr3('Aynı birim net kârı korumak için her pazaryerinde ürünün hangi fiyattan listelenmesi gerektiğini gösterir.', 'Target selling price per marketplace required to keep identical net profit per unit.', 'Zielverkaufspreis pro Marktplatz für identischen Stückgewinn.'))}</p>
+            <div style="overflow-x:auto">
+              <table class="table" style="margin-top:0">
+                <thead><tr><th>SKU</th><th>Shopify (%2.9 + Kargo)</th><th>Trendyol (%21 + %1 Stopaj)</th><th>Amazon (%15 Referral)</th><th>Etsy (~%11 Kesinti)</th><th>Hepsiburada (%18)</th></tr></thead>
+                <tbody>
+                  ${arb.slice(0, 8).map((a) => {
+                    const profs = p.channel_profiles || {};
+                    const chFee = (ch, defComm, defShip) => {
+                      const pr = profs[ch] || {};
+                      return [Number(pr.commission_pct ?? defComm) + Number(pr.withholding_pct ?? 0), Number(pr.shipping_per_order ?? defShip)];
+                    };
+                    const basePrice = Number(a.channels?.[0]?.price || a.price || 0);
+                    const cogs = Number(a.channels?.[0]?.unit_cost || (basePrice * 0.35));
+                    const targetUnitNet = Number(a.channels?.[0]?.unit_profit || Math.max(10, basePrice * 0.25));
+                    const eqPrice = (commPct, ship) => Math.max(0, (cogs + targetUnitNet + ship) / Math.max(0.25, 1 - commPct / 100));
+                    const [shC, shS] = chFee('shopify', 2.9, 65);
+                    const [tyC, tyS] = chFee('trendyol', 22.0, 85);
+                    const [amC, amS] = chFee('amazon', 15.0, 95);
+                    const [etC, etS] = chFee('etsy', 11.0, 90);
+                    const [hbC, hbS] = chFee('hepsiburada', 18.0, 85);
+                    return `<tr>
+                      <td><strong>${esc(a.title)}</strong></td>
+                      <td><strong>${fmt(eqPrice(shC, shS))}</strong></td>
+                      <td><strong>${fmt(eqPrice(tyC, tyS))}</strong></td>
+                      <td><strong>${fmt(eqPrice(amC, amS))}</strong></td>
+                      <td><strong>${fmt(eqPrice(etC, etS))}</strong></td>
+                      <td><strong>${fmt(eqPrice(hbC, hbS))}</strong></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
         ` : '<p class="ops-cb-muted" style="margin:12px 0 0">Ürünleriniz senkronize edildiğinde çapraz kanal kârlılık kıyaslaması burada listelenir.</p>'}
       </div>
     `;

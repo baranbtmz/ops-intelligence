@@ -51,6 +51,7 @@ from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
 import webauthn_passkeys as wp
+import ops_automation_helpers as oah
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -8680,6 +8681,128 @@ def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(ver
     db.table("marketplace_connections").delete().eq("id", connection_id).eq("user_email", email).execute()
     _LIVE_MARKETPLACE_CACHE.pop(f"{email}::{row.get('channel')}::{row.get('store_identifier')}", None)
     return {"success": True, "deleted_id": connection_id}
+
+
+# ─────────────────────────────────────────────
+# CANLI KÂR ERİMESİ / STOK ALARMI & AI FATURA TARAMA
+# ─────────────────────────────────────────────
+
+def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
+    min_roas = 2.5
+    target_margin = 20.0
+    try:
+        pref_rows = db.table("profit_sku_configs").select("shop_domain").eq("user_email", email).eq("sku_key", "__PREFS__").limit(1).execute().data or []
+        if pref_rows:
+            pr = json.loads(str(pref_rows[0].get("shop_domain") or "{}"))
+            min_roas = float(pr.get("minRoasThreshold") or 2.5)
+            target_margin = float(pr.get("targetMarginPct") or 20.0)
+    except Exception:
+        pass
+
+    try:
+        profit_data = _compute_user_live_profit_sync(db, email, None, False)
+    except Exception:
+        profit_data = {}
+
+    try:
+        ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(50).execute().data or []
+    except Exception:
+        ad_rows = []
+
+    country = "TR"
+    try:
+        tx_rows = db.table("tax_profiles").select("country").eq("user_email", email).limit(1).execute().data or []
+        if tx_rows and tx_rows[0].get("country"):
+            country = str(tx_rows[0]["country"]).upper()
+    except Exception:
+        pass
+    tax_dates = _upcoming_tax_dates(country)
+
+    return oah.compute_live_alerts(
+        profit_data,
+        ad_rows,
+        tax_dates=tax_dates,
+        min_roas=min_roas,
+        target_margin=target_margin,
+    )
+
+
+@app.get("/alerts/live")
+def get_live_alerts(payload: dict = Depends(verify_module_access("overview", write=False))):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    return make_json_safe(_load_live_alerts_for_user(db, email))
+
+
+@app.post("/alerts/dispatch")
+async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("overview", write=True))):
+    email = payload["sub"].lower().strip()
+    db = get_supabase()
+    alerts_data = await run_in_threadpool(_load_live_alerts_for_user, db, email)
+    summary_txt = oah.format_alerts_digest_text(alerts_data)
+
+    settings_row: Dict[str, Any] = {}
+    try:
+        res = db.table("daily_digest_settings").select("*").eq("user_email", email).limit(1).execute()
+        if res.data:
+            settings_row = res.data[0]
+    except Exception:
+        pass
+
+    recip = str(settings_row.get("recipient_email") or email).strip()
+    ch_email = bool(settings_row.get("channel_email", True))
+    ch_tg = bool(settings_row.get("channel_telegram", False))
+    ch_slack = bool(settings_row.get("channel_slack", False))
+
+    html_alerts = "<pre style='font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.6'>" + summary_txt.replace("<", "&lt;") + "</pre>"
+    email_sent = await send_email(recip, "OPS Intelligence · Canlı Kâr Erimesi & Risk Alarmı", html_alerts) if ch_email else False
+    tg_sent = False
+    if ch_tg and settings_row.get("telegram_bot_token") and settings_row.get("telegram_chat_id"):
+        tg_sent = await run_in_threadpool(send_telegram_message, settings_row["telegram_bot_token"], settings_row["telegram_chat_id"], summary_txt)
+    slack_sent = False
+    if ch_slack and settings_row.get("slack_webhook_url"):
+        slack_sent = await run_in_threadpool(send_slack_message, settings_row["slack_webhook_url"], summary_txt)
+
+    return {
+        "success": True,
+        "counts": alerts_data.get("counts", {}),
+        "email_sent": bool(email_sent),
+        "telegram_sent": bool(tg_sent),
+        "slack_sent": bool(slack_sent),
+        "preview_text": summary_txt,
+    }
+
+
+@app.post("/finance/scan-invoice")
+async def scan_finance_invoice(
+    file: Optional[UploadFile] = File(None),
+    raw_text: str = Form(""),
+    payload: dict = Depends(verify_token),
+):
+    file_bytes = None
+    filename = ""
+    content_type = ""
+    if file is not None:
+        raw_b = await file.read()
+        if len(raw_b) > 6 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Belge boyutu en fazla 6 MB olabilir.")
+        file_bytes = raw_b
+        filename = str(file.filename or "invoice")[:120]
+        content_type = str(file.content_type or "")
+
+    if not file_bytes and not (raw_text or "").strip():
+        raise HTTPException(status_code=400, detail="Lütfen fatura/fiş dosyası yükleyin veya metin yapıştırın.")
+
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    extracted = await run_in_threadpool(
+        oah.scan_invoice_document,
+        file_bytes,
+        filename,
+        content_type,
+        raw_text,
+        openai_key,
+    )
+    return {"success": True, "invoice": extracted}
 
 
 # ─────────────────────────────────────────────
