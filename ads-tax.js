@@ -246,6 +246,242 @@
     const c = String(cur || 'USD').toUpperCase();
     return c === 'TRY' ? '₺' : c === 'EUR' ? '€' : c === 'GBP' ? '£' : '$';
   }
+  function currencyForCountry(country) {
+    const c = String(country || 'TR').toUpperCase();
+    return c === 'TR' ? 'TRY' : c === 'DE' ? 'EUR' : c === 'UK' ? 'GBP' : 'USD';
+  }
+  function getCountryEntities(country) {
+    const lang = localStorage.getItem('ops-language') || 'tr';
+    const c = String(country || 'TR').toUpperCase();
+    const map = {
+      US: {
+        llc_single: tr3('Single-Member LLC (Tek Ortaklı / Disregarded)', 'Single-Member LLC (Disregarded Entity)', 'Single-Member LLC (US LLC)'),
+        llc_multi: tr3('Multi-Member LLC (Ortaklık · Form 1065)', 'Multi-Member LLC (Partnership · Form 1065)', 'Multi-Member LLC (Partnership)'),
+        c_corp: tr3('C-Corporation (%21 Federal · Form 1120)', 'C-Corporation (21% Federal · Form 1120)', 'C-Corporation (21 % Federal)'),
+        s_corp: tr3('S-Corporation (Pass-Through · Form 1120-S)', 'S-Corporation (Pass-Through · 1120-S)', 'S-Corporation (Pass-Through)'),
+        sole: tr3('Sole Proprietorship (Schedule C)', 'Sole Proprietorship (Schedule C)', 'Sole Proprietorship (Schedule C)'),
+      },
+      DE: {
+        ecommerce_micro: tr3('Kleinunternehmer (§ 19 UStG)', 'Kleinunternehmer (§ 19 UStG)', 'Kleinunternehmer (§ 19 UStG)'),
+        sole: tr3('Einzelunternehmen / Freiberufler', 'Sole Trader (Einzelunternehmen)', 'Einzelunternehmen / Freiberufler'),
+        ltd: tr3('GmbH / UG (Kapitalgesellschaft)', 'GmbH / UG (Limited Liability)', 'GmbH / UG (Kapitalgesellschaft)'),
+      },
+      UK: {
+        ecommerce_micro: tr3('Trading / Personal Allowance (£12.570)', 'Trading / Personal Allowance (£12,570)', 'Trading / Personal Allowance (£12.570)'),
+        sole: tr3('Sole Trader (Self Assessment)', 'Sole Trader (Self Assessment)', 'Sole Trader (Self Assessment)'),
+        ltd: tr3('Private Limited Company (Ltd)', 'Private Limited Company (Ltd)', 'Private Limited Company (Ltd)'),
+      },
+      TR: {
+        ecommerce_micro: tr3('Genç Girişimci / Mikro İstisna', 'Young Entrepreneur / Micro Exemption', 'Kleinunternehmer-Befreiung (TR)'),
+        sole: tr3('Şahıs İşletmesi (Artan Oranlı)', 'Sole Proprietor (Progressive)', 'Einzelunternehmen (TR)'),
+        ltd: tr3('Limited / A.Ş. (%25 Kurumlar)', 'Limited / Corp (Ltd. / A.Ş.)', 'GmbH / Kapitalgesellschaft (TR)'),
+      },
+    };
+    void lang;
+    return map[c] || map.TR;
+  }
+  function normalizeBusinessTypeForCountry(country, btype) {
+    const c = String(country || 'TR').toUpperCase();
+    const b = String(btype || 'sole').toLowerCase();
+    const opts = getCountryEntities(c);
+    if (opts[b]) return b;
+    if (c === 'US') {
+      if (b === 'ltd' || b === 'ecommerce_micro') return 'llc_single';
+      return 'llc_single';
+    }
+    if (b === 'llc_single' || b === 'llc_multi' || b === 'c_corp' || b === 's_corp') return 'ltd';
+    return Object.keys(opts)[1] || Object.keys(opts)[0] || 'sole';
+  }
+  function computeLocalDates(country, btype) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const y = today.getFullYear();
+    const diffDays = (d) => Math.round((d.getTime() - today.getTime()) / 86400000);
+    const nextMonthly = (day, title, kind) => {
+      let m = today.getMonth();
+      let yr = y;
+      if (today.getDate() > day) { m += 1; if (m > 11) { m = 0; yr += 1; } }
+      const d = new Date(yr, m, day);
+      return { title, kind, due_date: d.toISOString().slice(0, 10), days_left: diffDays(d) };
+    };
+    const nextQ = (pairs, title, kind) => {
+      const cands = [];
+      [y, y + 1].forEach((yr) => pairs.forEach(([mo, dy]) => {
+        const d = new Date(yr, mo - 1, dy);
+        if (d >= today) cands.push(d);
+      }));
+      cands.sort((a, b) => a - b);
+      const d = cands[0] || today;
+      return { title, kind, due_date: d.toISOString().slice(0, 10), days_left: diffDays(d) };
+    };
+    if (country === 'DE') {
+      return [
+        nextMonthly(10, 'Umsatzsteuer-Voranmeldung (USt)', 'Aylık / Çeyreklik'),
+        nextQ([[3, 10], [6, 10], [9, 10], [12, 10]], 'Einkommensteuer / Körperschaftsteuer / Gewerbesteuer', 'Üç Aylık Peşin'),
+        nextQ([[7, 31]], 'Yıllık Steuererklärung (ESt / KSt)', 'Yıllık Beyan'),
+      ].sort((a, b) => a.days_left - b.days_left);
+    }
+    if (country === 'UK') {
+      if (btype === 'ltd') {
+        return [
+          nextQ([[2, 7], [5, 7], [8, 7], [11, 7]], 'HMRC UK VAT Return', 'Çeyreklik'),
+          nextQ([[10, 1]], 'Corporation Tax Payment (9m + 1d)', 'Yıllık'),
+          nextQ([[12, 31]], 'Companies House & CT600 Filing', 'Yıllık'),
+        ].sort((a, b) => a.days_left - b.days_left);
+      }
+      return [
+        nextQ([[1, 31], [7, 31]], 'HMRC Self Assessment / Payment on Account', 'Dönemsel'),
+        nextQ([[2, 7], [5, 7], [8, 7], [11, 7]], 'UK VAT Return', 'Çeyreklik'),
+      ].sort((a, b) => a.days_left - b.days_left);
+    }
+    if (country === 'US') {
+      if (btype === 'llc_single') {
+        return [
+          nextQ([[4, 15]], 'IRS Form 5472 + Pro-Forma 1120 / Form 1040', 'Yıllık (Zorunlu)'),
+          nextQ([[1, 15], [4, 15], [6, 15], [9, 15]], 'IRS Quarterly Estimated Tax (1040-ES)', 'Çeyreklik'),
+          nextQ([[6, 1]], 'State Annual Report & Agent Renewal', 'Eyalet Yıllık'),
+        ].sort((a, b) => a.days_left - b.days_left);
+      }
+      if (btype === 'llc_multi' || btype === 's_corp') {
+        return [
+          nextQ([[3, 15]], 'IRS Form 1065 / 1120-S & Schedule K-1', 'Yıllık'),
+          nextQ([[1, 15], [4, 15], [6, 15], [9, 15]], 'IRS Quarterly Estimated Tax', 'Çeyreklik'),
+          nextQ([[6, 1]], 'State Annual Report & Franchise Fee', 'Eyalet Yıllık'),
+        ].sort((a, b) => a.days_left - b.days_left);
+      }
+      if (btype === 'c_corp') {
+        return [
+          nextQ([[4, 15]], 'IRS Form 1120 Corporate Tax Return', 'Yıllık'),
+          nextQ([[4, 15], [6, 15], [9, 15], [12, 15]], 'IRS Corporate Quarterly Estimated Tax', 'Çeyreklik'),
+          nextQ([[3, 1]], 'State Franchise Tax & Annual Report', 'Eyalet Yıllık'),
+        ].sort((a, b) => a.days_left - b.days_left);
+      }
+      return [
+        nextQ([[1, 15], [4, 15], [6, 15], [9, 15]], 'IRS Quarterly Estimated Tax (1040-ES)', 'Çeyreklik'),
+        nextQ([[4, 15]], 'Annual Federal Tax Filing (Form 1040)', 'Yıllık'),
+      ].sort((a, b) => a.days_left - b.days_left);
+    }
+    return [
+      nextMonthly(26, 'Muhtasar ve Prim Hizmet Beyannamesi (Stopaj)', 'Aylık'),
+      nextMonthly(28, 'KDV Beyannamesi & Ödemesi', 'Aylık'),
+      nextQ([[2, 17], [5, 17], [8, 17], [11, 17]], 'Geçici Vergi Beyannamesi & Ödemesi', 'Üç Aylık'),
+      nextQ([[3, 31]], 'Yıllık Gelir / Kurumlar Vergisi Beyanı', 'Yıllık'),
+    ].sort((a, b) => a.days_left - b.days_left);
+  }
+  function computeLocalTaxSummary(profile) {
+    const country = ['TR', 'DE', 'US', 'UK'].includes(String(profile?.country || 'TR').toUpperCase())
+      ? String(profile.country).toUpperCase() : 'TR';
+    const btype = normalizeBusinessTypeForCountry(country, profile?.business_type);
+    const rev = Math.max(0, Number(profile?.revenue_ytd || 0));
+    const exp = Math.max(0, Number(profile?.expenses_ytd || 0));
+    const saved = Math.max(0, Number(profile?.reserve_saved || 0));
+    const currency = currencyForCountry(country);
+    const netProfit = Math.max(0, rev - exp);
+
+    let exemptionLimit = 0;
+    let taxableProfit = netProfit;
+    let rate = 0.2;
+    let guidance = [];
+
+    if (country === 'TR') {
+      if (btype === 'ecommerce_micro') {
+        exemptionLimit = 330000;
+        taxableProfit = Math.max(0, netProfit - exemptionLimit);
+        rate = taxableProfit <= 158000 ? 0.15 : taxableProfit <= 330000 ? 0.20 : 0.27;
+        guidance = [
+          'Genç Girişimci / mikro istisna sınırı (~330.000 TL kâr istisnası) dikkate alınır.',
+          'Reklam faturalarınızı (Meta/Google) ve kargo/tedarikçi giderlerinizi düzenli deftere işleyerek vergi matrahını düşürün.',
+        ];
+      } else if (btype === 'ltd') {
+        rate = 0.25;
+        guidance = [
+          'Limited/A.Ş. şirketlerde %25 Kurumlar Vergisi + aylık KDV (%20) mahsuplaşması uygulanır.',
+          'Her tahsilattan ~%25 oranında nakdi vergi kasasına ayırmanız dönem sonu nakit sıkışmasını önler.',
+        ];
+      } else {
+        rate = netProfit <= 158000 ? 0.15 : netProfit <= 330000 ? 0.20 : netProfit <= 800000 ? 0.27 : 0.35;
+        guidance = [
+          `Şahıs işletmesinde artan oranlı gelir vergisi (%${Math.round(rate * 100)}) + aylık KDV ve 3 aylık geçici vergi geçerlidir.`,
+          'Meta/Google reklam ve lojistik giderlerinizi belgeleyip giderleştirin.',
+        ];
+      }
+    } else if (country === 'DE') {
+      exemptionLimit = btype === 'ecommerce_micro' ? 25000 : 24500;
+      taxableProfit = Math.max(0, (btype === 'ecommerce_micro' ? rev : netProfit) - exemptionLimit);
+      rate = btype === 'ecommerce_micro' ? 0.19 : btype === 'ltd' ? 0.30 : 0.24;
+      guidance = [
+        `Kleinunternehmer / Gewerbesteuer referans eşiği (~€${exemptionLimit.toLocaleString('en-US')}) izleniyor.`,
+        'Meta/Google reklam faturalarında Reverse-Charge (USt-IdNr.) ve Vorsteuer indirimini doğrulayın.',
+      ];
+    } else if (country === 'UK') {
+      if (btype === 'ltd') {
+        rate = netProfit <= 50000 ? 0.19 : 0.25;
+        guidance = [
+          'UK Private Limited (Ltd): £50K kâr altında %19 Small Profits Rate, £250K üzeri %25 Corporation Tax uygulanır.',
+          '£90.000 ciro eşiğinde UK VAT kaydı gereklidir; Companies House & CT600 tarihlerini takip edin.',
+        ];
+      } else {
+        exemptionLimit = 12570;
+        taxableProfit = Math.max(0, netProfit - exemptionLimit);
+        rate = taxableProfit <= 37700 ? 0.20 : 0.40;
+        guidance = ['HMRC Personal Allowance (£12,570) üzeri kârlar Income Tax + Class 4 NIC kapsamındadır.'];
+      }
+    } else {
+      if (btype === 'c_corp') {
+        rate = 0.21;
+        guidance = [
+          'US C-Corporation: Net kurum kârı üzerinden sabit %21 Federal Kurumlar Vergisi (Form 1120).',
+          'Eyalet Franchise Tax ve kâr dağıtımı stopajlarını CPA ile planlayın.',
+        ];
+      } else if (btype === 'llc_single') {
+        rate = 0.20;
+        guidance = [
+          'Single-Member LLC (Disregarded Entity): Yabancı ortaklı ABD LLC iseniz 15 Nisan Form 5472 + Pro-Forma 1120 zorunludur ($25.000 ceza riski).',
+          'Pass-through kazançlar için net kârın ~%20’sini vergi rezervi olarak ayırmanız önerilir; eyalet Annual Report ve Sales Tax nexus eşiklerini izleyin.',
+        ];
+      } else if (btype === 'llc_multi') {
+        rate = 0.22;
+        guidance = [
+          'Multi-Member LLC (Partnership): 15 Mart Form 1065 + ortaklara Schedule K-1 beyanını takip edin.',
+          'Eyalet yıllık raporu ve Sales Tax nexus yükümlülüklerini düzenli kontrol edin.',
+        ];
+      } else if (btype === 's_corp') {
+        rate = 0.21;
+        guidance = ['S-Corporation (Form 1120-S · 15 Mart): Maaş + pass-through dağıtım dengesini CPA ile belirleyin.'];
+      } else {
+        exemptionLimit = 14600;
+        taxableProfit = Math.max(0, netProfit - exemptionLimit);
+        rate = 0.24;
+        guidance = ['Sole Proprietorship (Schedule C): Standart federal indirim sonrası net kâr gelir vergisine tabidir.'];
+      }
+    }
+
+    const estTax = Math.round(taxableProfit * rate * 100) / 100;
+    const remEx = Math.max(0, Math.round((exemptionLimit - (country === 'DE' && btype === 'ecommerce_micro' ? rev : netProfit)) * 100) / 100);
+    const gap = Math.max(0, Math.round((estTax - saved) * 100) / 100);
+    const pct = estTax > 0 ? Math.min(100, Math.round((saved / estTax) * 1000) / 10) : 100;
+
+    return {
+      profile: { country, business_type: btype, revenue_ytd: rev, expenses_ytd: exp, reserve_saved: saved, currency },
+      calculations: {
+        net_profit: netProfit,
+        exemption_limit: exemptionLimit,
+        remaining_until_taxable: remEx,
+        taxable_profit: taxableProfit,
+        effective_rate_pct: Math.round(rate * 1000) / 10,
+        estimated_tax_due: estTax,
+        reserve_gap: gap,
+        reserve_progress_pct: pct,
+      },
+      upcoming_dates: computeLocalDates(country, btype),
+      guidance_notes: guidance,
+      disclaimer: tr3(
+        'Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / CPA onayı esas alınmalıdır.',
+        'These figures are planning estimates for cash & tax vault budgeting; confirm filings with a certified accountant / CPA.',
+        'Diese Berechnungen dienen der Liquiditäts- & Steuerrücklagenplanung; maßgeblich ist die Prüfung durch Ihren Steuerberater.'
+      ),
+    };
+  }
   function acctStatusLabel(status) {
     const n = Number(status || 0);
     return n === 1 ? tr3('Aktif', 'Active', 'Aktiv') : n === 2 ? tr3('Pasif', 'Paused', 'Pausiert') : n === 101 ? tr3('Kapalı', 'Closed', 'Geschlossen') : tr3('Bilinmiyor', 'Unknown', 'Unbekannt');
@@ -809,7 +1045,17 @@
       } catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
     };
     const gDisc = sec.querySelector('#ops-gads-disc');
-    if (gDisc) gDisc.onclick = async () => { await apiCall('/ads/google/disconnect', {}); st.adsMsg = { text: 'Google Ads bağlantısı kaldırıldı.', ok: true }; await refreshAds(); };
+    if (gDisc) gDisc.onclick = async () => {
+      gDisc.disabled = true; gDisc.textContent = l.working;
+      try {
+        await apiCall('/ads/google/disconnect', {});
+        st.adsMsg = { text: tr3('Google Ads bağlantısı kaldırıldı.', 'Google Ads disconnected.', 'Google Ads getrennt.'), ok: true };
+        await refreshAds();
+      } catch (err) {
+        st.adsMsg = { text: err.message, ok: false };
+        renderAds();
+      }
+    };
 
     const tOauth = sec.querySelector('#ops-tt-oauth');
     if (tOauth) tOauth.onclick = async () => {
@@ -830,7 +1076,17 @@
       } catch (err) { st.adsMsg = { text: err.message, ok: false }; renderAds(); }
     };
     const tDisc = sec.querySelector('#ops-tt-disc');
-    if (tDisc) tDisc.onclick = async () => { await apiCall('/ads/tiktok/disconnect', {}); st.adsMsg = { text: 'TikTok Ads bağlantısı kaldırıldı.', ok: true }; await refreshAds(); };
+    if (tDisc) tDisc.onclick = async () => {
+      tDisc.disabled = true; tDisc.textContent = l.working;
+      try {
+        await apiCall('/ads/tiktok/disconnect', {});
+        st.adsMsg = { text: tr3('TikTok Ads bağlantısı kaldırıldı.', 'TikTok Ads disconnected.', 'TikTok Ads getrennt.'), ok: true };
+        await refreshAds();
+      } catch (err) {
+        st.adsMsg = { text: err.message, ok: false };
+        renderAds();
+      }
+    };
 
     sec.querySelectorAll('[data-del-ad]').forEach((b) => {
       b.onclick = async () => {
@@ -858,23 +1114,29 @@
     const sec = document.getElementById('tax');
     if (!sec) return;
     const l = w();
-    const tx = st.tax || {
-      profile: { country: 'TR', business_type: 'sole', revenue_ytd: 248500, expenses_ytd: 142800, reserve_saved: 0, currency: 'TRY' },
-      calculations: { net_profit: 105700, exemption_limit: 0, remaining_until_taxable: 0, taxable_profit: 105700, effective_rate_pct: 15, estimated_tax_due: 15855, reserve_gap: 15855, reserve_progress_pct: 0 },
-      upcoming_dates: [],
-      guidance_notes: [],
-      disclaimer: '',
-    };
+    const tx = st.tax || computeLocalTaxSummary({
+      country: 'TR',
+      business_type: 'sole',
+      revenue_ytd: 248500,
+      expenses_ytd: 142800,
+      reserve_saved: 0,
+      currency: 'TRY',
+    });
     const p = tx.profile || {};
     const c = tx.calculations || {};
-    const dates = Array.isArray(tx.upcoming_dates) ? tx.upcoming_dates : [];
+    const activeCountry = (p.country || 'TR').toUpperCase();
+    const entityOptions = getCountryEntities(activeCountry);
+    const activeBtype = normalizeBusinessTypeForCountry(activeCountry, p.business_type);
+    const dates = Array.isArray(tx.upcoming_dates) && tx.upcoming_dates.length ? tx.upcoming_dates : computeLocalDates(activeCountry, activeBtype);
     const notes = Array.isArray(tx.guidance_notes) ? tx.guidance_notes : [];
-    const cur = p.currency || 'TRY';
+    const cur = p.currency || currencyForCountry(activeCountry);
     const pct = Math.max(0, Math.min(100, Number(c.reserve_progress_pct || 0)));
     const ringLen = (pct / 100) * (2 * Math.PI * 36);
     const threshPct = c.exemption_limit > 0
       ? Math.min(100, Math.round((Math.max(0, c.exemption_limit - c.remaining_until_taxable) / c.exemption_limit) * 100))
       : 100;
+    const numLoc = localStorage.getItem('ops-language') === 'en' ? 'en-US' : localStorage.getItem('ops-language') === 'de' ? 'de-DE' : 'tr-TR';
+    const fmtNum = (n) => Number(n || 0).toLocaleString(numLoc, { maximumFractionDigits: 2 });
 
     sec.innerHTML = `
       <div class="ops-cb-wrap">
@@ -886,7 +1148,7 @@
           </div>
           <div class="ops-cb-pill">
             <span>${esc(l.vaultSaved)}</span>
-            <strong>${Number(p.reserve_saved || 0).toLocaleString('tr-TR')} ${esc(cur)}</strong>
+            <strong>${fmtNum(p.reserve_saved || 0)} ${esc(cur)}</strong>
           </div>
         </div>
 
@@ -894,38 +1156,50 @@
 
         <div class="ops-cb-grid2">
           <div class="ops-cb-card">
-            <h3>${esc(l.vaultTitle)}</h3>
-            <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:12px 0">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0">${esc(l.vaultTitle)}</h3>
+              <span class="ops-at-badge ${pct >= 99 ? 'live' : 'manual'}">%${Math.round(pct)} ${esc(tr3('Hazır', 'Funded', 'Gedeckt'))}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:14px 0">
               <svg viewBox="0 0 92 92" style="width:92px;height:92px;flex:0 0 92px" aria-hidden="true">
                 <circle cx="46" cy="46" r="36" fill="none" stroke="#efe9dd" stroke-width="11"/>
                 <circle cx="46" cy="46" r="36" fill="none" stroke="${pct >= 99 ? '#2f6b3e' : '#c9963a'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ringLen.toFixed(1)} ${(226.2 - ringLen).toFixed(1)}" transform="rotate(-90 46 46)"/>
                 <text x="46" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#171510">%${Math.round(pct)}</text>
               </svg>
-              <div style="display:grid;gap:5px;font-size:13px;flex:1">
-                <div><b>${esc(l.vaultSaved)}:</b> ${Number(p.reserve_saved || 0).toLocaleString('tr-TR')} ${esc(cur)}</div>
-                <div><b>${esc(l.vaultTarget)}:</b> ${Number(c.estimated_tax_due || 0).toLocaleString('tr-TR')} ${esc(cur)} (%${c.effective_rate_pct})</div>
-                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? '#a02f2f' : '#1b5e20'};font-weight:700">${Number(c.reserve_gap || 0).toLocaleString('tr-TR')} ${esc(cur)}</span></div>
+              <div style="display:grid;gap:6px;font-size:13px;flex:1;font-variant-numeric:tabular-nums">
+                <div><b>${esc(l.vaultSaved)}:</b> ${fmtNum(p.reserve_saved || 0)} ${esc(cur)}</div>
+                <div><b>${esc(l.vaultTarget)}:</b> ${fmtNum(c.estimated_tax_due || 0)} ${esc(cur)} (%${c.effective_rate_pct})</div>
+                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? '#a02f2f' : '#1b5e20'};font-weight:700">${fmtNum(c.reserve_gap || 0)} ${esc(cur)}</span></div>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <input id="ops-tax-delta" type="number" min="1" step="10" placeholder="${esc(l.vaultDeltaPh)}" style="flex:1;min-width:150px;padding:9px 11px;border:1px solid #d9d1c2;border-radius:9px">
+              <input id="ops-tax-delta" type="number" min="1" step="10" placeholder="${esc(l.vaultDeltaPh)}" style="flex:1;min-width:140px">
               <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-tax-add">${esc(l.vaultAddBtn)}</button>
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-fill">${esc(l.vaultMatchBtn)}</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.1">+%10</button>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.25">+%25</button>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.5">+%50</button>
+              ${Number(p.reserve_saved || 0) > 0 ? `<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-reset-vault" style="color:#9e2a2b;margin-left:auto">${esc(tr3('Kasayı Sıfırla', 'Reset Vault', 'Zurücksetzen'))}</button>` : ''}
             </div>
           </div>
 
           <div class="ops-cb-card">
-            <h3>${esc(l.threshTitle)}</h3>
-            <div style="display:grid;gap:8px;margin-top:12px;font-size:13px">
-              <div><b>${esc(l.netProfitLbl)}:</b> ${Number(c.net_profit || 0).toLocaleString('tr-TR')} ${esc(cur)}</div>
-              <div><b>${esc(l.exemptionLbl)}:</b> ${c.exemption_limit > 0 ? `${Number(c.exemption_limit).toLocaleString('tr-TR')} ${esc(cur)}` : '0 (İlk kârdan itibaren tabi)'}</div>
-              <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:#2f6b3e;font-weight:700">${Number(c.remaining_until_taxable || 0).toLocaleString('tr-TR')} ${esc(cur)}</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0">${esc(l.threshTitle)}</h3>
+              <span class="ops-mt-reward">${esc(activeCountry)} · ${esc(cur)}</span>
+            </div>
+            <div style="display:grid;gap:8px;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums">
+              <div><b>${esc(l.netProfitLbl)}:</b> ${fmtNum(c.net_profit || 0)} ${esc(cur)}</div>
+              <div><b>${esc(l.exemptionLbl)}:</b> ${c.exemption_limit > 0 ? `${fmtNum(c.exemption_limit)} ${esc(cur)}` : esc(tr3('0 (İlk kârdan itibaren tabi)', '0 (Taxable from first dollar)', '0 (Ab erstem Gewinn)'))}</div>
+              <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:#2f6b3e;font-weight:700">${fmtNum(c.remaining_until_taxable || 0)} ${esc(cur)}</span></div>
               <div><b>${esc(l.taxRateLbl)}:</b> %${c.effective_rate_pct}</div>
             </div>
             ${c.exemption_limit > 0 ? `
-              <div style="margin-top:12px">
+              <div style="margin-top:14px">
                 <div style="height:10px;background:#efe9dd;border-radius:99px;overflow:hidden"><div style="height:100%;width:${threshPct}%;background:${threshPct >= 100 ? '#a02f2f' : '#c9963a'}"></div></div>
-                <small style="color:#787063">Muafiyet kullanımı: %${threshPct}</small>
+                <small style="color:#787063">${esc(tr3('Muafiyet kullanımı', 'Exemption usage', 'Freibetrag genutzt'))}: %${threshPct}</small>
               </div>
             ` : ''}
           </div>
@@ -933,22 +1207,33 @@
 
         <div class="ops-cb-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <h3>${esc(l.profTitle)}</h3>
-            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-from-ledger">${esc(l.fillLedgerBtn)}</button>
+            <div>
+              <h3 style="margin:0">${esc(l.profTitle)}</h3>
+              <div class="ops-p-chips" style="margin-top:8px">
+                <button type="button" class="ops-p-chip${activeCountry === 'TR' ? ' active' : ''}" data-tax-preset="TR:sole">🇹🇷 Türkiye</button>
+                <button type="button" class="ops-p-chip${activeCountry === 'US' && activeBtype === 'llc_single' ? ' active' : ''}" data-tax-preset="US:llc_single">🇺🇸 ABD LLC (IRS)</button>
+                <button type="button" class="ops-p-chip${activeCountry === 'US' && activeBtype === 'c_corp' ? ' active' : ''}" data-tax-preset="US:c_corp">🇺🇸 ABD C-Corp</button>
+                <button type="button" class="ops-p-chip${activeCountry === 'DE' ? ' active' : ''}" data-tax-preset="DE:ltd">🇩🇪 Almanya</button>
+                <button type="button" class="ops-p-chip${activeCountry === 'UK' ? ' active' : ''}" data-tax-preset="UK:ltd">🇬🇧 İngiltere</button>
+              </div>
+            </div>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-from-ledger">↻ ${esc(l.fillLedgerBtn)}</button>
           </div>
-          <div class="ops-cb-grid2" style="margin-top:12px">
+          <div class="ops-cb-grid2" style="margin-top:14px">
             <div class="ops-cb-field">
               <label for="ops-tx-country">${esc(l.countryLbl)}</label>
-              <select id="ops-tx-country">${Object.entries(l.countries).map(([k, v]) => `<option value="${esc(k)}"${p.country === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+              <select id="ops-tx-country">${Object.entries(l.countries).map(([k, v]) => `<option value="${esc(k)}"${activeCountry === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
             </div>
             <div class="ops-cb-field">
               <label for="ops-tx-btype">${esc(l.btypeLbl)}</label>
-              <select id="ops-tx-btype">${Object.entries(l.btypes).map(([k, v]) => `<option value="${esc(k)}"${p.business_type === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
+              <select id="ops-tx-btype">${Object.entries(entityOptions).map(([k, v]) => `<option value="${esc(k)}"${activeBtype === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
             </div>
-            <div class="ops-cb-field"><label for="ops-tx-rev">${esc(l.revYtdLbl)}</label><input id="ops-tx-rev" type="number" min="0" step="10" value="${esc(p.revenue_ytd || 0)}"></div>
-            <div class="ops-cb-field"><label for="ops-tx-exp">${esc(l.expYtdLbl)}</label><input id="ops-tx-exp" type="number" min="0" step="10" value="${esc(p.expenses_ytd || 0)}"></div>
+            <div class="ops-cb-field"><label for="ops-tx-rev">${esc(l.revYtdLbl)} (${esc(cur)})</label><input id="ops-tx-rev" type="number" min="0" step="10" value="${esc(p.revenue_ytd || 0)}"></div>
+            <div class="ops-cb-field"><label for="ops-tx-exp">${esc(l.expYtdLbl)} (${esc(cur)})</label><input id="ops-tx-exp" type="number" min="0" step="10" value="${esc(p.expenses_ytd || 0)}"></div>
           </div>
-          <button type="button" class="ops-cb-btn" id="ops-tax-save">${esc(l.saveTaxBtn)}</button>
+          <div class="ops-cb-actions">
+            <button type="button" class="ops-cb-btn" id="ops-tax-save">${esc(l.saveTaxBtn)}</button>
+          </div>
         </div>
 
         <div class="ops-cb-grid2">
@@ -1066,14 +1351,51 @@
 
     const currentPayload = () => {
       const cntry = sec.querySelector('#ops-tx-country')?.value || 'TR';
+      const btypeRaw = sec.querySelector('#ops-tx-btype')?.value || 'sole';
       return {
         country: cntry,
-        business_type: sec.querySelector('#ops-tx-btype')?.value || 'sole',
-        revenue_ytd: Number(sec.querySelector('#ops-tx-rev')?.value || 0),
-        expenses_ytd: Number(sec.querySelector('#ops-tx-exp')?.value || 0),
-        currency: cntry === 'TR' ? 'TRY' : cntry === 'DE' ? 'EUR' : cntry === 'UK' ? 'GBP' : 'USD',
+        business_type: normalizeBusinessTypeForCountry(cntry, btypeRaw),
+        revenue_ytd: Math.max(0, Number(sec.querySelector('#ops-tx-rev')?.value || 0)),
+        expenses_ytd: Math.max(0, Number(sec.querySelector('#ops-tx-exp')?.value || 0)),
+        currency: currencyForCountry(cntry),
       };
     };
+
+    const previewLiveTax = (overrideProfile) => {
+      const nextProf = {
+        ...currentPayload(),
+        reserve_saved: Number(p.reserve_saved || 0),
+        ...(overrideProfile || {}),
+      };
+      nextProf.business_type = normalizeBusinessTypeForCountry(nextProf.country, nextProf.business_type);
+      nextProf.currency = currencyForCountry(nextProf.country);
+      st.tax = computeLocalTaxSummary(nextProf);
+      renderTax();
+    };
+
+    const countrySel = sec.querySelector('#ops-tx-country');
+    if (countrySel) {
+      countrySel.onchange = () => {
+        const nextC = countrySel.value || 'TR';
+        const nextB = normalizeBusinessTypeForCountry(nextC, nextC === 'US' ? 'llc_single' : (sec.querySelector('#ops-tx-btype')?.value || 'sole'));
+        st.taxMsg = null;
+        previewLiveTax({ country: nextC, business_type: nextB });
+      };
+    }
+    const btypeSel = sec.querySelector('#ops-tx-btype');
+    if (btypeSel) {
+      btypeSel.onchange = () => {
+        st.taxMsg = null;
+        previewLiveTax({ business_type: btypeSel.value });
+      };
+    }
+    sec.querySelectorAll('[data-tax-preset]').forEach((chip) => {
+      chip.onclick = () => {
+        const [pc, pb] = String(chip.getAttribute('data-tax-preset') || 'TR:sole').split(':');
+        st.taxMsg = null;
+        previewLiveTax({ country: pc, business_type: pb });
+      };
+    });
 
     sec.querySelector('#ops-tax-from-ledger').onclick = () => {
       const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
@@ -1084,16 +1406,24 @@
         if (it.type === 'income') inc += val;
         else exp += val;
       });
-      sec.querySelector('#ops-tx-rev').value = Math.round(inc);
-      sec.querySelector('#ops-tx-exp').value = Math.round(exp);
+      st.taxMsg = {
+        text: tr3(`Defterden ${items.length} işlem (${Math.round(inc).toLocaleString()} gelir, ${Math.round(exp).toLocaleString()} gider ${curTarget}) aktarıldı.`, `Loaded ${items.length} ledger entries (${curTarget}).`, `${items.length} Buchungen übernommen (${curTarget}).`),
+        ok: true,
+      };
+      previewLiveTax({ revenue_ytd: Math.round(inc), expenses_ytd: Math.round(exp) });
     };
 
     sec.querySelector('#ops-tax-save').onclick = async () => {
       const btn = sec.querySelector('#ops-tax-save');
+      const payload = currentPayload();
+      if (!getToken()) {
+        st.taxMsg = { text: tr3('Vergi hesabı güncellendi (önizleme; kalıcı kayıt için giriş yapın).', 'Tax preview updated (sign in to sync to cloud).', 'Vorschau aktualisiert.'), ok: true };
+        return previewLiveTax(payload);
+      }
       btn.disabled = true; btn.textContent = l.working;
       try {
-        st.tax = await apiCall('/tax/profile', currentPayload());
-        st.taxMsg = { text: tr3('Vergi profili ve eşik hesabı güncellendi.', 'Tax profile and threshold updated.', 'Steuerprofil & Schwellenwert aktualisiert.'), ok: true };
+        st.tax = await apiCall('/tax/profile', payload);
+        st.taxMsg = { text: tr3('Vergi profili ve eşik hesabı güncellendi ✓', 'Tax profile and threshold updated ✓', 'Steuerprofil & Schwellenwert aktualisiert ✓'), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1102,11 +1432,23 @@
     };
 
     sec.querySelector('#ops-tax-add').onclick = async () => {
-      const delta = Number(sec.querySelector('#ops-tax-delta')?.value || 0);
-      if (delta <= 0) return;
+      const deltaInp = sec.querySelector('#ops-tax-delta');
+      const delta = Number(deltaInp?.value || 0);
+      if (!Number.isFinite(delta) || delta <= 0) {
+        st.taxMsg = { text: tr3('Lütfen kasaya eklenecek 0’dan büyük bir tutar yazın veya aşağıdaki +% butonlarını kullanın.', 'Enter an amount greater than 0 or use a quick percentage button below.', 'Bitte geben Sie einen Betrag größer als 0 ein.'), ok: false };
+        renderTax();
+        sec.querySelector('#ops-tax-delta')?.focus();
+        return;
+      }
+      if (!getToken()) {
+        st.taxMsg = { text: tr3(`Vergi kasasına +${delta} ${cur} eklendi (önizleme).`, `Added +${delta} ${cur} to Tax Vault.`, `+${delta} ${cur} hinzugefügt.`), ok: true };
+        return previewLiveTax({ reserve_saved: Number(p.reserve_saved || 0) + delta });
+      }
+      const addBtn = sec.querySelector('#ops-tax-add');
+      if (addBtn) { addBtn.disabled = true; addBtn.textContent = l.working; }
       try {
         st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_delta: delta });
-        st.taxMsg = { text: tr3(`Vergi kasasına +${delta} eklendi.`, `Added +${delta} to Tax Vault.`, `+${delta} zum Steuertresor hinzugefügt.`), ok: true };
+        st.taxMsg = { text: tr3(`Vergi kasasına +${fmtNum(delta)} ${cur} eklendi ✓`, `Added +${fmtNum(delta)} ${cur} to Tax Vault ✓`, `+${fmtNum(delta)} ${cur} hinzugefügt ✓`), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1114,10 +1456,57 @@
       }
     };
 
+    sec.querySelectorAll('[data-vault-pct]').forEach((qb) => {
+      qb.onclick = async () => {
+        const frac = Number(qb.getAttribute('data-vault-pct') || 0);
+        const baseTarget = Number(c.estimated_tax_due || 0);
+        const addAmt = Math.max(100, Math.round((baseTarget > 0 ? baseTarget : Math.max(1000, Number(c.net_profit || 10000))) * frac));
+        if (!getToken()) {
+          st.taxMsg = { text: tr3(`Kasaya +${fmtNum(addAmt)} ${cur} eklendi.`, `Added +${fmtNum(addAmt)} ${cur}.`, `+${fmtNum(addAmt)} ${cur} hinzugefügt.`), ok: true };
+          return previewLiveTax({ reserve_saved: Number(p.reserve_saved || 0) + addAmt });
+        }
+        qb.disabled = true;
+        try {
+          st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_delta: addAmt });
+          st.taxMsg = { text: tr3(`Vergi kasasına +${fmtNum(addAmt)} ${cur} eklendi ✓`, `Added +${fmtNum(addAmt)} ${cur} ✓`, `+${fmtNum(addAmt)} ${cur} hinzugefügt ✓`), ok: true };
+          renderTax();
+        } catch (err) {
+          st.taxMsg = { text: err.message, ok: false };
+          renderTax();
+        }
+      };
+    });
+
+    const resetVaultBtn = sec.querySelector('#ops-tax-reset-vault');
+    if (resetVaultBtn) {
+      resetVaultBtn.onclick = async () => {
+        if (!getToken()) {
+          st.taxMsg = { text: tr3('Kasa bakiyesi sıfırlandı.', 'Tax Vault reset to 0.', 'Tresor zurückgesetzt.'), ok: true };
+          return previewLiveTax({ reserve_saved: 0 });
+        }
+        resetVaultBtn.disabled = true;
+        try {
+          st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_saved: 0 });
+          st.taxMsg = { text: tr3('Vergi kasası sıfırlandı.', 'Tax Vault reset to 0.', 'Tresor zurückgesetzt.'), ok: true };
+          renderTax();
+        } catch (err) {
+          st.taxMsg = { text: err.message, ok: false };
+          renderTax();
+        }
+      };
+    }
+
     sec.querySelector('#ops-tax-fill').onclick = async () => {
+      const targetDue = Number(c.estimated_tax_due || 0);
+      if (!getToken()) {
+        st.taxMsg = { text: tr3('Vergi kasası tahmini hedef tutara tamamlandı.', 'Tax Vault funded up to target.', 'Zielbetrag aufgefüllt.'), ok: true };
+        return previewLiveTax({ reserve_saved: targetDue });
+      }
+      const fillBtn = sec.querySelector('#ops-tax-fill');
+      if (fillBtn) { fillBtn.disabled = true; fillBtn.textContent = l.working; }
       try {
-        st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_saved: Number(c.estimated_tax_due || 0) });
-        st.taxMsg = { text: tr3('Vergi kasası tahmini hedef tutara tamamlandı.', 'Tax Vault funded up to estimated target.', 'Steuertresor bis zum geschätzten Zielbetrag aufgefüllt.'), ok: true };
+        st.tax = await apiCall('/tax/profile', { ...currentPayload(), reserve_saved: targetDue });
+        st.taxMsg = { text: tr3('Vergi kasası tahmini hedef tutara tamamlandı ✓', 'Tax Vault funded up to estimated target ✓', 'Steuertresor bis zum Zielbetrag aufgefüllt ✓'), ok: true };
         renderTax();
       } catch (err) {
         st.taxMsg = { text: err.message, ok: false };
@@ -1126,9 +1515,8 @@
     };
 
     if (window.opsTeamReadOnly) {
-      ['#ops-tax-from-ledger', '#ops-tax-save', '#ops-tax-add', '#ops-tax-fill'].forEach((sel) => {
-        const el = sec.querySelector(sel);
-        if (el) el.style.display = 'none';
+      ['#ops-tax-from-ledger', '#ops-tax-save', '#ops-tax-add', '#ops-tax-fill', '#ops-tax-reset-vault', '[data-vault-pct]', '[data-tax-preset]'].forEach((sel) => {
+        sec.querySelectorAll(sel).forEach((el) => { el.style.display = 'none'; });
       });
     }
 

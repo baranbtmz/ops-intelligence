@@ -6893,10 +6893,11 @@ class TaxProfileRequest(BaseModel):
     currency: str = "TRY"
 
 
-def _upcoming_tax_dates(country: str) -> List[Dict[str, Any]]:
+def _upcoming_tax_dates(country: str, business_type: str = "sole") -> List[Dict[str, Any]]:
     from datetime import date as _date
     today = _date.today()
     y = today.year
+    btype = (business_type or "sole").lower()
 
     def _next_monthly(day: int, title: str, kind: str) -> Dict[str, Any]:
         m = today.month
@@ -6922,18 +6923,42 @@ def _upcoming_tax_dates(country: str) -> List[Dict[str, Any]]:
     if country == "DE":
         return sorted([
             _next_monthly(10, "Umsatzsteuer-Voranmeldung (USt)", "Aylık / Çeyreklik"),
-            _next_quarterly([(3, 10), (6, 10), (9, 10), (12, 10)], "Einkommensteuer / Gewerbesteuer Vorauszahlung", "Üç Aylık Peşin"),
-            _next_quarterly([(7, 31)], "Yıllık Einkommensteuererklärung", "Yıllık Beyan"),
+            _next_quarterly([(3, 10), (6, 10), (9, 10), (12, 10)], "Einkommensteuer / Körperschaftsteuer / Gewerbesteuer", "Üç Aylık Peşin"),
+            _next_quarterly([(7, 31)], "Yıllık Steuererklärung (ESt / KSt)", "Yıllık Beyan"),
         ], key=lambda x: x["days_left"])
-    if country in ("US", "UK"):
-        if country == "UK":
+    if country == "UK":
+        if btype == "ltd":
             return sorted([
-                _next_quarterly([(1, 31), (7, 31)], "HMRC Self Assessment / Payment on Account", "Dönemsel"),
-                _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "UK VAT Return", "Çeyreklik"),
+                _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "HMRC UK VAT Return", "Çeyreklik"),
+                _next_quarterly([(10, 1)], "Corporation Tax Payment (9 months + 1 day post FYE)", "Yıllık"),
+                _next_quarterly([(12, 31)], "Companies House Confirmation & CT600 Filing", "Yıllık"),
             ], key=lambda x: x["days_left"])
         return sorted([
-            _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax", "Çeyreklik"),
-            _next_quarterly([(4, 15)], "Annual Federal Tax Filing", "Yıllık"),
+            _next_quarterly([(1, 31), (7, 31)], "HMRC Self Assessment / Payment on Account", "Dönemsel"),
+            _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "UK VAT Return", "Çeyreklik"),
+        ], key=lambda x: x["days_left"])
+    if country == "US":
+        if btype == "llc_single":
+            return sorted([
+                _next_quarterly([(4, 15)], "IRS Form 5472 + Pro-Forma 1120 (Foreign-Owned Single-Member LLC) / Form 1040", "Yıllık (Zorunlu)"),
+                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax (Form 1040-ES)", "Çeyreklik"),
+                _next_quarterly([(6, 1)], "State Annual Report & Registered Agent Renewal (WY / DE)", "Eyalet Yıllık"),
+            ], key=lambda x: x["days_left"])
+        if btype in ("llc_multi", "s_corp"):
+            return sorted([
+                _next_quarterly([(3, 15)], "IRS Form 1065 / 1120-S & Schedule K-1 Filing", "Yıllık"),
+                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax", "Çeyreklik"),
+                _next_quarterly([(6, 1)], "State Annual Report & Franchise Fee", "Eyalet Yıllık"),
+            ], key=lambda x: x["days_left"])
+        if btype == "c_corp":
+            return sorted([
+                _next_quarterly([(4, 15)], "IRS Form 1120 Corporate Income Tax Return", "Yıllık"),
+                _next_quarterly([(4, 15), (6, 15), (9, 15), (12, 15)], "IRS Corporate Quarterly Estimated Tax (Form 1120-W)", "Çeyreklik"),
+                _next_quarterly([(3, 1)], "State Franchise Tax & Annual Report (DE / WY)", "Eyalet Yıllık"),
+            ], key=lambda x: x["days_left"])
+        return sorted([
+            _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax (Schedule C / 1040-ES)", "Çeyreklik"),
+            _next_quarterly([(4, 15)], "Annual Federal Tax Filing (Form 1040)", "Yıllık"),
         ], key=lambda x: x["days_left"])
     return sorted([
         _next_monthly(26, "Muhtasar ve Prim Hizmet Beyannamesi (Stopaj)", "Aylık"),
@@ -6947,13 +6972,18 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
     country = (profile.get("country") or "TR").upper()
     if country not in ("TR", "DE", "US", "UK"):
         country = "TR"
-    btype = (profile.get("business_type") or "sole").lower()
-    if btype not in ("sole", "ltd", "ecommerce_micro"):
-        btype = "sole"
+    raw_btype = (profile.get("business_type") or "sole").lower()
+    allowed_types = ("sole", "ltd", "ecommerce_micro", "llc_single", "llc_multi", "c_corp", "s_corp")
+    btype = raw_btype if raw_btype in allowed_types else "sole"
+    if country == "US" and btype == "ltd":
+        btype = "llc_single"
+    elif country != "US" and btype in ("llc_single", "llc_multi", "c_corp", "s_corp"):
+        btype = "ltd"
     rev = max(0.0, float(profile.get("revenue_ytd") or 0.0))
     exp = max(0.0, float(profile.get("expenses_ytd") or 0.0))
     saved = max(0.0, float(profile.get("reserve_saved") or 0.0))
-    currency = (profile.get("currency") or ("TRY" if country == "TR" else "EUR" if country == "DE" else "USD")).upper()
+    default_cur = "TRY" if country == "TR" else "EUR" if country == "DE" else "GBP" if country == "UK" else "USD"
+    currency = (profile.get("currency") or default_cur).upper()
     net_profit = max(0.0, rev - exp)
 
     exemption_limit = 0.0
@@ -6990,14 +7020,65 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
             f"Kleinunternehmer / Gewerbesteuer referans eşiği (~€{int(exemption_limit):,}) takip ediliyor.",
             "Meta/Google reklam faturalarında Reverse-Charge (USt-IdNr.) ve Vorsteuer indirimini muhasebecinizle doğrulayın.",
         ]
+    elif country == "UK":
+        if btype == "ltd":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.19 if net_profit <= 50000 else 0.25
+            guidance = [
+                "UK Private Limited (Ltd): £50K kâr altında %19 Small Profits Rate, £250K üzerinde %25 Corporation Tax uygulanır.",
+                "£90.000 ciro eşiği geçildiğinde UK VAT kaydı zorunludur; Companies House & CT600 tarihlerini izleyin.",
+            ]
+        else:
+            exemption_limit = 12570.0
+            taxable_profit = max(0.0, net_profit - exemption_limit)
+            effective_rate = 0.20 if taxable_profit <= 37700 else 0.40
+            guidance = [
+                "HMRC Personal Allowance (£12,570) üzerindeki kazançlar Income Tax + Class 4 NIC kapsamındadır.",
+                "31 Ocak ve 31 Temmuz Payment on Account tarihleri için düzenli nakit rezervi ayırın.",
+            ]
     else:
-        exemption_limit = 14600.0 if country == "US" else 12570.0
-        taxable_profit = max(0.0, net_profit - exemption_limit)
-        effective_rate = 0.22 if btype == "ltd" else 0.24
-        guidance = [
-            "Tahmini eyalet/federal vergi karşılığı için her ödemeden belirlenen yüzdeyi ayrı vergi hesabına aktarın.",
-            "Dijital reklam ve yazılım giderleri vergi matrahından düşülebilir; fatura arşivini düzenli tutun.",
-        ]
+        if btype == "c_corp":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.21
+            guidance = [
+                "US C-Corporation: Net kurum kârı üzerinden sabit %21 Federal Kurumlar Vergisi (Form 1120) uygulanır.",
+                "Eyalet Franchise Tax (ör. Delaware / Wyoming) ve kâr dağıtımı stopajlarını CPA ile planlayın.",
+            ]
+        elif btype == "llc_single":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.20
+            guidance = [
+                "Single-Member LLC (Disregarded Entity): Yabancı ortaklı ABD LLC iseniz 15 Nisan'da Form 5472 + Pro-Forma 1120 beyanı zorunludur ($25.000 cezadan kaçınmak için süreyi kaçırmayın).",
+                "Pass-through kazançlar ikamet edilen ülkede (ör. Türkiye) vergilendirilebileceği için net kârın ~%20'sini vergi rezervi olarak ayırmanız önerilir.",
+                "Eyalet Annual Report (ör. Wyoming) ve eyalet bazlı Sales Tax Economic Nexus ($100K / 200 işlem) eşiklerini izleyin.",
+            ]
+        elif btype == "llc_multi":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.22
+            guidance = [
+                "Multi-Member LLC (Partnership): 15 Mart'ta Form 1065 + ortaklara Schedule K-1 düzenlenir; ABD bağlantılı gelirde Form 8804/8805 stopajı kontrol edilmelidir.",
+                "Eyalet yıllık raporu ve Sales Tax nexus yükümlülüklerini düzenli takip edin.",
+            ]
+        elif btype == "s_corp":
+            exemption_limit = 0.0
+            taxable_profit = net_profit
+            effective_rate = 0.21
+            guidance = [
+                "S-Corporation (Form 1120-S · 15 Mart): Reasonable salary ve pass-through dağıtım dengesi CPA ile belirlenir.",
+                "Quarterly Estimated Tax ödemeleri için her dağıtımda %21 civarı nakit ayırın.",
+            ]
+        else:
+            exemption_limit = 14600.0
+            taxable_profit = max(0.0, net_profit - exemption_limit)
+            effective_rate = 0.24
+            guidance = [
+                "Sole Proprietorship (Schedule C): Standart federal indirim sonrası net kâr gelir vergisi + Self-Employment vergisine tabidir.",
+                "IRS Quarterly Estimated Tax tarihleri (15 Oca / 15 Nis / 15 Haz / 15 Eyl) için her tahsilattan pay ayırın.",
+            ]
 
     est_tax = round(taxable_profit * effective_rate, 2)
     remaining_exemption = round(max(0.0, exemption_limit - (rev if (country == "DE" and btype == "ecommerce_micro") else net_profit)), 2)
@@ -7023,9 +7104,9 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
             "reserve_gap": reserve_gap,
             "reserve_progress_pct": reserve_pct,
         },
-        "upcoming_dates": _upcoming_tax_dates(country),
+        "upcoming_dates": _upcoming_tax_dates(country, btype),
         "guidance_notes": guidance,
-        "disclaimer": "Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci onayı esas alınmalıdır.",
+        "disclaimer": "Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci / CPA onayı esas alınmalıdır.",
     }
 
 
