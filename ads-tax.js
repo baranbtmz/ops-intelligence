@@ -571,6 +571,7 @@
   }
 
   window.opsGetAdsSnapshot = () => st.ads;
+  window.opsGetTaxSnapshot = () => st.tax;
 
   async function refreshAds() {
     if (!getToken()) return renderAds();
@@ -1113,6 +1114,7 @@
   function renderTax() {
     const sec = document.getElementById('tax');
     if (!sec) return;
+    document.dispatchEvent(new CustomEvent('ops-tax-updated'));
     const l = w();
     const tx = st.tax || computeLocalTaxSummary({
       country: 'TR',
