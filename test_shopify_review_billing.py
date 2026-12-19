@@ -289,6 +289,37 @@ def test_embedded_shopify_app_suite_and_no_stripe_copy(monkeypatch):
     assert "openOpsDashboard('sku-profit')" in html
     assert "startBilling('starter')" in html
     assert 'Shopify App Pricing' in html
+    # Embedded module launcher must stay inside Shopify Admin iframe (never _top breakout)
+    fn_block = html.split('function openOpsDashboard')[1].split('function readApiError')[0]
+    assert 'window.location.assign' in fn_block
+    assert 'leaveShopifyFrame' not in fn_block
+
+
+def test_legacy_pro_normalizes_to_growth_and_embedded_launch_preserves_embedded(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(main, 'JWT_SECRET', 'test-only-long-secret-key-32-bytes-minimum')
+    assert main.normalize_plan_key('pro') == 'growth'
+    assert 'pro' not in main.PAID_PLANS
+
+    class FakeQ:
+        def select(self, *_): return self
+        def eq(self, *_): return self
+        def execute(self): return type('R', (), {'data': [{'plan': 'pro'}]})()
+
+    monkeypatch.setattr(main, 'get_supabase', lambda: type('DB', (), {'table': lambda *_: FakeQ()})())
+    monkeypatch.setattr(main, 'sync_user_shopify_billing', lambda *_a, **_k: None)
+
+    app_tok = main.create_shopify_embedded_token('owner@example.com', 'demo.myshopify.com')
+    res = TestClient(main.app).get(
+        f'/shopify/app/launch?shop=demo.myshopify.com&app_token={app_tok}&section=sku-profit&embedded=1',
+        follow_redirects=False,
+    )
+    assert res.status_code in (302, 307)
+    loc = res.headers['location']
+    assert 'embedded=1' in loc
+    assert 'section=sku-profit' in loc
+
 
 
 

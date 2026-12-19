@@ -703,10 +703,12 @@ def build_shopify_install_url(shop: str) -> str:
     return f"https://{shop_domain}/admin/oauth/authorize?{urlencode(params, doseq=True)}"
 
 
-def build_shopify_app_launch_url(shop: str, app_token: str, section: str = "") -> str:
+def build_shopify_app_launch_url(shop: str, app_token: str, section: str = "", embedded: bool = True) -> str:
     params = {"shop": normalize_shop_domain(shop), "app_token": app_token}
     if section:
         params["section"] = section
+    if embedded:
+        params["embedded"] = "1"
     return f"{BACKEND_PUBLIC_URL}/shopify/app/launch?{urlencode(params)}"
 
 
@@ -723,17 +725,15 @@ def build_shopify_app_pricing_url(shop: str) -> str:
     )
 
 
-PAID_PLANS = ("starter", "growth", "pro", "scale")
+PAID_PLANS = ("starter", "growth", "scale")
 
 
 def plan_from_shopify_handle(value: str) -> str:
     normalized = (value or "").strip().lower()
     if "scale" in normalized:
         return "scale"
-    if "growth" in normalized:
+    if "growth" in normalized or "pro" in normalized:
         return "growth"
-    if "pro" in normalized:
-        return "pro"
     if "starter" in normalized:
         return "starter"
     return ""
@@ -771,7 +771,10 @@ def active_shopify_billing_store(stores: list) -> Optional[dict]:
 
 
 def normalize_plan_key(plan: str) -> str:
-    return plan if plan in PLANS else "free"
+    p = (plan or "").strip().lower()
+    if p == "pro":
+        return "growth"
+    return p if p in PLANS else "free"
 
 
 def _billing_state_fast(email: str, user_row: dict) -> dict:
@@ -872,6 +875,7 @@ def render_shopify_session_bootstrap(shop: str) -> HTMLResponse:
     <body><main><span class="ops-logo" role="img" aria-label="OPS Intelligence"></span><h1>Opening your operations workspace</h1><p id="status" role="status">Verifying your Shopify session…</p>
     <button onclick="connect()">Retry connection</button><a href="https://admin.shopify.com" target="_top">Open from Shopify Admin</a></main>
     <script>async function connect(){{try{{
+      for(let i=0;i<20&&!window.shopify?.idToken;i++){{await new Promise(r=>setTimeout(r,150));}}
       if(!window.shopify?.idToken) throw new Error('Open this app from Shopify Admin to continue.');
       const token=await shopify.idToken();
       const sp=new URLSearchParams(location.search);
@@ -2198,7 +2202,7 @@ async def shopify_app_home(request: Request):
     default_lang = "tr" if raw_locale.startswith("tr") else ("de" if raw_locale.startswith("de") else "en")
     user = connected["user"]
     store = connected["store"]
-    plan_key = user.get("plan", "free")
+    plan_key = normalize_plan_key(user.get("plan", "free"))
     billing_return = str(request.query_params.get("billing_return") or "")
     billing_notice = ""
     if billing_return == "1" and plan_key == "free":
@@ -2737,17 +2741,10 @@ async def shopify_app_home(request: Request):
     }}
 
     function openOpsDashboard(section) {{
-      if (section === 'plans') {{
-        leaveShopifyFrame(opsPlansUrl);
-        return;
-      }}
-      if (section) {{
-        const u = new URL(opsLaunchUrl, window.location.origin);
-        u.searchParams.set('section', section);
-        leaveShopifyFrame(u.toString());
-        return;
-      }}
-      leaveShopifyFrame(opsLaunchUrl);
+      const u = new URL(opsLaunchUrl, window.location.origin);
+      if (section) u.searchParams.set('section', section);
+      u.searchParams.set('embedded', '1');
+      window.location.assign(u.toString());
     }}
 
     function readApiError(data, fallback) {{
@@ -2860,19 +2857,21 @@ async def shopify_app_home(request: Request):
 
 
 @app.get("/shopify/app/launch")
-def shopify_app_launch(shop: str, app_token: str, section: str = ""):
+def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1"):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
     sync_user_shopify_billing(payload["sub"], None, force=True)
     db = get_supabase()
     user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
-    plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
+    plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
     ops_token = create_token(payload["sub"], plan_key)
     launch_params = {
         "shopify_connected": "1",
         "shop": shop_domain,
         "token": ops_token,
     }
+    if embedded == "1":
+        launch_params["embedded"] = "1"
     if section:
         launch_params["section"] = section
     return RedirectResponse(
@@ -3860,7 +3859,7 @@ async def get_pdf(req: AnalysisRequest, payload: dict = Depends(verify_token)):
     plan = PLANS.get(plan_key, PLANS["free"])
 
     if not plan["pdf"]:
-        raise HTTPException(status_code=403, detail="PDF export requires Starter or Pro.")
+        raise HTTPException(status_code=403, detail="PDF export requires Starter, Growth, or Scale.")
 
     # Analiz çalıştır
     analysis_response = await run_analysis(req, payload)

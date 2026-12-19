@@ -886,8 +886,10 @@
     function renderPlans(){
       const l=w();
       navBtn.querySelector('span').textContent=l.navPlans;
-      const cur=billingState.plan||'free';
-      const isShopify=billingState.billing_provider==='shopify'||billingState.isLockedToShopify;
+      const rawCur=(billingState.plan||'free').toLowerCase();
+      const cur=rawCur==='pro'?'growth':rawCur;
+      const embeddedShopify=Boolean(window.opsIsEmbeddedShopify||(()=>{try{return window.top!==window;}catch{return true;}})());
+      const isShopify=embeddedShopify||billingState.billing_provider==='shopify'||billingState.isLockedToShopify;
       const hasStandalone=!isShopify&&Boolean(billingState.hasStandaloneMarketplace);
       const needsShopifyConnect=!isShopify&&!hasStandalone;
       const viaLabel=isShopify?l.viaShopify:(hasStandalone&&billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);

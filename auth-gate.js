@@ -99,40 +99,46 @@
       legal:'Beim Fortfahren können Sie die <a href="legal.html#terms">Nutzungsbedingungen</a> und den <a href="legal.html#privacy">Datenschutzhinweis</a> lesen.'
     }
   };
-  const lang=()=>words[localStorage.getItem('ops-language')]||words.tr;
+  function safeGet(store,k){try{return store.getItem(k)||'';}catch{return '';}}
+  function safeSet(store,k,v){try{store.setItem(k,v);}catch{}}
+  function safeRemove(store,k){try{store.removeItem(k);}catch{}}
+  const lang=()=>words[safeGet(localStorage,'ops-language')]||words.tr;
 
   const url=new URL(location.href);
   const hashParams=new URLSearchParams(url.hash.slice(1));
   const hashToken=hashParams.get('token');
   const isShopifyCallback=hashParams.get('shopify_connected')==='1';
   const requestedSection=(hashParams.get('section')||url.searchParams.get('section')||'').trim();
+  const isEmbeddedShopify=(()=>{try{return hashParams.get('embedded')==='1'||url.searchParams.get('embedded')==='1'||window.top!==window;}catch{return true;}})();
+  const embeddedShopDomain=(hashParams.get('shop')||url.searchParams.get('shop')||'').trim();
+  window.opsIsEmbeddedShopify=isEmbeddedShopify;
+  window.opsEmbeddedShop=embeddedShopDomain;
   if(hashToken&&hashToken.length<8192){
-    sessionStorage.setItem(sessionKey,hashToken);
-    localStorage.setItem(localKey,hashToken);
+    safeSet(sessionStorage,sessionKey,hashToken);
+    safeSet(localStorage,localKey,hashToken);
   }
   const requestedAuth=url.searchParams.get('auth')||'';
   const incomingTeamToken=(url.searchParams.get('team_token')||'').trim();
   if(incomingTeamToken&&incomingTeamToken.length<8192){
-    sessionStorage.setItem(sessionKey,incomingTeamToken);
-    localStorage.setItem(localKey,incomingTeamToken);
+    safeSet(sessionStorage,sessionKey,incomingTeamToken);
+    safeSet(localStorage,localKey,incomingTeamToken);
     history.replaceState(null,'',url.pathname);
   }
   const incomingRef=(url.searchParams.get('ref')||'').trim().toUpperCase();
-  if(incomingRef)localStorage.setItem('ops_pending_ref',incomingRef);
+  if(incomingRef)safeSet(localStorage,'ops_pending_ref',incomingRef);
   let resetToken=url.searchParams.get('reset_token')||'';
   if(requestedAuth==='reset'&&resetToken){
     history.replaceState(null,'',url.pathname+'?auth=reset');
   }
 
-  let token=sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||'';
-  if(token){sessionStorage.setItem(sessionKey,token);localStorage.setItem(localKey,token);}
+  let token=hashToken||incomingTeamToken||safeGet(sessionStorage,sessionKey)||safeGet(localStorage,localKey)||'';
+  if(token){safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);}
+  window.opsAuthToken=()=>token;
   let currentUser=null;
   let teamAccess=null;
   let activeTab=requestedAuth==='register'?'register':requestedAuth==='forgot'?'forgot':requestedAuth==='reset'?'reset':'login';
   let busy=false;
   let sessionCheckSeq=0;
-  function safeSet(store,k,v){try{store.setItem(k,v);}catch{}}
-  function safeRemove(store,k){try{store.removeItem(k);}catch{}}
 
   function loadSavedAccounts(){
     try{
@@ -592,6 +598,16 @@
 
     const sideBottom=document.querySelector('aside .side-bottom');
     const aside=document.querySelector('aside');
+    if(isEmbeddedShopify&&aside){
+      const homeLink=aside.querySelector('a[href="index.html"]');
+      const shopParam=embeddedShopDomain||(currentUser&&Array.isArray(currentUser.stores)&&currentUser.stores.find(s=>s.platform==='shopify')?.domain)||'';
+      if(homeLink&&shopParam){
+        homeLink.href=`https://ops-intelligence-production.up.railway.app/shopify/app?shop=${encodeURIComponent(shopParam)}`;
+        homeLink.textContent='← Shopify Admin Özeti';
+      }else if(homeLink){
+        homeLink.style.display='none';
+      }
+    }
     if(aside&&sideBottom){
       if(!sideAcctBox){
         sideAcctBox=document.createElement('div');
@@ -644,7 +660,7 @@
     gate.querySelector('[data-auth-sub]').textContent=activeTab==='reset'?w.resetSub:(activeTab==='forgot'?w.forgotSub:w.sub);
     gate.querySelector('#ops-auth-legal').innerHTML=w.legal;
     const sel=gate.querySelector('[data-language]');
-    if(sel)sel.value=localStorage.getItem('ops-language')||'tr';
+    if(sel)sel.value=safeGet(localStorage,'ops-language')||'tr';
     if(currentUser){
       gate.querySelector('.ops-auth-session-text').innerHTML=`${w.signedAs} <strong>${escHtml(currentUser.email||'')}</strong>`;
     }
@@ -933,7 +949,7 @@
 
   const regRefInput=document.querySelector('#ops-form-register input[name="referral_code"]');
   if(regRefInput){
-    const storedRef=localStorage.getItem('ops_pending_ref')||'';
+    const storedRef=safeGet(localStorage,'ops_pending_ref');
     if(storedRef)regRefInput.value=storedRef;
   }
 
@@ -941,13 +957,13 @@
     e.preventDefault();if(busy)return;
     sessionCheckSeq++;
     const f=e.target,name=f.name.value.trim(),email=f.email.value.trim(),password=f.password.value;
-    const referral_code=(f.referral_code?.value||localStorage.getItem('ops_pending_ref')||'').trim().toUpperCase();
+    const referral_code=(f.referral_code?.value||safeGet(localStorage,'ops_pending_ref')||'').trim().toUpperCase();
     if(password.length<6){setMsg('ops-msg-register',lang().shortPass,false);return;}
     setMsg('ops-msg-register','');busy=true;
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       const d=await apiPost('/auth/register',{name,email,password,referral_code});
-      localStorage.removeItem('ops_pending_ref');
+      safeRemove(localStorage,'ops_pending_ref');
       if(!d.token)throw Error(lang().genericErr);
       sessionCheckSeq++;
       token=d.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);

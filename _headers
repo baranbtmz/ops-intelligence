@@ -3,6 +3,7 @@
 
 /app.html
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Content-Security-Policy: frame-ancestors https://*.myshopify.com https://admin.shopify.com 'self';
 
 /*.js
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
