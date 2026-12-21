@@ -651,4 +651,6 @@
     setupNavigationHierarchy();
     refreshCOOHome();
   });
+  document.addEventListener('ops-auth-changed', refreshCOOHome);
+  document.addEventListener('ops-stores-changed', refreshCOOHome);
 })();
