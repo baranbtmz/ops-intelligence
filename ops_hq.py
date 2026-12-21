@@ -264,6 +264,24 @@ DEFAULT_TASKS: List[Dict[str, Any]] = [
         "reviewer_feedback": "",
         "founder_approval_status": "Pending",
     },
+    {
+        "task_id": "DESIGN-001",
+        "phase": "Permanent Standard",
+        "priority": "P0",
+        "requirement": "Design First Directive: Complexity behind. Clarity in front. Centralized Design System, OPS HQ Design & Experience Center (9 submodules), 9-step Design Approval Workflow, Localization/Theme Integrity & >=90/100 Release Quality Score",
+        "dependencies": ["T-010", "T-033"],
+        "acceptance_criteria": "Original (ops-review-original-a) & Current (ops-review-current-b) preserved; no new redesign until independent comparative review + founder design approval",
+        "status": "Planned",
+        "modified_files": ["docs/MASTER_PLAN_AND_TASK_REGISTRY.md", "ops_hq.py"],
+        "db_migrations": [],
+        "test_commands": ["test_phase_a_security_and_ops_hq.py"],
+        "actual_test_results": "Registered in OPS HQ & Master Task Registry; design implementation held pending review",
+        "security_implications": "Localization & theme switching must preserve auth state and RBAC",
+        "known_limitations": "Pending independent comparative review of Env A vs Env B",
+        "review_status": "Awaiting Independent Comparative Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
 ]
 
 _MEM_HQ_STORE: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -611,6 +629,29 @@ def build_ops_hq_snapshot(db: Any, real_metrics: Dict[str, Any]) -> Dict[str, An
         "brand_philosophy": {
             "core": "Understand. Act. Grow.",
             "supporting": "Your business. Your progress. Your OPS.",
+            "design_principle": "Complexity behind. Clarity in front.",
+        },
+        "design_and_experience_center": {
+            "directive_task_id": "DESIGN-001",
+            "priority": "P0",
+            "status": "Awaiting Independent Comparative Review & Founder Design Approval (No New Redesign Active)",
+            "modules": [
+                "Design System", "Visual Audit", "Component Library", "Theme Management",
+                "Localization Center", "UX Research", "Visual Regression", "Design Archive", "Brand Guidelines",
+            ],
+            "release_quality_weights": {
+                "visual_quality": 25,
+                "user_experience": 20,
+                "functionality": 20,
+                "analytical_accuracy": 15,
+                "security_and_reliability": 10,
+                "localization_and_theme_integrity": 10,
+            },
+            "minimum_release_score": 90,
+            "preview_environments": {
+                "original_env_a": "https://ops-review-original-a.netlify.app",
+                "current_env_b": "https://ops-review-current-b.netlify.app",
+            },
         },
         "git_head": git_sha or "unavailable",
         "shopify_submission_status": {

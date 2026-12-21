@@ -129,3 +129,15 @@ Workflow States: `Planned → In Progress → Implemented → Tested → Indepen
 | `AI-004` | P1 | Personalized Motivation Engine (calm, evidence-based, tone/frequency config, honest on declines/uncertainty) | `RET-001`, `T-018` | Adapts to goals, performance & history; never fabricates results or emotional claims | **Tested** |
 | `RET-003` | P1 | Periodic Business Reviews (`Daily Wins`, `Weekly Momentum`, `Monthly`, `Quarterly`, `Annual`) | `RET-001` | Consistent metric definitions & comparison periods; zero spam | **Tested** |
 | `CS-001` | P1 | OPS HQ Customer Success & Momentum Metrics (`goal completion`, `verified value %`, `cohort retention`) | `RET-001`, `T-010` | Real DB telemetry where recorded, `unavailable` where unmeasured | **Tested** |
+
+### Permanent Product Development Standard — Design First Directive (`DESIGN-001`)
+
+- **Core Principle:** **Complexity behind. Clarity in front.** (`Understand. Act. Grow.`)
+- **Design References (Adapt Principles Without Copying):** Apple, Stripe, Linear, Shopify, ChatGPT.
+- **9-Step Design Approval Workflow:** (1) Define customer problem -> (2) Define analytical/math requirements -> (3) Prepare visual concept -> (4) Review UX -> (5) Obtain design approval -> (6) Implement -> (7) Functional + visual regression testing -> (8) Independent review -> (9) Founder release approval.
+- **Release Quality Score (Minimum `90/100`, critical failures auto-block):** Visual quality `25%` · UX `20%` · Functionality `20%` · Analytical accuracy `15%` · Security & reliability `10%` · Localization & theme integrity `10%`.
+- **Current Gate:** Do **NOT** begin another redesign until Independent Comparative Review (`Environment A: ops-review-original-a.netlify.app` vs `Environment B: ops-review-current-b.netlify.app`) and Founder Design Approval are complete.
+
+| Task ID | Priority | Requirement | Deps | Acceptance Criteria | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `DESIGN-001` | **P0** | Design First Standard, Centralized Design System, OPS HQ Design & Experience Center (`Design System`, `Visual Audit`, `Component Library`, `Theme Management`, `Localization Center`, `UX Research`, `Visual Regression`, `Design Archive`, `Brand Guidelines`), 9-Step Design Approval Gate & 90/100 Release Quality Score | `T-010`, `T-033` | Both preview versions preserved (`checkpoint-v1.0-pre-transformation`, `checkpoint-v1.1-coo-review`); comparative review completed; centralized design tokens/components/themes/TR-EN-DE parity verified before any future redesign | **Registered — Awaiting Independent Comparative Review & Founder Design Approval** |
