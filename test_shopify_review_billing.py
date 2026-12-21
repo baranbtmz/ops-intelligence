@@ -338,7 +338,7 @@ def test_shopify_fetch_orders_customer_fallback_and_zero_order_sync(monkeypatch)
     monkeypatch.setattr(client, '_graphql', fake_graphql)
     orders = client.fetch_orders()
     assert orders == []
-    assert len(calls) == 2 and 'customer {' in calls[0] and 'customer {' not in calls[1]
+    assert len(calls) == 3 and 'customer {' in calls[0] and 'customer {' in calls[1] and 'customer {' not in calls[2]
 
     # When both orders & products return empty cleanly (no permission warnings), live pipeline must succeed with 0 counts.
     monkeypatch.setattr(data_layer.ShopifyClient, 'fetch_orders', lambda _self: [])
@@ -408,6 +408,58 @@ def test_shopify_orders_with_customer_sync_customers_and_cohorts_consistently(mo
     assert 'Ada Lovelace (#77)' in names
     assert 'bob@shop.test' in names
     assert sum(c['customers'] for c in out['cohorts']) == 2
+
+
+def test_shopify_id_only_and_direct_customers_merge(monkeypatch):
+    import data_layer
+    import profit_digest
+
+    cfg = data_layer.ShopifyConfig(shop_domain='id-store.myshopify.com', access_token='shpat_x', use_mock=False)
+    client = data_layer.ShopifyClient(cfg)
+
+    def fake_gql(q, _v=None):
+        if 'displayName' in q and 'orders(' in q:
+            raise data_layer.requests.HTTPError('Shopify GraphQL error: Access denied for email/displayName')
+        if 'orders(' in q:
+            return {
+                'orders': {
+                    'pageInfo': {'hasNextPage': False, 'endCursor': None},
+                    'nodes': [{
+                        'id': 'gid://shopify/Order/901',
+                        'legacyResourceId': '901',
+                        'name': '#2001',
+                        'customer': {'id': 'gid://shopify/Customer/42', 'legacyResourceId': '42'},
+                        'createdAt': '2026-12-01T10:00:00Z',
+                        'displayFinancialStatus': 'PAID',
+                        'displayFulfillmentStatus': 'FULFILLED',
+                        'totalPriceSet': {'shopMoney': {'amount': '50.00'}},
+                        'subtotalPriceSet': {'shopMoney': {'amount': '50.00'}},
+                        'totalShippingPriceSet': {'shopMoney': {'amount': '0.00'}},
+                        'lineItems': {'nodes': [{'title': 'Tee', 'quantity': 1, 'sku': 'TEE-1', 'originalUnitPriceSet': {'shopMoney': {'amount': '50.00'}}}]},
+                    }],
+                }
+            }
+        return {
+            'customers': {
+                'pageInfo': {'hasNextPage': False, 'endCursor': None},
+                'nodes': [
+                    {'id': 'gid://shopify/Customer/42', 'legacyResourceId': '42', 'displayName': 'tester 74', 'email': 't74@test.com', 'numberOfOrders': 1, 'createdAt': '2026-12-01T10:00:00Z', 'amountSpent': {'amount': '50.00'}},
+                    {'id': 'gid://shopify/Customer/43', 'legacyResourceId': '43', 'displayName': 'John Tester', 'email': '', 'numberOfOrders': 0, 'createdAt': '2026-12-02T10:00:00Z', 'amountSpent': {'amount': '0.00'}},
+                ],
+            }
+        }
+
+    monkeypatch.setattr(client, '_graphql', fake_gql)
+    orders_raw = client.fetch_orders()
+    custs_raw = client.fetch_customers()
+    orders_df = data_layer.DataTransformer().orders_to_dataframe(orders_raw)
+    assert orders_df.iloc[0]['customer_email'] == 'Shopify Customer #42'
+
+    out = profit_digest.compute_live_profit_and_cohorts(orders_df, None, [], [], shop_domain='id-store.myshopify.com', raw_customers=custs_raw)
+    emails = [c['email'] for c in out['customers']]
+    assert 't74@test.com' in emails
+    assert 'John Tester (#43)' in emails
+    assert out['ltv_summary']['total_unique_customers'] == 2
 
 
 def test_shopify_data_sync_webhook_invalidates_cache_and_verifies_hmac(monkeypatch):

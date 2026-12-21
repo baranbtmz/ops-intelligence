@@ -226,6 +226,7 @@ SHOPIFY_REQUIRED_SCOPES = [
     "read_inventory",
     "read_fulfillments",
     "read_locations",
+    "read_customers",
 ]
 SHOPIFY_ENV_SCOPES = [s.strip() for s in os.environ.get("SHOPIFY_SCOPES", "").split(",") if s.strip()]
 SHOPIFY_SCOPES = ",".join(dict.fromkeys(SHOPIFY_ENV_SCOPES + SHOPIFY_REQUIRED_SCOPES))
@@ -7352,6 +7353,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
 
     orders_frames: List[pd.DataFrame] = []
     products_frames: List[pd.DataFrame] = []
+    shopify_raw_customers: List[Dict[str, Any]] = []
     source_labels: List[str] = []
     sync_errors: List[str] = []
     active_shop_dom = ""
@@ -7368,6 +7370,9 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                 orders_frames.append(s_ord)
             if s_prod is not None and not s_prod.empty:
                 products_frames.append(s_prod)
+            cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
+            if cached_entry and isinstance(cached_entry[1], dict):
+                shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
 
     target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
     for mr in target_mps:
@@ -7396,7 +7401,14 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     merged_products = pd.concat(products_frames, ignore_index=True) if products_frames else None
     filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or not active_shop_dom or r.get("shop_domain") == active_shop_dom]
     display_dom = " + ".join(source_labels) if source_labels else active_shop_dom
-    payload = compute_live_profit_and_cohorts(merged_orders, merged_products, filtered_cfg, ad_rows, shop_domain=display_dom)
+    payload = compute_live_profit_and_cohorts(
+        merged_orders,
+        merged_products,
+        filtered_cfg,
+        ad_rows,
+        shop_domain=display_dom,
+        raw_customers=shopify_raw_customers or None,
+    )
     payload["connected"] = len(source_labels) > 0
     payload["connected_channels"] = connected_channels
     payload["sync_error"] = " · ".join(sync_errors)

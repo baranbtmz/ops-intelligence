@@ -269,8 +269,10 @@ def _graphql_legacy_id(value) -> str:
     return text
 
 
-def _build_fetch_orders_query(include_customer: bool = True) -> str:
-    customer_block = """
+def _build_fetch_orders_query(include_customer: str | bool = "full") -> str:
+    mode = ("full" if include_customer else "none") if isinstance(include_customer, bool) else str(include_customer or "none")
+    if mode == "full":
+        customer_block = """
       email
       customer {
         id
@@ -283,7 +285,15 @@ def _build_fetch_orders_query(include_customer: bool = True) -> str:
       }
       shippingAddress {
         countryCodeV2
-      }""" if include_customer else ""
+      }"""
+    elif mode == "id_only":
+        customer_block = """
+      customer {
+        id
+        legacyResourceId
+      }"""
+    else:
+        customer_block = ""
     return f"""
 query FetchOrders($first: Int!, $after: String) {{
   orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {{
@@ -538,17 +548,21 @@ class ShopifyClient:
         all_orders = []
         cursor = None
         page_size = min(max(int(limit), 1), 100)
-        include_customer = True
+        customer_mode = "full"
 
         for _ in range(max_pages):
-            try:
-                data = self._graphql(_build_fetch_orders_query(include_customer), {"first": page_size, "after": cursor})
-            except requests.HTTPError as exc:
-                if include_customer and "GraphQL error" in str(exc):
-                    # Fall back cleanly when Protected Customer Data / read_customers access is unavailable.
-                    include_customer = False
-                    data = self._graphql(_build_fetch_orders_query(False), {"first": page_size, "after": cursor})
-                else:
+            while True:
+                try:
+                    data = self._graphql(_build_fetch_orders_query(customer_mode), {"first": page_size, "after": cursor})
+                    break
+                except requests.HTTPError as exc:
+                    if "GraphQL error" in str(exc) and customer_mode == "full":
+                        customer_mode = "id_only"
+                        continue
+                    if "GraphQL error" in str(exc) and customer_mode == "id_only":
+                        # Fall back cleanly when Protected Customer Data / read_customers access is unavailable.
+                        customer_mode = "none"
+                        continue
                     raise
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
@@ -559,6 +573,80 @@ class ShopifyClient:
             cursor = page_info["endCursor"]
 
         return all_orders
+
+    def fetch_customers(self, limit: int = 100, max_pages: int = 5) -> list[dict]:
+        """Fetch Shopify customers via GraphQL when read_customers/PCD is approved; returns [] otherwise."""
+        if self.config.use_mock:
+            return []
+
+        def _query(with_pii: bool) -> str:
+            pii = "displayName\n      email" if with_pii else ""
+            return f"""
+query FetchCustomers($first: Int!, $after: String) {{
+  customers(first: $first, after: $after, sortKey: UPDATED_AT, reverse: true) {{
+    pageInfo {{
+      hasNextPage
+      endCursor
+    }}
+    nodes {{
+      id
+      legacyResourceId
+      {pii}
+      numberOfOrders
+      createdAt
+      amountSpent {{
+        amount
+        currencyCode
+      }}
+    }}
+  }}
+}}
+"""
+
+        all_customers: list[dict] = []
+        cursor = None
+        page_size = min(max(int(limit), 1), 100)
+        with_pii = True
+        for _ in range(max_pages):
+            try:
+                data = self._graphql(_query(with_pii), {"first": page_size, "after": cursor})
+            except requests.HTTPError as exc:
+                if with_pii and "GraphQL error" in str(exc):
+                    with_pii = False
+                    try:
+                        data = self._graphql(_query(False), {"first": page_size, "after": cursor})
+                    except requests.HTTPError:
+                        return all_customers
+                else:
+                    return all_customers
+            conn = data.get("customers") or {}
+            nodes = conn.get("nodes") or []
+            for n in nodes:
+                if not isinstance(n, dict):
+                    continue
+                cid = str(n.get("legacyResourceId") or _graphql_legacy_id(n.get("id")) or "").strip()
+                amt = ((n.get("amountSpent") or {}).get("amount")) or 0
+                try:
+                    num_orders = int(n.get("numberOfOrders") or 0)
+                except (TypeError, ValueError):
+                    num_orders = 0
+                try:
+                    spent = float(amt)
+                except (TypeError, ValueError):
+                    spent = 0.0
+                all_customers.append({
+                    "id": cid,
+                    "display_name": str(n.get("displayName") or "").strip(),
+                    "email": str(n.get("email") or "").strip(),
+                    "orders_count": num_orders,
+                    "total_spent": spent,
+                    "created_at": n.get("createdAt") or "",
+                })
+            page_info = conn.get("pageInfo") or {}
+            if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
+                break
+            cursor = page_info["endCursor"]
+        return all_customers
 
     def fetch_products(self, max_pages: int = 40) -> list[dict]:
         """Ürünleri ve envanter maliyetlerini GraphQL Admin API üzerinden getir (gerçek veya mock)"""
@@ -1138,6 +1226,12 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
             "Reinstall OPS permissions, then run the live sync again."
         )
 
+    raw_customers: list[dict] = []
+    try:
+        raw_customers = client.fetch_customers()
+    except Exception:
+        raw_customers = []
+
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
     products_df = transformer.products_to_dataframe(raw_products)
@@ -1146,6 +1240,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     report = engine.full_report()
     report["orders_df"] = orders_df
     report["products_df"] = products_df
+    report["raw_customers"] = raw_customers
     report["source_platform"] = "shopify"
     report["source_mode"] = "live"
     report["record_counts"] = {
@@ -1171,6 +1266,12 @@ def run_woocommerce_pipeline(config: WooCommerceConfig) -> dict:
 
     print(f"✅ WooCommerce: {len(raw_orders)} sipariş, {len(raw_products)} ürün alındı.")
 
+    raw_customers: list[dict] = []
+    try:
+        raw_customers = client.fetch_customers()
+    except Exception:
+        raw_customers = []
+
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
     products_df = transformer.products_to_dataframe(raw_products)
@@ -1179,6 +1280,7 @@ def run_woocommerce_pipeline(config: WooCommerceConfig) -> dict:
     report = engine.full_report()
     report["orders_df"] = orders_df
     report["products_df"] = products_df
+    report["raw_customers"] = raw_customers
     report["source_platform"] = "woocommerce"
     report["source_mode"] = "demo" if config.use_mock else "live"
     report["record_counts"] = {

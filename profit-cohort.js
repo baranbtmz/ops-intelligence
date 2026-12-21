@@ -194,6 +194,10 @@
 
   const st = {
     profit: null,
+    loading: false,
+    loadError: '',
+    refreshPromise: null,
+    defaultCustRowsHtml: null,
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
     profitTab: 'skus',
     shopFilter: '',
@@ -348,17 +352,69 @@
     }
   }
 
+  function ensureCustomerSyncButton(custSec) {
+    if (!custSec) return;
+    const panelHead = custSec.querySelector('.card.panel:not(#ops-cohort-card) .panelhead') || custSec.querySelector('.panelhead');
+    if (!panelHead) return;
+    let btn = document.getElementById('ops-cust-sync-btn');
+    if (!getToken()) {
+      if (btn) btn.remove();
+      return;
+    }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'ops-cust-sync-btn';
+      btn.type = 'button';
+      btn.className = 'secondary';
+      btn.style.cssText = 'padding:8px 13px;font-size:12.5px;font-weight:700;white-space:nowrap;flex-shrink:0';
+      panelHead.appendChild(btn);
+    }
+    btn.disabled = Boolean(st.loading);
+    btn.textContent = st.loading
+      ? tr3('Yenileniyor…', 'Syncing…', 'Synchronisiere…')
+      : tr3('↻ Müşterileri Yenile', '↻ Sync Customers', '↻ Kunden synchronisieren');
+    btn.onclick = () => refreshProfit(true);
+  }
+
   function hydrateOverviewAndLedgerAndCustomers() {
     const p = st.profit;
     const resetBtn = document.getElementById('reset');
     const custSec = document.getElementById('customers');
+    if (custSec) {
+      const tbInit = custSec.querySelector('table.table tbody');
+      if (tbInit && st.defaultCustRowsHtml === null && !tbInit.querySelector('.ops-empty-row')) {
+        st.defaultCustRowsHtml = tbInit.innerHTML;
+      }
+      ensureCustomerSyncButton(custSec);
+    }
     if (!p || !p.connected) {
       if (resetBtn) resetBtn.style.display = '';
       if (custSec) {
         const headH2 = custSec.querySelector('.panelhead h2');
         const headP = custSec.querySelector('.panelhead p');
+        const table = custSec.querySelector('table.table');
+        const tb = table && table.querySelector('tbody');
+        const colCount = table ? Math.max(4, table.querySelectorAll('thead th').length) : 4;
+        if (getToken() && st.loading && !p) {
+          if (headH2) headH2.textContent = tr3('Müşteriler Senkronize Ediliyor…', 'Syncing Store Customers…', 'Shop-Kunden werden synchronisiert…');
+          if (headP) headP.textContent = tr3('Bağlı mağaza ve müşteri kayıtları alınıyor.', 'Fetching live store and customer records.', 'Live-Shop- und Kundendaten werden abgerufen.');
+          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#786f60">${esc(tr3('Canlı mağaza verileri yenileniyor…', 'Refreshing live store customers…', 'Live-Kundendaten werden geladen…'))}</td></tr>`;
+          document.dispatchEvent(new CustomEvent('ops-customers-updated'));
+          return;
+        }
+        if (getToken() && st.loadError && !p) {
+          if (headH2) headH2.textContent = tr3('Müşteri Senkronizasyonu Bekleniyor', 'Customer Sync Retry Required', 'Kundensynchronisierung erforderlich');
+          if (headP) headP.textContent = st.loadError;
+          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#8c2d2d">${esc(st.loadError)}</td></tr>`;
+          document.getElementById('ops-cohort-card')?.remove();
+          document.dispatchEvent(new CustomEvent('ops-customers-updated'));
+          return;
+        }
         if (headH2) headH2.textContent = tr3('Örnek müşteri listesi', 'Sample customer list', 'Beispiel-Kundenliste');
         if (headP) headP.textContent = tr3('Bu liste temsilidir; gerçek müşteri verisi içermez.', 'This list is representative; it does not contain real customer data.', 'Diese Liste dient als Beispiel; sie enthält keine echten Kundendaten.');
+        if (tb && st.defaultCustRowsHtml !== null && tb.querySelector('.ops-empty-row')) {
+          tb.innerHTML = st.defaultCustRowsHtml;
+        }
       }
       document.getElementById('ops-cohort-card')?.remove();
       document.dispatchEvent(new CustomEvent('ops-customers-updated'));
@@ -1347,22 +1403,46 @@
   window.opsGetLiveProfitSnapshot = () => st.profit;
 
   async function refreshProfit(forceRefresh) {
-    if (!getToken()) return renderProfit();
+    if (!getToken()) {
+      st.loading = false;
+      st.loadError = '';
+      hydrateOverviewAndLedgerAndCustomers();
+      return renderProfit();
+    }
+    if (st.refreshPromise && !forceRefresh) return st.refreshPromise;
+    st.loading = true;
+    st.loadError = '';
+    const custSecNow = document.getElementById('customers');
+    if (custSecNow) ensureCustomerSyncButton(custSecNow);
     const qs = `refresh=${forceRefresh ? 1 : 0}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
-    await Promise.all([
-      apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch(() => {}),
-      apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
-    ]);
-    hydrateOverviewAndLedgerAndCustomers();
-    renderOnboardingAndPwa();
-    renderProfit();
-    document.dispatchEvent(new CustomEvent('ops-report-data-changed'));
+    const job = (async () => {
+      try {
+        await Promise.all([
+          apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch((err) => { st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
+          apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
+        ]);
+      } finally {
+        st.loading = false;
+        st.refreshPromise = null;
+      }
+      hydrateOverviewAndLedgerAndCustomers();
+      renderOnboardingAndPwa();
+      renderProfit();
+      document.dispatchEvent(new CustomEvent('ops-report-data-changed'));
+    })();
+    st.refreshPromise = job;
+    return job;
   }
 
   function init() {
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();
+    hydrateOverviewAndLedgerAndCustomers();
+    document.addEventListener('click', (e) => {
+      const trg = e.target && e.target.closest ? e.target.closest('[data-page="customers"],[data-go="customers"],[data-ch-go="customers"]') : null;
+      if (trg && getToken()) refreshProfit(true);
+    });
     if (getToken() && !document.documentElement.classList.contains('ops-auth-locked')) refreshProfit(false);
   }
 

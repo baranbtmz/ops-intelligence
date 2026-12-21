@@ -106,6 +106,7 @@ def compute_live_profit_and_cohorts(
     sku_configs: List[Dict[str, Any]],
     ad_rows: List[Dict[str, Any]],
     shop_domain: str = "",
+    raw_customers: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
     channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
@@ -666,6 +667,66 @@ def compute_live_profit_and_cohorts(
                     bucket["m1_rev"] += amt
                 else:
                     bucket["m2_rev"] += amt
+
+    if raw_customers:
+        known_emails = {str(c.get("email") or "").strip().lower() for c in customers_list}
+        for rc in raw_customers:
+            if not isinstance(rc, dict):
+                continue
+            rc_id = str(rc.get("id") or "").strip()
+            rc_email = str(rc.get("email") or "").strip()
+            rc_name = str(rc.get("display_name") or "").strip()
+            rc_label = rc_email or (
+                f"{rc_name} (#{rc_id})" if rc_name and rc_id else (rc_name or (f"Shopify Customer #{rc_id}" if rc_id else ""))
+            )
+            if not rc_label:
+                continue
+            id_tag = f"(#{rc_id})" if rc_id else ""
+            id_fallback = f"shopify customer #{rc_id}".lower() if rc_id else ""
+            matched = next(
+                (
+                    c for c in customers_list
+                    if str(c.get("email") or "").strip().lower() == rc_label.lower()
+                    or (rc_email and str(c.get("email") or "").strip().lower() == rc_email.lower())
+                    or (id_tag and id_tag.lower() in str(c.get("email") or "").lower())
+                    or (id_fallback and str(c.get("email") or "").strip().lower() == id_fallback)
+                ),
+                None,
+            )
+            if matched is not None:
+                if rc_email or rc_name:
+                    matched["email"] = rc_label
+                continue
+            cnt = max(0, int(_safe_float(rc.get("orders_count"), 0)))
+            spent = round(max(0.0, _safe_float(rc.get("total_spent"), 0.0)), 2)
+            seg = "Sadık müşteri" if cnt >= 3 else ("Aktif" if cnt == 2 else "Yeni müşteri")
+            created_s = str(rc.get("created_at") or "")[:10]
+            customers_list.append({
+                "email": rc_label,
+                "orders": cnt,
+                "total_spent": spent,
+                "aov": round(spent / cnt, 2) if cnt else 0.0,
+                "first_order": created_s,
+                "last_order": created_s,
+                "segment": seg,
+            })
+            known_emails.add(rc_label.lower())
+            if cnt >= 1 and len(created_s) >= 7:
+                c_month = created_s[:7]
+                bucket = cohort_buckets.setdefault(c_month, {
+                    "cohort_month": c_month,
+                    "customers": 0,
+                    "repeat_customers": 0,
+                    "m0_rev": 0.0,
+                    "m1_rev": 0.0,
+                    "m2_rev": 0.0,
+                    "total_rev": 0.0,
+                })
+                bucket["customers"] += 1
+                if cnt >= 2:
+                    bucket["repeat_customers"] += 1
+                bucket["m0_rev"] += spent
+                bucket["total_rev"] += spent
 
     customers_list.sort(key=lambda x: (x["total_spent"], x["orders"]), reverse=True)
     cohorts_list: List[Dict[str, Any]] = []
