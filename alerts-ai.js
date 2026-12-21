@@ -80,7 +80,11 @@
   };
 
   const w = () => WORDS[localStorage.getItem('ops-language')] || WORDS.tr;
-  const getToken = () => sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+  const getToken = () => {
+    try {
+      return (typeof window.opsAuthToken === 'function' && window.opsAuthToken()) || sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+    } catch { return ''; }
+  };
   const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

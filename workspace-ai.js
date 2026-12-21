@@ -152,7 +152,7 @@
   };
   const getLang=()=>localStorage.getItem('ops-language')||'tr';
   const w=()=>T[getLang()]||T.tr;
-  const getToken=()=>sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||'';
+  const getToken=()=>{try{return (typeof window.opsAuthToken==='function'&&window.opsAuthToken())||sessionStorage.getItem(sessionKey)||localStorage.getItem(localKey)||'';}catch{return '';}};
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   const style=document.createElement('style');

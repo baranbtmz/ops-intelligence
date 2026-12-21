@@ -170,7 +170,9 @@
     return ({ tr, en, de })[localStorage.getItem('ops-language') || 'tr'] || tr;
   }
   function getToken() {
-    return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+    try {
+      return (typeof window.opsAuthToken === 'function' && window.opsAuthToken()) || sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+    } catch { return ''; }
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

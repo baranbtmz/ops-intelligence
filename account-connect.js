@@ -163,12 +163,14 @@
   const w=()=>translations[getLang()]||translations.tr;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  let token=sessionStorage.getItem(key)||localStorage.getItem(localKey)||'',stores=[],marketplaces=[],selectedChannel='shopify',currentEmail='',busy=false;
+  const safeGetSt=(s,k)=>{try{return s.getItem(k)||'';}catch{return '';}};
+  const safeSetSt=(s,k,v)=>{try{s.setItem(k,v);}catch{}};
+  let token=(typeof window.opsAuthToken==='function'&&window.opsAuthToken())||safeGetSt(sessionStorage,key)||safeGetSt(localStorage,localKey)||'',stores=[],marketplaces=[],selectedChannel='shopify',currentEmail='',busy=false;
   const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1)),callbackToken=fragment.get('token');
   if(callbackToken&&callbackToken.length<8192){
     token=callbackToken;
-    sessionStorage.setItem(key,token);
-    localStorage.setItem(localKey,token);
+    safeSetSt(sessionStorage,key,token);
+    safeSetSt(localStorage,localKey,token);
     fragment.delete('token');
     url.hash=fragment.toString();
     history.replaceState(null,'',url.pathname+url.search+url.hash);

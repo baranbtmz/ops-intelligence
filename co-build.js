@@ -675,7 +675,9 @@
     return ({ tr, en, de })[getLangKey()] || tr;
   }
   function getToken() {
-    return sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+    try {
+      return (typeof window.opsAuthToken === 'function' && window.opsAuthToken()) || sessionStorage.getItem('ops_account_session') || localStorage.getItem('ops_token') || '';
+    } catch { return ''; }
   }
   function getCurrentEmail() {
     try {

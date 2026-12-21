@@ -1017,6 +1017,29 @@
   }
   setTab(activeTab);
 
+  async function tryEmbeddedSessionBootstrap(){
+    if(!isEmbeddedShopify||!embeddedShopDomain)return false;
+    try{
+      for(let i=0;i<16&&!(window.shopify&&typeof window.shopify.idToken==='function');i++){
+        await new Promise(r=>setTimeout(r,150));
+      }
+      if(!(window.shopify&&typeof window.shopify.idToken==='function'))return false;
+      const idTok=await window.shopify.idToken();
+      if(!idTok)return false;
+      const r=await fetch(api+'/shopify/app/bootstrap',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+idTok,'Content-Type':'application/json'},
+        body:JSON.stringify({shop:embeddedShopDomain})
+      });
+      const d=await r.json().catch(()=>({}));
+      if(r.ok&&d&&d.url){
+        window.location.replace(api+d.url);
+        return true;
+      }
+    }catch{}
+    return false;
+  }
+
   if(requestedAuth==='reset'){
     lockDashboard();
   }else if(requestedAuth==='login'||requestedAuth==='register'||requestedAuth==='forgot'){
@@ -1024,6 +1047,10 @@
     if(token)verifySession(true);
   }else if(token){
     verifySession(false);
+  }else if(isEmbeddedShopify&&embeddedShopDomain){
+    const authCard=gate.querySelector('.ops-auth-card');
+    if(authCard)authCard.classList.add('is-checking');
+    tryEmbeddedSessionBootstrap().then(ok=>{if(!ok)lockDashboard();});
   }else{
     lockDashboard();
   }
