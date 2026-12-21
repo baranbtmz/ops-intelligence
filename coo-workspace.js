@@ -131,6 +131,8 @@
         if (p.id === 'business-memory') renderBusinessMemorySection();
         if (p.id === 'momentum-timeline') renderMomentumTimelineSection();
         if (p.id === 'ask-ops') renderAskOPSSection();
+        if (p.id === 'insights') renderInsightsIESection();
+        if (p.id === 'connections') renderCOOPreferencesCard();
       };
     });
 
@@ -517,6 +519,123 @@
       } catch (e) {
         box.textContent = e.message;
       }
+    });
+  }
+
+  async function renderInsightsIESection() {
+    const sec = document.getElementById('insights');
+    if (!sec) return;
+    let mount = document.getElementById('coo-ie-insights-mount');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.id = 'coo-ie-insights-mount';
+      mount.style.marginTop = '18px';
+      sec.appendChild(mount);
+    }
+    if (!getToken()) {
+      mount.innerHTML = `<div class="coo-card"><h3>Sales Outlook &amp; Inventory Controls</h3><div class="coo-muted">${esc(tr3('Mühendislik tabanlı talep tahmini (MAE/WAPE), Emniyet Stoğu (Inventory Protection) ve Ne-Olursa Simülatörü için oturum açın.', 'Sign in to run validated Sales Outlook, Inventory Protection, and What-If simulations.', 'Bitte anmelden für Sales Outlook & Simulationen.'))}</div></div>`;
+      return;
+    }
+    let suite = null;
+    try {
+      const res = await cooFetch('/coo/analytics/ie', { method: 'POST', body: JSON.stringify({ lead_time_days: 14 }) });
+      suite = res.analytics || {};
+    } catch (e) {
+      mount.innerHTML = `<div class="coo-card"><div class="coo-muted">${esc(e.message)}</div></div>`;
+      return;
+    }
+    const so = suite.sales_outlook || {};
+    const ic = suite.inventory_controls || {};
+    const rfm = suite.customer_loyalty || {};
+    const abc = suite.product_priorities_abc || {};
+    mount.innerHTML = `
+      <div class="coo-card" style="margin-bottom:16px;">
+        <h3><span>${esc(tr3('Endüstri Mühendisliği Analitik Motoru (Deterministic)', 'Operations Intelligence Engine (Deterministic)', 'Deterministische Operations-Analyse'))}</span><span class="coo-pill">${esc(so.status || 'insufficient_history')}</span></h3>
+        <div class="coo-grid-2" style="margin-top:12px;margin-bottom:0;">
+          <div class="coo-item">
+            <strong>Sales Outlook (${esc(so.technical_name || 'Revenue Forecast')})</strong>
+            <div class="coo-muted">${esc(so.confidence || '')} · ${esc(so.methodology || '')}</div>
+            <div style="font-size:12px;margin-top:4px;">WAPE: <strong>${so.validation_metrics?.wape ?? 'unavailable'}</strong> · MAE: <strong>${so.validation_metrics?.mae ?? 'unavailable'}</strong></div>
+          </div>
+          <div class="coo-item">
+            <strong>Inventory Protection &amp; Smart Restock</strong>
+            <div class="coo-muted">Safety Stock: <strong>${esc(ic.inventory_protection_safety_stock ?? 0)}</strong> · Reorder Point (ROP): <strong>${esc(ic.smart_restock_reorder_point ?? 0)}</strong> · EOQ: <strong>${ic.eoq ?? esc(ic.eoq_status)}</strong></div>
+          </div>
+        </div>
+        <div class="coo-grid-2" style="margin-top:10px;margin-bottom:0;">
+          <div class="coo-item">
+            <strong>Customer Loyalty (RFM)</strong>
+            <div class="coo-muted">${esc(rfm.statistical_caveat || rfm.warning_note || '')}</div>
+          </div>
+          <div class="coo-item">
+            <strong>Product Priorities (ABC / Pareto)</strong>
+            <div class="coo-muted">Top 20% SKU Revenue Share: <strong>${abc.top_20_pct_revenue_share ?? 'unavailable'}%</strong></div>
+          </div>
+        </div>
+      </div>
+      <div class="coo-card">
+        <h3><span>${esc(tr3('Ne-Olursa Simülatörü (What-If Simulator)', 'What-If Simulator', 'Was-wäre-wenn-Simulator'))}</span></h3>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(100px,1fr)) auto;gap:8px;margin-top:10px;">
+          <input id="wi-price" class="coo-input" type="number" step="0.5" value="49" placeholder="Unit Price">
+          <input id="wi-cost" class="coo-input" type="number" step="0.5" value="18" placeholder="Unit COGS">
+          <input id="wi-var" class="coo-input" type="number" step="0.5" value="6" placeholder="Shipping/Fees">
+          <input id="wi-dp" class="coo-input" type="number" step="1" value="10" placeholder="Price Δ %">
+          <button type="button" class="coo-btn gold" id="wi-run-btn">${esc(tr3('Hesapla', 'Simulate', 'Simulieren'))}</button>
+        </div>
+        <div id="wi-result" class="coo-muted" style="margin-top:10px;"></div>
+      </div>
+    `;
+    document.getElementById('wi-run-btn')?.addEventListener('click', async () => {
+      const unit_price = Number(document.getElementById('wi-price').value || 0);
+      const unit_cost = Number(document.getElementById('wi-cost').value || 0);
+      const variable_cost_per_order = Number(document.getElementById('wi-var').value || 0);
+      const price_change_pct = Number(document.getElementById('wi-dp').value || 0);
+      const r = await cooFetch('/coo/analytics/what-if', {
+        method: 'POST',
+        body: JSON.stringify({ unit_price, unit_cost, variable_cost_per_order, fixed_monthly_costs: 1500, price_change_pct, baseline_units: 120 }),
+      });
+      const s = r.simulation || {};
+      document.getElementById('wi-result').innerHTML = `New Price: <strong>${esc(s.adjusted_unit_price)}</strong> · True Product Profit/Unit: <strong>${esc(s.contribution_margin_per_unit)} (${esc(s.contribution_margin_pct)}%)</strong> · Break-Even Units: <strong>${esc(s.break_even_units ?? 'N/A')}</strong> · Operating Profit: <strong>${esc(s.projected_operating_profit)}</strong><br><small>${esc(s.confounding_warning || '')}</small>`;
+    });
+  }
+
+  function renderCOOPreferencesCard() {
+    const sec = document.getElementById('connections');
+    if (!sec) return;
+    let card = document.getElementById('coo-prefs-card');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'coo-prefs-card';
+      card.className = 'coo-card';
+      card.style.marginTop = '18px';
+      sec.appendChild(card);
+    }
+    const p = cooState.home?.preferences || { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', brief_frequency: 'daily', motivation_tone: 'calm_executive' };
+    card.innerHTML = `
+      <h3><span>${esc(tr3('OPS COO Tercihleri & Veri Taşınabilirliği', 'OPS COO Preferences & Data Portability', 'OPS COO-Einstellungen & Datenportabilität'))}</span></h3>
+      <div class="coo-muted" style="margin-bottom:10px;">${esc(tr3('Brifing sıklığı, üslup ve abonelik/veri kontrolü her zaman tamamen sizin kontrolünüzdedir.', 'Configure brief cadence, tone, and export your Business Memory & Timeline anytime.', 'Steuern Sie Briefing-Frequenz, Tonfall und Datenexport jederzeit selbst.'))}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;">
+        <input id="coo-pref-tz" class="coo-input" value="${esc(p.timezone || 'UTC')}" placeholder="Timezone">
+        <select id="coo-pref-freq" class="coo-select">
+          <option value="daily"${p.brief_frequency === 'daily' ? ' selected' : ''}>Daily Brief</option>
+          <option value="weekly"${p.brief_frequency === 'weekly' ? ' selected' : ''}>Weekly Digest Only</option>
+          <option value="muted"${p.brief_frequency === 'muted' ? ' selected' : ''}>Muted</option>
+        </select>
+        <select id="coo-pref-tone" class="coo-select">
+          <option value="calm_executive"${p.motivation_tone === 'calm_executive' ? ' selected' : ''}>Calm Executive</option>
+          <option value="direct_operator"${p.motivation_tone === 'direct_operator' ? ' selected' : ''}>Direct Operator</option>
+          <option value="encouraging_analytical"${p.motivation_tone === 'encouraging_analytical' ? ' selected' : ''}>Supportive Analytical</option>
+        </select>
+        <button type="button" class="coo-btn gold" id="coo-pref-save">${esc(tr3('Kaydet', 'Save', 'Speichern'))}</button>
+      </div>
+      <div id="coo-pref-status" class="coo-muted" style="margin-top:8px;"></div>
+    `;
+    document.getElementById('coo-pref-save')?.addEventListener('click', async () => {
+      const timezone = document.getElementById('coo-pref-tz').value.trim() || 'UTC';
+      const brief_frequency = document.getElementById('coo-pref-freq').value;
+      const motivation_tone = document.getElementById('coo-pref-tone').value;
+      await cooFetch('/coo/preferences', { method: 'POST', body: JSON.stringify({ timezone, brief_frequency, motivation_tone, language: getLang() }) });
+      document.getElementById('coo-pref-status').textContent = tr3('Tercihler kaydedildi.', 'Preferences saved.', 'Gespeichert.');
     });
   }
 

@@ -398,9 +398,68 @@ def default_module_seeds() -> Dict[str, Dict[str, Dict[str, Any]]]:
             "owner": "Baran (Founder)",
             "rationale": "Maximize Shopify App Store readiness before Jan 2, 2027 while keeping WooCommerce/CSV functional via normalized contracts.",
             "created_at": now,
+        },
+        "DEC-002": {
+            "id": "DEC-002",
+            "title": "Permanent Brand Philosophy: Understand. Act. Grow.",
+            "status": "Approved",
+            "owner": "Baran (Founder)",
+            "rationale": "Align Daily Brief (Understand), Action Center (Act), and OPS Momentum (Grow) into one verifiable value loop.",
+            "created_at": now,
+        },
+    }
+    experiments: Dict[str, Dict[str, Any]] = {
+        "EXP-001": {
+            "id": "EXP-001",
+            "hypothesis": "Adding compact Weekly Momentum beside Daily Brief increases 2nd-week merchant return rate.",
+            "business_objective": "Retention & recurring value",
+            "primary_metric": "weekly_goal_completion_rate_pct",
+            "secondary_metrics": ["action_completion_rate_pct", "weekly_retention"],
+            "target_audience": "Newly connected Shopify stores",
+            "methodology": "Before/after cohort comparison once >= 20 active merchants accumulate",
+            "baseline": None,
+            "sample_size_considerations": "Minimum 20 stores before significance test",
+            "duration": "28 days post-Jan 2 launch",
+            "budget_eur": 0,
+            "success_criteria": "+10pp weekly return lift",
+            "stopping_criteria": "Pause if notification dismissal > 40%",
+            "status": "Planned",
+            "actual_results": None,
+            "limitations": "Pre-launch sample size is 0",
+            "decision": "Pending data",
+            "next_experiment": "EXP-002 Calculator-to-Trial funnel",
+            "updated_at": now,
         }
     }
-    experiments: Dict[str, Dict[str, Any]] = {}
+    crm: Dict[str, Dict[str, Any]] = {}
+    financials: Dict[str, Dict[str, Any]] = {
+        "ledger-current": {
+            "id": "ledger-current",
+            "period": "Current Month (Actuals Only)",
+            "currency": "USD",
+            "new_mrr": None,
+            "expansion_mrr": None,
+            "contraction_mrr": None,
+            "churned_mrr": None,
+            "ai_api_cost": None,
+            "hosting_cost": None,
+            "database_cost": None,
+            "marketing_cost": None,
+            "support_cost": None,
+            "payment_fees": None,
+            "cash_flow": None,
+            "cac_payback_months": None,
+            "ltv_cac": None,
+            "status": "unavailable_enter_actual_monthly_invoices",
+            "updated_at": now,
+        }
+    }
+    knowledge: Dict[str, Dict[str, Any]] = {
+        "KB-001": {"id": "KB-001", "title": "Master Plan & Task Registry", "path": "docs/MASTER_PLAN_AND_TASK_REGISTRY.md", "updated_at": now},
+        "KB-002": {"id": "KB-002", "title": "Shopify Compliance Matrix", "path": "docs/SHOPIFY_COMPLIANCE_MATRIX.md", "updated_at": now},
+        "KB-003": {"id": "KB-003", "title": "Security Audit", "path": "docs/SECURITY_AUDIT.md", "updated_at": now},
+        "KB-004": {"id": "KB-004", "title": "Security & Data Protection Policy", "path": "SECURITY.md", "updated_at": now},
+    }
     return {
         "tasks": tasks,
         "risks": risks,
@@ -409,6 +468,9 @@ def default_module_seeds() -> Dict[str, Dict[str, Dict[str, Any]]]:
         "market": market,
         "decisions": decisions,
         "experiments": experiments,
+        "crm": crm,
+        "financials": financials,
+        "knowledge": knowledge,
     }
 
 
@@ -532,6 +594,9 @@ def build_ops_hq_snapshot(db: Any, real_metrics: Dict[str, Any]) -> Dict[str, An
     market = list(_ensure_module_records(db, "market").values())
     decisions = list(_ensure_module_records(db, "decisions").values())
     experiments = list(_ensure_module_records(db, "experiments").values())
+    crm = list(_ensure_module_records(db, "crm").values())
+    financials = list(_ensure_module_records(db, "financials").values())
+    knowledge = list(_ensure_module_records(db, "knowledge").values())
 
     git_sha = ""
     try:
@@ -603,6 +668,9 @@ def build_ops_hq_snapshot(db: Any, real_metrics: Dict[str, Any]) -> Dict[str, An
         "campaigns": campaigns,
         "market_intelligence": market,
         "financial_scenarios": compute_financial_scenarios(),
+        "financial_control_actuals": financials,
+        "crm_pipeline": crm,
+        "knowledge_base": knowledge,
         "decisions": decisions,
         "experiments": experiments,
     }

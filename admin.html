@@ -860,6 +860,7 @@
                 <h3>🧪 AI Review Center &amp; Görev Kaydı</h3>
                 <p>Planned → In Progress → Implemented → Tested → Independent Review → Verified → Approved (Kurucu onaylı)</p>
               </div>
+              <input id="hqTaskFilterInput" class="input" style="max-width:220px;" placeholder="Görev ara / filtrele…">
             </div>
             <div class="table-wrap">
               <table>
@@ -871,15 +872,17 @@
 
           <div class="grid-2">
             <div class="card" style="margin:0;">
-              <div class="card-head"><div><h3>⚠️ Risk Kaydı (R-001..R-013)</h3><p>Olasılık × Etki (1–5) — Hipotez skorları</p></div></div>
+              <div class="card-head"><div><h3>⚠️ Risk Kaydı (R-001..R-015)</h3><p>Olasılık × Etki (1–5) — Hipotez skorları</p></div></div>
               <div class="table-wrap">
                 <table><thead><tr><th>ID</th><th>Skor</th><th>Açıklama</th></tr></thead><tbody id="hqRisksBody"></tbody></table>
               </div>
             </div>
             <div class="card" style="margin:0;">
-              <div class="card-head"><div><h3>🏆 Rakipler &amp; Büyüme Kampanyaları</h3><p>Kaynak doğrulanana kadar skorlar "unavailable" kalır</p></div></div>
-              <div id="hqCompetitorsBox" class="muted-sm" style="line-height:1.6;margin-bottom:12px;"></div>
-              <div id="hqCampaignsBox" class="muted-sm" style="line-height:1.6;"></div>
+              <div class="card-head"><div><h3>🏆 Rakipler, Kampanyalar, Kararlar &amp; Deneyler</h3><p>Kaynak doğrulanana kadar skorlar "unavailable" kalır</p></div></div>
+              <div id="hqCompetitorsBox" class="muted-sm" style="line-height:1.6;margin-bottom:10px;"></div>
+              <div id="hqCampaignsBox" class="muted-sm" style="line-height:1.6;margin-bottom:10px;"></div>
+              <div id="hqDecisionsBox" class="muted-sm" style="line-height:1.6;margin-bottom:10px;"></div>
+              <div id="hqCSMetricsBox" class="muted-sm" style="line-height:1.6;"></div>
             </div>
           </div>
         </section>
@@ -1826,7 +1829,9 @@
       const rows = (sc.matrix || []).map((r) => `<tr><td><strong>${esc(r.customers)}</strong></td><td>€${esc(r.by_arpu?.eur_29?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_49?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_79?.mrr_eur)}</td></tr>`).join('');
       $('hqScenariosBox').innerHTML = `<table style="width:100%"><thead><tr><th>Müşteri</th><th>€29 ARPU</th><th>€49 ARPU</th><th>€79 ARPU</th></tr></thead><tbody>${rows}</tbody></table>`;
 
-      $('hqTasksBody').innerHTML = (hq.tasks || []).map((t) => `
+      const q = ($('hqTaskFilterInput')?.value || '').trim().toLowerCase();
+      const filteredTasks = (hq.tasks || []).filter((t) => !q || (`${t.task_id} ${t.requirement} ${t.status} ${t.priority}`).toLowerCase().includes(q));
+      $('hqTasksBody').innerHTML = filteredTasks.map((t) => `
         <tr>
           <td><strong>${esc(t.task_id)}</strong></td>
           <td>${esc(t.priority)}</td>
@@ -1854,7 +1859,12 @@
       $('hqRisksBody').innerHTML = (hq.risks || []).map((r) => `<tr><td><strong>${esc(r.id)}</strong></td><td>${esc(r.risk_score)} (${esc(r.probability)}×${esc(r.impact)})</td><td>${esc(r.description)}</td></tr>`).join('');
       $('hqCompetitorsBox').innerHTML = `<strong>Takip Edilen Rakipler (${(hq.competitors || []).length}):</strong> ` + (hq.competitors || []).map((c) => `${esc(c.name)} (${c.weighted_score === null ? 'unavailable' : c.weighted_score})`).join(' · ');
       $('hqCampaignsBox').innerHTML = `<strong>Kampanyalar (${(hq.campaigns || []).length}):</strong> ` + (hq.campaigns || []).map((c) => `${esc(c.id)}: ${esc(c.name)}`).join(' · ');
+      $('hqDecisionsBox').innerHTML = `<strong>Karar Arşivi &amp; Deneyler:</strong> ` + (hq.decisions || []).map((d) => `${esc(d.id)}: ${esc(d.title)}`).join(' · ') + ` | <strong>Deneyler:</strong> ${(hq.experiments || []).length}`;
+      const csm = hq.customer_success_metrics || {};
+      $('hqCSMetricsBox').innerHTML = `<strong>Customer Success (Sec 37):</strong> Hedef Tamamlama=${esc(csm.weekly_goal_completion_rate_pct ?? 'unavailable')}% · Aksiyon Kabul=${esc(csm.action_acceptance_rate_pct ?? 'unavailable')}% · Cohort Retention=${esc(csm.retention_by_achievement_cohort ?? 'unavailable')}`;
     }
+
+    $('hqTaskFilterInput')?.addEventListener('input', () => renderOpsHQ(opsHqState));
 
     $('hqRefreshBtn')?.addEventListener('click', loadOpsHQ);
     $('hqExportChatGPTBtn')?.addEventListener('click', async () => {

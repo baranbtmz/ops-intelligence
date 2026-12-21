@@ -53,6 +53,7 @@ import asyncio
 import ops_automation_helpers as oah
 import ops_hq
 import ops_coo_core
+import analytics_ie_engine
 import commerce_model
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
@@ -5795,7 +5796,7 @@ def ops_hq_upsert_task(task_id: str, req: OpsHQTaskUpdateRequest, admin_payload:
 @app.post("/ops-hq/records/{module}/{record_key}")
 def ops_hq_upsert_record(module: str, record_key: str, payload: Dict[str, Any], admin_payload: dict = Depends(require_admin)):
     mod = (module or "").strip().lower()
-    if mod not in ("risks", "decisions", "experiments", "market", "campaigns"):
+    if mod not in ("risks", "decisions", "experiments", "market", "campaigns", "crm", "financials", "knowledge", "roadmap"):
         raise HTTPException(status_code=400, detail="Unsupported OPS HQ module.")
     db = None
     try:
@@ -6265,6 +6266,112 @@ def coo_periodic_review(period: str, payload: dict = Depends(verify_read_or_owne
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     return {"success": True, "review": review}
+
+
+class IEAnalyticsRequest(BaseModel):
+    orders: Optional[List[Dict[str, Any]]] = None
+    products: Optional[List[Dict[str, Any]]] = None
+    customers: Optional[List[Dict[str, Any]]] = None
+    daily_revenues: Optional[List[float]] = None
+    lead_time_days: Optional[float] = 14.0
+    fixed_monthly_costs: Optional[float] = 0.0
+    platform: Optional[str] = "shopify"
+    currency: Optional[str] = "USD"
+
+
+class WhatIfRequest(BaseModel):
+    unit_price: float
+    unit_cost: Optional[float] = None
+    variable_cost_per_order: Optional[float] = 0.0
+    fixed_monthly_costs: Optional[float] = 0.0
+    price_change_pct: Optional[float] = 0.0
+    conversion_change_pct: Optional[float] = 0.0
+    baseline_units: Optional[int] = 100
+
+
+class PredictionLogRequest(BaseModel):
+    model_name: str
+    model_version: str
+    metric_name: str
+    predicted_value: float
+    horizon_days: Optional[int] = 30
+    confidence: Optional[str] = "Medium"
+    shop_domain: Optional[str] = ""
+
+
+class PredictionEvaluateRequest(BaseModel):
+    prediction_id: str
+    actual_value: float
+
+
+@app.post("/coo/analytics/ie")
+def coo_run_ie_analytics(req: IEAnalyticsRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    ctx = _coo_store_context(db, email)
+    snapshot = commerce_model.build_channel_snapshot(
+        platform=req.platform or "shopify",
+        shop_domain=ctx.get("shop_domain") or "workspace",
+        currency=req.currency or "USD",
+        raw_orders=req.orders or [],
+        raw_products=req.products or [],
+        raw_customers=req.customers or [],
+    )
+    suite = analytics_ie_engine.evaluate_snapshot_suite(
+        snapshot,
+        daily_revenues=req.daily_revenues,
+        lead_time_days=req.lead_time_days or 14.0,
+        fixed_monthly_costs=req.fixed_monthly_costs or 0.0,
+    )
+    return {"success": True, "analytics": suite}
+
+
+@app.post("/coo/analytics/what-if")
+def coo_what_if(req: WhatIfRequest, _payload: dict = Depends(verify_read_or_owner_token)):
+    sim = analytics_ie_engine.run_what_if_scenario(
+        unit_price=req.unit_price,
+        unit_cost=req.unit_cost,
+        variable_cost_per_order=req.variable_cost_per_order or 0.0,
+        fixed_monthly_costs=req.fixed_monthly_costs or 0.0,
+        price_change_pct=req.price_change_pct or 0.0,
+        conversion_change_pct=req.conversion_change_pct or 0.0,
+        baseline_units=req.baseline_units or 100,
+    )
+    return {"success": True, "simulation": sim}
+
+
+@app.post("/coo/analytics/predictions/log")
+def coo_log_prediction(req: PredictionLogRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    rec = analytics_ie_engine.log_model_prediction(
+        db,
+        user_email=email,
+        shop_domain=req.shop_domain or "",
+        model_name=req.model_name,
+        model_version=req.model_version,
+        metric_name=req.metric_name,
+        predicted_value=req.predicted_value,
+        horizon_days=req.horizon_days or 30,
+        confidence=req.confidence or "Medium",
+    )
+    return {"success": True, "prediction": rec}
+
+
+@app.post("/coo/analytics/predictions/evaluate")
+def coo_evaluate_prediction(req: PredictionEvaluateRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    try:
+        ev = analytics_ie_engine.evaluate_prediction_outcome(
+            db,
+            user_email=email,
+            prediction_id=req.prediction_id,
+            actual_value=req.actual_value,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    return {"success": True, "evaluation": ev}
 
 
 # ─────────────────────────────────────────────

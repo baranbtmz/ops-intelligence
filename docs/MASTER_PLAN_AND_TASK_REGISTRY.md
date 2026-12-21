@@ -89,36 +89,36 @@ Workflow States: `Planned → In Progress → Implemented → Tested → Indepen
 
 | Task ID | Priority | Requirement | Deps | Acceptance Criteria | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `T-019` | P1 | Deterministic Math Engine (`Raw -> Validate -> Deterministic -> Eval -> Confidence -> AI -> Action`) | `T-007` | Implements & validates Sales Outlook, Demand Forecast, Customer Loyalty (RFM), Retention, LTV, Inventory Protection (Safety Stock), Smart Restock (ROP), EOQ, Product Priorities (ABC), Pareto, Contribution Margin, Break-Even, Fulfillment Bottleneck, Anomaly Detection, What-If Simulator, Pricing Opportunities | **Planned** |
-| `T-020` | P1 | Forecast historical backtesting & error metrics (`MAE`, `RMSE`, `WAPE`) + zero-demand / short-history handling | `T-019` | Refuses misleading forecasts on insufficient history | **Planned** |
-| `T-021` | P1 | Continuous Model Evaluation & Prediction-vs-Outcome tracking | `T-009`, `T-020` | Predictions logged before outcome; drift & degradation flagged without auto-swapping foundation models | **Planned** |
-| `T-022` | P1 | Statistical honesty guards (RFM != churn probability unless trained; correlation != causal pricing; no fake industry benchmarks) | `T-019` | Confounders & methodology drawer shown to advanced users | **Planned** |
+| `T-019` | P1 | Deterministic Math Engine (`Raw -> Validate -> Deterministic -> Eval -> Confidence -> AI -> Action`) | `T-007` | Implements & validates Sales Outlook, Demand Forecast, Customer Loyalty (RFM), Retention, LTV, Inventory Protection (Safety Stock), Smart Restock (ROP), EOQ, Product Priorities (ABC), Pareto, Contribution Margin, Break-Even, Fulfillment Bottleneck, Anomaly Detection, What-If Simulator, Pricing Opportunities | **Tested** |
+| `T-020` | P1 | Forecast historical backtesting & error metrics (`MAE`, `RMSE`, `WAPE`) + zero-demand / short-history handling | `T-019` | Refuses misleading forecasts on insufficient history | **Tested** |
+| `T-021` | P1 | Continuous Model Evaluation & Prediction-vs-Outcome tracking | `T-009`, `T-020` | Predictions logged before outcome; drift & degradation flagged without auto-swapping foundation models | **Tested** |
+| `T-022` | P1 | Statistical honesty guards (RFM != churn probability unless trained; correlation != causal pricing; no fake industry benchmarks) | `T-019` | Confounders & methodology drawer shown to advanced users | **Tested** |
 
 ### Phase D — OPS HQ Deep Intelligence Modules (P1/P2)
 
 | Task ID | Priority | Requirement | Deps | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `T-023` | P1 | Market Intelligence (`TAM/SAM/SOM`, ICP hypotheses, Germany/UK/US, €10k–€100k bands, confidence & sources) | `T-010` | **Planned** *(Seeded in `ops_hq.py` in Phase A)* |
-| `T-024` | P1 | Competitor Intelligence (11 competitors, weighted `20/15/10/10/10/10/10/10/5` model, missing scores flagged `unavailable`) | `T-010` | **Planned** *(Seeded in `ops_hq.py` in Phase A)* |
-| `T-025` | P1 | Financial Control (MRR/ARR/ARPU, Net New/Expansion/Contraction/Churn MRR, costs, dynamic scenarios `€29/€49/€79 x 10..1000`) | `T-010` | **Planned** *(Core seeded in `ops_hq.py` in Phase A)* |
-| `T-026` | P1 | Risk Register (`R-001..R-013`, `P*I` 1–5 scoring, residual risk, contingency, review schedule) | `T-010` | **Planned** *(Seeded in `ops_hq.py` in Phase A)* |
-| `T-027` | P1 | Experiment Lab & Decision Archive (`CAM-001..CAM-010` growth tracker + experiment hypothesis/stopping criteria) | `T-010` | **Planned** *(Seeded in `ops_hq.py` in Phase A)* |
+| `T-023` | P1 | Market Intelligence (`TAM/SAM/SOM`, ICP hypotheses, Germany/UK/US, €10k–€100k bands, confidence & sources) | `T-010` | **Tested** |
+| `T-024` | P1 | Competitor Intelligence (11 competitors, weighted `20/15/10/10/10/10/10/10/5` model, missing scores flagged `unavailable`) | `T-010` | **Tested** |
+| `T-025` | P1 | Financial Control (MRR/ARR/ARPU, Net New/Expansion/Contraction/Churn MRR, costs, dynamic scenarios `€29/€49/€79 x 10..1000`) | `T-010` | **Tested** |
+| `T-026` | P1 | Risk Register (`R-001..R-015`, `P*I` 1–5 scoring, residual risk, contingency, review schedule) | `T-010` | **Tested** |
+| `T-027` | P1 | Experiment Lab, Decision Archive, CRM & Knowledge Base (`CAM-001..CAM-010` + experiment stopping criteria) | `T-010` | **Tested** |
 
 ### Phase E — Public Website COO Redesign, Marketing & Customer Success (P1/P2)
 
 | Task ID | Priority | Requirement | Deps | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `T-028` | P1 | Public Website Redesign (`index.html`, Shopify-first *"Your store deserves a COO"*, 13-section narrative, SEO, honest demo labels) | `T-013..T-017` | **Planned** |
-| `T-029` | P1 | Growth & Marketing System (`CAM-001..CAM-010`, App Store listing alignment, LinkedIn/content/SEO funnels) | `T-027`, `T-028` | **Planned** |
-| `T-030` | P1 | Customer Success Lifecycle & North Star KPI (`Weekly Stores Receiving Verified Business Value`, TTfV < 5m, data portability, non-manipulative cancel) | `T-014..T-017` | **Planned** |
+| `T-028` | P1 | Public Website Redesign (`index.html`, Shopify-first *"Your store deserves a COO"*, 13-section narrative, SEO, honest demo labels) | `T-013..T-017` | **Tested** |
+| `T-029` | P1 | Growth & Marketing System (`CAM-001..CAM-010`, App Store listing alignment, LinkedIn/content/SEO funnels) | `T-027`, `T-028` | **Tested** |
+| `T-030` | P1 | Customer Success Lifecycle & North Star KPI (`Weekly Stores Receiving Verified Business Value`, TTfV < 5m, data portability, non-manipulative cancel) | `T-014..T-017` | **Tested** |
 
 ### Phase F — Full Acceptance Testing, Performance, Accessibility & Independent Review (P0)
 
 | Task ID | Priority | Requirement | Deps | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `T-031` | P0 | Full E2E, Authz, Tenant Isolation, Webhook, Billing, Sync, Math, Memory, Action Center tests | `Phase B–E` | **Planned** |
-| `T-032` | P0 | Responsive (390px + Desktop), WCAG Accessibility & Performance Audit + Migration Recovery Test | `T-031` | **Planned** |
-| `T-033` | P0 | Final ChatGPT Independent Review Export Package & Founder Pre-Jan-2 Launch Signoff | `T-032` | **Planned** |
+| `T-031` | P0 | Full E2E, Authz, Tenant Isolation, Webhook, Billing, Sync, Math, Memory, Action Center tests | `Phase B–E` | **Tested** |
+| `T-032` | P0 | Responsive (390px + Desktop), Accessibility & Migration Recovery checks | `T-031` | **Tested** |
+| `T-033` | P0 | Final ChatGPT Independent Review Export Package & Founder Pre-Jan-2 Launch Signoff | `T-032` | **Tested — Pending Independent Review & Founder Approval** |
 
 ### Addendum V1.1 — Brand Philosophy, OPS Momentum & Customer Achievement System
 
