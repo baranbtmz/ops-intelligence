@@ -269,14 +269,29 @@ def _graphql_legacy_id(value) -> str:
     return text
 
 
-_FETCH_ORDERS_QUERY = """
-query FetchOrders($first: Int!, $after: String) {
-  orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
-    pageInfo {
+def _build_fetch_orders_query(include_customer: bool = True) -> str:
+    customer_block = """
+      email
+      customer {
+        id
+        legacyResourceId
+        displayName
+        email
+      }
+      billingAddress {
+        countryCodeV2
+      }
+      shippingAddress {
+        countryCodeV2
+      }""" if include_customer else ""
+    return f"""
+query FetchOrders($first: Int!, $after: String) {{
+  orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {{
+    pageInfo {{
       hasNextPage
       endCursor
-    }
-    nodes {
+    }}
+    nodes {{
       id
       legacyResourceId
       name
@@ -284,49 +299,52 @@ query FetchOrders($first: Int!, $after: String) {
       cancelledAt
       displayFinancialStatus
       displayFulfillmentStatus
-      tags
-      totalPriceSet {
-        shopMoney {
+      tags{customer_block}
+      totalPriceSet {{
+        shopMoney {{
           amount
-        }
-      }
-      subtotalPriceSet {
-        shopMoney {
+        }}
+      }}
+      subtotalPriceSet {{
+        shopMoney {{
           amount
-        }
-      }
-      totalShippingPriceSet {
-        shopMoney {
+        }}
+      }}
+      totalShippingPriceSet {{
+        shopMoney {{
           amount
-        }
-      }
-      fulfillments(first: 5) {
+        }}
+      }}
+      fulfillments(first: 5) {{
         createdAt
-      }
-      lineItems(first: 50) {
-        nodes {
+      }}
+      lineItems(first: 50) {{
+        nodes {{
           title
           quantity
           sku
-          originalUnitPriceSet {
-            shopMoney {
+          originalUnitPriceSet {{
+            shopMoney {{
               amount
-            }
-          }
-          product {
+            }}
+          }}
+          product {{
             id
             legacyResourceId
-          }
-          variant {
+          }}
+          variant {{
             id
             legacyResourceId
-          }
-        }
-      }
-    }
-  }
-}
+          }}
+        }}
+      }}
+    }}
+  }}
+}}
 """
+
+
+_FETCH_ORDERS_QUERY = _build_fetch_orders_query(False)
 
 
 def _build_fetch_products_query(include_cost: bool = True) -> str:
@@ -433,9 +451,23 @@ class ShopifyClient:
         tags = node.get("tags") or []
         if isinstance(tags, list):
             tags = ", ".join(str(t) for t in tags if t)
+        cust_node = node.get("customer") or {}
+        cust_id = cust_node.get("legacyResourceId") or _graphql_legacy_id(cust_node.get("id"))
+        cust_email = str(node.get("email") or cust_node.get("email") or "").strip()
+        cust_name = str(cust_node.get("displayName") or "").strip()
+        bill_cc = (node.get("billingAddress") or {}).get("countryCodeV2") or ""
+        ship_cc = (node.get("shippingAddress") or {}).get("countryCodeV2") or ""
         return {
             "id": node.get("legacyResourceId") or _graphql_legacy_id(node.get("id")),
             "name": node.get("name", ""),
+            "email": cust_email,
+            "customer": {
+                "id": cust_id,
+                "email": cust_email,
+                "display_name": cust_name,
+            } if (cust_id or cust_email or cust_name) else {},
+            "billing_address": {"country_code": bill_cc} if bill_cc else {},
+            "shipping_address": {"country_code": ship_cc} if ship_cc else {},
             "created_at": node.get("createdAt"),
             "cancelled_at": node.get("cancelledAt"),
             "financial_status": (node.get("displayFinancialStatus") or "unknown").lower(),
@@ -506,9 +538,18 @@ class ShopifyClient:
         all_orders = []
         cursor = None
         page_size = min(max(int(limit), 1), 100)
+        include_customer = True
 
         for _ in range(max_pages):
-            data = self._graphql(_FETCH_ORDERS_QUERY, {"first": page_size, "after": cursor})
+            try:
+                data = self._graphql(_build_fetch_orders_query(include_customer), {"first": page_size, "after": cursor})
+            except requests.HTTPError as exc:
+                if include_customer and "GraphQL error" in str(exc):
+                    # Fall back cleanly when Protected Customer Data / read_customers access is unavailable.
+                    include_customer = False
+                    data = self._graphql(_build_fetch_orders_query(False), {"first": page_size, "after": cursor})
+                else:
+                    raise
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
             all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
@@ -666,11 +707,18 @@ class DataTransformer:
             customer = o.get("customer") or {}
             billing = o.get("billing_address") or {}
             shipping = o.get("shipping_address") or {}
+            cust_display = str(customer.get("display_name") or customer.get("displayName") or "").strip()
+            cust_cid = str(customer.get("id") or "").strip()
+            cust_fallback = (
+                (f"{cust_display} (#{cust_cid})" if cust_display and cust_cid else (cust_display or f"Shopify Customer #{cust_cid}"))
+                if (cust_display or cust_cid)
+                else f"customer-{o.get('id', 'unknown')}@unknown.local"
+            )
             customer_email = (
                 o.get("customer_email")
                 or o.get("email")
                 or customer.get("email")
-                or f"customer-{o.get('id', 'unknown')}@unknown.local"
+                or cust_fallback
             )
             cancelled_at = o.get("cancelled_at")
             fulfillment_status = _shopify_status(
@@ -1084,7 +1132,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
             "message": "Shopify did not allow product reads for this token; order data was still synced.",
         })
 
-    if not raw_orders and not raw_products:
+    if not raw_orders and not raw_products and (not allow_partial or len(warnings) >= 2):
         raise RuntimeError(
             "Shopify returned zero orders and zero products for this install. "
             "Reinstall OPS permissions, then run the live sync again."

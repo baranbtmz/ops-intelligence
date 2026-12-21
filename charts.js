@@ -154,8 +154,25 @@
   }
 
   function getFinancialSummary() {
-    const raw = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
+    const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
     const fx = window.opsFx;
+    if (live && live.connected) {
+      const pnl = live.pnl || {};
+      const srcCur = live.currency || 'USD';
+      const inc = Number(pnl.net_sales || 0);
+      const exp = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
+      const profit = Number(pnl.net_profit ?? (inc - exp));
+      const marginPct = Number(pnl.net_margin_pct ?? (inc > 0 ? Math.max(-100, Math.min(100, (profit / inc) * 100)) : 0));
+      const txs = (Array.isArray(live.transactions) ? live.transactions : []).map((it) => ({
+        ...it,
+        convertedVal: Number(it.amount || 0),
+      }));
+      const symMap = { TRY: '₺', USD: '$', EUR: '€', GBP: '£' };
+      const sym = symMap[srcCur] || `${srcCur} `;
+      const fmt = (n) => (fx && typeof fx.format === 'function' ? fx.format(n, srcCur) : `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+      return { inc, exp, profit, marginPct, items: txs, fmt, live: true, liveSnap: live };
+    }
+    const raw = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
     const cur = fx ? fx.currency() : 'TRY';
     let inc = 0;
     let exp = 0;
@@ -168,7 +185,7 @@
     const profit = inc - exp;
     const marginPct = inc > 0 ? Math.max(-100, Math.min(100, (profit / inc) * 100)) : 0;
     const fmt = (n) => (fx ? fx.format(n, cur) : `${Math.round(n)}`);
-    return { inc, exp, profit, marginPct, items: normalized, fmt };
+    return { inc, exp, profit, marginPct, items: normalized, fmt, live: false, liveSnap: null };
   }
 
   function svgDonut(segments, centerTop, centerSub) {
@@ -223,8 +240,11 @@
     const f = getFinancialSummary();
     const recent = f.items.slice(0, 6).reverse();
     const maxBar = Math.max(1, ...recent.map((x) => x.convertedVal));
-    const hasStore = !!document.querySelector('.ops-store-card');
-    const healthScore = Math.max(20, Math.min(98, Math.round(45 + f.marginPct * 0.8 + (hasStore ? 12 : 0))));
+    const hasStore = f.live || !!document.querySelector('.ops-store-card');
+    const healthScore = (f.live && f.inc === 0 && f.exp === 0) ? 0 : Math.max(20, Math.min(98, Math.round(45 + f.marginPct * 0.8 + (hasStore ? 12 : 0))));
+    const loyalRingPct = f.live
+      ? Math.round(Number((f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.repeat_rate_pct) || 0))
+      : 64;
 
     host.innerHTML = `
       <div class="ops-ch-card">
@@ -268,7 +288,7 @@
             <small>${w.ringMargin}</small>
           </button>
           <button type="button" class="ops-ch-ring-btn" data-ch-go="customers">
-            ${svgRing(64, '#c9963a', '64%')}
+            ${svgRing(loyalRingPct, '#c9963a', `${loyalRingPct}%`)}
             <small>${w.ringCust}</small>
           </button>
           <button type="button" class="ops-ch-ring-btn" data-ch-go="benchmark">
@@ -352,37 +372,43 @@
     }
 
     const w = cw();
-    const rows = Array.from(sec.querySelectorAll('tbody tr'));
+    const custBody = sec.querySelector('.card.panel:not(#ops-cohort-card) table.table tbody') || sec.querySelector('tbody');
+    const rows = custBody ? Array.from(custBody.querySelectorAll('tr:not(.ops-empty-row)')) : [];
     let loyal = 0, active = 0, fresh = 0;
     let loyalSpend = 0, activeSpend = 0, freshSpend = 0;
     rows.forEach((tr) => {
+      const segKey = tr.querySelector('[data-seg-key]')?.dataset.segKey || tr.children[3]?.dataset?.segKey || '';
       const txt = (tr.innerText || '').toLowerCase();
       const numMatch = (tr.children[2]?.innerText || '').replace(/[^\d.,]/g, '').replace(',', '.');
-      const spend = parseFloat(numMatch) || 100;
-      if (txt.includes('sadık') || txt.includes('loyal') || txt.includes('vip')) { loyal++; loyalSpend += spend; }
-      else if (txt.includes('yeni') || txt.includes('new') || txt.includes('neu')) { fresh++; freshSpend += spend; }
+      const spend = parseFloat(numMatch) || 0;
+      if (segKey === 'loyal' || txt.includes('sadık') || txt.includes('loyal') || txt.includes('stamm') || txt.includes('vip')) { loyal++; loyalSpend += spend; }
+      else if (segKey === 'new' || txt.includes('yeni') || txt.includes('new') || txt.includes('neu')) { fresh++; freshSpend += spend; }
       else { active++; activeSpend += spend; }
     });
-    const cntTotal = Math.max(1, loyal + active + fresh);
-    const spTotal = Math.max(1, loyalSpend + activeSpend + freshSpend);
+    const hasRows = rows.length > 0;
+    const cntTotal = hasRows ? (loyal + active + fresh) : 1;
+    const spTotal = hasRows ? Math.max(1, loyalSpend + activeSpend + freshSpend) : 1;
+    const donutSegs = hasRows
+      ? [
+          { value: loyal, color: '#2f6b3e' },
+          { value: active, color: '#c9963a' },
+          { value: fresh, color: '#6b7280' },
+        ]
+      : [{ value: 1, color: '#efe9dd' }];
 
     host.innerHTML = `
       <div class="ops-ch-card">
         <div><h3>${w.custSegTitle}</h3><p class="ops-ch-sub">${w.custSegSub}</p></div>
         <div class="ops-ch-donut-wrap">
           ${svgDonut(
-            [
-              { value: Math.max(0.1, loyal), color: '#2f6b3e' },
-              { value: Math.max(0.1, active), color: '#c9963a' },
-              { value: Math.max(0.1, fresh), color: '#6b7280' },
-            ],
+            donutSegs,
             `${rows.length}`,
             ({ tr: 'Müşteri', en: 'Customers', de: 'Kunden' })[localStorage.getItem('ops-language') || 'tr'] || 'Customers'
           )}
           <div class="ops-ch-legend">
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (%${Math.round((loyal / cntTotal) * 100)})</b></div>
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.active}</span><b>${active} (%${Math.round((active / cntTotal) * 100)})</b></div>
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#6b7280"></i>${w.newCust}</span><b>${fresh} (%${Math.round((fresh / cntTotal) * 100)})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (%${hasRows ? Math.round((loyal / cntTotal) * 100) : 0})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.active}</span><b>${active} (%${hasRows ? Math.round((active / cntTotal) * 100) : 0})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#6b7280"></i>${w.newCust}</span><b>${fresh} (%${hasRows ? Math.round((fresh / cntTotal) * 100) : 0})</b></div>
           </div>
         </div>
       </div>
@@ -390,16 +416,16 @@
         <div><h3>${w.custSpendTitle}</h3><p class="ops-ch-sub">${w.custSpendSub}</p></div>
         <div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.loyal}</span><b>%${Math.round((loyalSpend / spTotal) * 100)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((loyalSpend / spTotal) * 100)}%;background:#2f6b3e"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.loyal}</span><b>%${hasRows ? Math.round((loyalSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((loyalSpend / spTotal) * 100) : 0}%;background:#2f6b3e"></div></div>
           </div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.active}</span><b>%${Math.round((activeSpend / spTotal) * 100)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((activeSpend / spTotal) * 100)}%;background:#c9963a"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.active}</span><b>%${hasRows ? Math.round((activeSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((activeSpend / spTotal) * 100) : 0}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin-bottom:0">
-            <div class="ops-ch-bar-top"><span>${w.newCust}</span><b>%${Math.round((freshSpend / spTotal) * 100)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.round((freshSpend / spTotal) * 100)}%;background:#6b7280"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.newCust}</span><b>%${hasRows ? Math.round((freshSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((freshSpend / spTotal) * 100) : 0}%;background:#6b7280"></div></div>
           </div>
         </div>
       </div>
@@ -420,8 +446,9 @@
     }
     const w = cw();
     const f = getFinancialSummary();
-    const score = Math.max(25, Math.min(96, Math.round(45 + f.marginPct * 0.85)));
-    const costEff = f.inc > 0 ? Math.max(15, Math.min(95, Math.round(100 - (f.exp / f.inc) * 100))) : 42;
+    const score = (f.live && f.inc === 0 && f.exp === 0) ? 0 : Math.max(25, Math.min(96, Math.round(45 + f.marginPct * 0.85)));
+    const costEff = f.inc > 0 ? Math.max(0, Math.min(95, Math.round(100 - (f.exp / f.inc) * 100))) : (f.live ? 0 : 42);
+    const retReadiness = f.live ? Math.round(Number((f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.repeat_rate_pct) || 0)) : 68;
     const dashLen = Math.round((score / 100) * 157);
 
     host.innerHTML = `
@@ -452,8 +479,8 @@
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${costEff}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin-bottom:0">
-            <div class="ops-ch-bar-top"><span>${w.axRetention}</span><b>68%</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:68%;background:#171510"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.axRetention}</span><b>${retReadiness}%</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${retReadiness}%;background:#171510"></div></div>
           </div>
         </div>
       </div>
@@ -532,6 +559,8 @@
   document.addEventListener('ops-language-change', () => setTimeout(renderAllCharts, 20));
   document.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 20));
   document.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 100));
+  document.addEventListener('ops-customers-updated', () => setTimeout(renderAllCharts, 20));
+  document.addEventListener('ops-report-data-changed', () => setTimeout(renderAllCharts, 20));
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindTriggers);

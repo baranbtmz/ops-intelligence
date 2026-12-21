@@ -1478,10 +1478,22 @@
   }
 
   function collectWorkspaceSnapshot() {
+    const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
+    if (live && live.connected) {
+      const pnl = live.pnl || {};
+      const ltv = live.ltv_summary || {};
+      return {
+        profit_margin: Number(pnl.net_margin_pct || 0),
+        expenses_ratio: Number(pnl.net_sales || 0) > 0 ? Math.max(0, Math.round(100 - Number(pnl.net_margin_pct || 0))) : 0,
+        customer_count: Number(ltv.total_unique_customers || 0),
+        orders_count: Number(pnl.orders || 0),
+        low_stock: Number(live.critical_stock_skus || 0),
+      };
+    }
     let customerCount = 0;
-    const custRows = document.querySelectorAll('#customers tbody tr');
+    const custRows = document.querySelectorAll('#customers > .card.panel:not(#ops-cohort-card) table tbody tr:not(.ops-empty-row)');
     if (custRows.length) customerCount = custRows.length;
-    const orderRows = document.querySelectorAll('#ledger tbody tr');
+    const orderRows = document.querySelectorAll('#transactions tr:not(.ops-empty-row)');
     const ordersCount = orderRows.length || 3;
     const txt = (document.querySelector('#overview')?.innerText || '').replace(/\./g, '').replace(',', '.');
     const pctMatch = txt.match(/%\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*%/);
@@ -1489,7 +1501,7 @@
     return {
       profit_margin: Number.isFinite(margin) ? margin : 42.5,
       expenses_ratio: 57.5,
-      customer_count: customerCount || 3,
+      customer_count: customerCount,
       orders_count: ordersCount,
       low_stock: 2,
     };

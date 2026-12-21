@@ -321,6 +321,96 @@ def test_legacy_pro_normalizes_to_growth_and_embedded_launch_preserves_embedded(
     assert 'section=sku-profit' in loc
 
 
+def test_shopify_fetch_orders_customer_fallback_and_zero_order_sync(monkeypatch):
+    import data_layer
+    import profit_digest
+
+    cfg = data_layer.ShopifyConfig(shop_domain='review-store.myshopify.com', access_token='shpat_x', use_mock=False)
+    client = data_layer.ShopifyClient(cfg)
+
+    calls = []
+    def fake_graphql(query, _vars=None):
+        calls.append(query)
+        if 'customer {' in query:
+            raise data_layer.requests.HTTPError('Shopify GraphQL error: Access denied for customer field')
+        return {'orders': {'pageInfo': {'hasNextPage': False, 'endCursor': None}, 'nodes': []}}
+
+    monkeypatch.setattr(client, '_graphql', fake_graphql)
+    orders = client.fetch_orders()
+    assert orders == []
+    assert len(calls) == 2 and 'customer {' in calls[0] and 'customer {' not in calls[1]
+
+    # When both orders & products return empty cleanly (no permission warnings), live pipeline must succeed with 0 counts.
+    monkeypatch.setattr(data_layer.ShopifyClient, 'fetch_orders', lambda _self: [])
+    monkeypatch.setattr(data_layer.ShopifyClient, 'fetch_products', lambda _self: [])
+    report = data_layer.run_shopify_live_pipeline(cfg, allow_partial=True)
+    assert report['record_counts'] == {'orders': 0, 'products': 0}
+
+    live_zero = profit_digest.compute_live_profit_and_cohorts(
+        report['orders_df'],
+        report['products_df'],
+        [],
+        [],
+        shop_domain='review-store.myshopify.com',
+    )
+    assert live_zero['customers'] == []
+    assert live_zero['cohorts'] == []
+    assert live_zero['ltv_summary']['total_unique_customers'] == 0
+    assert live_zero['transactions'] == []
+
+
+def test_shopify_orders_with_customer_sync_customers_and_cohorts_consistently(monkeypatch):
+    import data_layer
+    import profit_digest
+
+    cfg = data_layer.ShopifyConfig(shop_domain='real-store.myshopify.com', access_token='shpat_x', use_mock=False)
+    monkeypatch.setattr(data_layer.ShopifyClient, '_graphql', lambda _self, q, _v=None: {
+        'orders': {
+            'pageInfo': {'hasNextPage': False, 'endCursor': None},
+            'nodes': [
+                {
+                    'id': 'gid://shopify/Order/501',
+                    'legacyResourceId': '501',
+                    'name': '#1001',
+                    'email': '',
+                    'customer': {'id': 'gid://shopify/Customer/77', 'legacyResourceId': '77', 'displayName': 'Ada Lovelace', 'email': ''},
+                    'createdAt': '2026-11-10T10:00:00Z',
+                    'displayFinancialStatus': 'PAID',
+                    'displayFulfillmentStatus': 'FULFILLED',
+                    'totalPriceSet': {'shopMoney': {'amount': '120.00'}},
+                    'subtotalPriceSet': {'shopMoney': {'amount': '110.00'}},
+                    'totalShippingPriceSet': {'shopMoney': {'amount': '10.00'}},
+                    'lineItems': {'nodes': [{'title': 'Serum', 'quantity': 1, 'sku': 'SER-1', 'originalUnitPriceSet': {'shopMoney': {'amount': '110.00'}}}]},
+                },
+                {
+                    'id': 'gid://shopify/Order/502',
+                    'legacyResourceId': '502',
+                    'name': '#1002',
+                    'email': 'bob@shop.test',
+                    'customer': {'id': 'gid://shopify/Customer/88', 'legacyResourceId': '88', 'displayName': 'Bob Builder', 'email': 'bob@shop.test'},
+                    'createdAt': '2026-12-05T12:00:00Z',
+                    'displayFinancialStatus': 'PAID',
+                    'displayFulfillmentStatus': 'FULFILLED',
+                    'totalPriceSet': {'shopMoney': {'amount': '80.00'}},
+                    'subtotalPriceSet': {'shopMoney': {'amount': '75.00'}},
+                    'totalShippingPriceSet': {'shopMoney': {'amount': '5.00'}},
+                    'lineItems': {'nodes': [{'title': 'Serum', 'quantity': 1, 'sku': 'SER-1', 'originalUnitPriceSet': {'shopMoney': {'amount': '75.00'}}}]},
+                },
+            ],
+        }
+    })
+    orders_raw = data_layer.ShopifyClient(cfg).fetch_orders()
+    orders_df = data_layer.DataTransformer().orders_to_dataframe(orders_raw)
+    out = profit_digest.compute_live_profit_and_cohorts(orders_df, None, [], [], shop_domain='real-store.myshopify.com')
+    assert out['ltv_summary']['total_unique_customers'] == 2
+    assert len(out['customers']) == 2
+    names = [c['email'] for c in out['customers']]
+    assert 'Ada Lovelace (#77)' in names
+    assert 'bob@shop.test' in names
+    assert sum(c['customers'] for c in out['cohorts']) == 2
+
+
+
 
 
 

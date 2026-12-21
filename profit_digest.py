@@ -367,12 +367,14 @@ def compute_live_profit_and_cohorts(
                     "source": o_ch,
                 })
 
-            raw_email = str(o.get("customer_email") or "").strip().lower()
-            cust_key = raw_email if (raw_email and not raw_email.endswith("@unknown.local")) else f"anon_{o.get('order_id')}"
+            raw_cust_disp = str(o.get("customer_email") or "").strip()
+            raw_cust_key = raw_cust_disp.lower()
+            cust_key = raw_cust_key if (raw_cust_key and not raw_cust_key.endswith("@unknown.local")) else f"anon_{o.get('order_id')}"
             customer_orders.setdefault(cust_key, []).append({
                 "dt": order_dt,
                 "amount": order_total,
                 "is_anon": cust_key.startswith("anon_"),
+                "display_name": raw_cust_disp or cust_key,
             })
 
     # Include catalog SKUs with 0 sales so merchant can set their unit costs too
@@ -629,7 +631,7 @@ def compute_live_profit_and_cohorts(
         first_dt = c_ords[0]["dt"]
         last_dt = c_ords[-1]["dt"]
         seg = "Sadık müşteri" if cnt >= 3 else ("Aktif" if cnt == 2 else "Yeni müşteri")
-        display_name = "Misafir Müşteri" if c_ords[0]["is_anon"] else cust_key
+        display_name = "Misafir Müşteri" if c_ords[0]["is_anon"] else (c_ords[0].get("display_name") or cust_key)
         if not c_ords[0]["is_anon"]:
             customers_list.append({
                 "email": display_name,

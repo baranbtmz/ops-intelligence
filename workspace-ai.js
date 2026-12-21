@@ -532,7 +532,7 @@
     if(headRow){
       const th=document.createElement('th');th.id='ops-cust-ai-th';th.textContent=w().custCol;headRow.append(th);
     }
-    const rows=Array.from(table.querySelectorAll('tbody tr'));
+    const rows=Array.from(table.querySelectorAll('tbody tr:not(.ops-empty-row)'));
     rows.forEach((tr,idx)=>{
       const cells=tr.querySelectorAll('td');
       const rawName=cells[0]?.textContent?.trim()||'';
@@ -565,7 +565,7 @@
     });
 
     let activeSeg='all',searchQ='';
-    function liveRows(){return Array.from(table.querySelectorAll('tbody tr'));}
+    function liveRows(){return Array.from(table.querySelectorAll('tbody tr:not(.ops-empty-row)'));}
     function applyFilter(){
       liveRows().forEach(tr=>{
         const seg=tr.querySelector('td:nth-child(4)')?.dataset.segKey||'';
@@ -576,14 +576,32 @@
       });
     }
 
+    function computeLtvLabel(curRows){
+      const live=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
+      const fx=window.opsFx;
+      const targetCur=fx?fx.currency():'TRY';
+      if(live&&live.connected){
+        const avg=Number((live.ltv_summary&&live.ltv_summary.avg_ltv)||0);
+        const srcCur=live.currency||'USD';
+        return fx&&typeof fx.convert==='function'&&typeof fx.format==='function'
+          ?fx.format(fx.convert(avg,srcCur,targetCur),targetCur)
+          :`${srcCur} ${avg.toFixed(0)}`;
+      }
+      if(!curRows.length){
+        return fx&&typeof fx.format==='function'?fx.format(0,targetCur):'0';
+      }
+      return fx?.format?.(fx.convert(4807,'TRY',targetCur),targetCur)||'₺4.807';
+    }
+
     function renderKpisAndFilters(){
       const l=w();
+      const loc=getLang();
       const curRows=liveRows();
       const totalCount=curRows.length;
       const repeatCount=curRows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
       const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
       const avgOrders=totalCount?(curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
-      const ltvVal=window.opsFx?.format?.(window.opsFx.convert(4807,'TRY',window.opsFx.currency()),window.opsFx.currency())||'₺4.807';
+      const ltvVal=computeLtvLabel(curRows);
       kpiStrip.innerHTML=`
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${repeatPct}</strong></div>
@@ -591,7 +609,17 @@
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
       `;
 
-      const segLabels={all:l.custAll,loyal:curRows[0]?.querySelectorAll('td')[3]?.textContent?.trim()||'Sadık',active:curRows[1]?.querySelectorAll('td')[3]?.textContent?.trim()||'Aktif',new:curRows[2]?.querySelectorAll('td')[3]?.textContent?.trim()||'Yeni'};
+      const fallbackSeg={
+        loyal:loc==='en'?'Loyal customer':(loc==='de'?'Stammkunde':'Sadık müşteri'),
+        active:loc==='en'?'Active':(loc==='de'?'Aktiv':'Aktif'),
+        new:loc==='en'?'New customer':(loc==='de'?'Neukunde':'Yeni müşteri'),
+      };
+      const segLabels={
+        all:l.custAll,
+        loyal:curRows.find(r=>r.querySelector('td:nth-child(4)')?.dataset.segKey==='loyal')?.querySelectorAll('td')[3]?.textContent?.trim()||fallbackSeg.loyal,
+        active:curRows.find(r=>r.querySelector('td:nth-child(4)')?.dataset.segKey==='active')?.querySelectorAll('td')[3]?.textContent?.trim()||fallbackSeg.active,
+        new:curRows.find(r=>r.querySelector('td:nth-child(4)')?.dataset.segKey==='new')?.querySelectorAll('td')[3]?.textContent?.trim()||fallbackSeg.new,
+      };
       filterBar.innerHTML=`
         <div class="ops-seg-tabs">
           ${['all','loyal','active','new'].map(k=>`<button type="button" class="ops-seg-pill ${activeSeg===k?'active':''}" data-cust-filter="${k}">${esc(segLabels[k])}</button>`).join('')}
@@ -632,7 +660,7 @@
 
     document.addEventListener('ops-fx-change',()=>{
       const ltvEl=kpiStrip.querySelector('[data-cust-ltv]');
-      if(ltvEl&&window.opsFx)ltvEl.textContent=window.opsFx.format(window.opsFx.convert(4807,'TRY',window.opsFx.currency()),window.opsFx.currency());
+      if(ltvEl)ltvEl.textContent=computeLtvLabel(liveRows());
     });
 
     async function runCustomerAI(row){
@@ -662,7 +690,7 @@
       if(!box)return;
       const orig=btn.textContent;btn.disabled=true;btn.textContent=l.finWorking;
       try{
-        const rows=Array.from(table.querySelectorAll('tbody tr')).map(tr=>{
+        const rows=Array.from(table.querySelectorAll('tbody tr:not(.ops-empty-row)')).map(tr=>{
           const c=tr.querySelectorAll('td');
           return {name:c[0]?.querySelector('strong')?.textContent?.trim()||c[0]?.textContent?.trim(),orders:c[1]?.textContent?.trim(),spent:c[2]?.textContent?.trim(),status:c[3]?.textContent?.trim()};
         });

@@ -350,12 +350,31 @@
 
   function hydrateOverviewAndLedgerAndCustomers() {
     const p = st.profit;
-    if (!p || !p.connected) return;
+    const resetBtn = document.getElementById('reset');
+    const custSec = document.getElementById('customers');
+    if (!p || !p.connected) {
+      if (resetBtn) resetBtn.style.display = '';
+      if (custSec) {
+        const headH2 = custSec.querySelector('.panelhead h2');
+        const headP = custSec.querySelector('.panelhead p');
+        if (headH2) headH2.textContent = tr3('Örnek müşteri listesi', 'Sample customer list', 'Beispiel-Kundenliste');
+        if (headP) headP.textContent = tr3('Bu liste temsilidir; gerçek müşteri verisi içermez.', 'This list is representative; it does not contain real customer data.', 'Diese Liste dient als Beispiel; sie enthält keine echten Kundendaten.');
+      }
+      document.getElementById('ops-cohort-card')?.remove();
+      document.dispatchEvent(new CustomEvent('ops-customers-updated'));
+      return;
+    }
+
     const pnl = p.pnl || {};
+    const ltv = p.ltv_summary || {};
     const sym = curSym(p.currency);
     const fmt = (n) => `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const shopLabel = p.shop_domain || tr3('Bağlı Mağaza', 'Connected Store', 'Verbundenes Geschäft');
+    const uniqCust = Number(ltv.total_unique_customers || 0);
+    const loc = typeof window.opsLanguage === 'function' ? window.opsLanguage() : (localStorage.getItem('ops-language') || 'tr');
+    const locMap = { tr: 'tr-TR', en: 'en-US', de: 'de-DE' };
 
-    // 1. Replace overview demo banner & top KPIs with live Shopify numbers
+    // 1. Replace overview demo banner & top KPIs with live store numbers
     const ovBanner = document.querySelector('#overview .banner');
     if (ovBanner) {
       ovBanner.style.background = '#edf7ed';
@@ -363,7 +382,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(p.shop_domain)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -378,72 +397,117 @@
     if (profEl) profEl.textContent = fmt(pnl.net_profit);
     if (marEl) marEl.textContent = `${Number(pnl.net_margin_pct || 0).toFixed(1)}% ${tr3('net kâr marjı', 'net margin', 'Nettomarge')}`;
 
-    // Update #recent and #transactions with live Shopify + Ads ledger feed
-    const txs = Array.isArray(p.transactions) ? p.transactions : [];
-    const recentEl = document.querySelector('#recent');
-    if (recentEl && txs.length) {
-      recentEl.innerHTML = txs.slice(0, 4).map((x) => `
-        <div class="row">
-          <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(x.description)}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? esc(tr3('Canlı Sipariş', 'Live Order', 'Live-Bestellung')) : esc(tr3('Maliyet / Reklam', 'Cost / Ads', 'Kosten / Ads'))}</span></small></div>
-          <span class="amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
-        </div>
-      `).join('');
+    const ovCustVal = document.querySelector('#overview .stats [data-local-number]');
+    if (ovCustVal) {
+      ovCustVal.dataset.localNumber = String(uniqCust);
+      ovCustVal.textContent = new Intl.NumberFormat(locMap[loc] || 'en-US').format(uniqCust);
+      const custSub = ovCustVal.parentElement && ovCustVal.parentElement.querySelector('.sub');
+      if (custSub) custSub.textContent = tr3('canlı mağaza müşterisi', 'live store customers', 'Live-Shopkunden');
     }
-    const txTbody = document.querySelector('#transactions');
-    if (txTbody && txs.length) {
-      txTbody.innerHTML = txs.map((x) => `
-        <tr>
-          <td>${esc(x.description)}</td>
-          <td>${x.type === 'income' ? esc(tr3('Gelir (Canlı)', 'Income (Live)', 'Einnahme (Live)')) : esc(tr3('Gider (Canlı)', 'Expense (Live)', 'Ausgabe (Live)'))}</td>
-          <td>${esc(x.date)}</td>
-          <td class="${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
-        </tr>
-      `).join('');
-      const finHeadNote = document.querySelector('#finance .panelhead p');
-      if (finHeadNote) finHeadNote.textContent = tr3(`✓ Canlı ${p.shop_domain} siparişleri ve reklam giderleri otomatik aktarılıyor.`, `✓ Live ${p.shop_domain} orders and ad expenses sync automatically.`, `✓ Live-Bestellungen & Werbekosten von ${p.shop_domain} werden synchronisiert.`);
+    const priCustSub = document.querySelector('#overview .priority[data-go="customers"] small');
+    if (priCustSub) priCustSub.textContent = tr3(`${uniqCust} canlı müşteri & LTV`, `${uniqCust} live customers & LTV`, `${uniqCust} Live-Kunden & LTV`);
+    const priConnSub = document.querySelector('#overview .priority[data-go="connections"] small');
+    if (priConnSub) priConnSub.textContent = tr3(`${shopLabel} aktif bağlantı`, `${shopLabel} connected`, `${shopLabel} verbunden`);
+    const ovChartPanel = document.querySelector('#overview .grid > .card.panel:first-child');
+    if (ovChartPanel) {
+      const ph2 = ovChartPanel.querySelector('.panelhead h2');
+      const pp = ovChartPanel.querySelector('.panelhead p');
+      const ppill = ovChartPanel.querySelector('.panelhead .pill');
+      if (ph2) ph2.textContent = tr3('Canlı mağaza özeti', 'Live store summary', 'Live-Shopübersicht');
+      if (pp) pp.textContent = tr3(`${shopLabel} senkronizasyonu aktif.`, `Synchronized with ${shopLabel}.`, `Mit ${shopLabel} synchronisiert.`);
+      if (ppill) ppill.textContent = tr3('Canlı dönem', 'Live period', 'Live-Zeitraum');
     }
 
-    // 2. Replace #customers placeholder table with live customers + LTV/Cohort section
-    const custSec = document.getElementById('customers');
+    // Update #recent and #transactions cleanly (never leave sample rows when store is connected!)
+    const txs = Array.isArray(p.transactions) ? p.transactions : [];
+    const recentEl = document.querySelector('#recent');
+    if (recentEl) {
+      if (txs.length) {
+        recentEl.innerHTML = txs.slice(0, 4).map((x) => `
+          <div class="row">
+            <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(x.description)}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? esc(tr3('Canlı Sipariş', 'Live Order', 'Live-Bestellung')) : esc(tr3('Maliyet / Reklam', 'Cost / Ads', 'Kosten / Ads'))}</span></small></div>
+            <span class="amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+          </div>
+        `).join('');
+      } else {
+        recentEl.innerHTML = `<p class="muted" style="padding:12px 0;margin:0">${esc(tr3(`${shopLabel} mağazasında henüz senkronize edilmiş sipariş veya işlem yok (0 işlem).`, `No live orders or transactions found in ${shopLabel} yet (0 transactions).`, `Noch keine Live-Bestellungen in ${shopLabel} gefunden (0 Transaktionen).`))}</p>`;
+      }
+    }
+    const txTbody = document.querySelector('#transactions');
+    if (txTbody) {
+      if (txs.length) {
+        txTbody.innerHTML = txs.map((x) => `
+          <tr>
+            <td>${esc(x.description)}</td>
+            <td>${x.type === 'income' ? esc(tr3('Gelir (Canlı)', 'Income (Live)', 'Einnahme (Live)')) : esc(tr3('Gider (Canlı)', 'Expense (Live)', 'Ausgabe (Live)'))}</td>
+            <td>${esc(x.date)}</td>
+            <td class="${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+          </tr>
+        `).join('');
+      } else {
+        txTbody.innerHTML = `<tr class="ops-empty-row"><td colspan="4" style="text-align:center;padding:20px;color:#786f60"><strong>0 ${esc(tr3('canlı işlem', 'live transactions', 'Live-Transaktionen'))}</strong> · ${esc(tr3(`${shopLabel} mağazasından henüz sipariş veya reklam hareketi gelmedi.`, `No orders or ledger entries synced from ${shopLabel} yet.`, `Noch keine Bestellungen oder Buchungen aus ${shopLabel} synchronisiert.`))}</td></tr>`;
+      }
+      const finHeadNote = document.querySelector('#finance .panelhead p');
+      if (finHeadNote) {
+        finHeadNote.textContent = txs.length
+          ? tr3(`✓ Canlı ${shopLabel} siparişleri ve reklam giderleri otomatik aktarılıyor.`, `✓ Live ${shopLabel} orders and ad expenses sync automatically.`, `✓ Live-Bestellungen & Werbekosten von ${shopLabel} werden synchronisiert.`)
+          : tr3(`✓ ${shopLabel} bağlı · Henüz 0 canlı sipariş/işlem senkronize edildi.`, `✓ ${shopLabel} connected · 0 live orders/transactions synced yet.`, `✓ ${shopLabel} verbunden · 0 Live-Bestellungen synchronisiert.`);
+      }
+    }
+    if (resetBtn) resetBtn.style.display = 'none';
+
+    // 2. Replace #customers placeholder table with live customers (or honest 0-customer empty state) + LTV/Cohort section
     if (custSec) {
       const custs = Array.isArray(p.customers) ? p.customers : [];
       const table = custSec.querySelector('table.table');
       const headH2 = custSec.querySelector('.panelhead h2');
       const headP = custSec.querySelector('.panelhead p');
       if (headH2) headH2.textContent = tr3('Canlı Mağaza Müşterileri', 'Live Store Customers', 'Live-Shopkunden');
-      if (headP) headP.textContent = tr3(`${p.shop_domain} gerçek sipariş geçmişinden hesaplanan LTV ve tekrar satın alma segmentleri.`, `LTV and repeat-purchase segments calculated from live ${p.shop_domain} order history.`, `LTV- & Wiederkauf-Segmente aus der Live-Bestellhistorie von ${p.shop_domain}.`);
+      if (headP) {
+        headP.textContent = custs.length
+          ? tr3(`${shopLabel} gerçek sipariş geçmişinden hesaplanan LTV ve tekrar satın alma segmentleri.`, `LTV and repeat-purchase segments calculated from live ${shopLabel} order history.`, `LTV- & Wiederkauf-Segmente aus der Live-Bestellhistorie von ${shopLabel}.`)
+          : tr3(`${shopLabel} mağazasından senkronize edildi: 0 canlı müşteri. Gerçek siparişler oluştukça müşteri kayıtları burada ve aşağıdaki LTV & Cohort tablosunda aynı anda görünür.`, `Synced with ${shopLabel}: 0 live customers found. Real customer records will appear here and in LTV & Cohort below once orders arrive.`, `Mit ${shopLabel} synchronisiert: 0 Live-Kunden gefunden. Sobald Bestellungen eingehen, erscheinen Kunden hier und in LTV & Kohorte.`);
+      }
 
-      if (table && custs.length) {
+      if (table) {
         const hasAiCol = Boolean(table.querySelector('#ops-cust-ai-th'));
+        const colCount = Math.max(4, table.querySelectorAll('thead th').length);
         const tb = table.querySelector('tbody');
         if (tb) {
-          tb.innerHTML = custs.map((c) => {
-            const initials = String(c.email || 'M').slice(0, 2).toUpperCase();
-            const cls = c.orders >= 3 ? 'loyal' : (c.orders === 2 ? 'active' : 'new');
-            return `
-              <tr>
-                <td><div class="ops-cust-person"><span class="ops-cust-avatar">${esc(initials)}</span><strong>${esc(c.email)}</strong></div></td>
-                <td>${Number(c.orders || 1)}</td>
-                <td>${fmt(c.total_spent)}</td>
-                <td data-seg-key="${cls}"><span class="ops-status-pill ${cls}">${esc(c.segment)}</span></td>
-                ${hasAiCol ? `<td><button type="button" class="secondary ops-cust-ai-trigger" style="padding:7px 11px;font-size:12px;white-space:nowrap" data-live-cust="${esc(c.email)}">✦ AI Teklif</button></td>` : ''}
-              </tr>
-            `;
-          }).join('');
-          tb.querySelectorAll('[data-live-cust]').forEach((btn) => {
-            btn.onclick = () => {
-              const row = btn.closest('tr');
-              const c = row ? row.querySelectorAll('td') : [];
-              document.dispatchEvent(new CustomEvent('ops-customer-ai', {
-                detail: {
-                  name: c[0]?.querySelector('strong')?.textContent?.trim() || '',
-                  orders: c[1]?.textContent?.trim() || '',
-                  spent: c[2]?.textContent?.trim() || '',
-                  status: c[3]?.textContent?.trim() || '',
-                },
-              }));
-            };
-          });
+          if (custs.length) {
+            tb.innerHTML = custs.map((c) => {
+              const initials = String(c.email || 'M').slice(0, 2).toUpperCase();
+              const cls = c.orders >= 3 ? 'loyal' : (c.orders === 2 ? 'active' : 'new');
+              const segTxt = cls === 'loyal'
+                ? tr3('Sadık müşteri', 'Loyal customer', 'Stammkunde')
+                : (cls === 'active' ? tr3('Aktif', 'Active', 'Aktiv') : tr3('Yeni müşteri', 'New customer', 'Neukunde'));
+              return `
+                <tr>
+                  <td><div class="ops-cust-person"><span class="ops-cust-avatar">${esc(initials)}</span><strong>${esc(c.email)}</strong></div></td>
+                  <td>${Number(c.orders || 1)}</td>
+                  <td>${fmt(c.total_spent)}</td>
+                  <td data-seg-key="${cls}"><span class="ops-status-pill ${cls}">${esc(segTxt)}</span></td>
+                  ${hasAiCol ? `<td><button type="button" class="secondary ops-cust-ai-trigger" style="padding:7px 11px;font-size:12px;white-space:nowrap" data-live-cust="${esc(c.email)}">${esc(tr3('✦ AI Teklif', '✦ AI Offer', '✦ KI-Angebot'))}</button></td>` : ''}
+                </tr>
+              `;
+            }).join('');
+            tb.querySelectorAll('[data-live-cust]').forEach((btn) => {
+              btn.onclick = () => {
+                const row = btn.closest('tr');
+                const c = row ? row.querySelectorAll('td') : [];
+                document.dispatchEvent(new CustomEvent('ops-customer-ai', {
+                  detail: {
+                    name: c[0]?.querySelector('strong')?.textContent?.trim() || '',
+                    orders: c[1]?.textContent?.trim() || '',
+                    spent: c[2]?.textContent?.trim() || '',
+                    status: c[3]?.textContent?.trim() || '',
+                  },
+                }));
+              };
+            });
+          } else {
+            tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#786f60"><strong>0 ${esc(tr3('canlı müşteri', 'live customers', 'Live-Kunden'))}</strong> · ${esc(tr3(`${shopLabel} mağazasında henüz kayıtlı müşteri siparişi bulunmuyor.`, `No synced customer orders found in ${shopLabel} yet.`, `Noch keine Kundenbestellungen in ${shopLabel} synchronisiert.`))}</td></tr>`;
+          }
           document.dispatchEvent(new CustomEvent('ops-customers-updated'));
         }
       }
@@ -457,7 +521,6 @@
         cohCard.style.marginTop = '16px';
         custSec.appendChild(cohCard);
       }
-      const ltv = p.ltv_summary || {};
       const cohs = Array.isArray(p.cohorts) ? p.cohorts : [];
       cohCard.innerHTML = `
         <div class="panelhead">
@@ -468,7 +531,7 @@
           <span class="ops-at-badge live">${esc(w().liveBadge)}</span>
         </div>
         <div class="ops-at-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">
-          <div class="ops-at-kpi"><span>${esc(w().uniqCust)}</span><strong>${Number(ltv.total_unique_customers || 0)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(w().uniqCust)}</span><strong>${uniqCust}</strong></div>
           <div class="ops-at-kpi"><span>${esc(w().repeatRate)}</span><strong>%${Number(ltv.repeat_rate_pct || 0).toFixed(1)}</strong></div>
           <div class="ops-at-kpi"><span>${esc(w().avgLtv)}</span><strong>${fmt(ltv.avg_ltv || 0)}</strong></div>
         </div>
@@ -491,7 +554,7 @@
               </tbody>
             </table>
           </div>
-        ` : `<p class="muted" style="margin-top:12px">${esc(tr3('Cohort matrisi için siparişlerinizde müşteri e-postalı birden fazla sipariş oluştuğunda otomatik doldurulur.', 'Cohort matrix populates automatically once repeat customer emails appear in orders.', 'Die Kohortenmatrix füllt sich automatisch bei mehreren Bestellungen pro Kunde.'))}</p>`}
+        ` : `<p class="muted" style="margin-top:12px">${esc(tr3('Cohort matrisi için siparişlerinizde müşteri e-postalı birden fazla sipariş oluştuğunda otomatik doldurulur.', 'Cohort matrix populates automatically once customer orders are recorded.', 'Die Kohortenmatrix füllt sich automatisch bei Bestellungen mit Kundendaten.'))}</p>`}
       `;
     }
   }
@@ -1316,12 +1379,17 @@
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();
-    hydrateOverviewAndLedgerAndCustomers();
-    const active = document.querySelector('aside .nav button.active');
-    if (active && active.dataset.page === 'sku-profit') {
-      const cr = document.getElementById('crumb');
-      if (cr) cr.textContent = w().navProfit;
-    }
+    setTimeout(() => {
+      hydrateOverviewAndLedgerAndCustomers();
+      const active = document.querySelector('aside .nav button.active');
+      if (active && active.dataset.page === 'sku-profit') {
+        const cr = document.getElementById('crumb');
+        if (cr) cr.textContent = w().navProfit;
+      }
+    }, 20);
+  });
+  document.addEventListener('ops-fx-change', () => {
+    if (st.profit && st.profit.connected) setTimeout(hydrateOverviewAndLedgerAndCustomers, 20);
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
