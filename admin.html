@@ -427,6 +427,9 @@
         <button type="button" class="sb-item" data-tab="system">
           <span class="sb-item-left">⚙️ Sistem &amp; Otomasyon</span>
         </button>
+        <button type="button" class="sb-item" data-tab="opshq">
+          <span class="sb-item-left">🏛️ OPS HQ (18 Modül)</span>
+        </button>
       </nav>
 
       <div class="sb-footer">
@@ -823,6 +826,63 @@
             <div id="releaseNotesBox" class="muted-sm" style="line-height:1.7;"></div>
           </div>
         </section>
+
+        <!-- TAB 8: OPS HQ (18 MODULES & AI REVIEW CENTER) -->
+        <section id="tab-opshq" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>🏛️ OPS HQ · Kurucu İşletim Sistemi (18 Modül)</h3>
+                <p>Gerçek veriler ile henüz ölçülmemiş ("unavailable") metrikleri kesin ayırır; AI Review Center ve ChatGPT dışa aktarımını yönetir.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="hqRefreshBtn" class="btn btn-sm" type="button">↻ OPS HQ Yenile</button>
+                <button id="hqExportChatGPTBtn" class="btn btn-gold btn-sm" type="button">⬇ ChatGPT İnceleme Paketi (.md/.json)</button>
+              </div>
+            </div>
+            <div id="hqNotice" class="notice hidden"></div>
+            <div id="hqModulesPillStrip" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+            <div class="grid-2">
+              <div class="card" style="margin:0;">
+                <h4 style="margin:0 0 8px;">Shopify App Store &amp; Ölçülen KPI'lar</h4>
+                <div id="hqExecutiveBox" class="muted-sm" style="line-height:1.65;">Yükleniyor…</div>
+              </div>
+              <div class="card" style="margin:0;">
+                <h4 style="margin:0 0 8px;">Finansal Senaryo Matrisi (Tahmin — Garanti Değil)</h4>
+                <div id="hqScenariosBox" class="muted-sm" style="overflow-x:auto;">Yükleniyor…</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>🧪 AI Review Center &amp; Görev Kaydı</h3>
+                <p>Planned → In Progress → Implemented → Tested → Independent Review → Verified → Approved (Kurucu onaylı)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Öncelik</th><th>Gereksinim</th><th>Durum</th><th>İnceleme</th><th>Kurucu Onayı</th><th>İşlem</th></tr></thead>
+                <tbody id="hqTasksBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card" style="margin:0;">
+              <div class="card-head"><div><h3>⚠️ Risk Kaydı (R-001..R-013)</h3><p>Olasılık × Etki (1–5) — Hipotez skorları</p></div></div>
+              <div class="table-wrap">
+                <table><thead><tr><th>ID</th><th>Skor</th><th>Açıklama</th></tr></thead><tbody id="hqRisksBody"></tbody></table>
+              </div>
+            </div>
+            <div class="card" style="margin:0;">
+              <div class="card-head"><div><h3>🏆 Rakipler &amp; Büyüme Kampanyaları</h3><p>Kaynak doğrulanana kadar skorlar "unavailable" kalır</p></div></div>
+              <div id="hqCompetitorsBox" class="muted-sm" style="line-height:1.6;margin-bottom:12px;"></div>
+              <div id="hqCampaignsBox" class="muted-sm" style="line-height:1.6;"></div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -912,7 +972,8 @@
       revenue: ['Gelir & İade Onayları', 'MRR dağılımı, iptal riskleri ve kurucu onaylı Stripe iade kuyruğu'],
       notify: ['Duyuru & Doğrudan Mail', 'Segment bazlı veya tekil müşterilere anında kurumsal e-posta gönderimi'],
       feedback: ['Katkı & Geri Bildirim', 'Kullanıcı katkıları, mikro görevler ve tek tıkla bonus analiz ödüllendirme'],
-      system: ['Sistem & Otomasyon Sağlığı', 'Entegrasyon anahtar durumları, sürüm bilgisi ve sabah özeti tetikleyici']
+      system: ['Sistem & Otomasyon Sağlığı', 'Entegrasyon anahtar durumları, sürüm bilgisi ve sabah özeti tetikleyici'],
+      opshq: ['OPS HQ · Kurucu İşletim Sistemi', '18 Modül: AI Review Center, Shopify Uyumluluk, Risk Kaydı, Pazar/Rakip İstihbaratı, Finansal Senaryolar ve ChatGPT İnceleme Paketi']
     };
 
     const $ = (id) => document.getElementById(id);
@@ -988,6 +1049,7 @@
       const [title, sub] = TAB_META[tab] || ['Kontrol Merkezi', ''];
       $('tabHeading').textContent = title;
       $('tabSubheading').textContent = sub;
+      if (tab === 'opshq') loadOpsHQ();
     }
 
     async function loadDashboard() {
@@ -1731,6 +1793,80 @@
       } finally {
         btn.disabled = false;
       }
+    });
+
+    let opsHqState = null;
+
+    async function loadOpsHQ() {
+      try {
+        showNotice('hqNotice', '');
+        const res = await apiFetch('/ops-hq/overview');
+        opsHqState = res.ops_hq || null;
+        renderOpsHQ(opsHqState);
+      } catch (err) {
+        showNotice('hqNotice', 'OPS HQ yüklenemedi: ' + err.message, 'error');
+      }
+    }
+
+    function renderOpsHQ(hq) {
+      if (!hq) return;
+      $('hqModulesPillStrip').innerHTML = (hq.modules || []).map((m) => `<span class="badge b-free">${esc(m)}</span>`).join('');
+      const st = hq.shopify_submission_status || {};
+      const dbm = (hq.executive_kpis || {}).measured_from_db || {};
+      const ns = (hq.executive_kpis || {}).north_star_metric || {};
+      $('hqExecutiveBox').innerHTML = `
+        <div><strong>Shopify Durumu:</strong> ${esc(st.app_store_status || '-')}</div>
+        <div><strong>Built for Shopify:</strong> ${esc(st.built_for_shopify_status || 'Not granted')}</div>
+        <div><strong>PCD:</strong> ${esc(st.protected_customer_data_dashboard || '-')}</div>
+        <div><strong>North Star (${esc(ns.name || '')}):</strong> ${ns.value === null ? 'unavailable (Phase B telemetri bekleniyor)' : esc(ns.value)}</div>
+        <div><strong>Gerçek Ölçülen Hesap / Ücretli / Bağlı Shopify:</strong> ${esc(dbm.total_accounts ?? 'unavailable')} / ${esc(dbm.paid_accounts ?? 'unavailable')} / ${esc(dbm.connected_shopify_stores ?? 'unavailable')}</div>
+        <div><strong>Ölçülmeyen KPI'lar (CAC / Churn / LTV):</strong> unavailable (tahmin uydurulmaz)</div>
+      `;
+      const sc = hq.financial_scenarios || {};
+      const rows = (sc.matrix || []).map((r) => `<tr><td><strong>${esc(r.customers)}</strong></td><td>€${esc(r.by_arpu?.eur_29?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_49?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_79?.mrr_eur)}</td></tr>`).join('');
+      $('hqScenariosBox').innerHTML = `<table style="width:100%"><thead><tr><th>Müşteri</th><th>€29 ARPU</th><th>€49 ARPU</th><th>€79 ARPU</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+      $('hqTasksBody').innerHTML = (hq.tasks || []).map((t) => `
+        <tr>
+          <td><strong>${esc(t.task_id)}</strong></td>
+          <td>${esc(t.priority)}</td>
+          <td>${esc(t.requirement)}</td>
+          <td><span class="badge b-starter">${esc(t.status)}</span></td>
+          <td>${esc(t.review_status || '-')}</td>
+          <td>${esc(t.founder_approval_status || 'Pending')}</td>
+          <td><button class="btn btn-sm hq-approve-btn" data-task="${esc(t.task_id)}" type="button">Onayla (Kurucu)</button></td>
+        </tr>
+      `).join('');
+      document.querySelectorAll('.hq-approve-btn').forEach((btn) => {
+        btn.onclick = async () => {
+          const tid = btn.dataset.task;
+          try {
+            await apiFetch('/ops-hq/tasks/' + encodeURIComponent(tid), {
+              method: 'POST',
+              body: JSON.stringify({ status: 'Approved', founder_approval_status: 'Approved', actor_role: 'founder' }),
+            });
+            showNotice('hqNotice', tid + ' kurucu tarafından onaylandı.', 'ok');
+            loadOpsHQ();
+          } catch (e) { showNotice('hqNotice', e.message, 'error'); }
+        };
+      });
+
+      $('hqRisksBody').innerHTML = (hq.risks || []).map((r) => `<tr><td><strong>${esc(r.id)}</strong></td><td>${esc(r.risk_score)} (${esc(r.probability)}×${esc(r.impact)})</td><td>${esc(r.description)}</td></tr>`).join('');
+      $('hqCompetitorsBox').innerHTML = `<strong>Takip Edilen Rakipler (${(hq.competitors || []).length}):</strong> ` + (hq.competitors || []).map((c) => `${esc(c.name)} (${c.weighted_score === null ? 'unavailable' : c.weighted_score})`).join(' · ');
+      $('hqCampaignsBox').innerHTML = `<strong>Kampanyalar (${(hq.campaigns || []).length}):</strong> ` + (hq.campaigns || []).map((c) => `${esc(c.id)}: ${esc(c.name)}`).join(' · ');
+    }
+
+    $('hqRefreshBtn')?.addEventListener('click', loadOpsHQ);
+    $('hqExportChatGPTBtn')?.addEventListener('click', async () => {
+      try {
+        const pkg = await apiFetch('/ops-hq/export/review-package');
+        const blob = new Blob([pkg.markdown + '\n\n---\n\n' + JSON.stringify(pkg.snapshot, null, 2)], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `ops-hq-review-package-${new Date().toISOString().slice(0, 10)}.md`;
+        a.click();
+        showNotice('hqNotice', 'ChatGPT inceleme paketi indirildi.', 'ok');
+      } catch (e) { showNotice('hqNotice', e.message, 'error'); }
     });
 
     $('quickDigestBtn').addEventListener('click', () => triggerDigests('globalNotice', $('quickDigestBtn')));

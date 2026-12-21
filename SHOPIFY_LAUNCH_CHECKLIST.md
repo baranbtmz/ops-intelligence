@@ -9,7 +9,8 @@
 - Uninstall webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/app-uninstalled
 - Privacy webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/privacy
 - API version: 2026-01
-- Scopes: read_orders, read_products, read_inventory, read_fulfillments, read_locations
+- Scopes: read_orders, read_products, read_inventory, read_fulfillments, read_locations, read_customers
+- Data-sync webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/data-sync
 
 ## Shopify Dev Dashboard
 
