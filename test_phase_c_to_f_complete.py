@@ -161,3 +161,47 @@ def test_phase_e_f_public_website_coo_redesign_responsive_and_a11y():
         assert '<meta name="viewport"' in txt, f"Missing viewport meta in {page}"
         assert "@media" in txt, f"Missing responsive @media CSS in {page}"
         assert re.search(r"<html[^>]+lang=", txt), f"Missing lang attribute in {page}"
+
+
+def test_design_first_and_continuous_deployment_architecture(monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "founder@opsintelligence.org")
+    root = os.path.dirname(os.path.abspath(__file__))
+    css = open(os.path.join(root, "design-system.css"), encoding="utf-8").read()
+    assert ':root[data-theme="dark"]' in css
+    assert "--ops-bg" in css and "--ops-surface" in css and "--ops-text" in css
+    assert ".ops-theme-btn" in css
+
+    for page in ("index.html", "app.html"):
+        txt = open(os.path.join(root, page), encoding="utf-8").read()
+        assert "design-system.css" in txt
+        assert "ops-theme" in txt
+
+    idx = open(os.path.join(root, "index.html"), encoding="utf-8").read()
+    assert "data-theme-toggle" in idx
+    assert "Sorunlar" in idx and "Probleme" in idx
+    assert "ops-language-change" in idx
+    assert "stripe" not in idx.lower()
+    assert "marketplaces.html" not in idx.lower()
+
+    adm = open(os.path.join(root, "admin.html"), encoding="utf-8").read()
+    assert "hqDesignCenterBox" in adm
+    assert "design_and_experience_center" in adm
+    assert "deployment_status" in adm and "visual_quality_status" in adm
+
+    client = TestClient(main.app)
+    admin_hdr = {"Authorization": f"Bearer {_tok('founder@opsintelligence.org')}"}
+    hq = client.get("/ops-hq/overview", headers=admin_hdr).json()["ops_hq"]
+    dc = hq.get("design_and_experience_center", {})
+    assert dc.get("directive_task_id") == "DESIGN-001"
+    assert len(dc.get("modules", [])) == 9
+    design_task = next(t for t in hq["tasks"] if t["task_id"] == "DESIGN-001")
+    for k in (
+        "implementation_status",
+        "deployment_status",
+        "functional_test_status",
+        "visual_quality_status",
+        "review_status",
+        "founder_approval_status",
+    ):
+        assert k in design_task and design_task[k]
+

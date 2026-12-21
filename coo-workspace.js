@@ -54,21 +54,21 @@
       .coo-philosophy-sub{font-size:12.5px;color:#cfc7b7}
       .coo-grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-bottom:18px}
       @media(max-width:960px){.coo-grid-2{grid-template-columns:1fr}}
-      .coo-card{background:#fff;border:1px solid #e6dfd2;border-radius:14px;padding:20px;color:#24211b}
-      .coo-card h3{margin:0 0 6px;font-size:16px;color:#171611;display:flex;align-items:center;justify-content:space-between;gap:8px}
-      .coo-muted{color:#6f675a;font-size:13px;line-height:1.55}
-      .coo-pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f5eedf;color:#8c5f17}
-      .coo-pill.ok{background:#e7f6ec;color:#166534}
-      .coo-pill.warn{background:#fef2f2;color:#991b1b}
-      .coo-progress-track{height:7px;background:#eee7da;border-radius:999px;overflow:hidden;margin:10px 0}
-      .coo-progress-fill{height:100%;background:#171611;border-radius:999px;transition:width .25s ease}
+      .coo-card{background:var(--ops-surface,#fff);border:1px solid var(--ops-border,#e6dfd2);border-radius:var(--ops-radius-md,14px);padding:20px;color:var(--ops-text,#24211b);box-shadow:var(--ops-shadow,none)}
+      .coo-card h3{margin:0 0 6px;font-size:16px;color:var(--ops-text,#171611);display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .coo-muted{color:var(--ops-text-muted,#6f675a);font-size:13px;line-height:1.55}
+      .coo-pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--ops-accent-soft,#f5eedf);color:var(--ops-accent-ink,#8c5f17)}
+      .coo-pill.ok{background:var(--ops-success-bg,#e7f6ec);color:var(--ops-success-text,#166534)}
+      .coo-pill.warn{background:var(--ops-warn-bg,#fef2f2);color:var(--ops-warn-text,#991b1b)}
+      .coo-progress-track{height:7px;background:var(--ops-border,#eee7da);border-radius:999px;overflow:hidden;margin:10px 0}
+      .coo-progress-fill{height:100%;background:var(--ops-accent,#171611);border-radius:999px;transition:width .25s ease}
       .coo-row-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-      .coo-item{padding:11px 13px;border:1px solid #ece5d8;border-radius:10px;background:#fcfbf8}
-      .coo-btn{background:#171611;color:#fff;border:0;border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
-      .coo-btn.gold{background:#c9963a;color:#171611}
-      .coo-btn.ghost{background:#fff;color:#24211b;border:1px solid #dbd2c2}
+      .coo-item{padding:11px 13px;border:1px solid var(--ops-border,#ece5d8);border-radius:10px;background:var(--ops-surface-muted,#fcfbf8);color:var(--ops-text,#24211b)}
+      .coo-btn{background:var(--ops-surface-ink,#171611);color:var(--ops-ink-text,#fff);border:0;border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
+      .coo-btn.gold{background:var(--ops-accent,#c9963a);color:#171611}
+      .coo-btn.ghost{background:var(--ops-surface,#fff);color:var(--ops-text,#24211b);border:1px solid var(--ops-border-strong,#dbd2c2)}
       .coo-btn:disabled{opacity:.55;cursor:not-allowed}
-      .coo-input,.coo-select{border:1px solid #dcd3c4;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;color:#171611;width:100%;box-sizing:border-box}
+      .coo-input,.coo-select{border:1px solid var(--ops-border-strong,#dcd3c4);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--ops-surface,#fff);color:var(--ops-text,#171611);width:100%;box-sizing:border-box}
       .coo-secondary-toggle{width:100%;text-align:left;background:transparent;border:0;border-top:1px solid rgba(255,255,255,.1);color:#a69a85;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:12px 12px 6px;margin-top:10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
       .coo-secondary-hidden{display:none!important}
       .coo-nav-badge{margin-left:auto;font-size:10.5px;padding:2px 6px;border-radius:999px;background:rgba(201,150,58,.2);color:#f3cb6c}
@@ -611,10 +611,11 @@
       sec.appendChild(card);
     }
     const p = cooState.home?.preferences || { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', brief_frequency: 'daily', motivation_tone: 'calm_executive' };
+    const currentTheme = (document.documentElement.dataset.theme === 'dark') ? 'dark' : 'light';
     card.innerHTML = `
       <h3><span>${esc(tr3('OPS COO Tercihleri & Veri Taşınabilirliği', 'OPS COO Preferences & Data Portability', 'OPS COO-Einstellungen & Datenportabilität'))}</span></h3>
-      <div class="coo-muted" style="margin-bottom:10px;">${esc(tr3('Brifing sıklığı, üslup ve abonelik/veri kontrolü her zaman tamamen sizin kontrolünüzdedir.', 'Configure brief cadence, tone, and export your Business Memory & Timeline anytime.', 'Steuern Sie Briefing-Frequenz, Tonfall und Datenexport jederzeit selbst.'))}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;">
+      <div class="coo-muted" style="margin-bottom:10px;">${esc(tr3('Brifing sıklığı, tema, üslup ve veri kontrolü her zaman tamamen sizin kontrolünüzdedir (oturum veya dil değişmeden uygulanır).', 'Configure brief cadence, theme, tone, and export your Business Memory & Timeline without losing your current view.', 'Steuern Sie Briefing-Frequenz, Design, Tonfall und Datenexport jederzeit ohne Verlust der aktuellen Ansicht.'))}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
         <input id="coo-pref-tz" class="coo-input" value="${esc(p.timezone || 'UTC')}" placeholder="Timezone">
         <select id="coo-pref-freq" class="coo-select">
           <option value="daily"${p.brief_frequency === 'daily' ? ' selected' : ''}>Daily Brief</option>
@@ -626,20 +627,51 @@
           <option value="direct_operator"${p.motivation_tone === 'direct_operator' ? ' selected' : ''}>Direct Operator</option>
           <option value="encouraging_analytical"${p.motivation_tone === 'encouraging_analytical' ? ' selected' : ''}>Supportive Analytical</option>
         </select>
+        <select id="coo-pref-theme" class="coo-select" aria-label="Theme">
+          <option value="light"${currentTheme === 'light' ? ' selected' : ''}>☀️ ${esc(tr3('Açık Tema', 'Light Theme', 'Helles Design'))}</option>
+          <option value="dark"${currentTheme === 'dark' ? ' selected' : ''}>🌙 ${esc(tr3('Koyu Tema', 'Dark Theme', 'Dunkles Design'))}</option>
+        </select>
         <button type="button" class="coo-btn gold" id="coo-pref-save">${esc(tr3('Kaydet', 'Save', 'Speichern'))}</button>
       </div>
       <div id="coo-pref-status" class="coo-muted" style="margin-top:8px;"></div>
     `;
+    document.getElementById('coo-pref-theme')?.addEventListener('change', (e) => {
+      if (typeof window.opsSetTheme === 'function') window.opsSetTheme(e.target.value);
+    });
     document.getElementById('coo-pref-save')?.addEventListener('click', async () => {
       const timezone = document.getElementById('coo-pref-tz').value.trim() || 'UTC';
       const brief_frequency = document.getElementById('coo-pref-freq').value;
       const motivation_tone = document.getElementById('coo-pref-tone').value;
+      const theme = document.getElementById('coo-pref-theme')?.value || 'light';
+      if (typeof window.opsSetTheme === 'function') window.opsSetTheme(theme);
       await cooFetch('/coo/preferences', { method: 'POST', body: JSON.stringify({ timezone, brief_frequency, motivation_tone, language: getLang() }) });
       document.getElementById('coo-pref-status').textContent = tr3('Tercihler kaydedildi.', 'Preferences saved.', 'Gespeichert.');
     });
   }
 
+  function applyTheme(theme) {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('ops-theme', next); } catch (_) {}
+    const topBtn = document.getElementById('ops-top-theme-toggle');
+    if (topBtn) {
+      topBtn.textContent = next === 'dark' ? '☀️' : '🌙';
+      topBtn.setAttribute('aria-pressed', String(next === 'dark'));
+    }
+    const sel = document.getElementById('coo-pref-theme');
+    if (sel && sel.value !== next) sel.value = next;
+    document.dispatchEvent(new CustomEvent('ops-theme-change', { detail: { theme: next } }));
+  }
+  window.opsSetTheme = applyTheme;
+
   function init() {
+    let savedTheme = 'light';
+    try { savedTheme = localStorage.getItem('ops-theme') === 'dark' ? 'dark' : 'light'; } catch (_) {}
+    applyTheme(savedTheme);
+    document.getElementById('ops-top-theme-toggle')?.addEventListener('click', () => {
+      const next = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark';
+      applyTheme(next);
+    });
     injectStyles();
     setupNavigationHierarchy();
     refreshCOOHome();

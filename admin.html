@@ -852,19 +852,23 @@
                 <div id="hqScenariosBox" class="muted-sm" style="overflow-x:auto;">Yükleniyor…</div>
               </div>
             </div>
+            <div class="card" style="margin:14px 0 0;">
+              <h4 style="margin:0 0 8px;">🎨 Design &amp; Experience Center (DESIGN-001 · Canlıya Almak = Son Onay Değildir)</h4>
+              <div id="hqDesignCenterBox" class="muted-sm" style="line-height:1.65;">Yükleniyor…</div>
+            </div>
           </div>
 
           <div class="card">
             <div class="card-head">
               <div>
                 <h3>🧪 AI Review Center &amp; Görev Kaydı</h3>
-                <p>Planned → In Progress → Implemented → Tested → Independent Review → Verified → Approved (Kurucu onaylı)</p>
+                <p>Planned → In Progress → Implemented → Tested → Independent Review → Verified → Approved (6 Ayrı Boyut)</p>
               </div>
               <input id="hqTaskFilterInput" class="input" style="max-width:220px;" placeholder="Görev ara / filtrele…">
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>ID</th><th>Öncelik</th><th>Gereksinim</th><th>Durum</th><th>İnceleme</th><th>Kurucu Onayı</th><th>İşlem</th></tr></thead>
+                <thead><tr><th>ID</th><th>Öncelik</th><th>Gereksinim</th><th>Impl</th><th>Deploy</th><th>Test</th><th>Visual</th><th>Bağımsız İnceleme</th><th>Kurucu Onayı</th><th>İşlem</th></tr></thead>
                 <tbody id="hqTasksBody"></tbody>
               </table>
             </div>
@@ -1829,6 +1833,16 @@
       const rows = (sc.matrix || []).map((r) => `<tr><td><strong>${esc(r.customers)}</strong></td><td>€${esc(r.by_arpu?.eur_29?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_49?.mrr_eur)}</td><td>€${esc(r.by_arpu?.eur_79?.mrr_eur)}</td></tr>`).join('');
       $('hqScenariosBox').innerHTML = `<table style="width:100%"><thead><tr><th>Müşteri</th><th>€29 ARPU</th><th>€49 ARPU</th><th>€79 ARPU</th></tr></thead><tbody>${rows}</tbody></table>`;
 
+      const dc = hq.design_and_experience_center || {};
+      const dcWeights = dc.release_quality_weights || {};
+      const dcPrev = dc.preview_environments || {};
+      $('hqDesignCenterBox').innerHTML = `
+        <div><strong>Durum:</strong> ${esc(dc.status || 'Active')} · <strong>Min Release Score:</strong> ${esc(dc.minimum_release_score ?? 90)}/100</div>
+        <div><strong>Alt Modüller (${(dc.modules || []).length}):</strong> ${(dc.modules || []).map(esc).join(' · ')}</div>
+        <div><strong>Skor Ağırlıkları:</strong> Görsel %${esc(dcWeights.visual_quality ?? 25)} · UX %${esc(dcWeights.user_experience ?? 20)} · İşlev %${esc(dcWeights.functionality ?? 20)} · Analitik %${esc(dcWeights.analytical_accuracy ?? 15)} · Güvenlik %${esc(dcWeights.security_and_reliability ?? 10)} · Dil/Tema %${esc(dcWeights.localization_and_theme_integrity ?? 10)}</div>
+        <div><strong>Korunan Karşılaştırma Ortamları:</strong> <a href="${esc(dcPrev.original_env_a || '#')}" target="_blank" rel="noopener">Env A (Original)</a> · <a href="${esc(dcPrev.current_env_b || '#')}" target="_blank" rel="noopener">Env B (Current)</a></div>
+      `;
+
       const q = ($('hqTaskFilterInput')?.value || '').trim().toLowerCase();
       const filteredTasks = (hq.tasks || []).filter((t) => !q || (`${t.task_id} ${t.requirement} ${t.status} ${t.priority}`).toLowerCase().includes(q));
       $('hqTasksBody').innerHTML = filteredTasks.map((t) => `
@@ -1836,7 +1850,10 @@
           <td><strong>${esc(t.task_id)}</strong></td>
           <td>${esc(t.priority)}</td>
           <td>${esc(t.requirement)}</td>
-          <td><span class="badge b-starter">${esc(t.status)}</span></td>
+          <td><span class="badge b-starter">${esc(t.implementation_status || t.status || '-')}</span></td>
+          <td>${esc(t.deployment_status || 'Local / Unverified')}</td>
+          <td>${esc(t.functional_test_status || (t.status === 'Tested' || t.status === 'Approved' ? 'Tested' : 'Pending'))}</td>
+          <td>${esc(t.visual_quality_status || 'Pending Visual Audit')}</td>
           <td>${esc(t.review_status || '-')}</td>
           <td>${esc(t.founder_approval_status || 'Pending')}</td>
           <td><button class="btn btn-sm hq-approve-btn" data-task="${esc(t.task_id)}" type="button">Onayla (Kurucu)</button></td>

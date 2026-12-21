@@ -1,0 +1,135 @@
+/* OPS Intelligence — Centralized Design System Tokens & Themes
+ * Core Principle: Complexity behind. Clarity in front.
+ * Customer Philosophy: Understand. Act. Grow.
+ */
+:root,
+:root[data-theme="light"] {
+  --ops-bg: #f6f4ef;
+  --ops-surface: #ffffff;
+  --ops-surface-muted: #fbfaf7;
+  --ops-surface-ink: #171611;
+  --ops-ink-text: #f5f1e8;
+  --ops-text: #1c1914;
+  --ops-text-muted: #645d52;
+  --ops-border: #e5ddd0;
+  --ops-border-strong: #d4c8b4;
+  --ops-accent: #c9963a;
+  --ops-accent-soft: #f5eedf;
+  --ops-accent-ink: #7d5312;
+  --ops-success-bg: #e7f6ec;
+  --ops-success-text: #166534;
+  --ops-warn-bg: #fef2f2;
+  --ops-warn-text: #991b1b;
+  --ops-radius-sm: 8px;
+  --ops-radius-md: 14px;
+  --ops-radius-lg: 20px;
+  --ops-shadow: 0 10px 28px rgba(23, 21, 16, 0.06);
+  --ops-font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ops-font-display: 'Instrument Serif', Georgia, serif;
+}
+
+:root[data-theme="dark"] {
+  --ops-bg: #0f1116;
+  --ops-surface: #171b22;
+  --ops-surface-muted: #1e232d;
+  --ops-surface-ink: #090b0f;
+  --ops-ink-text: #f3f0e8;
+  --ops-text: #eef1f6;
+  --ops-text-muted: #9ca5b5;
+  --ops-border: #2a3140;
+  --ops-border-strong: #3b4457;
+  --ops-accent: #e0ad4f;
+  --ops-accent-soft: rgba(224, 173, 79, 0.16);
+  --ops-accent-ink: #f6cf7c;
+  --ops-success-bg: rgba(34, 197, 94, 0.16);
+  --ops-success-text: #86efac;
+  --ops-warn-bg: rgba(239, 68, 68, 0.16);
+  --ops-warn-text: #fca5a5;
+  --ops-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="dark"] body {
+  background: var(--ops-bg);
+  color: var(--ops-text);
+}
+
+:root[data-theme="dark"] .nav,
+:root[data-theme="dark"] .top,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .feature,
+:root[data-theme="dark"] .box-card,
+:root[data-theme="dark"] .window,
+:root[data-theme="dark"] .metric {
+  background: var(--ops-surface) !important;
+  color: var(--ops-text) !important;
+  border-color: var(--ops-border) !important;
+}
+
+:root[data-theme="dark"] .hero,
+:root[data-theme="dark"] .how,
+:root[data-theme="dark"] .windowbody {
+  background: var(--ops-surface-muted) !important;
+  color: var(--ops-text) !important;
+}
+
+:root[data-theme="dark"] .outline,
+:root[data-theme="dark"] .fx-select,
+:root[data-theme="dark"] select[data-language],
+:root[data-theme="dark"] .coo-input,
+:root[data-theme="dark"] .coo-select {
+  background: var(--ops-surface) !important;
+  color: var(--ops-text) !important;
+  border-color: var(--ops-border-strong) !important;
+}
+
+:root[data-theme="dark"] .crumb b,
+:root[data-theme="dark"] .heading h1,
+:root[data-theme="dark"] .panel h2,
+:root[data-theme="dark"] .section h2,
+:root[data-theme="dark"] .hero h1 {
+  color: var(--ops-text) !important;
+}
+
+:root[data-theme="dark"] .muted,
+:root[data-theme="dark"] .hero p,
+:root[data-theme="dark"] .feature p,
+:root[data-theme="dark"] .step p,
+:root[data-theme="dark"] .box-card p,
+:root[data-theme="dark"] .faq-item p,
+:root[data-theme="dark"] .navlinks,
+:root[data-theme="dark"] .footer {
+  color: var(--ops-text-muted) !important;
+}
+
+:root[data-theme="dark"] .ops-logo-mark {
+  background-color: #f5f1e8;
+  border-radius: var(--ops-radius-sm);
+}
+
+:root[data-theme="dark"] .step,
+:root[data-theme="dark"] .faq-item,
+:root[data-theme="dark"] .footer {
+  border-color: var(--ops-border) !important;
+}
+
+.ops-theme-btn {
+  border: 1px solid var(--ops-border-strong);
+  background: var(--ops-surface);
+  color: var(--ops-text);
+  border-radius: var(--ops-radius-sm);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ops-theme-btn:focus-visible {
+  outline: 2px solid var(--ops-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
