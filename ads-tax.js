@@ -1116,7 +1116,18 @@
     if (!sec) return;
     document.dispatchEvent(new CustomEvent('ops-tax-updated'));
     const l = w();
-    const tx = st.tax || computeLocalTaxSummary({
+    const liveSnap = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
+    const hasLiveSnap = Boolean(liveSnap && liveSnap.connected);
+    const livePnl = hasLiveSnap ? (liveSnap.pnl || {}) : {};
+    const liveExp = Number(livePnl.total_cogs || 0) + Number(livePnl.total_shipping || 0) + Number(livePnl.total_gateway || 0) + Number(livePnl.ad_spend || 0);
+    const tx = st.tax || computeLocalTaxSummary(hasLiveSnap ? {
+      country: (liveSnap.currency === 'USD' ? 'US' : (liveSnap.currency === 'EUR' ? 'DE' : 'TR')),
+      business_type: liveSnap.currency === 'USD' ? 'llc_single' : 'sole',
+      revenue_ytd: Number(livePnl.net_sales || 0),
+      expenses_ytd: liveExp,
+      reserve_saved: 0,
+      currency: liveSnap.currency || 'USD',
+    } : {
       country: 'TR',
       business_type: 'sole',
       revenue_ytd: 248500,
@@ -1644,6 +1655,9 @@
   document.addEventListener('ops-auth-changed', (e) => {
     if (!e || !e.detail || !e.detail.token) return;
     setTimeout(() => { refreshAds(); refreshTax(); }, 220);
+  });
+  document.addEventListener('ops-report-data-changed', () => {
+    if (!st.tax) renderTax();
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

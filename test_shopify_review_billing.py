@@ -410,6 +410,42 @@ def test_shopify_orders_with_customer_sync_customers_and_cohorts_consistently(mo
     assert sum(c['customers'] for c in out['cohorts']) == 2
 
 
+def test_shopify_data_sync_webhook_invalidates_cache_and_verifies_hmac(monkeypatch):
+    from fastapi.testclient import TestClient
+    import os
+
+    main._LIVE_SHOPIFY_PROFIT_CACHE.clear()
+    main._LIVE_SHOPIFY_PROFIT_CACHE['u1@test.com::demo-shop.myshopify.com'] = (1e12, {'orders_df': None})
+    main._LIVE_SHOPIFY_PROFIT_CACHE['u2@test.com::other-shop.myshopify.com'] = (1e12, {'orders_df': None})
+
+    monkeypatch.setattr(main, 'verify_shopify_webhook', lambda _b, sig: sig == 'valid-hmac')
+
+    client = TestClient(main.app)
+    bad = client.post(
+        '/shopify/webhooks/data-sync',
+        headers={'X-Shopify-Shop-Domain': 'demo-shop.myshopify.com', 'X-Shopify-Topic': 'orders/create', 'X-Shopify-Hmac-Sha256': 'bad'},
+        json={'id': 1},
+    )
+    assert bad.status_code == 401
+    assert 'u1@test.com::demo-shop.myshopify.com' in main._LIVE_SHOPIFY_PROFIT_CACHE
+
+    ok = client.post(
+        '/shopify/webhooks/data-sync',
+        headers={'X-Shopify-Shop-Domain': 'demo-shop.myshopify.com', 'X-Shopify-Topic': 'orders/create', 'X-Shopify-Hmac-Sha256': 'valid-hmac'},
+        json={'id': 1},
+    )
+    assert ok.status_code == 200
+    assert ok.json()['cache_cleared'] == 1
+    assert 'u1@test.com::demo-shop.myshopify.com' not in main._LIVE_SHOPIFY_PROFIT_CACHE
+    assert 'u2@test.com::other-shop.myshopify.com' in main._LIVE_SHOPIFY_PROFIT_CACHE
+
+    toml_txt = open(os.path.join(os.path.dirname(__file__), 'shopify.app.toml')).read()
+    for topic in ('orders/create', 'orders/updated', 'products/update', 'refunds/create'):
+        assert topic in toml_txt
+    assert '/shopify/webhooks/data-sync' in toml_txt
+
+
+
 
 
 

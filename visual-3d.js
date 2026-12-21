@@ -205,20 +205,29 @@
   }
 
   function gatherData() {
-    const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
-    const cur = window.opsFx?.currency() || 'TRY';
-    let rev = 0, exp = 0;
-    items.forEach((x) => {
-      const val = window.opsFx?.convert ? Number(window.opsFx.convert(Number(x.amount || 0), x.currency || 'TRY', cur) || 0) : Number(x.amount || 0);
-      if (x.type === 'income') rev += val;
-      else exp += val;
-    });
-    const profit = Math.max(0, rev - exp);
-    const marginPct = rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0;
+    const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? (window.opsGetAdsSnapshot() || {}) : {};
     const adsSm = adsSnap.summary || {};
-    const roas = Number(adsSm.roas || 0);
-    const adSpend = Number(adsSm.total_spend || 0);
+    const cur = (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
+    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || 0), adSpend = Number(adsSm.total_spend || 0);
+    if (live && live.connected) {
+      const pnl = live.pnl || {};
+      rev = Number(pnl.net_sales || 0);
+      exp = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
+      profit = Number(pnl.net_profit ?? (rev - exp));
+      marginPct = Number(pnl.net_margin_pct ?? (rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0));
+      if (Number(pnl.ad_spend || 0) > 0) adSpend = Number(pnl.ad_spend || 0);
+      if (Number(pnl.blended_roas || 0) > 0) roas = Number(pnl.blended_roas || 0);
+    } else {
+      const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
+      items.forEach((x) => {
+        const val = window.opsFx?.convert ? Number(window.opsFx.convert(Number(x.amount || 0), x.currency || 'TRY', cur) || 0) : Number(x.amount || 0);
+        if (x.type === 'income') rev += val;
+        else exp += val;
+      });
+      profit = Math.max(0, rev - exp);
+      marginPct = rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0;
+    }
     const taxSnap = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
     const taxCalc = taxSnap.calculations || {};
     const taxProf = taxSnap.profile || {};

@@ -502,6 +502,26 @@
   function renderMpForm(){
     if(!mpForm)return;
     const isShopify=selectedChannel==='shopify';
+    const isEmbedded=document.documentElement.classList.contains('ops-embedded-shopify')||(typeof location!=='undefined'&&new URLSearchParams(location.search).get('embedded')==='1');
+    let embNote=box.querySelector('.ops-shopify-embedded-note');
+    if(isShopify&&isEmbedded){
+      connect.hidden=true;
+      mpForm.hidden=true;
+      mpForm.replaceChildren();
+      if(!embNote){
+        embNote=document.createElement('div');
+        embNote.className='ops-mp-note ops-shopify-embedded-note';
+        connect.before(embNote);
+      }
+      const lg=getLang();
+      embNote.textContent=lg==='en'
+        ?'Shopify stores are installed and authenticated directly through Shopify Admin (no manual domain entry required). Manage other marketplaces from the channel list on the left.'
+        :(lg==='de'?'Shopify-Shops werden direkt über den Shopify-Admin installiert und authentifiziert (keine manuelle Domain-Eingabe nötig). Weitere Marktplätze wählen Sie links aus.':'Shopify mağazaları doğrudan Shopify Admin üzerinden kurulur ve yetkilendirilir (manuel domain girişi gerekmez). Diğer pazaryerlerini soldan bağlayabilirsiniz.');
+      embNote.hidden=false;
+      box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
+      return;
+    }
+    if(embNote)embNote.hidden=true;
     connect.hidden=!isShopify;
     mpForm.hidden=isShopify;
     box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
@@ -618,12 +638,18 @@
       const activeShopify=stores.filter(s=>s.status==='connected').length;
       const totalCh=activeShopify+marketplaces.length;
       const maxCh=Number(channelQuota.max_stores||1);
-      const totalOrd=marketplaces.reduce((s,m)=>s+Number(m.last_orders_count||0),0);
-      const totalProd=marketplaces.reduce((s,m)=>s+Number(m.last_products_count||0),0);
+      const mpOrd=marketplaces.reduce((s,m)=>s+Number(m.last_orders_count||0),0);
+      const mpProd=marketplaces.reduce((s,m)=>s+Number(m.last_products_count||0),0);
+      const liveSnap=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
+      const hasLive=(liveSnap&&liveSnap.connected);
+      const liveOrd=hasLive?Number((liveSnap.pnl&&liveSnap.pnl.orders)||0):null;
+      const liveProd=hasLive&&Array.isArray(liveSnap.skus)?liveSnap.skus.length:null;
+      const ordDisp=hasLive?(liveOrd+mpOrd).toLocaleString():(mpOrd>0?mpOrd.toLocaleString():(activeShopify?'…':'0'));
+      const prodDisp=hasLive?Math.max(mpProd,liveProd).toLocaleString():(mpProd>0?mpProd.toLocaleString():(activeShopify?'…':'0'));
       kpiBox.innerHTML=`
         <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh} / ${maxCh}</b></span>
-        <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${totalOrd>0?totalOrd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
-        <span class="ops-conn-kpi-pill">${esc(t.kpiProducts)}: <b>${totalProd>0?totalProd.toLocaleString():(activeShopify?'Live':'0')}</b></span>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${esc(ordDisp)}</b></span>
+        <span class="ops-conn-kpi-pill">${esc(t.kpiProducts)}: <b>${esc(prodDisp)}</b></span>
       `;
     }
     storeBox.replaceChildren();
@@ -1033,6 +1059,7 @@
     else{text();refresh();}
   });
   document.addEventListener('ops-language-change',text);
+  document.addEventListener('ops-report-data-changed',()=>{ if(token) displayStores(); });
 
   text();
   if(callbackError)setStatus(w().failedReturn,true);

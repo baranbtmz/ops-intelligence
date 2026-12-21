@@ -160,8 +160,8 @@
     const liveProfit = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? window.opsGetAdsSnapshot() : null;
     const hasLiveStore = Boolean(liveProfit && liveProfit.connected);
-    const rawItems = (hasLiveStore && Array.isArray(liveProfit.transactions) && liveProfit.transactions.length)
-      ? liveProfit.transactions
+    const rawItems = hasLiveStore
+      ? (Array.isArray(liveProfit.transactions) ? liveProfit.transactions : [])
       : items;
 
     const mapped = rawItems.map((a) => ({

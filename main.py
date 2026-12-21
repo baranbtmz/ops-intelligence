@@ -1080,6 +1080,29 @@ def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Op
     return {"email": email, "name": name, "store": safe_store}
 
 
+def _invalidate_shopify_cache(shop_domain: str = "", email: str = "") -> int:
+    cache = globals().get("_LIVE_SHOPIFY_PROFIT_CACHE")
+    if not isinstance(cache, dict) or not cache:
+        return 0
+    shop_norm = (shop_domain or "").strip().lower()
+    email_norm = (email or "").strip().lower()
+    removed = 0
+    for key in list(cache.keys()):
+        k_email, _, k_shop = key.partition("::")
+        if shop_norm and email_norm:
+            hit = (k_shop.lower() == shop_norm and k_email.lower() == email_norm)
+        elif shop_norm:
+            hit = (k_shop.lower() == shop_norm)
+        elif email_norm:
+            hit = (k_email.lower() == email_norm)
+        else:
+            hit = True
+        if hit:
+            cache.pop(key, None)
+            removed += 1
+    return removed
+
+
 def save_shopify_store(email: str, shop: str, access_token: str, scope: str, token_data: Optional[dict] = None) -> dict:
     db = get_supabase()
     user_result = db.table("users").select("plan,stores").eq("email", email).execute()
@@ -1124,6 +1147,7 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
         stores.append(store_record)
 
     db.table("users").update({"stores": stores}).eq("email", email).execute()
+    _invalidate_shopify_cache(shop_domain=shop, email=email)
     return public_store(store_record)
 
 
@@ -1466,6 +1490,7 @@ def ensure_store_slot_available(stores: list, plan_key: str, platform: str, doma
 
 
 def disconnect_shopify_store(shop: str) -> None:
+    _invalidate_shopify_cache(shop_domain=shop)
     db = get_supabase()
     result = db.table("users").select("email,stores").execute()
     for user in result.data or []:
@@ -2257,7 +2282,7 @@ async def shopify_app_home(request: Request):
         snap_rev_str = f"{latest_snapshot['revenue']:.0f}"
     else:
         snap_rev_str = "—"
-    snap_repeat_str = f"{latest_snapshot['repeat_rate']}%" if (latest_snapshot and latest_snapshot.get("repeat_rate") is not None) else "Live"
+    snap_repeat_str = f"{latest_snapshot['repeat_rate']}%" if (latest_snapshot and latest_snapshot.get("repeat_rate") is not None) else "—"
     if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
         billing_status = "Shopify App Pricing"
     elif SHOPIFY_BILLING_MODE == "billing_api" and SHOPIFY_BILLING_ENABLED:
@@ -2929,6 +2954,7 @@ async def shopify_embedded_analyze(
             use_mock=False,
             mock_order_count=200,
         ))
+        _invalidate_shopify_cache(shop_domain=shop, email=payload["sub"])
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 502
         if status_code in (401, 403):
@@ -3353,10 +3379,23 @@ async def shopify_privacy_webhook(request: Request):
 
     if topic == "shop/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
+        _invalidate_shopify_cache(shop_domain=shop)
         changed_users = redact_shopify_store_data(shop)
         return {"success": True, "shop": shop, "redacted_users": changed_users}
 
     return {"success": True, "topic": topic or "unknown"}
+
+
+@app.post("/shopify/webhooks/data-sync")
+async def shopify_data_sync_webhook(request: Request):
+    """Invalidate live Shopify sync cache immediately on order/refund/product/inventory webhook events (2.1.4)."""
+    raw_body = await request.body()
+    if not verify_shopify_webhook(raw_body, request.headers.get("X-Shopify-Hmac-Sha256", "")):
+        raise HTTPException(status_code=401, detail="Invalid Shopify webhook signature.")
+    shop = normalize_shop_domain(request.headers.get("X-Shopify-Shop-Domain", ""))
+    topic = (request.headers.get("X-Shopify-Topic") or "").strip().lower()
+    cleared = _invalidate_shopify_cache(shop_domain=shop)
+    return {"success": True, "shop": shop, "topic": topic or "sync", "cache_cleared": cleared}
 
 
 # ─────────────────────────────────────────────
@@ -7228,7 +7267,7 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
     now_ts = time.time()
     if not force_refresh and cache_key in _LIVE_SHOPIFY_PROFIT_CACHE:
         ts, cached_report = _LIVE_SHOPIFY_PROFIT_CACHE[cache_key]
-        if now_ts - ts < 300:
+        if now_ts - ts < 45:
             return cached_report.get("orders_df"), cached_report.get("products_df"), ""
 
     try:
