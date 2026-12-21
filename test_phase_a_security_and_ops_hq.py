@@ -63,7 +63,7 @@ def test_ops_hq_strict_admin_isolation_and_real_kpis(monkeypatch):
     assert len(hq["modules"]) == 18
     assert hq["executive_kpis"]["unmeasured_kpis"]["cac"] is None
     assert hq["shopify_submission_status"]["built_for_shopify_status"] == "Not granted"
-    assert len(hq["risks"]) == 13
+    assert len(hq["risks"]) == 15
     assert len(hq["competitors"]) == 11
     assert len(hq["campaigns"]) == 10
 

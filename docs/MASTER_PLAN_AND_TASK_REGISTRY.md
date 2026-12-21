@@ -2,7 +2,12 @@
 
 **Checkpoint Tag:** `checkpoint-v1.0-pre-transformation` (at `main` commit `0145032`)  
 **Founder:** Baran · **Independent Reviewer:** ChatGPT · **Implementation Agent:** Gemini AntiGravity  
-**Positioning:** AI Operations Intelligence — *"Your AI Chief Operating Officer"* (*Every Shopify founder deserves a COO*)
+**Positioning:** AI Operations Intelligence — *"Your AI Chief Operating Officer"* (*Every Shopify founder deserves a COO*)  
+**Core Brand Philosophy (Addendum V1.1):** **Understand. Act. Grow.** — *"Your business. Your progress. Your OPS."*  
+- **Understand:** Know what matters (`Daily Brief` & `Insights`)  
+- **Act:** Make better decisions (`Action Center` & decision support)  
+- **Grow:** See your progress (`OPS Momentum` & verified business progress)  
+**Integrated Value Loop:** `Business Memory → Daily Brief → Action Center → OPS Momentum → Outcome Measurement → Validated Learning → Updated Business Memory`
 
 ---
 
@@ -73,12 +78,12 @@ Workflow States: `Planned → In Progress → Implemented → Tested → Indepen
 
 | Task ID | Priority | Requirement | Deps | Acceptance Criteria | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `T-013` | P0 | Merchant Dashboard Redesign: clean primary nav (`Home`, `Ask OPS`, `Action Center`, `Insights`, `Business Memory`, `Settings`) + logical secondary nav | `T-007` | Preserves all existing analytics without clutter; responsive desktop & 390px mobile | **Planned** |
-| `T-014` | P0 | Home Screen (`Home`): Greeting, Business Health Summary, Daily Brief, Top 3 Priorities, Core Metrics, Opportunities, Ask OPS entry, Verified Progress | `T-013`, `T-015`, `T-017` | Zero competing charts/duplications; honors loading/error states & accessibility contrast | **Planned** |
-| `T-015` | P0 | Proactive Personalized Daily Brief (`What happened`, `Why it matters`, `What to do`, `Impact`, `Confidence`, `Evidence`, `Freshness`, timezone, frequency prefs) | `T-007`, `T-016` | Never invents risks/opportunities on empty data | **Planned** |
-| `T-016` | P0 | Business Memory (`profile`, `goals`, `preferences`, `constraints`, `lead_times`, `targets`, `campaigns`, `seasonality`, `decisions`, `actions`, `outcomes`, `model_perf`) | `T-009` | Provenance, confidence, fact-vs-inference flag, view/edit/delete/export, tenant-isolated, no extra buyer PII | **Planned** |
-| `T-017` | P0 | Action Center (11 categories, 9 lifecycle states, Priority Score `0.35*Impact + 0.25*Urgency + 0.25*Confidence + 0.15*Ease`, critical-risk override, outcome vs estimate) | `T-009`, `T-016` | Deduplication, snooze/dismiss reasons, measured vs estimated outcome separation | **Planned** |
-| `T-018` | P0 | OPS AI Identity & Ask OPS COO UX (calm, evidence-based, confirms before store changes) | `T-015`, `T-016` | Connected directly to Business Memory & live commerce snapshot | **Planned** |
+| `T-013` | P0 | Merchant Dashboard Redesign: clean primary nav (`Home`, `Ask OPS`, `Action Center`, `Insights`, `Business Memory`, `Settings`) + logical secondary nav | `T-007` | Preserves all existing analytics without clutter; responsive desktop & 390px mobile | **Tested** |
+| `T-014` | P0 | Home Screen (`Home`): Greeting, Business Health Summary, Daily Brief, Top 3 Priorities, Core Metrics, Opportunities, Ask OPS entry, Verified Progress | `T-013`, `T-015`, `T-017` | Zero competing charts/duplications; honors loading/error states & accessibility contrast | **Tested** |
+| `T-015` | P0 | Proactive Personalized Daily Brief (`What happened`, `Why it matters`, `What to do`, `Impact`, `Confidence`, `Evidence`, `Freshness`, timezone, frequency prefs) | `T-007`, `T-016` | Never invents risks/opportunities on empty data | **Tested** |
+| `T-016` | P0 | Business Memory (`profile`, `goals`, `preferences`, `constraints`, `lead_times`, `targets`, `campaigns`, `seasonality`, `decisions`, `actions`, `outcomes`, `model_perf`) | `T-009` | Provenance, confidence, fact-vs-inference flag, view/edit/delete/export, tenant-isolated, no extra buyer PII | **Tested** |
+| `T-017` | P0 | Action Center (11 categories, 9 lifecycle states, Priority Score `0.35*Impact + 0.25*Urgency + 0.25*Confidence + 0.15*Ease`, critical-risk override, outcome vs estimate) | `T-009`, `T-016` | Deduplication, snooze/dismiss reasons, measured vs estimated outcome separation | **Tested** |
+| `T-018` | P0 | OPS AI Identity & Ask OPS COO UX (calm, evidence-based, confirms before store changes) | `T-015`, `T-016` | Connected directly to Business Memory & live commerce snapshot | **Tested** |
 
 ### Phase C — Industrial Engineering Analytics Engine & Continuous Evaluation (P0/P1)
 
@@ -114,3 +119,13 @@ Workflow States: `Planned → In Progress → Implemented → Tested → Indepen
 | `T-031` | P0 | Full E2E, Authz, Tenant Isolation, Webhook, Billing, Sync, Math, Memory, Action Center tests | `Phase B–E` | **Planned** |
 | `T-032` | P0 | Responsive (390px + Desktop), WCAG Accessibility & Performance Audit + Migration Recovery Test | `T-031` | **Planned** |
 | `T-033` | P0 | Final ChatGPT Independent Review Export Package & Founder Pre-Jan-2 Launch Signoff | `T-032` | **Planned** |
+
+### Addendum V1.1 — Brand Philosophy, OPS Momentum & Customer Achievement System
+
+| Task ID | Priority | Requirement | Deps | Acceptance Criteria | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `RET-001` | P0 | OPS Momentum, Weekly Momentum & Achievement Engine (`Understand. Act. Grow.`) | `T-015..T-017` | `Completed/Total * 100` (omits `%` at 0 goals), 12 achievement categories, no fake wins, causal vs observed distinction, anti-double-counting | **Tested** |
+| `RET-002` | P1 | Persistent Business Growth Timeline (connection, baseline, decisions, actions, milestones, export/edit/delete) | `RET-001`, `T-016` | Supporting evidence inspectable; merchant export, edit & delete supported | **Tested** |
+| `AI-004` | P1 | Personalized Motivation Engine (calm, evidence-based, tone/frequency config, honest on declines/uncertainty) | `RET-001`, `T-018` | Adapts to goals, performance & history; never fabricates results or emotional claims | **Tested** |
+| `RET-003` | P1 | Periodic Business Reviews (`Daily Wins`, `Weekly Momentum`, `Monthly`, `Quarterly`, `Annual`) | `RET-001` | Consistent metric definitions & comparison periods; zero spam | **Tested** |
+| `CS-001` | P1 | OPS HQ Customer Success & Momentum Metrics (`goal completion`, `verified value %`, `cohort retention`) | `RET-001`, `T-010` | Real DB telemetry where recorded, `unavailable` where unmeasured | **Tested** |

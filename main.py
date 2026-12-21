@@ -52,6 +52,7 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq
+import ops_coo_core
 import commerce_model
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
@@ -3893,10 +3894,12 @@ async def ask_ops(req: AIAskRequest, request: Request, payload: dict = Depends(v
         return fallback_ops_answer(question, context, req.mode, language)
 
     system = (
-        "You are OPS, an AI operations analyst for Shopify founders. "
-        "Answer like an opinionated AI COO, not a generic dashboard assistant. "
-        "Use the provided context only. Focus on profit leaks, operational risk, cause, consequence, next action, and confidence. "
-        "Be concise, evidence-based, and practical. Do not invent exact data not present in context. "
+        "You are OPS, the AI Chief Operating Officer for Shopify founders built on the philosophy: "
+        "'Understand. Act. Grow.' ('Your business. Your progress. Your OPS.'). "
+        "Be calm, analytical, supportive, practical, clear, and strictly evidence-based. "
+        "Never claim human consciousness or emotions, never invent metrics absent from verified context, "
+        "and never execute or imply store changes without explicit merchant confirmation. "
+        "Focus on cause, consequence, next action, and confidence. "
         f"Answer in {'Turkish' if language == 'tr' else 'English'}. "
         "Return valid JSON only."
     )
@@ -5856,6 +5859,412 @@ def ops_hq_export_review_package(_admin_payload: dict = Depends(require_admin)):
     real_metrics = _collect_real_ops_hq_metrics()
     pkg = ops_hq.build_chatgpt_review_package(db, real_metrics)
     return {"success": True, **pkg}
+
+
+# ─────────────────────────────────────────────
+# OPS COO VALUE LOOP (BUSINESS MEMORY, DAILY BRIEF, ACTION CENTER, MOMENTUM)
+# ─────────────────────────────────────────────
+
+class MemoryUpsertRequest(BaseModel):
+    category: str
+    memory_key: Optional[str] = ""
+    title: str
+    content: Dict[str, Any] = {}
+    provenance: Optional[str] = "merchant_provided"
+    confidence: Optional[float] = 1.0
+    relevance_score: Optional[float] = 1.0
+    retention_days: Optional[int] = None
+
+
+class ActionCreateRequest(BaseModel):
+    category: str
+    title: str
+    description: Optional[str] = ""
+    supporting_evidence: Optional[Dict[str, Any]] = None
+    business_importance: Optional[str] = ""
+    suggested_action: Optional[str] = ""
+    estimated_impact: Optional[str] = ""
+    outcome_plan: Optional[str] = ""
+    impact_score: Optional[float] = 60.0
+    urgency_score: Optional[float] = 55.0
+    confidence_score: Optional[float] = 70.0
+    ease_score: Optional[float] = 65.0
+    critical_override: Optional[bool] = False
+    shop_domain: Optional[str] = ""
+
+
+class ActionPatchRequest(BaseModel):
+    status: str
+    dismiss_reason: Optional[str] = ""
+    actual_outcome: Optional[str] = ""
+    snoozed_until: Optional[str] = None
+
+
+class GoalCreateRequest(BaseModel):
+    title: str
+    category: Optional[str] = "strategic_actions"
+    metric_name: Optional[str] = ""
+    target_value: Optional[float] = None
+    current_value: Optional[float] = None
+    weight: Optional[float] = 1.0
+    eligible: Optional[bool] = True
+    period_key: Optional[str] = None
+
+
+class GoalCompleteRequest(BaseModel):
+    measured_value: Optional[float] = None
+    attribution_type: Optional[str] = "ops_action_verified"
+
+
+class TimelineCreateRequest(BaseModel):
+    event_type: str
+    title: str
+    summary: Optional[str] = ""
+    evidence: Optional[Dict[str, Any]] = None
+    related_ids: Optional[List[str]] = None
+
+
+class COOPreferencesRequest(BaseModel):
+    timezone: Optional[str] = "UTC"
+    brief_frequency: Optional[str] = "daily"
+    motivation_tone: Optional[str] = "calm_executive"
+    language: Optional[str] = "tr"
+
+
+def _require_coo_write(payload: dict) -> str:
+    if payload.get("purpose") == "team_access" and payload.get("access_mode") != "editor":
+        raise HTTPException(status_code=403, detail="Salt-okunur ekip üyesi değişiklik yapamaz.")
+    return (payload.get("sub") or "").lower().strip()
+
+
+def _safe_db_or_none():
+    try:
+        return get_supabase()
+    except Exception:
+        return None
+
+
+def _coo_store_context(db: Any, email: str) -> Dict[str, Any]:
+    merchant_name = "Founder"
+    shop_domain = ""
+    has_live_store = False
+    if db is not None:
+        try:
+            urows = db.table("users").select("name,stores").eq("email", email).limit(1).execute().data or []
+            if urows:
+                u = urows[0]
+                merchant_name = u.get("name") or "Founder"
+                stores = u.get("stores") if isinstance(u.get("stores"), list) else []
+                conn = next((s for s in stores if isinstance(s, dict) and s.get("platform") == "shopify" and s.get("status") == "connected"), None)
+                if conn:
+                    has_live_store = True
+                    shop_domain = str(conn.get("domain") or "")
+        except Exception:
+            pass
+
+    metrics: Dict[str, Any] = {"orders_count": 0, "net_revenue": 0.0, "net_profit": None, "net_margin_pct": None, "data_freshness": "no_live_store"}
+    if shop_domain:
+        cache = globals().get("_LIVE_SHOPIFY_PROFIT_CACHE") or {}
+        entry = cache.get(f"{email}::{shop_domain}")
+        if entry and isinstance(entry[1], dict):
+            snap = entry[1]
+            metrics["orders_count"] = int(snap.get("orders_count") or 0)
+            metrics["net_revenue"] = float(snap.get("net_revenue") or 0.0)
+            metrics["net_profit"] = snap.get("net_profit")
+            metrics["net_margin_pct"] = snap.get("net_margin_pct")
+            metrics["repeat_rate_pct"] = snap.get("repeat_rate_pct")
+            metrics["data_freshness"] = "live_45s_cache"
+    return {
+        "merchant_name": merchant_name,
+        "shop_domain": shop_domain,
+        "has_live_store": has_live_store,
+        "metrics": metrics,
+    }
+
+
+def _get_coo_prefs(db: Any, email: str) -> Dict[str, Any]:
+    mems = ops_coo_core.list_memory(db, email, "communication_preferences")
+    if mems:
+        c = mems[0].get("content") or {}
+        return {
+            "timezone": c.get("timezone") or "UTC",
+            "brief_frequency": c.get("brief_frequency") or "daily",
+            "motivation_tone": c.get("motivation_tone") or "calm_executive",
+            "language": c.get("language") or "tr",
+        }
+    return {"timezone": "UTC", "brief_frequency": "daily", "motivation_tone": "calm_executive", "language": "tr"}
+
+
+@app.post("/coo/preferences")
+def coo_save_preferences(req: COOPreferencesRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    rec = ops_coo_core.upsert_memory(
+        db,
+        email,
+        "communication_preferences",
+        "coo_prefs",
+        "COO Communication & Brief Preferences",
+        req.model_dump(),
+        provenance="merchant_provided",
+        confidence=1.0,
+    )
+    return {"success": True, "preferences": rec["content"]}
+
+
+@app.get("/coo/memory")
+def coo_list_memory(category: Optional[str] = None, payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    return {
+        "success": True,
+        "categories": list(ops_coo_core.VALID_MEMORY_CATEGORIES),
+        "items": ops_coo_core.list_memory(db, email, category),
+    }
+
+
+@app.post("/coo/memory")
+def coo_upsert_memory(req: MemoryUpsertRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    try:
+        rec = ops_coo_core.upsert_memory(
+            db,
+            email,
+            req.category,
+            req.memory_key or "",
+            req.title,
+            req.content,
+            provenance=req.provenance or "merchant_provided",
+            confidence=req.confidence if req.confidence is not None else 1.0,
+            relevance_score=req.relevance_score if req.relevance_score is not None else 1.0,
+            retention_days=req.retention_days,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"success": True, "item": rec}
+
+
+@app.delete("/coo/memory/{category}/{memory_key}")
+def coo_delete_memory(category: str, memory_key: str, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    deleted = ops_coo_core.delete_memory(db, email, category, memory_key)
+    return {"success": True, "deleted": deleted}
+
+
+@app.get("/coo/memory/export")
+def coo_export_memory(payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    return {
+        "exported_at": ops_coo_core._now_iso(),
+        "merchant_email": email,
+        "brand_philosophy": ops_coo_core.BRAND_PHILOSOPHY,
+        "memory_records": ops_coo_core.list_memory(db, email),
+        "timeline": ops_coo_core.list_timeline(db, email),
+    }
+
+
+@app.get("/coo/actions")
+def coo_list_actions(payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    return {
+        "success": True,
+        "categories": list(ops_coo_core.ACTION_CATEGORIES),
+        "statuses": list(ops_coo_core.ACTION_STATUSES),
+        "actions": ops_coo_core.list_action_items(db, email),
+    }
+
+
+@app.post("/coo/actions")
+def coo_create_action(req: ActionCreateRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    try:
+        item = ops_coo_core.upsert_action_item(db, email, req.model_dump())
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"success": True, "action": item}
+
+
+@app.patch("/coo/actions/{action_fingerprint}")
+def coo_patch_action(action_fingerprint: str, req: ActionPatchRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    existing = next((a for a in ops_coo_core.list_action_items(db, email) if a.get("action_fingerprint") == action_fingerprint), None)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Action not found.")
+    updated_payload = {
+        **existing,
+        "status": req.status,
+        "dismiss_reason": req.dismiss_reason or existing.get("dismiss_reason", ""),
+        "actual_outcome": req.actual_outcome or existing.get("actual_outcome", ""),
+        "snoozed_until": req.snoozed_until,
+    }
+    try:
+        saved = ops_coo_core.upsert_action_item(db, email, updated_payload)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"success": True, "action": saved}
+
+
+@app.get("/coo/momentum")
+def coo_get_momentum(payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    prefs = _get_coo_prefs(db, email)
+    ctx = _coo_store_context(db, email)
+    actions = ops_coo_core.list_action_items(db, email)
+    momentum = ops_coo_core.compute_weekly_momentum(
+        db,
+        email,
+        business_health_status="healthy" if ctx["metrics"]["orders_count"] > 0 else "insufficient_data",
+        next_priority_title=actions[0]["title"] if actions else None,
+    )
+    momentum["ops_commentary"] = ops_coo_core.generate_personalized_motivation(
+        has_sufficient_data=bool(ctx["has_live_store"] and ctx["metrics"]["orders_count"] > 0),
+        net_margin_pct=ctx["metrics"].get("net_margin_pct"),
+        completed_goals=momentum["completed_goals_count"],
+        total_goals=momentum["eligible_goals_count"],
+        verified_achievements_count=len(momentum["verified_achievements"]),
+        tone=prefs["motivation_tone"],
+        lang=prefs["language"],
+    )
+    return {"success": True, "momentum": momentum}
+
+
+@app.post("/coo/goals")
+def coo_create_goal(req: GoalCreateRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    goal = ops_coo_core.create_goal(
+        db,
+        email,
+        title=req.title,
+        category=req.category or "strategic_actions",
+        metric_name=req.metric_name or "",
+        target_value=req.target_value,
+        current_value=req.current_value,
+        weight=req.weight or 1.0,
+        eligible=True if req.eligible is None else bool(req.eligible),
+        period_key=req.period_key,
+    )
+    return {"success": True, "goal": goal}
+
+
+@app.post("/coo/goals/{goal_key}/complete")
+def coo_complete_goal(goal_key: str, req: GoalCompleteRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    try:
+        res = ops_coo_core.complete_goal(
+            db,
+            email,
+            goal_key,
+            measured_value=req.measured_value,
+            attribution_type=req.attribution_type or "ops_action_verified",
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    return {"success": True, **res}
+
+
+@app.get("/coo/timeline")
+def coo_get_timeline(payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    return {"success": True, "timeline": ops_coo_core.list_timeline(db, email)}
+
+
+@app.post("/coo/timeline")
+def coo_add_timeline(req: TimelineCreateRequest, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    entry = ops_coo_core.add_timeline_entry(
+        db,
+        email,
+        event_type=req.event_type,
+        title=req.title,
+        summary=req.summary or "",
+        evidence=req.evidence,
+        related_ids=req.related_ids,
+    )
+    return {"success": True, "entry": entry}
+
+
+@app.delete("/coo/timeline/{entry_id}")
+def coo_delete_timeline(entry_id: str, payload: dict = Depends(verify_read_or_owner_token)):
+    email = _require_coo_write(payload)
+    db = _safe_db_or_none()
+    deleted = ops_coo_core.delete_timeline_entry(db, email, entry_id)
+    return {"success": True, "deleted": deleted}
+
+
+@app.get("/coo/daily-brief")
+@app.get("/coo/home")
+def coo_home_cockpit(lang: Optional[str] = None, payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    prefs = _get_coo_prefs(db, email)
+    use_lang = (lang or prefs["language"] or "tr").lower()
+    ctx = _coo_store_context(db, email)
+    actions = ops_coo_core.list_action_items(db, email)
+    momentum = ops_coo_core.compute_weekly_momentum(
+        db,
+        email,
+        business_health_status="healthy" if ctx["metrics"]["orders_count"] > 0 else "insufficient_data",
+        next_priority_title=actions[0]["title"] if actions else None,
+    )
+    brief = ops_coo_core.build_daily_brief(
+        merchant_name=ctx["merchant_name"],
+        shop_domain=ctx["shop_domain"],
+        timezone_str=prefs["timezone"],
+        has_live_store=ctx["has_live_store"],
+        metrics=ctx["metrics"],
+        actions=actions,
+        momentum=momentum,
+        lang=use_lang,
+        tone=prefs["motivation_tone"],
+    )
+    momentum["ops_commentary"] = brief["ops_commentary"]
+    timeline = ops_coo_core.list_timeline(db, email)[:12]
+    return {
+        "success": True,
+        "brand_philosophy": ops_coo_core.BRAND_PHILOSOPHY,
+        "preferences": prefs,
+        "daily_brief": brief,
+        "weekly_momentum": momentum,
+        "top_priorities": brief["recommended_priorities"],
+        "recent_progress": timeline,
+    }
+
+
+@app.get("/coo/reviews/{period}")
+def coo_periodic_review(period: str, payload: dict = Depends(verify_read_or_owner_token)):
+    email = (payload.get("sub") or "").lower().strip()
+    db = _safe_db_or_none()
+    prefs = _get_coo_prefs(db, email)
+    ctx = _coo_store_context(db, email)
+    actions = ops_coo_core.list_action_items(db, email)
+    momentum = ops_coo_core.compute_weekly_momentum(db, email)
+    brief = ops_coo_core.build_daily_brief(
+        merchant_name=ctx["merchant_name"],
+        shop_domain=ctx["shop_domain"],
+        timezone_str=prefs["timezone"],
+        has_live_store=ctx["has_live_store"],
+        metrics=ctx["metrics"],
+        actions=actions,
+        momentum=momentum,
+        lang=prefs["language"],
+        tone=prefs["motivation_tone"],
+    )
+    try:
+        review = ops_coo_core.build_periodic_review(period, actions=actions, momentum=momentum, daily_brief=brief)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"success": True, "review": review}
 
 
 # ─────────────────────────────────────────────

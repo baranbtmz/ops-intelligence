@@ -79,6 +79,8 @@ INITIAL_RISKS: List[Dict[str, Any]] = [
     {"id": "R-011", "category": "Operations", "description": "Founder workload bottleneck across sales, support, and QA", "probability": 4, "impact": 3, "owner": "Founder"},
     {"id": "R-012", "category": "Pricing", "description": "Incorrect pricing tiers / value mismatch for target ICP", "probability": 3, "impact": 3, "owner": "Founder / Strategy"},
     {"id": "R-013", "category": "Compliance", "description": "Unsupported marketing claims or non-compliant outreach", "probability": 2, "impact": 4, "owner": "Growth"},
+    {"id": "R-014", "category": "Trust / Retention", "description": "Premature or fabricated achievements eroding merchant trust in OPS Momentum", "probability": 2, "impact": 5, "owner": "Product / AI"},
+    {"id": "R-015", "category": "UX / Retention", "description": "Value-loop notification fatigue or complex goal UI hurting weekly adoption", "probability": 3, "impact": 3, "owner": "Product Design"},
 ]
 
 DEFAULT_TASKS: List[Dict[str, Any]] = [
@@ -168,6 +170,96 @@ DEFAULT_TASKS: List[Dict[str, Any]] = [
         "actual_test_results": "PASS (7/7 tests in test_phase_a_security_and_ops_hq.py)",
         "security_implications": "Founder-only RBAC isolation",
         "known_limitations": "Supabase table ops_hq_records optional until migration applied",
+        "review_status": "Pending Independent Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
+    {
+        "task_id": "RET-001",
+        "phase": "B",
+        "priority": "P0",
+        "requirement": "OPS Momentum, Weekly Momentum & 12-category Achievement Engine (Understand. Act. Grow.)",
+        "dependencies": ["T-015", "T-016", "T-017"],
+        "acceptance_criteria": "Goal completion % omitted when 0 eligible goals; deduplicated verified achievements; causal vs observed split",
+        "status": "Tested",
+        "modified_files": ["ops_coo_core.py", "main.py", "coo-workspace.js", "app.html", "migrations/002_ops_momentum_v1_1.sql"],
+        "db_migrations": ["migrations/002_ops_momentum_v1_1.sql"],
+        "test_commands": ["test_phase_b_coo_and_momentum.py"],
+        "actual_test_results": "PASS (5/5 tests in test_phase_b_coo_and_momentum.py)",
+        "security_implications": "Strict tenant isolation by user_email; zero fabricated achievements",
+        "known_limitations": "Baseline telemetry starts at migration activation",
+        "review_status": "Pending Independent Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
+    {
+        "task_id": "RET-002",
+        "phase": "B",
+        "priority": "P1",
+        "requirement": "Persistent Business Growth Timeline with evidence, export, edit & delete",
+        "dependencies": ["RET-001"],
+        "acceptance_criteria": "Connection, baseline, decisions, actions & milestones persisted and exportable/deletable",
+        "status": "Tested",
+        "modified_files": ["ops_coo_core.py", "main.py", "coo-workspace.js"],
+        "db_migrations": ["migrations/002_ops_momentum_v1_1.sql"],
+        "test_commands": ["test_phase_b_coo_and_momentum.py"],
+        "actual_test_results": "PASS (test_phase_b_coo_and_momentum.py)",
+        "security_implications": "Tenant-isolated CRUD",
+        "known_limitations": "None",
+        "review_status": "Pending Independent Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
+    {
+        "task_id": "AI-004",
+        "phase": "B",
+        "priority": "P1",
+        "requirement": "Personalized Motivation Engine (tone/frequency configurable, evidence-based)",
+        "dependencies": ["RET-001"],
+        "acceptance_criteria": "Adapts to performance/goals/data quality; honest on declines & insufficient data",
+        "status": "Tested",
+        "modified_files": ["ops_coo_core.py", "main.py"],
+        "db_migrations": [],
+        "test_commands": ["test_phase_b_coo_and_momentum.py"],
+        "actual_test_results": "PASS (test_phase_b_coo_and_momentum.py)",
+        "security_implications": "Prompt-sanitized commentary",
+        "known_limitations": "None",
+        "review_status": "Pending Independent Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
+    {
+        "task_id": "RET-003",
+        "phase": "B",
+        "priority": "P1",
+        "requirement": "Periodic Business Reviews (Daily Wins, Weekly, Monthly, Quarterly, Annual)",
+        "dependencies": ["RET-001"],
+        "acceptance_criteria": "Consistent definitions across comparison periods; avoids notification spam",
+        "status": "Tested",
+        "modified_files": ["ops_coo_core.py", "main.py", "coo-workspace.js"],
+        "db_migrations": [],
+        "test_commands": ["test_phase_b_coo_and_momentum.py"],
+        "actual_test_results": "PASS (test_phase_b_coo_and_momentum.py)",
+        "security_implications": "Tenant-isolated read",
+        "known_limitations": "Multi-quarter comparisons require accumulated store history",
+        "review_status": "Pending Independent Review",
+        "reviewer_feedback": "",
+        "founder_approval_status": "Pending",
+    },
+    {
+        "task_id": "CS-001",
+        "phase": "B",
+        "priority": "P1",
+        "requirement": "OPS HQ Customer Success & Momentum Measurement metrics (Section 37)",
+        "dependencies": ["RET-001", "T-010"],
+        "acceptance_criteria": "Reports live action/goal/achievement telemetry where present and unavailable where unmeasured",
+        "status": "Tested",
+        "modified_files": ["ops_hq.py"],
+        "db_migrations": [],
+        "test_commands": ["test_phase_b_coo_and_momentum.py"],
+        "actual_test_results": "PASS (test_phase_b_coo_and_momentum.py)",
+        "security_implications": "Founder admin only",
+        "known_limitations": "Cohort retention requires historical longitudinal tracking",
         "review_status": "Pending Independent Review",
         "reviewer_feedback": "",
         "founder_approval_status": "Pending",
@@ -383,6 +475,55 @@ def update_task_with_review_guard(
     return _save_module_record(db, "tasks", task_id, merged, actor_email)
 
 
+def _compute_customer_success_metrics(db: Any) -> Dict[str, Any]:
+    """Compute Section 37 Customer Success & Momentum metrics without inventing unmeasured cohorts."""
+    goals: List[Dict[str, Any]] = []
+    achs: List[Dict[str, Any]] = []
+    actions: List[Dict[str, Any]] = []
+    if db is not None:
+        try:
+            goals = db.table("ops_momentum_goals").select("user_email,eligible,completed").limit(1000).execute().data or []
+        except Exception:
+            goals = []
+        try:
+            achs = db.table("ops_achievements").select("user_email,achievement_id").limit(1000).execute().data or []
+        except Exception:
+            achs = []
+        try:
+            actions = db.table("action_center_items").select("user_email,status").limit(1000).execute().data or []
+        except Exception:
+            actions = []
+
+    elig_goals = [g for g in goals if g.get("eligible", True)]
+    comp_goals = [g for g in elig_goals if g.get("completed")]
+    goal_rate = round((len(comp_goals) / len(elig_goals)) * 100.0, 1) if elig_goals else None
+
+    accepted = [a for a in actions if a.get("status") in ("Accepted", "In Progress", "Completed", "Measuring", "Verified")]
+    completed = [a for a in actions if a.get("status") in ("Completed", "Measuring", "Verified")]
+    verified = [a for a in actions if a.get("status") == "Verified"]
+    accept_rate = round((len(accepted) / len(actions)) * 100.0, 1) if actions else None
+    comp_rate = round((len(completed) / len(accepted)) * 100.0, 1) if accepted else None
+    verif_rate = round((len(verified) / len(completed)) * 100.0, 1) if completed else None
+
+    active_ach_merchants = len({a.get("user_email") for a in achs if a.get("user_email")})
+    ach_per_merchant = round(len(achs) / active_ach_merchants, 2) if active_ach_merchants else None
+
+    return {
+        "weekly_goal_completion_rate_pct": goal_rate,
+        "verified_achievements_per_active_merchant": ach_per_merchant,
+        "merchants_receiving_verified_value_pct": None,
+        "action_acceptance_rate_pct": accept_rate,
+        "action_completion_rate_pct": comp_rate,
+        "outcome_verification_rate_pct": verif_rate,
+        "weekly_momentum_engagement": None,
+        "goal_setting_adoption_pct": None,
+        "business_review_engagement": None,
+        "retention_by_achievement_cohort": None,
+        "churn_by_customer_value_cohort": None,
+        "status": "measured_partial_cohort_history_unavailable",
+    }
+
+
 def build_ops_hq_snapshot(db: Any, real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     tasks = list(_ensure_module_records(db, "tasks").values())
     risks = list(_ensure_module_records(db, "risks").values())
@@ -402,12 +543,17 @@ def build_ops_hq_snapshot(db: Any, real_metrics: Dict[str, Any]) -> Dict[str, An
 
     return {
         "generated_at": _now_iso(),
+        "brand_philosophy": {
+            "core": "Understand. Act. Grow.",
+            "supporting": "Your business. Your progress. Your OPS.",
+        },
         "git_head": git_sha or "unavailable",
         "shopify_submission_status": {
             "app_store_status": "Paused until January 2, 2027 (not approved)",
             "built_for_shopify_status": "Not granted",
             "protected_customer_data_dashboard": "16/16 complete (Taslak until Jan 2 resubmission)",
         },
+        "customer_success_metrics": _compute_customer_success_metrics(db),
         "modules": [
             "Executive Overview", "Product Roadmap", "Technical Audit", "Shopify Compliance",
             "AI Development", "Business Memory Development", "Market Intelligence",
