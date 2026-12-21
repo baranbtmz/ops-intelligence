@@ -375,6 +375,15 @@ async def database_error_handler(request: Request, exc: DatabaseAPIError):
         "code": "account_service_unavailable",
     }, headers={"Retry-After": "30"})
 
+def validate_strong_password(password: str) -> None:
+    if len(password or "") < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters and include at least one letter and one number.")
+    if len(password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 UTF-8 bytes.")
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters and include at least one letter and one number.")
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
@@ -1079,6 +1088,35 @@ def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Op
     except Exception as exc:
         logger.warning("Shopify subscription sync on auth unavailable for %s: %s", shop, type(exc).__name__)
     return {"email": email, "name": name, "store": safe_store}
+
+
+def _prune_expired_shopify_cache(ttl_seconds: float = 45.0) -> int:
+    cache = globals().get("_LIVE_SHOPIFY_PROFIT_CACHE")
+    if not isinstance(cache, dict) or not cache:
+        return 0
+    now_ts = time.time()
+    removed = 0
+    for key in list(cache.keys()):
+        try:
+            ts, _ = cache[key]
+            if now_ts - float(ts) >= ttl_seconds:
+                cache.pop(key, None)
+                removed += 1
+        except Exception:
+            cache.pop(key, None)
+            removed += 1
+    return removed
+
+
+def _audit_pii_access(actor_email: str, shop_domain: str, action: str, record_count: int = 0) -> None:
+    actor_hash = hashlib.sha256((actor_email or "").lower().strip().encode("utf-8")).hexdigest()[:12]
+    logger.info(
+        "AUDIT_DATA_ACCESS action=%s actor_ref=%s shop=%s records=%d",
+        action,
+        actor_hash,
+        (shop_domain or "-").strip().lower(),
+        int(record_count or 0),
+    )
 
 
 def _invalidate_shopify_cache(shop_domain: str = "", email: str = "") -> int:
@@ -1912,6 +1950,7 @@ async def send_subscription_welcome_email(to_email: str, name: str, plan_key: st
 
 @app.post("/auth/register")
 def register(req: RegisterRequest):
+    validate_strong_password(req.password)
     db = get_supabase()
     email = req.email.lower().strip()
 
@@ -1919,11 +1958,6 @@ def register(req: RegisterRequest):
     existing = db.table("users").select("email").eq("email", email).execute()
     if existing.data:
         raise HTTPException(status_code=400, detail="This email is already registered.")
-
-    if len(req.password) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
-    if len(req.password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=400, detail="Password must be at most 72 UTF-8 bytes.")
 
     own_ref_code = referral_code_for_email(email)
     incoming_ref = (req.referral_code or "").strip().upper()
@@ -2043,10 +2077,7 @@ async def forgot_password(req: ForgotPasswordRequest):
 
 @app.post("/auth/reset-password")
 def reset_password(req: ResetPasswordRequest):
-    if len(req.new_password) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
-    if len(req.new_password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=400, detail="Password must be at most 72 UTF-8 bytes.")
+    validate_strong_password(req.new_password)
 
     payload = verify_password_reset_token(req.token)
     email = payload["sub"]
@@ -3373,15 +3404,20 @@ async def shopify_privacy_webhook(request: Request):
     topic = (request.headers.get("X-Shopify-Topic") or "").strip().lower()
 
     if topic == "customers/data_request":
+        _audit_pii_access("shopify-webhook", shop_domain_from_privacy_payload(payload, request), "webhook_customers_data_request", 0)
         return {"success": True, "request": customer_data_response(payload)}
 
     if topic == "customers/redact":
+        shop = shop_domain_from_privacy_payload(payload, request)
+        _invalidate_shopify_cache(shop_domain=shop)
+        _audit_pii_access("shopify-webhook", shop, "webhook_customers_redact", 0)
         return {"success": True, "request": redact_customer_data(payload)}
 
     if topic == "shop/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
         _invalidate_shopify_cache(shop_domain=shop)
         changed_users = redact_shopify_store_data(shop)
+        _audit_pii_access("shopify-webhook", shop, "webhook_shop_redact", changed_users)
         return {"success": True, "shop": shop, "redacted_users": changed_users}
 
     return {"success": True, "topic": topic or "unknown"}
@@ -7264,6 +7300,7 @@ class DailyDigestSettingsRequest(BaseModel):
 
 
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    _prune_expired_shopify_cache(45.0)
     cache_key = f"{email}::{shop_domain}"
     now_ts = time.time()
     if not force_refresh and cache_key in _LIVE_SHOPIFY_PROFIT_CACHE:
@@ -7409,6 +7446,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         shop_domain=display_dom,
         raw_customers=shopify_raw_customers or None,
     )
+    if source_labels:
+        _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
     payload["connected"] = len(source_labels) > 0
     payload["connected_channels"] = connected_channels
     payload["sync_error"] = " · ".join(sync_errors)

@@ -497,8 +497,57 @@ def test_shopify_data_sync_webhook_invalidates_cache_and_verifies_hmac(monkeypat
     assert '/shopify/webhooks/data-sync' in toml_txt
 
 
+def test_data_protection_safeguards_password_cache_audit_and_legal_docs(monkeypatch):
+    from fastapi.testclient import TestClient
+    import logging
+    import os
+    import time
 
+    # 1. Strong password validation on register & reset
+    client = TestClient(main.app)
+    for bad_pw in ('123456', 'short1', 'onlyletters', '12345678'):
+        res_reg = client.post('/auth/register', json={'email': 'pw@test.com', 'password': bad_pw, 'name': 'Pw Test'})
+        assert res_reg.status_code == 400
+        res_rst = client.post('/auth/reset-password', json={'token': 'dummy-token', 'new_password': bad_pw})
+        assert res_rst.status_code == 400
 
+    main.validate_strong_password('StrongPass1')
 
+    # 2. Proactive 45s TTL cache pruning
+    main._LIVE_SHOPIFY_PROFIT_CACHE.clear()
+    now_ts = time.time()
+    main._LIVE_SHOPIFY_PROFIT_CACHE['stale@test.com::s1.myshopify.com'] = (now_ts - 60.0, {'orders_df': None})
+    main._LIVE_SHOPIFY_PROFIT_CACHE['fresh@test.com::s2.myshopify.com'] = (now_ts - 5.0, {'orders_df': None})
+    pruned = main._prune_expired_shopify_cache(45.0)
+    assert pruned == 1
+    assert 'stale@test.com::s1.myshopify.com' not in main._LIVE_SHOPIFY_PROFIT_CACHE
+    assert 'fresh@test.com::s2.myshopify.com' in main._LIVE_SHOPIFY_PROFIT_CACHE
+
+    # 3. Audit log records hashed actor reference without raw email PII
+    captured = []
+    class ListHandler(logging.Handler):
+        def emit(self, record):
+            captured.append(self.format(record))
+
+    handler = ListHandler()
+    main.logger.addHandler(handler)
+    old_level = main.logger.level
+    main.logger.setLevel(logging.INFO)
+    try:
+        main._audit_pii_access('merchant@secretshop.com', 'secretshop.myshopify.com', 'live_profit_customers_sync', 3)
+    finally:
+        main.logger.removeHandler(handler)
+        main.logger.setLevel(old_level)
+    assert any('AUDIT_DATA_ACCESS' in msg and 'merchant@secretshop.com' not in msg and 'records=3' in msg for msg in captured)
+
+    # 4. legal.html & SECURITY.md completeness (no draft placeholders, no stripe copy)
+    root = os.path.dirname(__file__)
+    legal_html = open(os.path.join(root, 'legal.html'), encoding='utf-8').read()
+    lowered = legal_html.lower()
+    for forbidden in ('[doldurulacak]', '[to be completed]', 'incomplete', 'stripe'):
+        assert forbidden not in lowered
+    for required in ('#privacy', '#dpa', '#terms', 'info@opsintelligence.org', 'data-lang="tr"', 'data-lang="en"', 'data-lang="de"'):
+        assert required in legal_html
+    assert os.path.exists(os.path.join(root, 'SECURITY.md'))
 
 

@@ -17,7 +17,7 @@
       feat3Title:'Çoklu şirket & döviz desteği',feat3Desc:'TRY, USD ve EUR hesaplarıyla birden fazla mağazayı tek oturumdan yönetin.',
       quoteText:'“Trendyol, Amazon ve Shopify net kârını tek ekranda görmek saatlerce Excel hazırlamayı bitirdi.”',
       quoteAuthor:'Kurgusal Senaryo · Çoklu Kanal Marka Örneği',
-      name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 6 karakter)',confirmPass:'Yeni şifre (tekrar)',
+      name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 8 karakter, harf + rakam)',confirmPass:'Yeni şifre (tekrar)',
       forgotLink:'Şifremi unuttum?',loginBtn:'Giriş yap →',registerBtn:'Hesap oluştur →',forgotBtn:'Sıfırlama bağlantısı gönder',
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
       signedAs:'Oturumunuz açık:',continueBtn:'Panele devam et →',switchBtn:'Hesap değiştir',logoutBtn:'Çıkış yap',
@@ -28,7 +28,7 @@
       showPass:'Şifreyi göster',hidePass:'Şifreyi gizle',checking:'Oturumunuz doğrulanıyor…',refLabel:'Davet kodu (varsa %20 indirim)',
       resetOk:'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.',
       badLogin:'E-posta veya şifre hatalı.',exists:'Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.',
-      badEmail:'Lütfen geçerli bir e-posta adresi girin.',shortPass:'Şifre en az 6 karakter olmalıdır.',
+      badEmail:'Lütfen geçerli bir e-posta adresi girin.',shortPass:'Şifre en az 8 karakter olmalı, en az 1 harf ve 1 rakam içermelidir.',
       mismatch:'Şifreler eşleşmiyor.',invalidLink:'Geçersiz veya eksik şifre sıfırlama bağlantısı.',
       genericErr:'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.',
       timeoutErr:'Sunucu yanıtı gecikti. Lütfen birkaç saniye sonra tekrar deneyin.',
@@ -49,7 +49,7 @@
       feat3Title:'Multi-store & multi-currency',feat3Desc:'Manage multiple stores across TRY, USD, and EUR from a single session.',
       quoteText:'“Seeing Shopify, Amazon, and Etsy net profit side by side ended hours of weekly spreadsheet work.”',
       quoteAuthor:'Fictional Scenario · Multi-Channel Seller',
-      name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (at least 6 characters)',confirmPass:'Confirm password',
+      name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (min 8 chars, letter + number)',confirmPass:'Confirm password',
       forgotLink:'Forgot password?',loginBtn:'Sign in →',registerBtn:'Create account →',forgotBtn:'Send reset link',
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
       signedAs:'Signed in as:',continueBtn:'Continue to dashboard →',switchBtn:'Switch account',logoutBtn:'Sign out',
@@ -60,7 +60,7 @@
       showPass:'Show password',hidePass:'Hide password',checking:'Verifying your session…',refLabel:'Referral code (20% off if you have one)',
       resetOk:'Your password has been updated. You can now sign in.',
       badLogin:'Incorrect email or password.',exists:'This email is already registered. Try signing in.',
-      badEmail:'Please enter a valid email address.',shortPass:'Password must be at least 6 characters.',
+      badEmail:'Please enter a valid email address.',shortPass:'Password must be at least 8 characters and include a letter and a number.',
       mismatch:'Passwords do not match.',invalidLink:'Invalid or missing password reset link.',
       genericErr:'Unable to complete the request. Please check your details and try again.',
       timeoutErr:'Request timed out. Please try again in a few seconds.',
@@ -81,7 +81,7 @@
       feat3Title:'Mehrere Shops & Währungen',feat3Desc:'Zwischen Konten, Marktplätzen und Währungen (TRY, USD, EUR) nahtlos wechseln.',
       quoteText:'“Shopify-, Amazon- und Etsy-Nettogewinne nebeneinander zu sehen erspart uns jede Woche Stunden.”',
       quoteAuthor:'Fiktives Beispiel · Multi-Channel-Händler',
-      name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 6 Zeichen)',confirmPass:'Passwort bestätigen',
+      name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 8 Zeichen, Buchstabe + Zahl)',confirmPass:'Passwort bestätigen',
       forgotLink:'Passwort vergessen?',loginBtn:'Anmelden →',registerBtn:'Konto erstellen →',forgotBtn:'Link senden',
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
       signedAs:'Angemeldet als:',continueBtn:'Zum Dashboard →',switchBtn:'Konto wechseln',logoutBtn:'Abmelden',
@@ -92,7 +92,7 @@
       showPass:'Passwort anzeigen',hidePass:'Passwort verbergen',checking:'Sitzung wird überprüft…',refLabel:'Empfehlungscode (falls vorhanden 20 % Rabatt)',
       resetOk:'Ihr Passwort wurde aktualisiert. Sie können sich jetzt anmelden.',
       badLogin:'E-Mail oder Passwort ist falsch.',exists:'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.',
-      badEmail:'Bitte geben Sie eine gültige E-Mail-Adresse ein.',shortPass:'Das Passwort muss mindestens 6 Zeichen lang sein.',
+      badEmail:'Bitte geben Sie eine gültige E-Mail-Adresse ein.',shortPass:'Das Passwort muss mindestens 8 Zeichen sowie mind. 1 Buchstaben und 1 Zahl enthalten.',
       mismatch:'Passwörter stimmen nicht überein.',invalidLink:'Ungültiger oder fehlender Link zum Zurücksetzen.',
       genericErr:'Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Angaben.',
       timeoutErr:'Zeitüberschreitung der Anfrage. Bitte versuchen Sie es in wenigen Sekunden erneut.',
@@ -419,7 +419,7 @@
         <form class="ops-auth-form" id="ops-form-register">
           <label><span data-auth-t="name"></span><input type="text" name="name" autocomplete="name" required maxlength="100"></label>
           <label><span data-auth-t="email"></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-          <label><span data-auth-t="password"></span><div class="ops-pass-wrap"><input type="password" name="password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
+          <label><span data-auth-t="password"></span><div class="ops-pass-wrap"><input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
           <label><span data-auth-t="refLabel"></span><input type="text" name="referral_code" maxlength="32" placeholder="OPS-XXXXXX" value=""></label>
           <p class="ops-auth-msg" id="ops-msg-register" role="alert"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="registerBtn"></button>
@@ -431,8 +431,8 @@
           <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-forgot-back" data-auth-t="backToLogin"></button></div>
         </form>
         <form class="ops-auth-form" id="ops-form-reset">
-          <label><span data-auth-t="newPass"></span><div class="ops-pass-wrap"><input type="password" name="new_password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
-          <label><span data-auth-t="confirmPass"></span><div class="ops-pass-wrap"><input type="password" name="confirm_password" autocomplete="new-password" required minlength="6" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
+          <label><span data-auth-t="newPass"></span><div class="ops-pass-wrap"><input type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
+          <label><span data-auth-t="confirmPass"></span><div class="ops-pass-wrap"><input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" maxlength="72"><button type="button" class="ops-pass-toggle" aria-pressed="false"></button></div></label>
           <p class="ops-auth-msg" id="ops-msg-reset" role="status"></p>
           <button type="submit" class="ops-auth-submit" data-auth-t="resetBtn"></button>
           <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-back-login" data-auth-t="backToLogin"></button></div>
@@ -958,7 +958,8 @@
     sessionCheckSeq++;
     const f=e.target,name=f.name.value.trim(),email=f.email.value.trim(),password=f.password.value;
     const referral_code=(f.referral_code?.value||safeGet(localStorage,'ops_pending_ref')||'').trim().toUpperCase();
-    if(password.length<6){setMsg('ops-msg-register',lang().shortPass,false);return;}
+    const isStrong=(p)=>String(p||'').length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+    if(!isStrong(password)){setMsg('ops-msg-register',lang().shortPass,false);return;}
     setMsg('ops-msg-register','');busy=true;
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
@@ -991,7 +992,8 @@
     e.preventDefault();if(busy)return;
     const f=e.target,p1=f.new_password.value,p2=f.confirm_password.value;
     if(!resetToken){setMsg('ops-msg-reset',lang().invalidLink,false);return;}
-    if(p1.length<6){setMsg('ops-msg-reset',lang().shortPass,false);return;}
+    const isStrongReset=(p)=>String(p||'').length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+    if(!isStrongReset(p1)){setMsg('ops-msg-reset',lang().shortPass,false);return;}
     if(p1!==p2){setMsg('ops-msg-reset',lang().mismatch,false);return;}
     setMsg('ops-msg-reset','');busy=true;
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
