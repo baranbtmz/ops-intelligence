@@ -425,6 +425,8 @@ class ShopifyClient:
             "X-Shopify-Access-Token": config.access_token,
             "Content-Type": "application/json",
         }
+        self.customers_auth_ok = True
+        self.customers_auth_error = ""
 
     def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
         """Execute a Shopify Admin GraphQL query with bounded retry handling."""
@@ -562,6 +564,8 @@ class ShopifyClient:
                     if "GraphQL error" in str(exc) and customer_mode == "id_only":
                         # Fall back cleanly when Protected Customer Data / read_customers access is unavailable.
                         customer_mode = "none"
+                        self.customers_auth_ok = False
+                        self.customers_auth_error = str(exc)
                         continue
                     raise
             orders_conn = data.get("orders") or {}
@@ -611,13 +615,18 @@ query FetchCustomers($first: Int!, $after: String) {{
             try:
                 data = self._graphql(_query(with_pii), {"first": page_size, "after": cursor})
             except requests.HTTPError as exc:
-                if with_pii and "GraphQL error" in str(exc):
+                err_txt = str(exc)
+                if with_pii and "GraphQL error" in err_txt:
                     with_pii = False
                     try:
                         data = self._graphql(_query(False), {"first": page_size, "after": cursor})
-                    except requests.HTTPError:
+                    except requests.HTTPError as exc2:
+                        self.customers_auth_ok = False
+                        self.customers_auth_error = str(exc2)
                         return all_customers
                 else:
+                    self.customers_auth_ok = False
+                    self.customers_auth_error = err_txt
                     return all_customers
             conn = data.get("customers") or {}
             nodes = conn.get("nodes") or []
@@ -1229,8 +1238,10 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     raw_customers: list[dict] = []
     try:
         raw_customers = client.fetch_customers()
-    except Exception:
+    except Exception as exc:
         raw_customers = []
+        client.customers_auth_ok = False
+        client.customers_auth_error = str(exc)
 
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
@@ -1241,6 +1252,8 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     report["orders_df"] = orders_df
     report["products_df"] = products_df
     report["raw_customers"] = raw_customers
+    report["customers_auth_ok"] = bool(client.customers_auth_ok)
+    report["customers_auth_error"] = str(client.customers_auth_error or "")
     report["source_platform"] = "shopify"
     report["source_mode"] = "live"
     report["record_counts"] = {
@@ -1269,8 +1282,10 @@ def run_woocommerce_pipeline(config: WooCommerceConfig) -> dict:
     raw_customers: list[dict] = []
     try:
         raw_customers = client.fetch_customers()
-    except Exception:
+    except Exception as exc:
         raw_customers = []
+        client.customers_auth_ok = False
+        client.customers_auth_error = str(exc)
 
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
@@ -1281,6 +1296,8 @@ def run_woocommerce_pipeline(config: WooCommerceConfig) -> dict:
     report["orders_df"] = orders_df
     report["products_df"] = products_df
     report["raw_customers"] = raw_customers
+    report["customers_auth_ok"] = bool(client.customers_auth_ok)
+    report["customers_auth_error"] = str(client.customers_auth_error or "")
     report["source_platform"] = "woocommerce"
     report["source_mode"] = "demo" if config.use_mock else "live"
     report["record_counts"] = {

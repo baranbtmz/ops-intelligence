@@ -299,12 +299,13 @@
     today.setHours(0, 0, 0, 0);
     const y = today.getFullYear();
     const diffDays = (d) => Math.round((d.getTime() - today.getTime()) / 86400000);
+    const localIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const nextMonthly = (day, title, kind) => {
       let m = today.getMonth();
       let yr = y;
       if (today.getDate() > day) { m += 1; if (m > 11) { m = 0; yr += 1; } }
       const d = new Date(yr, m, day);
-      return { title, kind, due_date: d.toISOString().slice(0, 10), days_left: diffDays(d) };
+      return { title, kind, due_date: localIso(d), days_left: diffDays(d) };
     };
     const nextQ = (pairs, title, kind) => {
       const cands = [];
@@ -314,7 +315,7 @@
       }));
       cands.sort((a, b) => a - b);
       const d = cands[0] || today;
-      return { title, kind, due_date: d.toISOString().slice(0, 10), days_left: diffDays(d) };
+      return { title, kind, due_date: localIso(d), days_left: diffDays(d) };
     };
     if (country === 'DE') {
       return [
@@ -461,7 +462,7 @@
     const estTax = Math.round(taxableProfit * rate * 100) / 100;
     const remEx = Math.max(0, Math.round((exemptionLimit - (country === 'DE' && btype === 'ecommerce_micro' ? rev : netProfit)) * 100) / 100);
     const gap = Math.max(0, Math.round((estTax - saved) * 100) / 100);
-    const pct = estTax > 0 ? Math.min(100, Math.round((saved / estTax) * 1000) / 10) : 100;
+    const pct = estTax > 0 ? Math.min(100, Math.round((saved / estTax) * 1000) / 10) : null;
 
     return {
       profile: { country, business_type: btype, revenue_ytd: rev, expenses_ytd: exp, reserve_saved: saved, currency },
@@ -880,7 +881,7 @@
                 <tbody>
                   ${camps.map((c) => `
                     <tr>
-                      <td><strong>${esc(c.campaign_name)}</strong><div><span class="ops-at-badge ${c.source === 'meta_live' ? 'live' : 'manual'}">${c.source === 'meta_live' ? esc(l.srcLive) : esc(l.srcManual)}</span></div></td>
+                      <td><strong>${esc(c.campaign_name)}</strong><div><span class="ops-at-badge ${c.source === 'meta_live' ? 'live' : 'manual'}">${c.source === 'meta_live' ? esc(l.srcLive) : (c.source === 'synthetic_review' ? esc(tr3('Sentetik Test', 'Synthetic Review', 'Synthetisch')) : esc(l.srcManual))}</span></div></td>
                       <td>${esc(l.channels[c.channel] || c.channel)}</td>
                       <td>${Number(c.spend || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${Number(c.revenue || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
@@ -1145,7 +1146,10 @@
     const dates = Array.isArray(tx.upcoming_dates) && tx.upcoming_dates.length ? tx.upcoming_dates : computeLocalDates(activeCountry, activeBtype);
     const notes = Array.isArray(tx.guidance_notes) ? tx.guidance_notes : [];
     const cur = p.currency || currencyForCountry(activeCountry);
-    const pct = Math.max(0, Math.min(100, Number(c.reserve_progress_pct || 0)));
+    const trustTax = window.OPS_TRUST?.resolveTaxProgress
+      ? window.OPS_TRUST.resolveTaxProgress(p.reserve_saved, c.estimated_tax_due, c.reserve_progress_pct)
+      : { pct: Number(c.estimated_tax_due || 0) > 0 ? (Number(p.reserve_saved || 0) <= 0 ? 0 : Math.min(100, Number(c.reserve_progress_pct || 0))) : null, badgeText: Number(c.estimated_tax_due || 0) > 0 ? `%${Math.round(Number(c.reserve_progress_pct || 0))}` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), badgeTone: Number(c.estimated_tax_due || 0) > 0 ? 'manual' : 'muted' };
+    const pct = trustTax.pct === null ? 0 : trustTax.pct;
     const ringLen = (pct / 100) * (2 * Math.PI * 36);
     const threshPct = c.exemption_limit > 0
       ? Math.min(100, Math.round((Math.max(0, c.exemption_limit - c.remaining_until_taxable) / c.exemption_limit) * 100))
@@ -1173,13 +1177,13 @@
           <div class="ops-cb-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <h3 style="margin:0">${esc(l.vaultTitle)}</h3>
-              <span class="ops-at-badge ${pct >= 99 ? 'live' : 'manual'}">%${Math.round(pct)} ${esc(tr3('Hazır', 'Funded', 'Gedeckt'))}</span>
+              <span class="ops-at-badge ${trustTax.badgeTone === 'live' ? 'live' : 'manual'}">${esc(trustTax.badgeText)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:14px 0">
               <svg viewBox="0 0 92 92" style="width:92px;height:92px;flex:0 0 92px" aria-hidden="true">
                 <circle cx="46" cy="46" r="36" fill="none" stroke="#efe9dd" stroke-width="11"/>
-                <circle cx="46" cy="46" r="36" fill="none" stroke="${pct >= 99 ? '#2f6b3e' : '#c9963a'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ringLen.toFixed(1)} ${(226.2 - ringLen).toFixed(1)}" transform="rotate(-90 46 46)"/>
-                <text x="46" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#171510">%${Math.round(pct)}</text>
+                <circle cx="46" cy="46" r="36" fill="none" stroke="${trustTax.pct !== null && pct >= 99 ? '#2f6b3e' : '#c9963a'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ringLen.toFixed(1)} ${(226.2 - ringLen).toFixed(1)}" transform="rotate(-90 46 46)"/>
+                <text x="46" y="50" text-anchor="middle" font-size="14" font-weight="800" fill="#171510">${trustTax.pct === null ? '—' : `%${Math.round(pct)}`}</text>
               </svg>
               <div style="display:grid;gap:6px;font-size:13px;flex:1;font-variant-numeric:tabular-nums">
                 <div><b>${esc(l.vaultSaved)}:</b> ${fmtNum(p.reserve_saved || 0)} ${esc(cur)}</div>

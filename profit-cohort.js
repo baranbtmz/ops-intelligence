@@ -938,10 +938,10 @@
         ` : ''}
 
         <div class="ops-at-kpis">
-          <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${fmt(pnl.net_sales || 0)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiCogsFees)}</span><strong>${fmt(cogsPlusFees)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${p.connected ? fmt(pnl.net_sales || 0) : esc(tr3('Veri Yok', 'Unavailable', 'Nicht verfügbar'))}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiCogsFees)}</span><strong>${p.connected ? fmt(cogsPlusFees) : esc(tr3('Mağaza Gerekli', 'Store Required', 'Shop nötig'))}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiAds)}</span><strong>${fmt(pnl.ad_spend || 0)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${Number(pnl.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${!p.connected ? '#6f675a' : (Number(pnl.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b')}">${p.connected ? `${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}` : esc(tr3('Bağlantı Bekleniyor', 'Awaiting Sync', 'Warte auf Sync'))}</strong></div>
         </div>
 
         <div class="ops-cb-subtabs" style="margin:4px 0 0">

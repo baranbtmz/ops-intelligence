@@ -209,8 +209,14 @@
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? (window.opsGetAdsSnapshot() || {}) : {};
     const adsSm = adsSnap.summary || {};
     const cur = (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
-    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || 0), adSpend = Number(adsSm.total_spend || 0);
-    if (live && live.connected) {
+    const adsCur = (Array.isArray(adsSnap.campaigns) && adsSnap.campaigns[0]?.currency) || 'USD';
+    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || 0);
+    let adSpend = Number(adsSm.total_spend || 0);
+    if (window.OPS_TRUST?.convertAmount && adsCur !== cur) {
+      adSpend = Number(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur) ?? adSpend);
+    }
+    const isLive = Boolean(live && live.connected);
+    if (isLive) {
       const pnl = live.pnl || {};
       rev = Number(pnl.net_sales || 0);
       exp = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
@@ -231,9 +237,16 @@
     const taxSnap = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
     const taxCalc = taxSnap.calculations || {};
     const taxProf = taxSnap.profile || {};
-    const taxSaved = Number(taxProf.reserve_saved || 0);
-    const taxDue = Number(taxCalc.estimated_tax_due || Math.round(profit * 0.2));
-    const taxPct = Number(taxCalc.reserve_progress_pct || (taxDue > 0 ? Math.min(100, Math.round((taxSaved / taxDue) * 100)) : 100));
+    const taxCur = String(taxProf.currency || cur).toUpperCase();
+    let taxSaved = Number(taxProf.reserve_saved || 0);
+    let taxDue = (taxCalc.estimated_tax_due !== undefined && taxCalc.estimated_tax_due !== null)
+      ? Number(taxCalc.estimated_tax_due)
+      : Math.round(profit * 0.2);
+    const trustTax = window.OPS_TRUST?.resolveTaxProgress
+      ? window.OPS_TRUST.resolveTaxProgress(taxSaved, taxDue, taxCalc.reserve_progress_pct)
+      : { pct: taxDue > 0 ? (taxSaved <= 0 ? 0 : Math.min(100, Math.round((taxSaved / taxDue) * 100))) : null, status: taxDue > 0 ? 'partial' : 'no_tax_due' };
+    const taxPct = trustTax.pct === null ? 0 : trustTax.pct;
+    const taxHasTarget = trustTax.pct !== null && taxDue > 0;
 
     let goalTarget = 150000;
     try {
@@ -246,16 +259,17 @@
     const goalPct = Math.max(0, Math.min(100, Math.round((profit / Math.max(1, goalTarget)) * 100)));
 
     const fmt = (n) => window.opsFx?.format ? window.opsFx.format(n, cur) : `${Math.round(n).toLocaleString()} ${cur}`;
-    return { cur, rev, exp, profit, marginPct, roas, adSpend, adsSnap, taxSaved, taxDue, taxPct, goalTarget, goalPct, fmt };
+    const fmtTax = (n) => window.opsFx?.format ? window.opsFx.format(n, taxCur) : `${Math.round(n).toLocaleString()} ${taxCur}`;
+    return { isLive, cur, rev, exp, profit, marginPct, roas, adSpend, adsSnap, taxSaved, taxDue, taxPct, taxHasTarget, taxCur, goalTarget, goalPct, fmt, fmtTax };
   }
 
   function buildNodes(d) {
     const t = words();
     return [
-      { key: 'rev', page: 'finance', title: t.f1Title, short: '1. Ciro', value: d.fmt(d.rev), desc: t.f1Sub, pct: 100, color: '#334155' },
-      { key: 'ads', page: 'ads', title: t.f2Title, short: '2. ROAS', value: `${d.roas.toFixed(2)}× · $${Math.round(d.adSpend).toLocaleString()}`, desc: t.f2Sub, pct: Math.min(100, Math.round(d.roas * 25)), color: '#2563eb' },
-      { key: 'tax', page: 'tax', title: t.f3Title, short: '3. Vergi', value: `%${Math.round(d.taxPct)} (${Math.round(d.taxSaved).toLocaleString()} / ${Math.round(d.taxDue).toLocaleString()})`, desc: t.f3Sub, pct: d.taxPct, color: '#2f6b3e' },
-      { key: 'profit', page: 'overview', title: t.f4Title, short: '4. Net Kâr', value: `${d.fmt(d.profit)} (%${d.marginPct})`, desc: t.f4Sub, pct: Math.min(100, Math.max(10, Math.round(d.marginPct * 2.5))), color: '#c9963a' },
+      { key: 'rev', page: 'finance', title: t.f1Title, short: '1. Ciro', value: d.fmt(d.rev), desc: `${t.f1Sub} (${d.isLive ? 'Canlı' : 'Örnek/Manuel'})`, pct: d.rev > 0 ? 100 : 0, color: '#334155' },
+      { key: 'ads', page: 'ads', title: t.f2Title, short: '2. ROAS', value: `${d.roas.toFixed(2)}× · ${d.fmt(d.adSpend)}`, desc: t.f2Sub, pct: Math.min(100, Math.round(d.roas * 25)), color: '#2563eb' },
+      { key: 'tax', page: 'tax', title: t.f3Title, short: '3. Vergi', value: d.taxHasTarget ? `%${Math.round(d.taxPct)} (${d.fmtTax(d.taxSaved)} / ${d.fmtTax(d.taxDue)})` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), desc: t.f3Sub, pct: d.taxPct, color: '#2f6b3e' },
+      { key: 'profit', page: 'overview', title: t.f4Title, short: '4. Net Kâr', value: `${d.fmt(d.profit)} (%${d.marginPct})`, desc: `${t.f4Sub} (${d.isLive ? 'Canlı' : 'Örnek/Manuel'})`, pct: Math.min(100, Math.max(0, Math.round(d.marginPct * 2.5))), color: '#c9963a' },
       { key: 'goal', page: 'personalize', title: t.f5Title, short: '5. Hedef', value: `%${d.goalPct} (${d.fmt(d.goalTarget)})`, desc: t.f5Sub, pct: d.goalPct, color: '#e8b84b' },
     ];
   }
@@ -311,8 +325,8 @@
         </div>
       `;
     } else if (st.mode === 'vault') {
-      const liqH = Math.max(12, Math.min(96, Math.round((d.taxPct + d.goalPct) / 2)));
-      const taxH = Math.max(14, Math.min(96, Math.round(d.taxPct)));
+      const liqH = d.taxHasTarget ? Math.max(8, Math.min(96, Math.round((d.taxPct + d.goalPct) / 2))) : Math.max(8, Math.min(96, Math.round(d.goalPct)));
+      const taxH = d.taxHasTarget ? Math.max(d.taxSaved > 0 ? 14 : 4, Math.min(96, Math.round(d.taxPct))) : 0;
       stageHtml = `
         <div class="ops-vault3d-wrap">
           <div class="ops-vault-cube" data-3d-pick="3" style="cursor:pointer">
@@ -325,8 +339,8 @@
           <div class="ops-vault-cube" data-3d-pick="2" style="width:124px;height:146px;cursor:pointer;border-color:rgba(74,222,128,.45)">
             <div class="ops-vault-liquid" style="height:${taxH}%;background:linear-gradient(180deg,#4ade80 0%,#1f6a3b 100%)"></div>
             <div class="ops-vault-center">
-              <strong>%${Math.round(d.taxPct)}</strong>
-              <span>${esc(t.savedWord)}</span>
+              <strong>${d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—'}</strong>
+              <span>${esc(d.taxHasTarget ? t.savedWord : tr3('Muaf', 'No Tax', 'Steuerfrei'))}</span>
             </div>
           </div>
         </div>
@@ -437,17 +451,17 @@
         const hero = taxWrap.querySelector('.ops-cb-hero');
         if (hero) hero.after(taxMini);
       }
-      const fillH = Math.max(12, Math.min(96, Math.round(d.taxPct)));
+      const fillH = d.taxHasTarget ? Math.max(d.taxSaved > 0 ? 12 : 4, Math.min(96, Math.round(d.taxPct))) : 0;
       taxMini.innerHTML = `
         <div class="ops-3d-mini">
           <div>
             <div class="ops-3d-eyebrow">✦ ${esc(t.taxMiniTitle)}</div>
-            <h3>${esc(t.savedWord)}: %${Math.round(d.taxPct)} (${esc(Math.round(d.taxSaved).toLocaleString())} / ${esc(Math.round(d.taxDue).toLocaleString())})</h3>
+            <h3>${d.taxHasTarget ? `${esc(t.savedWord)}: %${Math.round(d.taxPct)} (${esc(d.fmtTax(d.taxSaved))} / ${esc(d.fmtTax(d.taxDue))})` : esc(tr3('Vergi Hedefi Yok (Muafiyet Altında / ₺0 Borç)', 'No Tax Reserve Target Due', 'Keine Steuerschuld fällig'))}</h3>
             <p>${esc(t.taxMiniSub)}</p>
           </div>
           <div class="ops-vault-cube" style="width:94px;height:106px">
             <div class="ops-vault-liquid" style="height:${fillH}%;background:linear-gradient(180deg,${fillH >= 99 ? '#4ade80,#1f6a3b' : '#f3cb6c,#b88121'})"></div>
-            <div class="ops-vault-center"><strong style="font-size:20px">%${Math.round(d.taxPct)}</strong><span>${esc(t.savedWord)}</span></div>
+            <div class="ops-vault-center"><strong style="font-size:20px">${d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—'}</strong><span>${esc(d.taxHasTarget ? t.savedWord : tr3('Muaf', 'N/A', 'Frei'))}</span></div>
           </div>
         </div>
       `;
@@ -463,29 +477,23 @@
         const hero = adsWrap.querySelector('.ops-cb-hero');
         if (hero) hero.after(adsMini);
       }
-      const chList = Array.isArray(d.adsSnap.channels) && d.adsSnap.channels.length
-        ? d.adsSnap.channels.slice(0, 4)
-        : [
-            { channel: 'meta', roas: d.roas || 2.8, spend: 400 },
-            { channel: 'google', roas: 3.1, spend: 250 },
-            { channel: 'tiktok', roas: 2.2, spend: 180 },
-            { channel: 'organic', roas: 5.0, spend: 80 },
-          ];
+      const chList = Array.isArray(d.adsSnap.channels) ? d.adsSnap.channels.filter((c) => Number(c.spend || 0) > 0 || Number(c.revenue || 0) > 0).slice(0, 4) : [];
       const palette = { meta: 'linear-gradient(180deg,#60a5fa,#1d4ed8)', google: 'linear-gradient(180deg,#f3cb6c,#b88121)', tiktok: 'linear-gradient(180deg,#c084fc,#6d28d9)', organic: 'linear-gradient(180deg,#4ade80,#1f6a3b)', influencer: 'linear-gradient(180deg,#f472b6,#be185d)', other: 'linear-gradient(180deg,#94a3b8,#475569)' };
       const maxR = Math.max(1, ...chList.map((c) => Number(c.roas || 0)));
       adsMini.innerHTML = `
         <div class="ops-3d-mini">
           <div>
             <div class="ops-3d-eyebrow">✦ ${esc(t.adsMiniTitle)}</div>
-            <h3>Blended ROAS: ${d.roas.toFixed(2)}×</h3>
+            <h3>${chList.length ? `Blended ROAS: ${d.roas.toFixed(2)}×` : esc(tr3('Reklam Verisi Yok (Henüz Bağlanmadı)', 'No Ad Spend Recorded Yet', 'Noch keine Werbedaten'))}</h3>
             <p>${esc(t.adsMiniSub)}</p>
           </div>
+          ${chList.length ? `
           <div style="display:flex;align-items:flex-end;gap:10px;height:105px;transform:perspective(500px) rotateX(10deg)">
             ${chList.map((c) => {
-              const h = Math.max(36, Math.min(98, Math.round((Number(c.roas || 1) / maxR) * 98)));
+              const h = Math.max(24, Math.min(98, Math.round((Number(c.roas || 0) / maxR) * 98)));
               return `<div class="ops-twr" style="width:48px;height:${h}px;background:${palette[c.channel] || palette.other}"><b>${Number(c.roas || 0).toFixed(1)}×</b><span>${esc(c.channel)}</span></div>`;
             }).join('')}
-          </div>
+          </div>` : `<div style="font-size:12px;color:#b8aa8f;padding:12px;border:1px dashed rgba(255,255,255,.18);border-radius:10px">${esc(tr3('Kampanya ekleyince 3D kuleler gerçek veriden çizilir.', 'Add a campaign or connect an ad account to render real 3D towers.', 'Kampagne hinzufügen für echte 3D-Türme.'))}</div>`}
         </div>
       `;
     }

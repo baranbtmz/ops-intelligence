@@ -51,6 +51,7 @@ from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
+import ops_hq_v2
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -1639,13 +1640,33 @@ def set_user_plan(email: str, plan: str) -> None:
 
 
 def public_store(store: dict) -> dict:
+    scope_str = str(store.get("scope") or "")
+    scopes = {s.strip() for s in scope_str.split(",") if s.strip()}
+    status = str(store.get("status") or "connected")
+    has_cust_scope = "read_customers" in scopes
+    has_ord_scope = "read_orders" in scopes
+    has_prod_scope = "read_products" in scopes
+    cust_auth_ok = bool(store.get("customers_auth_ok", has_cust_scope))
+    needs_reauth = (status != "connected") or (not has_cust_scope) or (not cust_auth_ok)
+    if status != "connected":
+        health_pct = 0
+    else:
+        checks = [has_ord_scope, has_prod_scope, has_cust_scope and cust_auth_ok]
+        health_pct = int(round((sum(1 for x in checks if x) / len(checks)) * 100))
     return {
         "platform": store.get("platform", "shopify"),
         "domain": store.get("domain", ""),
-        "scope": store.get("scope", ""),
+        "scope": scope_str,
         "connected_at": store.get("connected_at", ""),
         "updated_at": store.get("updated_at", ""),
-        "status": store.get("status", "connected"),
+        "last_synced_at": store.get("last_synced_at") or store.get("updated_at") or "",
+        "status": status,
+        "needs_reauth": needs_reauth,
+        "has_customer_scope": has_cust_scope,
+        "has_orders_scope": has_ord_scope,
+        "has_products_scope": has_prod_scope,
+        "customers_auth_ok": cust_auth_ok,
+        "connection_health_pct": health_pct,
         "billing_provider": store.get("billing_provider", ""),
         "billing_plan": store.get("billing_plan", ""),
         "billing_status": store.get("billing_status", ""),
@@ -4943,6 +4964,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": (connected[0].get("api_version") if connected else ""),
             "stores": safe_stores,
             "marketplaces": user_mps,
+            "account_segment": ops_hq_v2.classify_account_segment(row),
         })
 
     customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
@@ -7015,9 +7037,9 @@ def _upcoming_tax_dates(country: str, business_type: str = "sole") -> List[Dict[
     if country == "US":
         if btype == "llc_single":
             return sorted([
-                _next_quarterly([(4, 15)], "IRS Form 5472 + Pro-Forma 1120 (Foreign-Owned Single-Member LLC) / Form 1040", "Yıllık (Zorunlu)"),
-                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax (Form 1040-ES)", "Çeyreklik"),
+                _next_quarterly([(4, 15)], "IRS Form 5472 + Pro-Forma 1120 (Foreign-Owned Single-Member LLC)", "Yıllık (Yabancı Ortaklı)"),
                 _next_quarterly([(6, 1)], "State Annual Report & Registered Agent Renewal (WY / DE)", "Eyalet Yıllık"),
+                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS 1040-ES Estimated Tax (Yalnızca ABD Mukimi / ECI Varsa)", "Koşullu Çeyreklik"),
             ], key=lambda x: x["days_left"])
         if btype in ("llc_multi", "s_corp"):
             return sorted([
@@ -7158,7 +7180,12 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
     est_tax = round(taxable_profit * effective_rate, 2)
     remaining_exemption = round(max(0.0, exemption_limit - (rev if (country == "DE" and btype == "ecommerce_micro") else net_profit)), 2)
     reserve_gap = round(max(0.0, est_tax - saved), 2)
-    reserve_pct = round(min(100.0, (saved / est_tax) * 100.0), 1) if est_tax > 0 else 100.0
+    if est_tax > 0:
+        reserve_pct = round(min(100.0, (saved / est_tax) * 100.0), 1)
+        reserve_progress_status = "funded" if saved >= est_tax else ("partial" if saved > 0 else "empty")
+    else:
+        reserve_pct = None
+        reserve_progress_status = "no_tax_due"
 
     return {
         "profile": {
@@ -7178,6 +7205,7 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
             "estimated_tax_due": est_tax,
             "reserve_gap": reserve_gap,
             "reserve_progress_pct": reserve_pct,
+            "reserve_progress_status": reserve_progress_status,
         },
         "upcoming_dates": _upcoming_tax_dates(country, btype),
         "guidance_notes": guidance,
@@ -7391,6 +7419,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     orders_frames: List[pd.DataFrame] = []
     products_frames: List[pd.DataFrame] = []
     shopify_raw_customers: List[Dict[str, Any]] = []
+    shopify_cust_auth_ok = True
+    shopify_cust_auth_error = ""
     source_labels: List[str] = []
     sync_errors: List[str] = []
     active_shop_dom = ""
@@ -7410,6 +7440,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
             cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
             if cached_entry and isinstance(cached_entry[1], dict):
                 shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
+                shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
+                shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
 
     target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
     for mr in target_mps:
@@ -7427,9 +7459,14 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
             if m_prod is not None and not m_prod.empty:
                 products_frames.append(m_prod)
 
+    now_iso = datetime.utcnow().isoformat() + "Z"
     if not store and not target_mps:
-        payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="")
+        payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="", customers_auth_ok=False)
         payload["connected"] = False
+        payload["data_source"] = "unavailable"
+        payload["freshness_at"] = now_iso
+        payload["customers_auth_ok"] = False
+        payload["customers_auth_error"] = ""
         payload["connected_channels"] = connected_channels
         payload["sync_error"] = ""
         return payload
@@ -7445,10 +7482,15 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         ad_rows,
         shop_domain=display_dom,
         raw_customers=shopify_raw_customers or None,
+        customers_auth_ok=shopify_cust_auth_ok,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
     payload["connected"] = len(source_labels) > 0
+    payload["data_source"] = "live_sync" if payload["connected"] else "unavailable"
+    payload["freshness_at"] = now_iso
+    payload["customers_auth_ok"] = bool(shopify_cust_auth_ok)
+    payload["customers_auth_error"] = shopify_cust_auth_error
     payload["connected_channels"] = connected_channels
     payload["sync_error"] = " · ".join(sync_errors)
     return payload
@@ -8725,6 +8767,259 @@ async def scan_finance_invoice(
         openai_key,
     )
     return {"success": True, "invoice": extracted}
+
+
+# ─────────────────────────────────────────────
+# DURABLE LEDGER PERSISTENCE (P0 TRUST LAYER)
+# ─────────────────────────────────────────────
+
+_MEM_LEDGER_STORE: Dict[str, List[Dict[str, Any]]] = {}
+
+
+class LedgerEntryRequest(BaseModel):
+    description: str
+    type: str
+    amount: float
+    currency: str = "TRY"
+    date: Optional[str] = ""
+
+
+@app.get("/ledger/items")
+def get_ledger_items(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+        rows = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(250).execute().data or []
+        items = [
+            {
+                "id": str(r.get("id")),
+                "description": str(r.get("description") or ""),
+                "type": str(r.get("entry_type") or "income"),
+                "amount": float(r.get("amount") or 0),
+                "currency": str(r.get("currency") or "TRY"),
+                "date": str(r.get("entry_date") or ""),
+                "source": str(r.get("source") or "manual"),
+                "updated_at": str(r.get("updated_at") or r.get("created_at") or ""),
+            }
+            for r in rows
+        ]
+        return {"success": True, "items": items, "persistence": "supabase", "data_source": "manual"}
+    except Exception:
+        items = list(_MEM_LEDGER_STORE.get(email, []))
+        return {"success": True, "items": items, "persistence": "memory_fallback", "data_source": "manual"}
+
+
+@app.post("/ledger/items")
+def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    desc = str(req.description or "").strip()[:120]
+    etype = str(req.type or "income").strip().lower()
+    if etype not in ("income", "expense"):
+        raise HTTPException(status_code=400, detail="type must be income or expense")
+    amt = float(req.amount or 0)
+    if amt <= 0:
+        raise HTTPException(status_code=400, detail="amount must be positive")
+    cur = str(req.currency or "TRY").upper()[:6]
+    entry_date = str(req.date or "").strip()[:24] or datetime.utcnow().strftime("%d.%m.%Y")
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    item_id = f"ldg_{secrets.token_hex(8)}"
+    item = {
+        "id": item_id,
+        "description": desc or ("Gelir" if etype == "income" else "Gider"),
+        "type": etype,
+        "amount": round(amt, 2),
+        "currency": cur,
+        "date": entry_date,
+        "source": "manual",
+        "updated_at": now_iso,
+    }
+    try:
+        db = get_supabase()
+        db.table("ledger_entries").insert({
+            "id": item_id,
+            "user_email": email,
+            "description": item["description"],
+            "entry_type": etype,
+            "amount": item["amount"],
+            "currency": cur,
+            "entry_date": entry_date,
+            "source": "manual",
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }).execute()
+        return {"success": True, "item": item, "persistence": "supabase"}
+    except Exception:
+        bucket = _MEM_LEDGER_STORE.setdefault(email, [])
+        bucket.insert(0, item)
+        return {"success": True, "item": item, "persistence": "memory_fallback"}
+
+
+@app.delete("/ledger/items/{item_id}")
+def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+        db.table("ledger_entries").delete().eq("id", item_id).eq("user_email", email).execute()
+    except Exception:
+        pass
+    if email in _MEM_LEDGER_STORE:
+        _MEM_LEDGER_STORE[email] = [x for x in _MEM_LEDGER_STORE[email] if x.get("id") != item_id]
+    return {"success": True, "deleted": item_id}
+
+
+# ─────────────────────────────────────────────
+# V2.0 COO INTEGRATION & FOUNDER OPS HQ
+# ─────────────────────────────────────────────
+
+class V2ActionUpdateRequest(BaseModel):
+    status: str
+    actual_outcome: Optional[str] = ""
+
+
+class V2MemoryRequest(BaseModel):
+    category: str = "business_profile"
+    title: str
+    value_text: str
+    provenance: str = "merchant_provided"
+
+
+class V2MomentumRequest(BaseModel):
+    goal_id: Optional[str] = None
+    title: Optional[str] = ""
+    status: str = "active"
+    evidence_type: str = "self_reported"
+
+
+class V2HQTaskRequest(BaseModel):
+    status: Optional[str] = None
+    actor_role: str = "agent"
+    feedback: Optional[str] = ""
+
+
+@app.get("/v2/coo/state")
+async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    live_profit: Dict[str, Any] = {}
+    shopify_stores: List[Dict[str, Any]] = []
+    tax_summary: Dict[str, Any] = {}
+    db = None
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    if db is not None:
+        try:
+            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+        except Exception:
+            live_profit = {"connected": False}
+        try:
+            res = db.table("users").select("stores").eq("email", email).limit(1).execute()
+            stores = ((res.data or [{}])[0].get("stores")) or []
+            shopify_stores = [public_store(s) for s in stores if isinstance(s, dict) and s.get("platform") == "shopify"]
+        except Exception:
+            shopify_stores = []
+        try:
+            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
+            if tres.data:
+                tax_summary = _compute_tax_summary(tres.data[0])
+        except Exception:
+            tax_summary = {}
+    state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    return make_json_safe({"success": True, **state})
+
+
+@app.post("/v2/coo/actions/{action_id}")
+def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        act = ops_hq_v2.update_coo_action(email, action_id, req.status, req.actual_outcome or "")
+        return {"success": True, "action": act}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Action not found")
+
+
+@app.post("/v2/coo/memory")
+def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    item = ops_hq_v2.upsert_coo_memory(email, req.category, req.title, req.value_text, req.provenance)
+    return {"success": True, "item": item}
+
+
+@app.delete("/v2/coo/memory/{memory_id}")
+def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ops_hq_v2.delete_coo_memory(email, memory_id)
+    return {"success": True, "deleted": memory_id}
+
+
+@app.post("/v2/coo/momentum")
+def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    goal = ops_hq_v2.update_momentum_goal(email, req.goal_id, req.title or "", req.status, req.evidence_type)
+    return {"success": True, "goal": goal}
+
+
+def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
+    real_accounts = 0
+    test_accounts = 0
+    demo_accounts = 0
+    connected_stores = 0
+    paid_accounts = 0
+    try:
+        rows = db.table("users").select("email,name,plan,stores").execute().data or []
+        for r in rows:
+            seg = ops_hq_v2.classify_account_segment(r)
+            if seg == "test":
+                test_accounts += 1
+            elif seg == "demo":
+                demo_accounts += 1
+            else:
+                real_accounts += 1
+            if str(r.get("plan") or "free").lower() in PAID_PLANS and seg == "real":
+                paid_accounts += 1
+            stores = r.get("stores") if isinstance(r.get("stores"), list) else []
+            if any(isinstance(s, dict) and s.get("status") == "connected" for s in stores) and seg == "real":
+                connected_stores += 1
+    except Exception:
+        return {"real_accounts": None, "test_accounts": None, "demo_accounts": None, "paid_accounts": None, "connected_shopify_stores": None}
+    return {
+        "real_accounts": real_accounts,
+        "test_accounts": test_accounts,
+        "demo_accounts": demo_accounts,
+        "paid_accounts": paid_accounts,
+        "connected_shopify_stores": connected_stores,
+    }
+
+
+@app.get("/ops-hq/overview")
+def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    rm = _collect_hq_real_metrics(db)
+    return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm)})
+
+
+@app.post("/ops-hq/tasks/{task_id}")
+def update_ops_hq_task(task_id: str, req: V2HQTaskRequest, admin_payload: dict = Depends(require_admin)):
+    try:
+        res = ops_hq_v2.approve_hq_task(task_id, req.actor_role, req.status or "", req.feedback or "")
+        return {"success": True, "task": res}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
+
+@app.get("/ops-hq/export/review-package")
+def export_ops_hq_review(admin_payload: dict = Depends(require_admin)):
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db))
+    return {"success": True, "markdown": ops_hq_v2.export_hq_review_markdown(snap), "snapshot": snap}
 
 
 # ─────────────────────────────────────────────

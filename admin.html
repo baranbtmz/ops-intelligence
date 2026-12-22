@@ -427,6 +427,9 @@
         <button type="button" class="sb-item" data-tab="system">
           <span class="sb-item-left">⚙️ Sistem &amp; Otomasyon</span>
         </button>
+        <button type="button" class="sb-item" data-tab="opshq">
+          <span class="sb-item-left">🏛️ OPS HQ</span>
+        </button>
       </nav>
 
       <div class="sb-footer">
@@ -602,6 +605,12 @@
                 <option value="all">Tüm Durumlar</option>
                 <option value="active">Aktif</option>
                 <option value="inactive">Askıda</option>
+              </select>
+              <select id="segmentFilter" class="select" style="width:165px;">
+                <option value="all">Tüm Hesaplar</option>
+                <option value="real">Gerçek Müşteriler</option>
+                <option value="test">Test Hesapları</option>
+                <option value="demo">Demo</option>
               </select>
             </div>
             <div class="table-wrap">
@@ -823,6 +832,47 @@
             <div id="releaseNotesBox" class="muted-sm" style="line-height:1.7;"></div>
           </div>
         </section>
+
+        <!-- TAB 8: FOUNDER OPS HQ V2 -->
+        <section id="tab-opshq" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>🏛️ OPS HQ — Kurucu Operasyon Merkezi</h3>
+                <p>Gerçek müşteri vs Test/Demo ayrımı, görev kaydı, riskler, rakip araştırması ve ChatGPT inceleme paketi</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="hqRefreshBtn" class="btn btn-sm" type="button">↻ Yenile</button>
+                <button id="hqExportChatGPTBtn" class="btn btn-sm btn-gold" type="button">📦 ChatGPT Paketi İndir</button>
+              </div>
+            </div>
+            <div id="hqNotice" class="notice hidden"></div>
+            <div id="hqExecutiveBox" class="muted-sm" style="line-height:1.7;">Yükleniyor…</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div><h3>Görev Kaydı &amp; Bağımsız İnceleme</h3><p>Implementation agent kendi işine final onayı veremez; final onay Kurucu yetkisindedir.</p></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Öncelik</th><th>Gereksinim</th><th>Durum</th><th>İnceleme</th><th>Kurucu Onayı</th><th>İşlem</th></tr></thead>
+                <tbody id="hqTasksBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-head"><div><h3>⚠️ Risk Kaydı</h3><p>Olasılık × Etki (1–5)</p></div></div>
+              <div class="table-wrap"><table><thead><tr><th>ID</th><th>Skor</th><th>Açıklama</th></tr></thead><tbody id="hqRisksBody"></tbody></table></div>
+            </div>
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-head"><div><h3>🏆 Rakipler, Kampanyalar &amp; Senaryolar</h3><p>Doğrulanmamış rakip verisi unavailable kalır</p></div></div>
+              <div id="hqIntelBox" class="muted-sm" style="line-height:1.7;"></div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -912,7 +962,8 @@
       revenue: ['Gelir & İade Onayları', 'MRR dağılımı, iptal riskleri ve kurucu onaylı Stripe iade kuyruğu'],
       notify: ['Duyuru & Doğrudan Mail', 'Segment bazlı veya tekil müşterilere anında kurumsal e-posta gönderimi'],
       feedback: ['Katkı & Geri Bildirim', 'Kullanıcı katkıları, mikro görevler ve tek tıkla bonus analiz ödüllendirme'],
-      system: ['Sistem & Otomasyon Sağlığı', 'Entegrasyon anahtar durumları, sürüm bilgisi ve sabah özeti tetikleyici']
+      system: ['Sistem & Otomasyon Sağlığı', 'Entegrasyon anahtar durumları, sürüm bilgisi ve sabah özeti tetikleyici'],
+      opshq: ['OPS HQ (Kurucu)', 'Gerçek/Test/Demo hesap ayrımı, V2 görev kaydı, riskler, senaryolar ve bağımsız inceleme dışa aktarımı']
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1195,12 +1246,14 @@
       const pf = $('planFilter').value;
       const cf = $('channelFilter').value;
       const sf = $('statusFilter').value;
+      const segf = ($('segmentFilter')?.value || 'all');
 
       const list = (state.customers || []).filter((c) => {
         if (pf !== 'all' && (c.plan || 'free') !== pf) return false;
         if (cf !== 'all' && (c.billing_channel || 'manual') !== cf) return false;
         if (sf === 'active' && !c.is_active) return false;
         if (sf === 'inactive' && c.is_active) return false;
+        if (segf !== 'all' && (c.account_segment || 'real') !== segf) return false;
         if (q) {
           const shopStr = (c.stores || []).map((st) => st.shop_domain).join(' ');
           const mpStr = (c.marketplaces || []).map((m) => `${m.channel} ${m.store_label} ${m.store_identifier}`).join(' ');
@@ -1230,7 +1283,7 @@
         return `
           <tr>
             <td class="user-cell">
-              <strong>${esc(c.name || 'İsimsiz Müşteri')}</strong>
+              <strong>${esc(c.name || 'İsimsiz Müşteri')} <span class="badge ${c.account_segment === 'test' ? 'b-amber' : (c.account_segment === 'demo' ? 'b-free' : 'b-green')}" style="margin-left:4px;">${esc((c.account_segment || 'real').toUpperCase())}</span></strong>
               <span>${esc(c.email)}</span>
             </td>
             <td>
@@ -1735,6 +1788,66 @@
 
     $('quickDigestBtn').addEventListener('click', () => triggerDigests('globalNotice', $('quickDigestBtn')));
     $('sysTriggerDigestBtn').addEventListener('click', () => triggerDigests('sysDigestNotice', $('sysTriggerDigestBtn')));
+
+    $('segmentFilter')?.addEventListener('change', renderCustomers);
+
+    let opsHqState = null;
+    async function loadOpsHQ() {
+      try {
+        const res = await apiFetch('/ops-hq/overview');
+        opsHqState = res.ops_hq;
+        const rm = opsHqState.real_metrics || {};
+        $('hqExecutiveBox').innerHTML = `
+          <div><strong>Gerçek Müşteri:</strong> ${esc(rm.real_accounts ?? 'unavailable')} · <strong>Test Hesabı:</strong> ${esc(rm.test_accounts ?? 'unavailable')} · <strong>Demo:</strong> ${esc(rm.demo_accounts ?? 'unavailable')} · <strong>Gerçek Ücretli:</strong> ${esc(rm.paid_accounts ?? 'unavailable')} · <strong>Bağlı Shopify Mağaza:</strong> ${esc(rm.connected_shopify_stores ?? 'unavailable')}</div>
+        `;
+        $('hqTasksBody').innerHTML = (opsHqState.tasks || []).map((t) => `
+          <tr>
+            <td><strong>${esc(t.task_id)}</strong></td>
+            <td>${esc(t.priority)}</td>
+            <td>${esc(t.requirement)}</td>
+            <td><span class="badge b-starter">${esc(t.implementation_status)}</span></td>
+            <td>${esc(t.review_status)}</td>
+            <td>${esc(t.founder_approval_status)}</td>
+            <td><button type="button" class="btn btn-sm hq-app-btn" data-tid="${esc(t.task_id)}">Onayla (Kurucu)</button></td>
+          </tr>
+        `).join('');
+        document.querySelectorAll('.hq-app-btn').forEach((b) => {
+          b.onclick = async () => {
+            try {
+              await apiFetch('/ops-hq/tasks/' + encodeURIComponent(b.dataset.tid), {
+                method: 'POST',
+                body: JSON.stringify({ status: 'Approved', actor_role: 'founder' }),
+              });
+              showNotice('hqNotice', b.dataset.tid + ' onaylandı.', 'ok');
+              loadOpsHQ();
+            } catch (err) { showNotice('hqNotice', err.message, 'error'); }
+          };
+        });
+        $('hqRisksBody').innerHTML = (opsHqState.risks || []).map((r) => `<tr><td><strong>${esc(r.id)}</strong></td><td>${esc(r.risk_score)}</td><td>${esc(r.description)}</td></tr>`).join('');
+        $('hqIntelBox').innerHTML = `
+          <div><strong>Rakipler (${(opsHqState.competitors || []).length}):</strong> ${(opsHqState.competitors || []).map((c) => `${esc(c.name)} (${c.weighted_score ?? 'unavailable'})`).join(' · ')}</div>
+          <div style="margin-top:8px;"><strong>Kampanyalar:</strong> ${(opsHqState.campaigns || []).map((c) => `${esc(c.id)}: ${esc(c.name)}`).join(' · ')}</div>
+          <div style="margin-top:8px;"><strong>Senaryo Notu:</strong> ${esc(opsHqState.financial_scenarios?.note || '')}</div>
+        `;
+      } catch (err) {
+        showNotice('hqNotice', 'OPS HQ yüklenemedi: ' + err.message, 'error');
+      }
+    }
+    $('hqRefreshBtn')?.addEventListener('click', loadOpsHQ);
+    $('hqExportChatGPTBtn')?.addEventListener('click', async () => {
+      try {
+        const pkg = await apiFetch('/ops-hq/export/review-package');
+        const blob = new Blob([pkg.markdown + '\n\n---\n\n' + JSON.stringify(pkg.snapshot, null, 2)], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `ops-v2-review-package-${new Date().toISOString().slice(0, 10)}.md`;
+        a.click();
+        showNotice('hqNotice', 'ChatGPT inceleme paketi indirildi.', 'ok');
+      } catch (err) { showNotice('hqNotice', err.message, 'error'); }
+    });
+    document.querySelectorAll('#sbNav .sb-item[data-tab="opshq"]').forEach((b) => {
+      b.addEventListener('click', loadOpsHQ);
+    });
 
     loadDashboard();
   </script>

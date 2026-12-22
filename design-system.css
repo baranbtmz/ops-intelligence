@@ -1,0 +1,107 @@
+/* OPS Intelligence — V2.0 Centralized Design System
+ * Visual Identity Preserved: Obsidian Black (#171611), Warm Cream (#f7f6f3), Editorial Gold (#e8b84b / #c9963a)
+ * Philosophy: Understand. Act. Grow. — Enhance, do not replace.
+ */
+:root {
+  --ops-bg: #f7f6f3;
+  --ops-bg-subtle: #f4f1eb;
+  --ops-surface: #ffffff;
+  --ops-surface-muted: #fbfaf7;
+  --ops-surface-ink: #171611;
+  --ops-ink-text: #f5f1e8;
+  --ops-text: #292720;
+  --ops-text-strong: #171510;
+  --ops-text-muted: #6f685d;
+  --ops-border: #e6dfd2;
+  --ops-border-strong: #dcd3c4;
+  --ops-gold: #e8b84b;
+  --ops-gold-deep: #c9963a;
+  --ops-gold-ink: #7d5312;
+  --ops-gold-soft: #fbf6e9;
+  --ops-success-bg: #e8f5eb;
+  --ops-success-text: #1b5e20;
+  --ops-warn-bg: #fff8e6;
+  --ops-warn-text: #8c5f17;
+  --ops-danger-bg: #fef2f2;
+  --ops-danger-text: #991b1b;
+  --ops-radius-sm: 8px;
+  --ops-radius-md: 14px;
+  --ops-radius-lg: 20px;
+  --ops-shadow: 0 8px 26px rgba(23, 21, 16, 0.05);
+  --ops-font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ops-font-display: 'Instrument Serif', Georgia, serif;
+}
+
+.ops-tabular { font-variant-numeric: tabular-nums; }
+
+/* Semantic Trust Provenance Pills */
+.ops-src-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 700; padding: 3px 9px;
+  border-radius: 999px; letter-spacing: .02em;
+}
+.ops-src-pill.live_sync { background: var(--ops-success-bg); color: var(--ops-success-text); }
+.ops-src-pill.manual { background: var(--ops-gold-soft); color: var(--ops-gold-ink); }
+.ops-src-pill.demo_sample { background: #f1ede4; color: #645d52; }
+.ops-src-pill.needs_reauth,
+.ops-src-pill.unavailable { background: var(--ops-danger-bg); color: var(--ops-danger-text); }
+
+/* Collapsible Grouped Sidebar Navigation (Section 4) */
+.ops-nav-group { margin-bottom: 4px; }
+.ops-nav-group-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  background: transparent; border: 0; color: #a69a85;
+  padding: 9px 12px 6px; font-size: 11px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
+  border-top: 1px solid rgba(255,255,255,.07);
+  margin-top: 4px;
+}
+.ops-nav-group:first-child .ops-nav-group-btn { border-top: 0; margin-top: 0; }
+.ops-nav-group-btn:hover { color: #e6c27a; }
+.ops-nav-group-btn:focus-visible { outline: 2px solid var(--ops-gold); outline-offset: 1px; border-radius: 6px; }
+.ops-nav-chevron { transition: transform .2s ease; font-size: 11px; opacity: .85; }
+.ops-nav-group.is-collapsed .ops-nav-chevron { transform: rotate(-90deg); }
+.ops-nav-group-items { display: grid; gap: 2px; padding-left: 2px; }
+.ops-nav-group.is-collapsed .ops-nav-group-items { display: none; }
+
+@media (max-width: 700px) {
+  .ops-nav-group { display: inline-flex; align-items: center; margin: 0 4px 0 0; }
+  .ops-nav-group-btn { display: none; }
+  .ops-nav-group.is-collapsed .ops-nav-group-items { display: flex; }
+}
+
+/* V2 Signature Cards: Daily Brief, Action Center, OPS Momentum, Pricing Simulator, Customer Network */
+.ops-v2-card {
+  background: var(--ops-surface); border: 1px solid var(--ops-border);
+  border-radius: var(--ops-radius-md); padding: 20px; box-shadow: var(--ops-shadow);
+  margin-top: 16px; color: var(--ops-text);
+}
+.ops-v2-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.ops-v2-head h3 { margin: 0; font-size: 17px; color: var(--ops-text-strong); }
+.ops-v2-grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 960px) { .ops-v2-grid2 { grid-template-columns: 1fr; } }
+
+.ops-v2-list { display: grid; gap: 9px; }
+.ops-v2-row {
+  border: 1px solid var(--ops-border); border-radius: 11px;
+  padding: 12px 14px; background: var(--ops-surface-muted);
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+}
+.ops-v2-btn {
+  border: 0; border-radius: var(--ops-radius-sm); padding: 8px 13px;
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+  background: var(--ops-surface-ink); color: var(--ops-ink-text);
+}
+.ops-v2-btn.gold { background: var(--ops-gold); color: var(--ops-text-strong); }
+.ops-v2-btn.ghost {
+  background: var(--ops-surface); color: var(--ops-text);
+  border: 1px solid var(--ops-border-strong);
+}
+.ops-v2-btn:focus-visible { outline: 2px solid var(--ops-gold-deep); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

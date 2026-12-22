@@ -240,15 +240,19 @@
     const f = getFinancialSummary();
     const recent = f.items.slice(0, 6).reverse();
     const maxBar = Math.max(1, ...recent.map((x) => x.convertedVal));
-    const hasStore = f.live || !!document.querySelector('.ops-store-card');
-    const healthScore = (f.live && f.inc === 0 && f.exp === 0) ? 0 : Math.max(20, Math.min(98, Math.round(45 + f.marginPct * 0.8 + (hasStore ? 12 : 0))));
-    const loyalRingPct = f.live
-      ? Math.round(Number((f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.repeat_rate_pct) || 0))
-      : 64;
+    const connSnap = typeof window.opsGetConnectionSnapshot === 'function' ? window.opsGetConnectionSnapshot() : { stores: [], marketplaces: [] };
+    const connHealth = window.OPS_TRUST?.computeConnectionHealth
+      ? window.OPS_TRUST.computeConnectionHealth({ ...connSnap, liveSnap: f.liveSnap })
+      : { connected: f.live, overallPct: f.live ? 100 : 0, needsReauth: false };
+    const hasStore = connHealth.connected;
+    const healthScore = (f.live && f.inc === 0 && f.exp === 0) ? 0 : Math.max(0, Math.min(98, Math.round(45 + f.marginPct * 0.8 + (hasStore ? 12 : 0))));
+    const custAvail = Boolean(f.live && f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.data_available && f.liveSnap.ltv_summary.repeat_rate_pct !== null);
+    const loyalRingPct = custAvail ? Math.round(Number(f.liveSnap.ltv_summary.repeat_rate_pct)) : null;
 
+    const dispCur = (f.live && f.liveSnap?.currency) || (window.opsFx?.currency ? window.opsFx.currency() : 'TRY');
     host.innerHTML = `
       <div class="ops-ch-card">
-        <div><h3>${w.ovTitle1}</h3><p class="ops-ch-sub">${w.ovSub1}</p></div>
+        <div><h3>${f.live ? w.ovTitle1 : `${w.ovTitle1.replace(/^Canlı |^Live /, '')} (${dispCur} · Örnek)`}</h3><p class="ops-ch-sub">${w.ovSub1}</p></div>
         <div class="ops-ch-donut-wrap">
           ${svgDonut(
             [
@@ -281,18 +285,18 @@
       </div>
 
       <div class="ops-ch-card">
-        <div><h3>${w.ovTitle3}</h3><p class="ops-ch-sub">${w.ovSub3}</p></div>
+        <div><h3>${w.ovTitle3}</h3><p class="ops-ch-sub">${w.ovSub3} (${f.live ? 'Canlı' : 'Örnek'})</p></div>
         <div class="ops-ch-rings">
           <button type="button" class="ops-ch-ring-btn" data-ch-go="finance">
-            ${svgRing(healthScore, '#2f6b3e', `${healthScore}`)}
+            ${svgRing(healthScore, '#2f6b3e', f.live ? `${healthScore}` : `${healthScore}*`)}
             <small>${w.ringMargin}</small>
           </button>
           <button type="button" class="ops-ch-ring-btn" data-ch-go="customers">
-            ${svgRing(loyalRingPct, '#c9963a', `${loyalRingPct}%`)}
+            ${svgRing(loyalRingPct ?? 0, '#c9963a', loyalRingPct !== null ? `${loyalRingPct}%` : '—')}
             <small>${w.ringCust}</small>
           </button>
-          <button type="button" class="ops-ch-ring-btn" data-ch-go="benchmark">
-            ${svgRing(hasStore ? 92 : 45, '#171510', hasStore ? '✓' : '45%')}
+          <button type="button" class="ops-ch-ring-btn" data-ch-go="connections">
+            ${svgRing(connHealth.overallPct, connHealth.needsReauth ? '#b45309' : '#171510', `${connHealth.overallPct}%`)}
             <small>${w.ringBench}</small>
           </button>
         </div>
@@ -446,14 +450,19 @@
     }
     const w = cw();
     const f = getFinancialSummary();
-    const score = (f.live && f.inc === 0 && f.exp === 0) ? 0 : Math.max(25, Math.min(96, Math.round(45 + f.marginPct * 0.85)));
-    const costEff = f.inc > 0 ? Math.max(0, Math.min(95, Math.round(100 - (f.exp / f.inc) * 100))) : (f.live ? 0 : 42);
-    const retReadiness = f.live ? Math.round(Number((f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.repeat_rate_pct) || 0)) : 68;
+    const hasConnected = Boolean(f.live);
+    const score = (hasConnected && f.inc === 0 && f.exp === 0) ? 0 : Math.max(0, Math.min(96, Math.round(45 + f.marginPct * 0.85)));
+    const costEff = f.inc > 0 ? Math.max(0, Math.min(95, Math.round(100 - (f.exp / f.inc) * 100))) : null;
+    const custAvail = Boolean(hasConnected && f.liveSnap && f.liveSnap.ltv_summary && f.liveSnap.ltv_summary.data_available && f.liveSnap.ltv_summary.repeat_rate_pct !== null);
+    const retReadiness = custAvail ? Math.round(Number(f.liveSnap.ltv_summary.repeat_rate_pct)) : null;
     const dashLen = Math.round((score / 100) * 157);
+    const evidenceNote = hasConnected
+      ? `Kaynak: ${f.liveSnap?.shop_domain || 'Canlı Mağaza'} (${Number(f.liveSnap?.pnl?.orders || 0)} sipariş · Marj %${Math.round(f.marginPct)})`
+      : `Kaynak: Örnek / Manuel Defter (Doğrulama için mağaza bağlayın)`;
 
     host.innerHTML = `
       <div class="ops-ch-card">
-        <div><h3>${w.insGaugeTitle}</h3><p class="ops-ch-sub">${w.insGaugeSub}</p></div>
+        <div><h3>${w.insGaugeTitle}</h3><p class="ops-ch-sub">${evidenceNote}</p></div>
         <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
           <svg viewBox="0 0 120 70" style="width:130px;height:76px;flex:0 0 auto" aria-hidden="true">
             <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="#efe9dd" stroke-width="12" stroke-linecap="round"/>
@@ -463,7 +472,8 @@
           </svg>
           <div style="font-size:13px;color:#4a443b;line-height:1.5;flex:1">
             <b>${w.margin}:</b> %${Math.round(f.marginPct)}<br>
-            <b>${w.finNet}:</b> ${f.fmt(f.profit)}
+            <b>${w.finNet}:</b> ${f.fmt(f.profit)}<br>
+            <small style="color:#7c7365">${hasConnected ? 'Hesap: Baz 45 + (Net Marj × 0.85)' : 'Uyarı: Örnek veriler üzerinden tahmini gösterim'}</small>
           </div>
         </div>
       </div>
@@ -472,15 +482,15 @@
         <div>
           <div class="ops-ch-bar-row">
             <div class="ops-ch-bar-top"><span>${w.axMargin}</span><b>%${Math.max(0, Math.round(f.marginPct))}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.max(5, Math.min(100, Math.round(f.marginPct)))}%;background:#2f6b3e"></div></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.max(0, Math.min(100, Math.round(f.marginPct)))}%;background:#2f6b3e"></div></div>
           </div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.axCostCtrl}</span><b>${costEff}/100</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${costEff}%;background:#c9963a"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.axCostCtrl}</span><b>${costEff !== null ? `${costEff}/100` : 'Veri Yok'}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${costEff ?? 0}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin-bottom:0">
-            <div class="ops-ch-bar-top"><span>${w.axRetention}</span><b>${retReadiness}%</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${retReadiness}%;background:#171510"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.axRetention}</span><b>${retReadiness !== null ? `${retReadiness}%` : 'Veri Yok (Müşteri Yetkisi / Mağaza Gerekli)'}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${retReadiness ?? 0}%;background:#171510"></div></div>
           </div>
         </div>
       </div>
@@ -500,24 +510,27 @@
       head.after(host);
     }
     const w = cw();
-    const hasStore = !!sec.querySelector('.ops-store-card');
-    const pctOrders = hasStore ? 100 : 35;
-    const pctInv = hasStore ? 100 : 30;
+    const f = getFinancialSummary();
+    const connSnap = typeof window.opsGetConnectionSnapshot === 'function' ? window.opsGetConnectionSnapshot() : { stores: [], marketplaces: [] };
+    const h = window.OPS_TRUST?.computeConnectionHealth
+      ? window.OPS_TRUST.computeConnectionHealth({ ...connSnap, liveSnap: f.liveSnap })
+      : { connected: false, ordersPct: 0, productsPct: 0, customersPct: 0, note: 'Bağlantı verisi kontrol ediliyor.' };
+
     host.innerHTML = `
       <div class="ops-ch-card">
-        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub">${w.connSub}</p></div>
+        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub" style="color:${h.needsReauth ? '#9e2a2b' : ''}">${h.note}</p></div>
         <div class="ops-ch-grid3" style="margin-top:0">
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>%${pctOrders}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${pctOrders}%;background:#2f6b3e"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>%${h.ordersPct}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.ordersPct}%;background:${h.ordersPct === 100 ? '#2f6b3e' : '#c9963a'}"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>%${pctInv}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${pctInv}%;background:#c9963a"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>%${h.productsPct}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connAI}</span><b>%100</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:100%;background:#171510"></div></div>
+            <div class="ops-ch-bar-top"><span>Müşteri Yetkisi &amp; Senkron</span><b>%${h.customersPct}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? '#171510' : '#9e2a2b'}"></div></div>
           </div>
         </div>
       </div>

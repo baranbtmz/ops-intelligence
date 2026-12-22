@@ -634,6 +634,7 @@
   }
 
   let channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
+  window.opsGetConnectionSnapshot=()=>({stores:Array.isArray(stores)?stores.slice():[],marketplaces:Array.isArray(marketplaces)?marketplaces.slice():[],channelQuota});
   function displayStores(){
     const t=w();
     if(kpiBox){
@@ -674,8 +675,8 @@
       info.className='ops-store-info';
       const head=document.createElement('div');
       head.className='ops-store-head';
-      const statusTxt=(t.statusLabels&&t.statusLabels[store.status])||store.status;
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill">${esc(statusTxt)}</span>`;
+      const statusTxt=(store.needs_reauth)?w().expiredAuth.split('.')[0]:((t.statusLabels&&t.statusLabels[store.status])||store.status);
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon" style="${store.needs_reauth?'background:#b45309':''}"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill" style="${store.needs_reauth?'background:#fef2f2;color:#991b1b':''}">${esc(statusTxt)} · %${Number(store.connection_health_pct ?? (store.status==='connected'?100:0))}</span>`;
       info.append(head);
 
       if(store.scope){

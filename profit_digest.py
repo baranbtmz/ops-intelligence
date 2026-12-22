@@ -107,6 +107,7 @@ def compute_live_profit_and_cohorts(
     ad_rows: List[Dict[str, Any]],
     shop_domain: str = "",
     raw_customers: Optional[List[Dict[str, Any]]] = None,
+    customers_auth_ok: bool = True,
 ) -> Dict[str, Any]:
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
     channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
@@ -884,8 +885,10 @@ def compute_live_profit_and_cohorts(
         "cohorts": cohorts_list,
         "ltv_summary": {
             "total_unique_customers": len(customers_list),
-            "repeat_rate_pct": round(sum(1 for c in customers_list if c["orders"] >= 2) / max(1, len(customers_list)) * 100.0, 1) if customers_list else 0.0,
-            "avg_ltv": round(sum(c["total_spent"] for c in customers_list) / max(1, len(customers_list)), 2) if customers_list else 0.0,
+            "data_available": bool(customers_list and customers_auth_ok),
+            "customers_auth_ok": bool(customers_auth_ok),
+            "repeat_rate_pct": round(sum(1 for c in customers_list if c["orders"] >= 2) / max(1, len(customers_list)) * 100.0, 1) if (customers_list and customers_auth_ok) else None,
+            "avg_ltv": round(sum(c["total_spent"] for c in customers_list) / max(1, len(customers_list)), 2) if (customers_list and customers_auth_ok) else None,
         },
         "transactions": transactions[:40],
     }
