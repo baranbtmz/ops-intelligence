@@ -191,8 +191,8 @@ body.exp2-active .grid {
 }
 
 /* Legacy Structural Primitives Harmonized to OPS Experience 2.1 System */
-.section { display: none; }
-.section.active { display: block; }
+body.exp2-active .section { display: none; }
+body.exp2-active .section.active { display: block; }
 #exp2-legacy-slot .card,
 #exp2-legacy-slot .panel,
 #exp2-legacy-slot .stat {

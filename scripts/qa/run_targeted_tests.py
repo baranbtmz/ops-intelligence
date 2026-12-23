@@ -31,23 +31,28 @@ CRITICAL_PYTHON_SUITES = [
     "test_audit_002_durability.py",
     "test_audit_002_action_goal_evidence.py",
     "test_v2_ops_trust_and_enhancements.py",
+    "test_auth_config.py",
+    "test_payment_safety.py",
+    "test_cancellation.py",
 ]
 
 ALL_PYTHON_SUITES = CRITICAL_PYTHON_SUITES + [
-    "test_analytics_ie_engine.py",
+    "test_experience_2_0.py",
     "test_audit_002_ask_and_analytics.py",
     "test_ops_qa_integration.py",
     "test_phase_regression_restored.py",
+    "test_admin_controls.py",
+    "test_app_store_compliance.py",
 ]
 
 MODULE_TEST_MAP = {
-    "analytics_ie_engine.py": ["test_analytics_ie_engine.py", "test_audit_002_ask_and_analytics.py"],
-    "ops_hq_v2.py": ["test_audit_002_ask_and_analytics.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
-    "main.py": ["test_analytics_ie_engine.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
-    "admin.html": ["test_ops_qa_integration.py", "test_phase_regression_restored.py"],
-    "app.html": ["test_phase_regression_restored.py"],
+    "analytics_ie_engine.py": ["test_experience_2_0.py", "test_audit_002_ask_and_analytics.py"],
+    "ops_hq_v2.py": ["test_experience_2_0.py", "test_audit_002_ask_and_analytics.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
+    "main.py": ["test_experience_2_0.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py", "test_app_store_compliance.py"],
+    "admin.html": ["test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
+    "app.html": ["test_phase_regression_restored.py", "test_app_store_compliance.py"],
     "index.html": ["test_phase_regression_restored.py"],
-    "ops-exp2.js": ["test_phase_regression_restored.py"],
+    "ops-exp2.js": ["test_phase_regression_restored.py", "test_experience_2_0.py"],
     "design-system.css": ["test_phase_regression_restored.py"],
 }
 

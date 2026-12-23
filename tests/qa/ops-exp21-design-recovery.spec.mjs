@@ -71,6 +71,17 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   expect(await page.locator('.nav-more').count()).toBe(1);
   expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
 
+  // Verify Homepage sections (#ozellikler & #pricing) are NOT hidden by dashboard .section CSS and nav clicks reach them
+  for (const secId of ['ozellikler', 'pricing']) {
+    const link = page.locator(`.navlinks a[href="#${secId}"]`).first();
+    await link.click();
+    const box = await page.locator(`#${secId}`).boundingBox();
+    const disp = await page.locator(`#${secId}`).evaluate((el) => getComputedStyle(el).display);
+    expect(disp, `#${secId} must not be display:none on homepage`).not.toBe('none');
+    expect(box && box.height > 100, `#${secId} must render with non-trivial height`).toBe(true);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   for (const w of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width: w, height: 844 });
     await nextFrame(page);
