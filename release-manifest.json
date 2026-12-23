@@ -1,10 +1,10 @@
 {
   "service": "ops-intelligence",
   "release_version": "2.0.0",
-  "commit_sha": "6501a80effddcaa6075bb5fc00d438b47a2d41e8",
-  "short_sha": "6501a80",
-  "branch": "experience-2.1-design-recovery",
-  "generated_at": "2026-12-23T21:19:00.434393+00:00",
+  "commit_sha": "12ca3fda2473577deb68f1f7c2470f21ab51cd75",
+  "short_sha": "12ca3fd",
+  "branch": "main",
+  "generated_at": "2026-12-23T21:19:12.576088+00:00",
   "rollback_target": "checkpoint-v2.0-pre-experience2",
   "assets": {
     "index.html": {
