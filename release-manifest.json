@@ -1,23 +1,23 @@
 {
   "service": "ops-intelligence",
   "release_version": "2.0.0",
-  "commit_sha": "5463484c64a3d08259d948d72db061ef5de490fb",
-  "short_sha": "5463484",
+  "commit_sha": "4a88ac0436ce01f15b6f75a418dc396fd16740f1",
+  "short_sha": "4a88ac0",
   "branch": "main",
-  "generated_at": "2026-12-23T21:52:26.088055+00:00",
+  "generated_at": "2026-12-23T22:03:17.268233+00:00",
   "rollback_target": "checkpoint-v2.0-pre-experience2",
   "assets": {
     "index.html": {
-      "sha256": "b98b90295d01ba5ee150d376b68b6b971ee1f371161f5b530716678c58991cbf",
-      "bytes": 23380
+      "sha256": "42e320aef88e8ff55beab5dad5a4bc72900c20c5472970896b3ca79f3303cfdd",
+      "bytes": 23384
     },
     "app.html": {
-      "sha256": "cd93bdcc6eb26c3753c2b94c59a61496b33dc5f5d3acf0704aaff10fc15c0871",
-      "bytes": 20403
+      "sha256": "62f473e7f445f49e7a7a1187bac5073b9b5ef7eb1b3b0190b8a6e4c3c8eec22d",
+      "bytes": 20407
     },
     "admin.html": {
-      "sha256": "a1e4e73c4b3c50a4075a8b626940719d49dc51030811a648b71e7cf198de6431",
-      "bytes": 93906
+      "sha256": "4e14d7cd71f1a4d552f3846e778b0d665a8ae1a729607c5de09b450081e693f6",
+      "bytes": 96881
     },
     "design-system.css": {
       "sha256": "542d449df54899f59553b9c80245687e6cb643ca447c554ceb75f3eea2edd873",
@@ -36,12 +36,12 @@
       "bytes": 1175
     },
     "main.py": {
-      "sha256": "8877b6b2187f7d4fbee88a74ee740ee642939a36846ba450943dc2066d932c08",
-      "bytes": 447105
+      "sha256": "aa24722e952db0b45c288bfa173d87d23fb93ec053cf1e30e474c55265a637a7",
+      "bytes": 447825
     },
     "ops_hq_v2.py": {
-      "sha256": "aeefe35a01060dd21e0718e3bbaf18a249ea05736dfe1a14f530c2c2ec0e90d8",
-      "bytes": 77292
+      "sha256": "8e8224b0458995ea9a95208d4c6f1777c59757a9082a7c50a66d7693fb8f138d",
+      "bytes": 80201
     },
     "analytics_ie_engine.py": {
       "sha256": "8f5aa2a523b822ce5583830e4b5f183b147f5e10a6d5223fa6f4eaad29c4f1dd",
