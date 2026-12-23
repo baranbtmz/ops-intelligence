@@ -30,3 +30,21 @@
 
 ### Governance Rule
 No implementation agent may close a GitHub issue, declare founder approval, or claim production deployment verification while working solely on `audit-002-remediation`. Independent review by ChatGPT and explicit founder acceptance remain mandatory before production promotion.
+
+---
+
+## 3. OPS Business Mind — Independent Product Strategy & Task Registry (`STRAT-BM-001`)
+
+- **Strategic Track:** Independent from ongoing `EXP-200` / Experience 2.2 fixes; staged incrementally without interrupting production stability.
+- **Core Product Message:** *"Your business. Your decisions. Your future. All in sight."* — **Understand. Act. Grow.**
+- **Architecture Blueprint:** [OPS_BUSINESS_MIND_PLAN.md](file:///Users/baranbtmz/.gemini/antigravity/scratch/ops-intelligence/docs/OPS_BUSINESS_MIND_PLAN.md)
+
+| Task ID | Phase | Priority | Requirement | Status | Target Modules |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `BM-001` | Phase 1 | **P0** | Unified Shared Business Context & Business Memory Hub linking all modules as single personalization/assumption source | **Planned** | `commerce_model.py`, `ops_hq_v2.py`, `data_layer.py`, `main.py` |
+| `BM-002` | Phase 2 | **P1** | OPS Business Mind Map: 7-domain living mind map (`Finans`, `Ürünler`, `Müşteriler`, `Pazarlama`, `Operasyon`, `Gelecek`, `Ekonomi`) extending `visual-3d.js` stage cleanly | **Planned** | `visual-3d.js`, `ops-exp2.js`, `marketing.js` |
+| `BM-003` | Phase 3 | **P1** | Macro & Operating Scenario Engine: inflation, FX rate, ad budget, unit cost, sales volume & price multi-variable sensitivity | **Planned** | `analytics_ie_engine.py`, `ops-exp2.js`, `main.py` |
+| `BM-004` | Phase 4 | **P1** | Multi-Horizon Projections (Month-End, Quarter-End, Year-End) with Optimistic/Base/Pessimistic bands, assumptions, confidence intervals & sources | **Planned** | `analytics_ie_engine.py`, `ops_hq_v2.py`, `ops-exp2.js` |
+| `BM-005` | Phase 5 | **P1** | Continuous Forecast-vs-Actual Calibration loop feeding accuracy telemetry back into Business Memory and OPS HQ | **Planned** | `analytics_ie_engine.py`, `ops_hq_v2.py`, `admin.html` |
+| `BM-006` | Phase 5 | **P1** | Full-Context AI Decision Partner (`Ask OPS`, `Daily Brief`, `Action Center`, `.opsbot`) + unified core messaging across web & app | **Planned** | `ops_hq_v2.py`, `ops-exp2.js`, `widget.js`, `marketing.js` |
+| `BM-007` | Cross-Phase | **P0** | Non-regression, legacy preservation, tenant isolation & no-fabricated-forecast acceptance test suite for all Business Mind phases | **Planned** | `test_v2_ops_trust_and_enhancements.py`, `tests/qa/` |

@@ -582,7 +582,32 @@ DEFAULT_HQ_TASKS: List[Dict[str, Any]] = [
     {"task_id": "UX-218", "priority": "P1", "requirement": "Reports: Executive PDF, Excel & CSV exports localized in TR/EN/DE", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "report.js"]},
     {"task_id": "UX-219", "priority": "P0", "requirement": "Store Connections: Shopify-first connection health, reauth recovery & secondary marketplace connectors", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "account-connect.js"]},
     {"task_id": "UX-220", "priority": "P0", "requirement": "Onboarding: 6-step guided first-value flow collapsible once completed", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    # ── OPS Business Mind (Independent Core Product Strategy Track — Does not block Experience 2.2) ──
+    {"task_id": "BM-001", "strategy_track": "OPS Business Mind", "phase": "Phase 0-1", "priority": "P0", "requirement": "Unified Shared Business Context & Business Memory Hub linking all modules as single personalization/assumption source", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-002", "strategy_track": "OPS Business Mind", "phase": "Phase 2", "priority": "P1", "requirement": "OPS Business Mind Map: 7-domain living mind map (Finans, Ürünler, Müşteriler, Pazarlama, Operasyon, Gelecek, Ekonomi) extending visual-3d.js stage without removing existing modes", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-003", "strategy_track": "OPS Business Mind", "phase": "Phase 3", "priority": "P1", "requirement": "Macro & Operating Scenario Engine: inflation, FX rate, ad budget, unit cost, volume & price multi-variable sensitivity", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-004", "strategy_track": "OPS Business Mind", "phase": "Phase 4", "priority": "P1", "requirement": "Multi-Horizon Projections (Month-End, Quarter-End, Year-End) with Optimistic/Base/Pessimistic bands, explicit assumptions, confidence intervals & source provenance", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-005", "strategy_track": "OPS Business Mind", "phase": "Phase 5", "priority": "P1", "requirement": "Continuous Forecast-vs-Actual Calibration loop feeding accuracy telemetry back into Business Memory and OPS HQ", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-006", "strategy_track": "OPS Business Mind", "phase": "Phase 5", "priority": "P1", "requirement": "Full-Context AI Decision Partner (Ask OPS, Daily Brief, Action Center, .opsbot) + core product messaging (Your business. Your decisions. Your future. All in sight.)", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    {"task_id": "BM-007", "strategy_track": "OPS Business Mind", "phase": "Cross-Phase", "priority": "P0", "requirement": "Non-regression, legacy preservation, tenant isolation & no-fabricated-forecast acceptance test suite for all Business Mind phases", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
 ]
+
+OPS_BUSINESS_MIND_STRATEGY: Dict[str, Any] = {
+    "strategy_id": "STRAT-BM-001",
+    "name": "OPS Business Mind — Core Product Vision",
+    "status": "Planned (Independent from Experience 2.2)",
+    "tagline": "Your business. Your decisions. Your future. All in sight.",
+    "philosophy": "Understand. Act. Grow.",
+    "plan_doc": "docs/OPS_BUSINESS_MIND_PLAN.md",
+    "domains": ["Finans", "Ürünler", "Müşteriler", "Pazarlama", "Operasyon", "Gelecek", "Ekonomi"],
+    "phases": [
+        {"phase": "Phase 1", "tasks": ["BM-001"], "focus": "Unified Business Context & Memory Center"},
+        {"phase": "Phase 2", "tasks": ["BM-002"], "focus": "7-Node Interactive OPS Business Mind Map"},
+        {"phase": "Phase 3", "tasks": ["BM-003"], "focus": "Inflation, FX, Cost, Budget, Volume & Price Scenario Engine"},
+        {"phase": "Phase 4", "tasks": ["BM-004"], "focus": "EOM / EOQ / EOY Projections & Optimistic/Base/Pessimistic Bands"},
+        {"phase": "Phase 5", "tasks": ["BM-005", "BM-006", "BM-007"], "focus": "Forecast Accuracy Calibration, Full-Context AI COO & Regression Gates"},
+    ],
+}
 
 DEFAULT_RISKS: List[Dict[str, Any]] = [
     {"id": "R-001", "category": "Compliance", "description": "Shopify App Store pause until Jan 2, 2027 requires 2.1.4 verified sync & honest empty states", "probability": 3, "impact": 5},
@@ -676,6 +701,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
         "generated_at": _now_iso(),
         "real_metrics": real_metrics,
         "conversion_funnel": build_conversion_funnel_metrics(real_metrics),
+        "business_mind_strategy": OPS_BUSINESS_MIND_STRATEGY,
         "modules": [
             "Executive Overview", "Product Roadmap", "Technical Audit", "Shopify Compliance",
             "AI & Memory", "Market & Competitor Intel", "Financial Scenarios", "Growth Campaigns",
