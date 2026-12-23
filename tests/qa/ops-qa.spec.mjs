@@ -84,8 +84,28 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         await route.abort();
       }
     });
-    await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
-    await context.route('https://fonts.gstatic.com/**', (route) => route.abort());
+    await context.route('https://fonts.googleapis.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-css-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      }
+    });
+    await context.route('https://fonts.gstatic.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-woff-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.alloc(0) });
+      }
+    });
   }
 
   async function safeShot(p, outPath) {
@@ -279,15 +299,23 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   }
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // 8. Responsive Multi-Viewport Captures (Desktop 1440, 1280, Tablet 768, Mobile 390)
+  // 8. Responsive Multi-Viewport Captures (Desktop 1440, 1280, Tablet 768, Mobile 390) across primary Exp 2.0 surfaces
   for (const [label, w, h] of [['desktop_1440', 1440, 900], ['desktop_1280', 1280, 800], ['tablet_768', 768, 1024], ['mobile_390', 390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(250);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
-    viewportResults.push({ label, width: w, height: h, horizontalOverflow: overflow });
-    await safeShot(page, path.join(SHOTS_DIR, `viewport_${label}.png`));
-    if (overflow) {
-      defects.push({ defect_key: `overflow_${label}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} (${w}x${h})`, screen_id: label });
+    const viewsForViewport = (w === 768) ? ['overview'] : ['overview', 'ask', 'actions', 'progress'];
+    for (const v of viewsForViewport) {
+      await page.evaluate((viewName) => {
+        if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
+        window.OPS_EXP2.navigate(viewName);
+      }, v);
+      await page.waitForTimeout(250);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+      const shotName = v === 'overview' ? `viewport_${label}.png` : `viewport_${label}_${v}.png`;
+      viewportResults.push({ label: `${label}:${v}`, width: w, height: h, horizontalOverflow: overflow });
+      await safeShot(page, path.join(SHOTS_DIR, shotName));
+      if (overflow) {
+        defects.push({ defect_key: `overflow_${label}_${v}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} on ${v} (${w}x${h})`, screen_id: `${label}_${v}` });
+      }
     }
   }
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const BASE_URL = (process.env.OPS_BASE_URL || 'http://127.0.0.1:18441').replace(/\/+$/, '');
 const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(/\/+$/, '');
-const REVIEWER_EMAIL = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
+const REVIEWER_EMAIL = process.env.OPS_DURABILITY_EMAIL || 'qa-durability@ops-verify.local';
 const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const SHOTS_DIR = path.resolve('qa/reports/latest/screenshots');
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
