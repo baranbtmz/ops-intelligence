@@ -1,10 +1,10 @@
 {
   "service": "ops-intelligence",
   "release_version": "2.0.0",
-  "commit_sha": "2f089a58e3275641b747d384f57ea263ab6938e2",
-  "short_sha": "2f089a5",
+  "commit_sha": "81504ab0a078b24111b0a21df1f18e4d78aba13c",
+  "short_sha": "81504ab",
   "branch": "main",
-  "generated_at": "2026-12-23T21:30:01.039382+00:00",
+  "generated_at": "2026-12-23T21:40:32.774234+00:00",
   "rollback_target": "checkpoint-v2.0-pre-experience2",
   "assets": {
     "index.html": {
@@ -20,8 +20,8 @@
       "bytes": 93906
     },
     "design-system.css": {
-      "sha256": "c8d28be67ddc98ca206461a2d55b6d0ad48814d8e051e9a54ea060af82683841",
-      "bytes": 27199
+      "sha256": "c19e5ccf6b712c566d0c8e1cc658b39b91d8d654902cd37653dc58da4866cf1e",
+      "bytes": 27233
     },
     "ops-exp2.js": {
       "sha256": "d76c0b247101f656d0ea2efd7958b3ba946f9b08a5c76fff7a541009b76239bf",
