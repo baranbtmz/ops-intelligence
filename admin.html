@@ -872,6 +872,11 @@
               <div id="hqIntelBox" class="muted-sm" style="line-height:1.7;"></div>
             </div>
           </div>
+          <div class="card" style="margin-top:16px;">
+            <div class="card-head"><div><h3>🧪 OPS HQ Quality Control (Otomatik Playwright QA)</h3><p>Her dağıtım sonrası bağımsız tarayıcı doğrulaması, ekran görüntüsü farkları ve otomatik kusur kaydı</p></div></div>
+            <div id="hqQaSummaryBox" class="muted-sm" style="margin-bottom:12px;">QA çalıştırma geçmişi yükleniyor…</div>
+            <div class="table-wrap"><table><thead><tr><th>Önem</th><th>Ekran / Kategori</th><th>Kusur</th><th>Durum</th><th>İşlem</th></tr></thead><tbody id="hqQaDefectsBody"></tbody></table></div>
+          </div>
         </section>
       </main>
     </div>
@@ -1829,6 +1834,36 @@
           <div style="margin-top:8px;"><strong>Kampanyalar:</strong> ${(opsHqState.campaigns || []).map((c) => `${esc(c.id)}: ${esc(c.name)}`).join(' · ')}</div>
           <div style="margin-top:8px;"><strong>Senaryo Notu:</strong> ${esc(opsHqState.financial_scenarios?.note || '')}</div>
         `;
+        try {
+          const qaRes = await apiFetch('/ops-hq/qa');
+          const qa = qaRes.qa || { runs: [], defects: [], open_defects_count: 0 };
+          const latest = (qa.runs || [])[0];
+          $('hqQaSummaryBox').innerHTML = latest
+            ? `<strong>Son QA Çalışması:</strong> ${esc(latest.status.toUpperCase())} · Kaynak: ${esc(latest.run_source)} · Açık Kusur: ${esc(qa.open_defects_count)} · Ekran: ${esc(latest.summary?.screens_checked ?? '-')} · Tarih: ${esc((latest.created_at || '').slice(0, 19))}`
+            : 'Henüz kayıtlı Playwright QA koşumu yok.';
+          $('hqQaDefectsBody').innerHTML = (qa.defects || []).length ? (qa.defects || []).map((d) => `
+            <tr>
+              <td><span class="badge">${esc(d.severity)}</span></td>
+              <td>${esc(d.screen_id || '-')} / ${esc(d.category)}</td>
+              <td><strong>${esc(d.title)}</strong><div class="muted-sm">${esc(d.detail || '')}</div></td>
+              <td>${esc(d.status)}</td>
+              <td><button type="button" class="btn btn-sm hq-qa-res-btn" data-did="${esc(d.id)}" data-next="${d.status === 'open' ? 'resolved' : 'open'}">${d.status === 'open' ? 'Çözüldü İşaretle' : 'Yeniden Aç'}</button></td>
+            </tr>
+          `).join('') : '<tr><td colspan="5" class="muted-sm">Açık veya geçmiş QA kusuru yok.</td></tr>';
+          document.querySelectorAll('.hq-qa-res-btn').forEach((btn) => {
+            btn.onclick = async () => {
+              try {
+                await apiFetch('/ops-hq/qa/defects/' + encodeURIComponent(btn.dataset.did), {
+                  method: 'POST',
+                  body: JSON.stringify({ status: btn.dataset.next }),
+                });
+                loadOpsHQ();
+              } catch (err) { showNotice('hqNotice', err.message, 'error'); }
+            };
+          });
+        } catch (qaErr) {
+          $('hqQaSummaryBox').textContent = 'QA bilgisi yüklenemedi.';
+        }
       } catch (err) {
         showNotice('hqNotice', 'OPS HQ yüklenemedi: ' + err.message, 'error');
       }

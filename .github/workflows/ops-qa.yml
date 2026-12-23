@@ -1,0 +1,108 @@
+name: OPS Independent Playwright QA
+
+on:
+  push:
+    branches: [main]
+  deployment_status:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  ops-qa:
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install QA dependencies & Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Execute OPS Playwright Full QA Suite
+        id: qa_run
+        continue-on-error: true
+        env:
+          OPS_BASE_URL: ${{ secrets.OPS_BASE_URL || 'https://opsintelligence.org' }}
+          OPS_API_BASE: ${{ secrets.OPS_API_BASE || 'https://ops-intelligence-production.up.railway.app' }}
+          OPS_REVIEWER_EMAIL: ${{ secrets.OPS_REVIEWER_EMAIL }}
+          OPS_REVIEWER_PASSWORD: ${{ secrets.OPS_REVIEWER_PASSWORD }}
+          OPS_QA_INGEST_KEY: ${{ secrets.OPS_QA_INGEST_KEY }}
+        run: |
+          if [ -z "$OPS_REVIEWER_EMAIL" ] || [ -z "$OPS_REVIEWER_PASSWORD" ]; then
+            echo "OPS_REVIEWER_EMAIL / OPS_REVIEWER_PASSWORD GitHub Secrets missing — starting isolated CI harness."
+            python3 -m pip install -r requirements_api.txt || true
+            python3 scripts/qa/local_qa_harness.py >/tmp/ci_qa_srv.log 2>&1 &
+            SRV_PID=$!
+            for i in $(seq 1 20); do curl -s http://127.0.0.1:18441/app.html >/dev/null && break; sleep 0.5; done
+            OPS_BASE_URL=http://127.0.0.1:18441 OPS_API_BASE=http://127.0.0.1:18442 npx playwright test
+            EC=$?
+            kill $SRV_PID 2>/dev/null || true
+            exit $EC
+          else
+            npx playwright test
+          fi
+
+      - name: Upload Protected QA Artifacts & Before/After Comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ops-qa-report-${{ github.run_number }}
+          path: |
+            qa/reports/latest/
+            playwright-report/
+          retention-days: 30
+
+      - name: Register Defects in GitHub Issues (on Failure)
+        if: steps.qa_run.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = 'qa/reports/latest/ops-qa-report.json';
+            let summary = 'Playwright QA run failed. Inspect attached workflow artifacts.';
+            if (fs.existsSync(reportPath)) {
+              const r = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+              const lines = (r.defects || []).map(d => `- **[${d.severity}]** \`${d.screen_id}\` (${d.category}): ${d.title}`);
+              summary = `### OPS Automated QA Run Failed (Commit \`${process.env.GITHUB_SHA}\`)\n\n${lines.join('\n') || 'See artifact report.'}\n\n[Workflow Run](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID})`;
+            }
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'ops-qa',
+            });
+            if (existing.data.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.data[0].number,
+                body: summary,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '[OPS QA] Automated Browser Verification Defect Detected',
+                body: summary,
+                labels: ['ops-qa', 'automated-defect'],
+              });
+            }
+
+      - name: Fail job cleanly if QA defects occurred
+        if: steps.qa_run.outcome == 'failure'
+        run: exit 1

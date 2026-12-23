@@ -423,7 +423,7 @@
     try {
       var res = await apiSend('POST', '/exp2/ask', {
         question: q,
-        conversation_id: STATE.activeConvId,
+        conversation_id: (STATE.activeConvId && STATE.activeConvId !== '__NEW__') ? STATE.activeConvId : null,
         period_days: 30,
         lang: lang(),
       });
@@ -697,7 +697,7 @@
   // ── UX-203: ASK OPS ──
   function renderAskOps(b) {
     var convs = b.conversations || [];
-    var active = convs.find(function (c) { return c.id === STATE.activeConvId; }) || convs[0] || null;
+    var active = (STATE.activeConvId === '__NEW__') ? null : (convs.find(function (c) { return c.id === STATE.activeConvId; }) || convs[0] || null);
     if (active && !STATE.activeConvId) STATE.activeConvId = active.id;
 
     var msgsHtml = '';
@@ -1129,6 +1129,20 @@
     ensureShellDOM();
     var root = document.getElementById('exp2-root');
     if (!root) return;
+    // CRITICAL: Rescue any mounted legacy <section> back into <main> BEFORE overwriting root.innerHTML
+    var mainEl = document.querySelector('main');
+    var existingSlot = document.getElementById('exp2-legacy-slot');
+    if (mainEl && existingSlot) {
+      while (existingSlot.firstChild) {
+        var rescued = existingSlot.firstChild;
+        if (rescued.classList) {
+          rescued.classList.add('exp2-legacy-hidden');
+          rescued.classList.remove('exp2-legacy-mounted');
+          rescued.classList.remove('active');
+        }
+        mainEl.appendChild(rescued);
+      }
+    }
     var b = STATE.bundle || { user: { name: t3('Kurucu', 'Founder', 'Gründer') }, kpis: {}, daily_brief: { items: [] }, actions: [], memory: [], momentum: { goals: [] }, timeline: [], conversations: [], upcoming_events: [], onboarding: { steps: [], all_done: false } };
 
     var notifDrawer = STATE.notifOpen
@@ -1221,7 +1235,7 @@
     }
 
     var newChat = document.getElementById('exp2-new-chat');
-    if (newChat) newChat.onclick = function () { STATE.activeConvId = null; renderMain(); };
+    if (newChat) newChat.onclick = function () { STATE.activeConvId = '__NEW__'; renderMain(); };
     root.querySelectorAll('[data-conv-id]').forEach(function (el) {
       el.onclick = function () { STATE.activeConvId = el.getAttribute('data-conv-id'); renderMain(); };
     });

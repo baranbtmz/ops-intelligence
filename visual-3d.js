@@ -1,4 +1,8 @@
 (() => {
+  const _vlang = () => {
+    try { return String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) { return 'tr'; }
+  };
+  const tr3 = (tr, en, de) => _vlang() === 'de' ? de : (_vlang() === 'en' ? en : tr);
   const L = {
     tr: {
       eyebrow: 'CANLI 3D İŞLETME SAHNESİ',

@@ -425,8 +425,13 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
         "modules": [
             "Executive Overview", "Product Roadmap", "Technical Audit", "Shopify Compliance",
             "AI & Memory", "Market & Competitor Intel", "Financial Scenarios", "Growth Campaigns",
-            "Risk Register", "AI Review Center",
+            "Risk Register", "AI Review Center", "Quality Control",
         ],
+        "qa_summary": {
+            "total_runs": len(_MEM_QA_RUNS),
+            "open_defects": sum(1 for d in _MEM_QA_DEFECTS if d.get("status") == "open"),
+            "latest_run": _MEM_QA_RUNS[0] if _MEM_QA_RUNS else None,
+        },
         "tasks": tasks,
         "risks": risks,
         "competitors": [
@@ -901,4 +906,117 @@ def build_experience_2_bundle(
             "all_done": all(s["done"] for s in steps),
         },
     }
+
+
+# ─────────────────────────────────────────────
+# OPS HQ QUALITY CONTROL (PLAYWRIGHT & CI QA)
+# ─────────────────────────────────────────────
+
+_MEM_QA_RUNS: List[Dict[str, Any]] = []
+_MEM_QA_DEFECTS: List[Dict[str, Any]] = []
+
+
+def _sanitize_qa_text(val: Any) -> str:
+    import re
+    s = str(val or "")
+    s = re.sub(r"Bearer\s+[A-Za-z0-9\-_\.=]+", "Bearer [REDACTED]", s, flags=re.IGNORECASE)
+    s = re.sub(r"eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+", "[JWT_REDACTED]", s)
+    s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[EMAIL_REDACTED]", s)
+    return s[:600]
+
+
+def record_qa_run_and_defects(db: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    run_id = str(payload.get("run_id") or f"qa-{secrets.token_hex(6)}")
+    defects_in = payload.get("defects") if isinstance(payload.get("defects"), list) else []
+    sanitized_defects = []
+    for idx, d in enumerate(defects_in[:100]):
+        if not isinstance(d, dict):
+            continue
+        rec = {
+            "id": str(d.get("id") or f"def-{secrets.token_hex(5)}"),
+            "run_id": run_id,
+            "defect_key": _sanitize_qa_text(d.get("defect_key") or f"{d.get('category','qa')}::{idx}")[:80],
+            "category": _sanitize_qa_text(d.get("category") or "functional")[:40],
+            "severity": str(d.get("severity") or "medium").lower()[:20],
+            "title": _sanitize_qa_text(d.get("title") or "QA Defect")[:180],
+            "detail": _sanitize_qa_text(d.get("detail") or ""),
+            "screen_id": _sanitize_qa_text(d.get("screen_id") or "")[:32],
+            "github_issue_url": str(d.get("github_issue_url") or "")[:300],
+            "status": "open",
+            "created_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }
+        sanitized_defects.append(rec)
+        existing = next((x for x in _MEM_QA_DEFECTS if x.get("defect_key") == rec["defect_key"] and x.get("status") == "open"), None)
+        if existing:
+            existing["updated_at"] = _now_iso()
+            existing["detail"] = rec["detail"]
+            existing["run_id"] = run_id
+            if rec["github_issue_url"]:
+                existing["github_issue_url"] = rec["github_issue_url"]
+        else:
+            _MEM_QA_DEFECTS.insert(0, rec)
+            if db is not None:
+                try:
+                    db.table("ops_qa_defects").upsert(rec).execute()
+                except Exception:
+                    pass
+
+    raw_summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+    run_rec = {
+        "id": run_id,
+        "run_source": _sanitize_qa_text(payload.get("run_source") or "github_actions")[:40],
+        "commit_sha": _sanitize_qa_text(payload.get("commit_sha") or "")[:40],
+        "target_url": _sanitize_qa_text(payload.get("target_url") or "")[:200],
+        "status": "failed" if sanitized_defects or payload.get("status") == "failed" else "passed",
+        "summary": raw_summary,
+        "defects": sanitized_defects,
+        "screenshots": payload.get("screenshots") if isinstance(payload.get("screenshots"), list) else [],
+        "created_at": _now_iso(),
+    }
+    _MEM_QA_RUNS.insert(0, run_rec)
+    if len(_MEM_QA_RUNS) > 30:
+        _MEM_QA_RUNS[:] = _MEM_QA_RUNS[:30]
+    if db is not None:
+        try:
+            db.table("ops_qa_runs").upsert(run_rec).execute()
+        except Exception:
+            pass
+    return run_rec
+
+
+def list_qa_overview(db: Any) -> Dict[str, Any]:
+    if db is not None:
+        try:
+            r_res = db.table("ops_qa_runs").select("*").order("created_at", desc=True).limit(15).execute()
+            if r_res.data:
+                _MEM_QA_RUNS[:] = list(r_res.data)
+            d_res = db.table("ops_qa_defects").select("*").order("updated_at", desc=True).limit(100).execute()
+            if d_res.data:
+                _MEM_QA_DEFECTS[:] = list(d_res.data)
+        except Exception:
+            pass
+    return {
+        "runs": list(_MEM_QA_RUNS[:15]),
+        "defects": list(_MEM_QA_DEFECTS[:100]),
+        "open_defects_count": sum(1 for d in _MEM_QA_DEFECTS if d.get("status") == "open"),
+    }
+
+
+def update_qa_defect_status(db: Any, defect_id: str, new_status: str) -> Dict[str, Any]:
+    if new_status not in ("open", "resolved", "ignored"):
+        raise ValueError("Invalid defect status")
+    now = _now_iso()
+    for d in _MEM_QA_DEFECTS:
+        if d.get("id") == defect_id:
+            d["status"] = new_status
+            d["updated_at"] = now
+            if db is not None:
+                try:
+                    db.table("ops_qa_defects").update({"status": new_status, "updated_at": now}).eq("id", defect_id).execute()
+                except Exception:
+                    pass
+            return d
+    raise KeyError("Defect not found")
+
 

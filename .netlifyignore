@@ -7,3 +7,11 @@ __pycache__/**
 .devcontainer/**
 .streamlit/**
 users.json
+node_modules/**
+qa/**
+tests/**
+playwright*
+package*.json
+.github/**
+playwright-report/**
+test-results/**

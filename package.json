@@ -1,0 +1,26 @@
+{
+  "name": "ops-intelligence",
+  "version": "1.0.0",
+  "description": "",
+  "main": "account-connect.js",
+  "scripts": {
+    "qa": "playwright test",
+    "qa:baseline:init": "node scripts/qa/visual_diff.mjs --init-baseline"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baranbtmz/ops-intelligence.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/baranbtmz/ops-intelligence/issues"
+  },
+  "homepage": "https://github.com/baranbtmz/ops-intelligence#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}

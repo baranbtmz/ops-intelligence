@@ -9023,6 +9023,70 @@ def export_ops_hq_review(admin_payload: dict = Depends(require_admin)):
     return {"success": True, "markdown": ops_hq_v2.export_hq_review_markdown(snap), "snapshot": snap}
 
 
+class OpsQaReportRequest(BaseModel):
+    run_id: Optional[str] = None
+    run_source: str = "github_actions"
+    commit_sha: str = ""
+    target_url: str = ""
+    status: str = "passed"
+    summary: Dict[str, Any] = {}
+    defects: List[Dict[str, Any]] = []
+    screenshots: List[Dict[str, Any]] = []
+
+
+class OpsQaDefectStatusRequest(BaseModel):
+    status: str
+
+
+@app.get("/ops-hq/qa")
+def get_ops_hq_qa(admin_payload: dict = Depends(require_admin)):
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    return make_json_safe({"success": True, "qa": ops_hq_v2.list_qa_overview(db)})
+
+
+@app.post("/ops-hq/qa/report")
+def post_ops_hq_qa_report(req: OpsQaReportRequest, request: Request):
+    auth_hdr = str(request.headers.get("authorization") or "")
+    bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+    ingest_key = os.environ.get("OPS_QA_INGEST_KEY", "").strip()
+    is_ci = bool(ingest_key and bearer and hmac.compare_digest(bearer, ingest_key))
+    if not is_ci:
+        if not bearer:
+            raise HTTPException(status_code=401, detail="Authentication required.")
+        try:
+            payload = jwt.decode(bearer, JWT_SECRET, algorithms=["HS256"])
+        except Exception:
+            raise HTTPException(status_code=401, detail="Invalid token.")
+        admin_emails = get_admin_emails()
+        email = (payload.get("sub") or "").lower().strip()
+        if not admin_emails or email not in admin_emails:
+            raise HTTPException(status_code=403, detail="Admin or QA ingest authorization required.")
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    rec = ops_hq_v2.record_qa_run_and_defects(db, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+    return make_json_safe({"success": True, "run": rec})
+
+
+@app.post("/ops-hq/qa/defects/{defect_id}")
+def post_ops_hq_qa_defect(defect_id: str, req: OpsQaDefectStatusRequest, admin_payload: dict = Depends(require_admin)):
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        d = ops_hq_v2.update_qa_defect_status(db, defect_id, req.status)
+        return make_json_safe({"success": True, "defect": d})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Defect not found")
+
+
 # ─────────────────────────────────────────────
 # OPS EXPERIENCE 2.0 ENDPOINTS (UX-201 .. UX-220)
 # ─────────────────────────────────────────────
