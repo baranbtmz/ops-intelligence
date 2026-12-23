@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import re
 import secrets
 from typing import Any, Dict, List, Optional
 
@@ -592,6 +593,73 @@ DEFAULT_RISKS: List[Dict[str, Any]] = [
 ]
 
 
+ALLOWED_FUNNEL_EVENTS = {
+    "homepage_visit",
+    "homepage_to_register_click",
+    "demo_interaction",
+    "pricing_view",
+    "auth_register_view",
+    "register_completed",
+}
+_MEM_FUNNEL_SESSIONS: Dict[str, set] = {k: set() for k in ALLOWED_FUNNEL_EVENTS}
+
+
+def record_funnel_event(event_name: str, session_id: str) -> Dict[str, Any]:
+    ev = str(event_name or "").strip().lower()
+    if ev not in ALLOWED_FUNNEL_EVENTS:
+        raise ValueError(f"Unsupported funnel event: {ev}")
+    sid = re.sub(r"[^a-zA-Z0-9_-]", "", str(session_id or "anon"))[:48] or "anon"
+    bucket = _MEM_FUNNEL_SESSIONS.setdefault(ev, set())
+    if len(bucket) < 50_000:
+        bucket.add(sid)
+    return {"recorded": True, "event": ev, "unique_sessions": len(bucket)}
+
+
+def _safe_rate(num: Optional[int], den: Optional[int]) -> Optional[float]:
+    if num is None or den is None or den <= 0:
+        return None
+    return round((float(num) / float(den)) * 100.0, 1)
+
+
+def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
+    hv = len(_MEM_FUNNEL_SESSIONS.get("homepage_visit", ()))
+    reg_clicks = len(_MEM_FUNNEL_SESSIONS.get("homepage_to_register_click", ()))
+    demo_int = len(_MEM_FUNNEL_SESSIONS.get("demo_interaction", ()))
+    pr_views = len(_MEM_FUNNEL_SESSIONS.get("pricing_view", ()))
+    auth_views = len(_MEM_FUNNEL_SESSIONS.get("auth_register_view", ()))
+    reg_done = len(_MEM_FUNNEL_SESSIONS.get("register_completed", ()))
+
+    real_acct = real_metrics.get("real_accounts")
+    conn_stores = real_metrics.get("connected_shopify_stores")
+    paid_acct = real_metrics.get("paid_accounts")
+    analysis_acct = real_metrics.get("accounts_with_analysis")
+
+    return {
+        "counts": {
+            "homepage_visit": hv,
+            "homepage_to_register_click": reg_clicks,
+            "demo_interaction": demo_int,
+            "pricing_view": pr_views,
+            "auth_register_view": auth_views,
+            "register_completed": reg_done,
+            "real_accounts": real_acct,
+            "connected_shopify_stores": conn_stores,
+            "accounts_with_analysis": analysis_acct,
+            "paid_accounts": paid_acct,
+        },
+        "rates_pct": {
+            "homepage_to_register": _safe_rate(reg_clicks, hv),
+            "demo_interaction": _safe_rate(demo_int, hv),
+            "pricing_view": _safe_rate(pr_views, hv),
+            "register_completion": _safe_rate(reg_done, auth_views),
+            "store_connection": _safe_rate(conn_stores, real_acct),
+            "first_verified_analysis": _safe_rate(analysis_acct, real_acct),
+            "paid_conversion": _safe_rate(paid_acct, real_acct),
+        },
+        "data_integrity": "Rates return null (unavailable) when denominator is 0; test & demo accounts are excluded from account conversion metrics.",
+    }
+
+
 def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     tasks = []
     for t in DEFAULT_HQ_TASKS:
@@ -607,6 +675,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "generated_at": _now_iso(),
         "real_metrics": real_metrics,
+        "conversion_funnel": build_conversion_funnel_metrics(real_metrics),
         "modules": [
             "Executive Overview", "Product Roadmap", "Technical Audit", "Shopify Compliance",
             "AI & Memory", "Market & Competitor Intel", "Financial Scenarios", "Growth Campaigns",

@@ -72,6 +72,21 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   expect(await page.locator('.nav-more').count()).toBe(1);
   expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
 
+  // Verify interactive #live-demo 5-tab showcase, IE-value spotlight cards & honest case-study scenarios
+  await expect(page.locator('#live-demo')).toBeVisible();
+  expect(await page.locator('.mk-value-card').count()).toBeGreaterThanOrEqual(4);
+  expect(await page.locator('.mk-scenario').count()).toBeGreaterThanOrEqual(3);
+  for (const [tabKey, expected] of [
+    ['vault', 'Vergi'],
+    ['roas', 'ROAS'],
+    ['network', 'Müşteri Ağı'],
+    ['ai', 'OPS AI ASSISTANT'],
+    ['stage3d', '1. Kat'],
+  ]) {
+    await page.locator(`[data-demo-tab="${tabKey}"]`).click();
+    await expect(page.locator('.mk-demo-shell .mk-demo-grid')).toContainText(expected);
+  }
+
   // Verify Homepage sections (#ozellikler & #pricing) are NOT hidden by dashboard .section CSS and nav clicks reach them
   for (const secId of ['ozellikler', 'pricing']) {
     const link = page.locator(`.navlinks a[href="#${secId}"]`).first();

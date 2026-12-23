@@ -87,8 +87,8 @@
         ['lock', 'AES-256 Şifreli İzole Altyapı', 'API anahtarları ve mağaza token’ları şifreli kasada saklanır. Verileriniz reklam hedeflemesi için kullanılmaz ve üçüncü taraflarla paylaşılmaz.'],
         ['check', 'KVKK / GDPR & 14 Gün Güvence', 'İstediğiniz anda mağaza bağlantısını kesebilir veya hesabınızı kalıcı olarak silebilirsiniz. Tüm planlar şeffaf fiyatlıdır ve 14 gün güvence içerir.'],
       ],
-      scenarioLabel: 'OPERASYON SENARYOSU',
-      scenariosHead: 'Ölçülebilir Çoklu Kanal Kullanım Senaryoları',
+      scenarioLabel: 'TEMSİLİ VAKA SENARYOSU · ÖRNEK AKIŞ',
+      scenariosHead: 'Müşteri Hikâyeleri & Temsili Vaka Çalışmaları',
       scenarios: [
         ['Shopify + Trendyol · Kozmetik & Bakım', '+%12,4 Kanal Marj Arbitrajı', 'Aynı SKU’nun komisyon, kargo ve iade kesintileri düştükten sonraki net kârı iki kanal arasında otomatik kıyaslanır; reklam bütçesi daha kârlı kanala yönlendirilir.'],
         ['Amazon EU + Shopify + Meta Ads', 'Zarar Eden Kampanyaları Durdurma', 'Varyant bazlı iade oranı ve gerçek CPA aynı ekranda birleştiğinde başabaş ROAS sınırının altında kalan kampanyalar aynı gün AI Risk Radarı tarafından işaretlenir.'],
@@ -168,8 +168,8 @@
         ['lock', 'AES-256 Encrypted Isolation', 'All store tokens and ad credentials live in encrypted vaults. Your merchant data is never sold or used for cross-account ad targeting.'],
         ['check', 'GDPR Compliant & 14-Day Guarantee', 'Disconnect any channel or permanently delete workspace data anytime. Transparent pricing backed by a 14-day refund guarantee.'],
       ],
-      scenarioLabel: 'WORKFLOW SCENARIO',
-      scenariosHead: 'Concrete Multi-Marketplace Scenarios',
+      scenarioLabel: 'REPRESENTATIVE CASE STUDY · SAMPLE WORKFLOW',
+      scenariosHead: 'Merchant Success & Representative Case Studies',
       scenarios: [
         ['Shopify + Marketplace · Beauty DTC', '+12.4% Channel Margin Arbitrage', 'Compare net margin per SKU after commissions, shipping, and returns across channels, then shift ad spend toward the higher-margin storefront.'],
         ['Amazon EU + Shopify + Meta Ads', 'Stop Unprofitable Campaigns Early', 'Combine variant-level return rates with live ad CPA so campaigns dipping below break-even ROAS are flagged immediately by Risk Radar.'],
@@ -249,8 +249,8 @@
         ['lock', 'AES-256-Verschlüsselung', 'Alle API-Schlüssel und Shop-Token liegen verschlüsselt vor. Ihre Händlerdaten werden weder verkauft noch für Drittwerbung genutzt.'],
         ['check', 'DSGVO-konform & 14-Tage-Garantie', 'Trennen Sie Shops jederzeit mit einem Klick. Alle Tarife sind transparent und beinhalten eine 14-tägige Geld-zurück-Garantie.'],
       ],
-      scenarioLabel: 'PRAXISSZENARIO',
-      scenariosHead: 'Messbare Multi-Marktplatz-Szenarien',
+      scenarioLabel: 'REPRÄSENTATIVES FALLBEISPIEL · MUSTER',
+      scenariosHead: 'Kundenerfolge & Repräsentative Fallstudien',
       scenarios: [
         ['Shopify + Marktplatz · Beauty-Marke', '+12,4 % Kanal-Margenarbitrage', 'Nettomargen pro SKU nach Gebühren, Versand und Retouren vergleichen und Werbebudgets gezielt in den profitableren Kanal lenken.'],
         ['Amazon EU + Shopify + Meta Ads', 'Verlustkampagnen früh stoppen', 'Varianten-Retourenquote mit Live-CPA kombinieren, damit Kampagnen unter dem Break-Even-ROAS sofort vom Risikoradar markiert werden.'],
@@ -360,13 +360,60 @@
     .mk-blog-card h3{font-size:17.5px;line-height:1.3;margin:0;color:#171510}
     .mk-blog-card p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
     .mk-blog-more{margin-top:auto;padding-top:10px;font-size:13px;font-weight:700;color:#9a702a}
+    .mk-demo-shell{background:#141310;color:#FAF7F2;border:1px solid #2E2A23;border-radius:22px;padding:28px;margin-top:26px;box-shadow:0 24px 60px rgba(20,19,16,.18)}
+    .mk-demo-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 22px}
+    .mk-demo-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#CFC7B5;border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+    .mk-demo-tab:hover{border-color:#C9963A;color:#fff}
+    .mk-demo-tab.active{background:#C9963A;border-color:#C9963A;color:#141310}
+    .mk-demo-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center}
+    .mk-floors{display:grid;gap:8px}
+    .mk-floor{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#FAF7F2;cursor:pointer;transition:transform .16s,border-color .16s,background .16s;text-align:left;width:100%}
+    .mk-floor:hover,.mk-floor.active{border-color:#C9963A;background:rgba(201,150,58,.18);transform:translateX(4px)}
+    .mk-demo-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px}
+    .mk-vault-mini{width:130px;height:150px;border-radius:16px;border:2px solid #C9963A;background:linear-gradient(180deg,#1F1D17,#0E0D0B);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .mk-vault-fill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(201,150,58,.86),rgba(40,122,70,.88))}
+    .mk-roas-mini{display:flex;align-items:flex-end;gap:14px;min-height:140px;padding:14px;background:rgba(255,255,255,.03);border-radius:14px;border:1px solid rgba(255,255,255,.1)}
+    .mk-roas-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+    .mk-roas-col{width:100%;max-width:60px;border-radius:8px 8px 4px 4px;display:flex;justify-content:center;padding-top:6px;font-size:11.5px;font-weight:700;color:#141310}
+    .mk-value-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+    .mk-value-card{background:#fff;border:1px solid #e7e0d4;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px}
+    .mk-value-tag{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#9a702a;text-transform:uppercase}
+    .mk-ai-chip{border:1px solid rgba(201,150,58,.4);background:rgba(201,150,58,.12);color:#F5E9CF;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;text-align:left}
+    .mk-ai-chip.active,.mk-ai-chip:hover{background:#C9963A;color:#141310}
     @media(max-width:1050px){.navlinks{display:none}}
-    @media(max-width:900px){.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid{grid-template-columns:repeat(2,1fr)}.mk-calc{grid-template-columns:1fr;gap:22px}}
-    @media(max-width:600px){.mk-mp-wrap{padding:52px 20px 24px}.mk-wrap{padding:65px 20px}.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-form{grid-template-columns:1fr}.mk-calc{padding:25px}.mk-result,.mk-disclaimer{grid-column:auto}}
+    @media(max-width:900px){.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-value-grid{grid-template-columns:repeat(2,1fr)}.mk-calc,.mk-demo-grid{grid-template-columns:1fr;gap:22px}}
+    @media(max-width:600px){.mk-mp-wrap{padding:52px 20px 24px}.mk-wrap{padding:65px 20px}.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-value-grid,.mk-form{grid-template-columns:1fr}.mk-calc,.mk-demo-shell{padding:20px}.mk-result,.mk-disclaimer{grid-column:auto}}
   `;
   document.head.append(style);
 
   const values = { revenue: '10000', product: '3500', ads: '1500', other: '1000' };
+  const funnelSid = (() => {
+    try {
+      const k = 'ops_funnel_sid';
+      let v = sessionStorage.getItem(k);
+      if (!v) { v = 's-' + Math.random().toString(16).slice(2, 10); sessionStorage.setItem(k, v); }
+      return v;
+    } catch { return 'anon'; }
+  })();
+  const sentFunnel = new Set();
+  function trackFunnel(ev, oncePerSession = false) {
+    if (oncePerSession && sentFunnel.has(ev)) return;
+    sentFunnel.add(ev);
+    try {
+      const base = (localStorage.getItem('ops_api_base') || 'https://ops-intelligence-production.up.railway.app').replace(/\/+$/, '');
+      fetch(base + '/telemetry/funnel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({ event: ev, session_id: funnelSid }),
+      }).catch(() => {});
+    } catch {}
+  }
+  trackFunnel('homepage_visit', true);
+
+  let activeDemoTab = 'stage3d';
+  let activeFloorIdx = 3;
+  let activeAiPromptIdx = 0;
 
   function render() {
     const c = pick();
@@ -402,8 +449,148 @@
       `;
     }
 
+    const isEn = (localStorage.getItem('ops-language') || 'tr') === 'en';
+    const isDe = (localStorage.getItem('ops-language') || 'tr') === 'de';
+    const p3 = (tr, en, de) => (isDe ? de : isEn ? en : tr);
+    const floors = [
+      { name: p3('1. Kat (Lobi) · Brüt Ciro Akışı', 'Floor 1 · Gross Revenue', 'Etage 1 · Bruttoumsatz'), val: '₺248.500', note: p3('Shopify ve bağlı pazaryerlerinden gelen toplam sipariş hacmi.', 'Synced orders across Shopify & marketplaces.', 'Synchronisierte Bestellungen aller Kanäle.') },
+      { name: p3('2. Kat · Reklam & ROAS Motoru', 'Floor 2 · Ad Spend & ROAS', 'Etage 2 · Werbung & ROAS'), val: '3.4× ROAS', note: p3('Meta, Google ve TikTok harcamalarının başabaş ROAS sınırı ile canlı kıyaslaması.', 'Compares channel ROAS directly against true break-even threshold.', 'Vergleicht Kanal-ROAS direkt mit dem Break-even-Wert.') },
+      { name: p3('3. Kat · Banka Tipi Vergi Kasası', 'Floor 3 · Tax Reserve Vault', 'Etage 3 · Steuer-Tresor'), val: '%72 Rezerv', note: p3('Dönemlik tahmini vergi yükü için kenara ayrılan güvenli nakit tamponu.', 'Protected cash buffer set aside for estimated tax declarations.', 'Geschützte Steuerrücklage für anstehende Fälligkeiten.') },
+      { name: p3('4. Kat (Çatı) · Gerçek Net Kâr', 'Floor 4 · Real Net Profit', 'Etage 4 · Echter Nettogewinn'), val: '₺105.700 (%42,5)', note: p3('COGS, kargo, komisyon, reklam ve kesintiler sonrası kasada kalan gerçek kâr.', 'True take-home margin after COGS, shipping, fees & ad spend.', 'Echter Gewinn nach COGS, Versand, Gebühren & Ads.') },
+    ];
+    const aiDemos = [
+      {
+        q: p3('Kârım bu hafta neden düştü?', 'Why did my net profit dip?', 'Warum sank mein Gewinn?'),
+        ans: p3('Örnek Analiz: Meta Ads bütçesi %28 artarken marjı düşük 2 SKU’nun satış payı yükseldi. OPS, yüksek marjlı 3 ürüne odaklanmanız için Aksiyon Merkezi görevi önerir.', 'Sample Brief: Meta spend rose 28% while 2 thin-margin SKUs grew in share. OPS queues a budget-shift task in Action Center.', 'Beispiel: Meta-Ausgaben +28% bei schwachen SKUs. OPS schlägt Budgetverschiebung vor.'),
+      },
+      {
+        q: p3('Hangi ürünleri yeniden stoklamalıyım?', 'Which SKUs need restocking?', 'Welche SKUs nachbestellen?'),
+        ans: p3('Akıllı Yeniden Stok: 2 ana üründe satış hızına göre güvenlik tamponu 14 günün altına indi. Stok bitmeden sipariş adedini otomatik hesaplar.', 'Smart Restock: 2 core SKUs dropped below 14-day safety coverage. OPS calculates ideal order quantity automatically.', 'Smart Restock: 2 SKUs unter 14 Tagen Reichweite — optimale Bestellmenge berechnet.'),
+      },
+      {
+        q: p3('Vergiye ne kadar ayırmalıyım?', 'How much tax reserve is needed?', 'Wie hoch ist die Steuerrücklage?'),
+        ans: p3('Vergi Kasası Özeti: Mevcut örnek dönem için tahmini rezerv %72 dolu; KDV dönemi öncesi kalan açığı kapatmak için tek tıkla hedef güncelleyebilirsiniz.', 'Tax Vault Brief: 72% of estimated reserve is covered; remaining gap is tracked against upcoming tax calendar dates.', 'Steuer-Tresor: 72% gedeckt; verbleibende Lücke im Steuerkalender verfolgt.'),
+      },
+    ];
+    const selFloor = floors[activeFloorIdx] || floors[3];
+    const selAi = aiDemos[activeAiPromptIdx] || aiDemos[0];
+
+    const demoBody = activeDemoTab === 'vault' ? `
+      <div class="mk-demo-grid">
+        <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap">
+          <div class="mk-vault-mini">
+            <div class="mk-vault-fill" style="height:72%"></div>
+            <div style="position:relative;z-index:2;text-align:center">
+              <div style="font-size:10px;letter-spacing:.14em;color:#F5E9CF">VAULT</div>
+              <div style="font-size:26px;font-weight:700">%72</div>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin:0 0 8px;font-size:18px">${p3('Banka Hazinesi Disipliniyle Vergi Rezervi', 'Bank-Grade Tax Reserve Vault', 'Steuer-Tresor mit Liquiditäts-Schutz')}</h3>
+            <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Gerçek vergi borcu sürprizini ortadan kaldırır: tahmini yükümlülüğü, ayrılan rezervi ve ödeme takvimini ayrı hukuk/bölge kurallarıyla gösterir (temsili örnek veri).', 'Tracks estimated obligation vs protected cash reserve cleanly by jurisdiction (representative sample).', 'Verfolgt geschätzte Steuern gegen geschützte Rücklagen (Musterdaten).')}</p>
+          </div>
+        </div>
+        <div class="mk-demo-card">
+          <div style="font-size:12px;color:#A9A295">${p3('Örnek Vergi Hedefi', 'Sample Tax Target', 'Muster-Ziel')}: <b>₺42.000</b></div>
+          <div style="font-size:12px;color:#C9963A;margin-top:6px">${p3('Kasada Ayrılan', 'Reserved', 'Reserviert')}: <b>₺30.240</b></div>
+          <div style="font-size:12px;color:#FAF7F2;margin-top:6px">${p3('Yaklaşan Tarih', 'Upcoming Due', 'Nächster Termin')}: KDV-1 · 5 gün</div>
+        </div>
+      </div>
+    ` : activeDemoTab === 'roas' ? `
+      <div class="mk-demo-grid">
+        <div class="mk-roas-mini">
+          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">Meta</span><div class="mk-roas-col" style="height:105px;background:linear-gradient(180deg,#F5E9CF,#C9963A)">3.6×</div></div>
+          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">Google</span><div class="mk-roas-col" style="height:82px;background:linear-gradient(180deg,#8CE0A8,#287A46)">3.1×</div></div>
+          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">TikTok</span><div class="mk-roas-col" style="height:48px;background:linear-gradient(180deg,#FCA5A5,#B83C36)">1.4×</div></div>
+        </div>
+        <div class="mk-demo-card">
+          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">ROAS TOWERS · BREAK-EVEN GUARDRAIL</div>
+          <h3 style="margin:6px 0 8px;font-size:18px">${p3('Zarar Ettiren Kanalı Anında Yakalayın', 'Spot Negative-Margin Channels Instantly', 'Verlust-Kanäle sofort erkennen')}</h3>
+          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Platformların gösterdiği şişirilmiş ROAS yerine ürün maliyeti ve kargo sonrası gerçek başabaş ROAS sınırını baz alır.', 'Compares channel ROAS against true post-COGS break-even instead of ad-platform vanity metrics.', 'Vergleicht ROAS mit echtem Break-even nach COGS.')}</p>
+        </div>
+      </div>
+    ` : activeDemoTab === 'network' ? `
+      <div class="mk-demo-grid">
+        <div class="mk-demo-card" style="padding:12px">
+          <svg viewBox="0 0 460 180" style="width:100%;max-height:175px;display:block" role="img" aria-label="Homepage Customer Network Demo">
+            <line x1="230" y1="90" x2="85" y2="42" stroke="#4BA96B" stroke-width="2"/><line x1="230" y1="90" x2="375" y2="42" stroke="#60A5FA" stroke-width="2"/>
+            <line x1="230" y1="90" x2="95" y2="142" stroke="#D4A248" stroke-width="2"/><line x1="230" y1="90" x2="365" y2="142" stroke="#E06B64" stroke-width="2"/>
+            <circle cx="85" cy="42" r="20" fill="#287A46"/><text x="85" y="46" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Sadık', 'Loyal', 'Loyal')}</text>
+            <circle cx="375" cy="42" r="19" fill="#2563EB"/><text x="375" y="46" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Aktif', 'Active', 'Aktiv')}</text>
+            <circle cx="95" cy="142" r="19" fill="#B7791F"/><text x="95" y="146" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Yeni', 'New', 'Neu')}</text>
+            <circle cx="365" cy="142" r="18" fill="#B83C36"/><text x="365" y="146" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Risk', 'Risk', 'Risiko')}</text>
+            <circle cx="230" cy="90" r="30" fill="#141310" stroke="#C9963A" stroke-width="2.5"/><text x="230" y="94" text-anchor="middle" fill="#FAF7F2" font-size="12" font-weight="700">OPS HUB</text>
+          </svg>
+        </div>
+        <div class="mk-demo-card">
+          <h3 style="margin:0 0 8px;font-size:18px">${p3('Müşteri Ağı & İşletme Hafızası', 'Customer Network & Business Memory', 'Kundennetzwerk & Business Memory')}</h3>
+          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Tekrar satın alma olasılığı yüksek müşterileri ve marka kararlarınızı hafızada tutarak her kampanyayı daha akıllı hale getirir.', 'Maps buyer loyalty tiers while Business Memory remembers your margin guardrails and past wins.', 'Segmentiert Wiederkäufer und speichert Ihre Geschäftsregeln im Business Memory.')}</p>
+        </div>
+      </div>
+    ` : activeDemoTab === 'ai' ? `
+      <div class="mk-demo-grid">
+        <div style="display:grid;gap:8px">
+          ${aiDemos.map((a, idx) => `<button type="button" class="mk-ai-chip ${activeAiPromptIdx === idx ? 'active' : ''}" data-demo-ai="${idx}">✨ ${a.q}</button>`).join('')}
+        </div>
+        <div class="mk-demo-card">
+          <div style="font-size:11px;color:#C9963A;font-weight:700">OPS AI ASSISTANT · SAMPLE RESPONSE</div>
+          <p style="margin:8px 0 12px;color:#FAF7F2;font-size:13.5px;line-height:1.6">${selAi.ans}</p>
+          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-ai" style="padding:8px 16px;min-height:38px;font-size:13px">${p3('Kendi Verinle Dene →', 'Try With Your Store →', 'Mit Shop testen →')}</a>
+        </div>
+      </div>
+    ` : `
+      <div class="mk-demo-grid">
+        <div class="mk-floors">
+          ${floors.map((fl, idx) => `<button type="button" class="mk-floor ${activeFloorIdx === idx ? 'active' : ''}" data-demo-floor="${idx}"><span>${fl.name}</span><b>${fl.val}</b></button>`).join('')}
+        </div>
+        <div class="mk-demo-card">
+          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">3D BUSINESS STAGE · INTERACTIVE PREVIEW</div>
+          <h3 style="margin:6px 0 8px;font-size:19px">${selFloor.name}</h3>
+          <div style="font-size:26px;font-weight:700;color:#C9963A;margin-bottom:8px">${selFloor.val}</div>
+          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${selFloor.note}</p>
+        </div>
+      </div>
+    `;
+
+    const ieValueCards = [
+      { tag: p3('Akıllı Sipariş', 'Smart Order Qty', 'Bestellmenge'), title: p3('Ne Fazla Stok Ne Yok Satma', 'Right Stock Quantity Every Time', 'Optimale Bestellmenge'), desc: p3('Satış hızınız ve tedarik sürenize göre nakdinizi stokta kilitlemeyecek ideal sipariş adedini hesaplar.', 'Avoids tying up cash in overstock while preventing costly stockouts.', 'Vermeidet Überbestände und teure Fehlbestände.') },
+      { tag: p3('Öncelikli Ürünler', 'Product Priorities', 'Produktfokus'), title: p3('Kârın %80’ini Getiren Yıldızlar', 'Focus on High-Margin Winners', 'Gewinnbringer priorisieren'), desc: p3('Hangi ürünlerin gerçekten nakit ürettiğini, hangilerinin iade ve reklamla kârı erittiğini ayırır.', 'Separates true cash-generating SKUs from hidden margin-draining products.', 'Trennt Top-Margen-SKUs von versteckten Verlustbringern.') },
+      { tag: p3('Güvenli İndirim Sınırı', 'Profit Threshold', 'Rabattschutz'), title: p3('İndirimde Zarar Etmeden Büyüyün', 'Test Discounts Before Launching', 'Rabatte vorab testen'), desc: p3('%15–%20 kampanya indiriminde aynı net kârı korumak için gereken ekstra satış adedini anında görürsünüz.', 'Know the exact sales lift needed before running any seasonal discount.', 'Zeigt die nötige Mengensteigerung für jede Rabattaktion.') },
+      { tag: p3('Daily Brief & Momentum', 'Daily Brief & Momentum', 'Daily Brief & Momentum'), title: p3('Her Sabah Hazır Operasyon Planı', 'Daily Priorities & Measured Wins', 'Tägliche Prioritäten & Erfolge'), desc: p3('Sabah brifingiyle bugünün 3 önceliğini özetler, alınan aksiyonların gerçek etkisini zamanla doğrular.', 'Delivers your morning top-3 priorities and tracks verified business improvement.', 'Liefert morgendliche Prioritäten und misst echte Ergebnisse.') },
+    ];
+
     root.innerHTML = `
-      <section class="mk-wrap" id="more-features">
+      <section class="mk-wrap" id="live-demo">
+        <div class="exp2-row" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+          <div>
+            <div class="eyebrow">${p3('ETKİLEŞİMLİ ÜRÜN DEMOSU · TEMSİLİ VERİ', 'INTERACTIVE PRODUCT DEMO · SAMPLE DATA', 'INTERAKTIVE DEMO · BEISPIELDATEN')}</div>
+            <h2>${p3('Sadece rapor değil,', 'Not just charts —')} <em>${p3('yaşayan işletme kokpiti.', 'a living COO experience.')}</em></h2>
+            <p class="mk-sub" style="margin:0">${p3('3D İşletme Sahnesi, Vergi Kasası, ROAS Kuleleri, Müşteri Ağı ve OPS AI Asistanı sekmelerine tıklayarak deneyimi şimdi test edin.', 'Click through the 3D Stage, Tax Vault, ROAS Towers, Customer Network & AI Assistant preview right here.', 'Testen Sie 3D-Bühne, Steuer-Tresor, ROAS-Türme & KI-Assistent direkt hier.')}</p>
+          </div>
+          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-header">${p3('Ücretsiz Workspace Aç →', 'Open Free Workspace →', 'Kostenlos starten →')}</a>
+        </div>
+        <div class="mk-demo-shell">
+          <div class="mk-demo-tabs" role="tablist">
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'stage3d' ? 'active' : ''}" data-demo-tab="stage3d">🏢 ${p3('3D İşletme Sahnesi', '3D Business Stage', '3D-Bühne')}</button>
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'vault' ? 'active' : ''}" data-demo-tab="vault">🏦 ${p3('Vergi Kasası', 'Tax Vault', 'Steuer-Tresor')}</button>
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'roas' ? 'active' : ''}" data-demo-tab="roas">📡 ${p3('3D ROAS Kuleleri', 'ROAS Towers', 'ROAS-Türme')}</button>
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'network' ? 'active' : ''}" data-demo-tab="network">🕸 ${p3('Müşteri Ağı & Hafıza', 'Customer Network', 'Kundennetzwerk')}</button>
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'ai' ? 'active' : ''}" data-demo-tab="ai">✨ ${p3('OPS AI COO · Daily Brief', 'OPS AI COO', 'OPS KI-COO')}</button>
+          </div>
+          ${demoBody}
+        </div>
+        <div class="mk-value-grid">
+          ${ieValueCards.map((vc) => `
+            <article class="mk-value-card">
+              <span class="mk-value-tag">${vc.tag}</span>
+              <h3 style="margin:0;font-size:16.5px;color:#171510">${vc.title}</h3>
+              <p style="margin:0;font-size:13.5px;line-height:1.58;color:#756d61">${vc.desc}</p>
+            </article>
+          `).join('')}
+        </div>
+      </section>
+
+      <section class="mk-wrap" id="more-features" style="padding-top:20px">
         <div class="eyebrow">${c.featuresTag}</div>
         <h2>${c.featuresHead}</h2>
         <p class="mk-sub">${c.featuresSub}</p>
@@ -481,7 +668,10 @@
             </article>
           `).join('')}
         </div>
-        <div class="mk-scenarios-title">${c.scenariosHead}</div>
+        <div class="mk-scenarios-title" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <span>${c.scenariosHead}</span>
+          <span style="font-size:12px;font-weight:500;color:#756d61">${p3('Doğrulanmış mağaza yorumları yalnızca kurucu izni (opt-in) ile eklenir; aşağıdaki akışlar temsili örneklerdir.', 'Verified merchant testimonials are published only with explicit founder opt-in; below are sample workflows.', 'Verifizierte Händlerstimmen erscheinen nur mit ausdrücklicher Freigabe; unten sehen Sie Musterabläufe.')}</span>
+        </div>
         <div class="mk-scenarios">
           ${c.scenarios.map((s) => `
             <article class="mk-scenario">
@@ -522,9 +712,48 @@
     root.querySelectorAll('[data-calc]').forEach((el) => {
       el.addEventListener('input', () => {
         values[el.dataset.calc] = el.value;
+        trackFunnel('demo_interaction', true);
         calculate();
       });
     });
+    root.querySelectorAll('[data-demo-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeDemoTab = btn.dataset.demoTab;
+        trackFunnel('demo_interaction', true);
+        render();
+      });
+    });
+    root.querySelectorAll('[data-demo-floor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFloorIdx = Number(btn.dataset.demoFloor || 3);
+        trackFunnel('demo_interaction', true);
+        render();
+      });
+    });
+    root.querySelectorAll('[data-demo-ai]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeAiPromptIdx = Number(btn.dataset.demoAi || 0);
+        trackFunnel('demo_interaction', true);
+        render();
+      });
+    });
+    document.querySelectorAll('a[href*="auth=register"]').forEach((a) => {
+      if (!a._fnBound) {
+        a._fnBound = true;
+        a.addEventListener('click', () => trackFunnel('homepage_to_register_click', true));
+      }
+    });
+    const pricingEl = document.getElementById('pricing');
+    if (pricingEl && !pricingEl._fnObs && 'IntersectionObserver' in window) {
+      pricingEl._fnObs = true;
+      const po = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          trackFunnel('pricing_view', true);
+          po.disconnect();
+        }
+      }, { threshold: 0.25 });
+      po.observe(pricingEl);
+    }
     calculate();
   }
 

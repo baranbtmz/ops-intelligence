@@ -866,6 +866,13 @@
 
           <div class="card">
             <div class="card-head">
+              <div><h3>📈 Büyüme &amp; Dönüşüm Hunisi (7 Aşamalı Takip)</h3><p>Paydası 0 olan metrikler uydurulmaz ("Veri yok / unavailable"); test ve demo hesapları hariç tutulur</p></div>
+            </div>
+            <div id="hqFunnelBox" class="muted-sm" style="line-height:1.7;">Dönüşüm metrikleri yükleniyor…</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
               <div><h3>Görev Kaydı &amp; Bağımsız İnceleme</h3><p>Implementation agent kendi işine final onayı veremez; final onay Kurucu yetkisindedir.</p></div>
             </div>
             <div class="table-wrap">
@@ -1820,6 +1827,24 @@
         $('hqExecutiveBox').innerHTML = `
           <div><strong>Gerçek Müşteri:</strong> ${esc(rm.real_accounts ?? 'unavailable')} · <strong>Test Hesabı:</strong> ${esc(rm.test_accounts ?? 'unavailable')} · <strong>Demo:</strong> ${esc(rm.demo_accounts ?? 'unavailable')} · <strong>Gerçek Ücretli:</strong> ${esc(rm.paid_accounts ?? 'unavailable')} · <strong>Bağlı Shopify Mağaza:</strong> ${esc(rm.connected_shopify_stores ?? 'unavailable')}</div>
         `;
+        const fn = opsHqState.conversion_funnel || { rates_pct: {}, counts: {} };
+        const fr = fn.rates_pct || {};
+        const fc = fn.counts || {};
+        const fmtRate = (v) => (v === null || v === undefined ? 'Veri yok' : `%${esc(v)}`);
+        if ($('hqFunnelBox')) {
+          $('hqFunnelBox').innerHTML = `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Ana Sayfa → Kayıt</strong><div>${fmtRate(fr.homepage_to_register)} <span class="muted-sm">(${esc(fc.homepage_to_register_click ?? 0)}/${esc(fc.homepage_visit ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Ürün Demosu Etkileşimi</strong><div>${fmtRate(fr.demo_interaction)} <span class="muted-sm">(${esc(fc.demo_interaction ?? 0)}/${esc(fc.homepage_visit ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Fiyatlandırma Görüntüleme</strong><div>${fmtRate(fr.pricing_view)} <span class="muted-sm">(${esc(fc.pricing_view ?? 0)}/${esc(fc.homepage_visit ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Kayıt Tamamlama</strong><div>${fmtRate(fr.register_completion)} <span class="muted-sm">(${esc(fc.register_completed ?? 0)}/${esc(fc.auth_register_view ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Mağaza Bağlama</strong><div>${fmtRate(fr.store_connection)} <span class="muted-sm">(${esc(fc.connected_shopify_stores ?? 0)}/${esc(fc.real_accounts ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>İlk Başarılı Analiz</strong><div>${fmtRate(fr.first_verified_analysis)} <span class="muted-sm">(${esc(fc.accounts_with_analysis ?? 0)}/${esc(fc.real_accounts ?? 0)})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Ücretli Dönüşüm</strong><div>${fmtRate(fr.paid_conversion)} <span class="muted-sm">(${esc(fc.paid_accounts ?? 0)}/${esc(fc.real_accounts ?? 0)})</span></div></div>
+            </div>
+            <div class="muted-sm" style="margin-top:8px;">${esc(fn.data_integrity || '')}</div>
+          `;
+        }
         $('hqTasksBody').innerHTML = (opsHqState.tasks || []).map((t) => `
           <tr>
             <td><strong>${esc(t.task_id)}</strong></td>

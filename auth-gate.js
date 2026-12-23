@@ -585,6 +585,13 @@
 
   function setTab(tab){
     activeTab=tab;
+    if(tab==='register'){
+      try{
+        const sid=sessionStorage.getItem('ops_funnel_sid')||('s-'+Math.random().toString(16).slice(2,10));
+        sessionStorage.setItem('ops_funnel_sid',sid);
+        fetch(apiBase()+'/telemetry/funnel',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({event:'auth_register_view',session_id:sid})}).catch(()=>{});
+      }catch{}
+    }
     const tabsWrap=document.getElementById('ops-auth-tabs');
     if(tabsWrap)tabsWrap.hidden=(tab==='reset'||tab==='forgot');
     gate.querySelectorAll('[data-auth-tab]').forEach(b=>b.classList.toggle('active',b.dataset.authTab===tab));
@@ -866,6 +873,11 @@
     const btn=f.querySelector('.ops-auth-submit');btn.disabled=true;btn.classList.add('is-loading');btn.textContent=lang().wait;
     try{
       const d=await apiPost('/auth/register',{name,email,password,referral_code});
+      try{
+        const sid=sessionStorage.getItem('ops_funnel_sid')||('s-'+Math.random().toString(16).slice(2,10));
+        sessionStorage.setItem('ops_funnel_sid',sid);
+        fetch(apiBase()+'/telemetry/funnel',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({event:'register_completed',session_id:sid})}).catch(()=>{});
+      }catch{}
       safeRemove(localStorage,'ops_pending_ref');
       if(!d.token)throw Error(lang().genericErr);
       sessionCheckSeq++;

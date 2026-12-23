@@ -71,3 +71,35 @@ def test_qa_endpoints_enforce_auth_and_redact_pii(monkeypatch):
     )
     assert res.status_code == 200
     assert res.json()["defect"]["status"] == "resolved"
+
+
+def test_conversion_funnel_telemetry_and_hq_rates(monkeypatch):
+    monkeypatch.setattr(main, "get_supabase", lambda: None)
+    monkeypatch.setattr(main, "get_admin_emails", lambda: {"admin@example.com"})
+    for bucket in ops_hq_v2._MEM_FUNNEL_SESSIONS.values():
+        bucket.clear()
+
+    c = TestClient(main.app)
+    assert c.post("/telemetry/funnel", json={"event": "invalid_event", "session_id": "s1"}).status_code == 400
+
+    # Deduplicate same session id cleanly
+    for _ in range(2):
+        assert c.post("/telemetry/funnel", json={"event": "homepage_visit", "session_id": "s1"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "homepage_visit", "session_id": "s2"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "demo_interaction", "session_id": "s1"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "pricing_view", "session_id": "s1"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "homepage_to_register_click", "session_id": "s1"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "auth_register_view", "session_id": "s1"}).status_code == 200
+    assert c.post("/telemetry/funnel", json={"event": "register_completed", "session_id": "s1"}).status_code == 200
+
+    adm_tok = main.create_token("admin@example.com", "scale")
+    ov = c.get("/ops-hq/overview", headers={"Authorization": f"Bearer {adm_tok}"})
+    assert ov.status_code == 200
+    funnel = ov.json()["ops_hq"]["conversion_funnel"]
+    rates = funnel["rates_pct"]
+    assert rates["homepage_to_register"] == 50.0
+    assert rates["demo_interaction"] == 50.0
+    assert rates["pricing_view"] == 50.0
+    assert rates["register_completion"] == 100.0
+    # Real account denominator unavailable when no DB -> null, never fabricated
+    assert rates["paid_conversion"] is None

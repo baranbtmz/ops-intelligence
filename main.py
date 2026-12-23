@@ -9029,8 +9029,9 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
     demo_accounts = 0
     connected_stores = 0
     paid_accounts = 0
+    accounts_with_analysis = 0
     try:
-        rows = db.table("users").select("email,name,plan,stores").execute().data or []
+        rows = db.table("users").select("email,name,plan,stores,analyses_this_month").execute().data or []
         for r in rows:
             seg = ops_hq_v2.classify_account_segment(r)
             if seg == "test":
@@ -9044,15 +9045,38 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
             stores = r.get("stores") if isinstance(r.get("stores"), list) else []
             if any(isinstance(s, dict) and s.get("status") == "connected" for s in stores) and seg == "real":
                 connected_stores += 1
+            if seg == "real" and int(r.get("analyses_this_month") or 0) > 0:
+                accounts_with_analysis += 1
     except Exception:
-        return {"real_accounts": None, "test_accounts": None, "demo_accounts": None, "paid_accounts": None, "connected_shopify_stores": None}
+        return {
+            "real_accounts": None,
+            "test_accounts": None,
+            "demo_accounts": None,
+            "paid_accounts": None,
+            "connected_shopify_stores": None,
+            "accounts_with_analysis": None,
+        }
     return {
         "real_accounts": real_accounts,
         "test_accounts": test_accounts,
         "demo_accounts": demo_accounts,
         "paid_accounts": paid_accounts,
         "connected_shopify_stores": connected_stores,
+        "accounts_with_analysis": accounts_with_analysis,
     }
+
+
+class FunnelEventRequest(BaseModel):
+    event: str
+    session_id: Optional[str] = "anon"
+
+
+@app.post("/telemetry/funnel")
+def track_funnel_event(req: FunnelEventRequest):
+    try:
+        return {"success": True, **ops_hq_v2.record_funnel_event(req.event, req.session_id or "anon")}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/ops-hq/overview")
