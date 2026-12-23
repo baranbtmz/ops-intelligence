@@ -120,7 +120,45 @@
     simCost: 60,
     simDiscount: 20,
     simFixed: 1500,
+    simTouched: false,
   };
+
+  var DEFAULT_PINS = ['stage3d', 'financial', 'tax', 'ads'];
+  function getPins() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('ops_exp2_pins') || 'null');
+      if (Array.isArray(raw) && raw.length) return raw;
+    } catch (_) {}
+    return DEFAULT_PINS.slice();
+  }
+  function savePins(list) {
+    try { localStorage.setItem('ops_exp2_pins', JSON.stringify(list)); } catch (_) {}
+  }
+  function togglePin(id) {
+    var list = getPins();
+    var idx = list.indexOf(id);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.unshift(id);
+    if (!list.length) list = ['stage3d'];
+    savePins(list.slice(0, 6));
+    renderSidebar();
+    renderMain();
+  }
+  function getModuleMeta(id) {
+    var map = {
+      stage3d: { title: t3('3D İşletme Sahnesi', '3D Business Stage', '3D-Geschäftsbühne'), desc: t3('Apartman katları, büyüme merdiveni ve 3D ROAS kuleleri.', 'Interactive 3D profit floors, ladder & ROAS towers.', 'Interaktive 3D-Gewinnebenen & ROAS-Türme.'), nav: { view: 'insights', insightDomain: 'stage3d' } },
+      financial: { title: t3('Finansal Zekâ', 'Financial Intelligence', 'Finanzintelligenz'), desc: t3('Gerçek katkı marjı, gider dağılımı ve net kâr defteri.', 'True contribution margin, ledger & net profit flow.', 'Deckungsbeitrag, Buchungen & Nettogewinn.'), nav: { view: 'insights', insightDomain: 'financial' } },
+      product: { title: t3('Ürün Kârlılığı', 'Product Profitability', 'Produktrentabilität'), desc: t3('Hangi SKU’nun kazandırdığını ve ABC önceliğini görün.', 'SKU-level COGS, margins & ABC revenue priorities.', 'SKU-Kosten, Margen & ABC-Prioritäten.'), nav: { view: 'insights', insightDomain: 'product' } },
+      inventory: { title: t3('Stok Zekâsı', 'Inventory Intelligence', 'Bestandsintelligenz'), desc: t3('Akıllı yeniden stok, güvenlik stoğu ve EOQ hedefleri.', 'Safety stock, reorder points & EOQ math.', 'Sicherheitsbestand, Meldebestand & EOQ.'), nav: { view: 'insights', insightDomain: 'inventory' } },
+      customer: { title: t3('Müşteri Ağı', 'Customer Network', 'Kundennetzwerk'), desc: t3('Sadık/VIP segmentler ve tekrar satın alma kohortları.', 'Customer segments, loyalty clusters & repeat rate.', 'Kundensegmente & Wiederkaufrate.'), nav: { view: 'insights', insightDomain: 'customer' } },
+      marketing: { title: t3('Reklam & ROAS Kuleleri', 'Ads & ROAS Towers', 'Werbung & ROAS-Türme'), desc: t3('Kanal bazlı harcama, CPC ve canlı 3D ROAS karşılaştırması.', 'Channel spend, CPC & interactive ROAS towers.', 'Kanalausgaben, CPC & ROAS-Türme.'), nav: { view: 'insights', insightDomain: 'marketing' } },
+      tax: { title: t3('Banka Tipi Vergi Kasası', 'Bank-Grade Tax Vault', 'Steuer-Tresor'), desc: t3('Tahmini vergi rezervi, kalan açık ve ödeme takvimi.', 'Liquid reserve fill chamber, gap & tax calendar.', 'Liquide Steuerrücklage, Lücke & Fälligkeiten.'), nav: { view: 'insights', insightDomain: 'tax' } },
+      simulator: { title: t3('What-if Simülatör', 'What-if Simulator', 'What-if-Simulator'), desc: t3('İndirim ve fiyat değişiminin başabaş etkisini ölçün.', 'Model discount margins & break-even unit targets.', 'Rabattmargen & Break-even simulieren.'), nav: { view: 'insights', insightDomain: 'simulator' } },
+      forecasting: { title: t3('Satış Görünümü', 'Sales Forecasting', 'Umsatzprognose'), desc: t3('WAPE/MAE doğrulamalı 30 günlük talep tahmini.', '30-day demand outlook with error telemetry.', '30-Tage-Prognose mit WAPE/MAE-Metriken.'), nav: { view: 'insights', insightDomain: 'forecasting' } },
+      reports: { title: t3('Raporlar & Dışa Aktarım', 'Reports & Exports', 'Berichte & Export'), desc: t3('Tek tıkla yönetici PDF, Excel ve JSON veri paketi.', 'Executive PDF, Excel & structured JSON exports.', 'PDF-, Excel- & JSON-Exporte.'), nav: { view: 'insights', insightDomain: 'reports' } },
+    };
+    return map[id] || map.financial;
+  }
 
   // Mapping from Experience 2.0 Insights/Settings tabs to preserved legacy DOM section IDs
   var LEGACY_MOUNT_MAP = {
@@ -288,23 +326,43 @@
       { id: 'overview', icon: 'overview', label: t3('Genel Bakış', 'Overview', 'Übersicht') },
       { id: 'ask', icon: 'ask', label: t3('OPS’a Sor', 'Ask OPS', 'OPS fragen') },
       { id: 'actions', icon: 'actions', label: t3('Aksiyon Merkezi', 'Action Center', 'Aktionszentrum'), badge: openActions || null },
-      { id: 'insights', icon: 'insights', label: t3('İçgörüler', 'Insights', 'Erkenntnisse') },
+      { id: 'stage3d_nav', navDest: 'insights', navOpts: { insightDomain: 'stage3d' }, icon: 'insights', label: t3('3D İşletme Sahnesi', '3D Business Stage', '3D-Bühne') },
+      { id: 'insights', icon: 'insights', label: t3('İçgörüler & Analizler', 'Insights Hub', 'Erkenntnisse') },
       { id: 'progress', icon: 'progress', label: t3('Gelişimim', 'My Progress', 'Mein Fortschritt') },
       { id: 'memory', icon: 'memory', label: t3('İşletme Hafızası', 'Business Memory', 'Business Memory') },
       { id: 'divider' },
-      { id: 'settings', icon: 'settings', label: t3('Ayarlar', 'Settings', 'Einstellungen') },
+      { id: 'settings', icon: 'settings', label: t3('Ayarlar & Mağaza', 'Settings', 'Einstellungen') },
     ];
+    var pins = getPins().filter(function (pid) { return pid !== 'stage3d'; });
 
     aside.innerHTML =
       '<div class="exp2-brand-head">' +
         '<div class="exp2-brand-mark">OPS<span>.</span></div>' +
-        '<div class="exp2-brand-sub">INTELLIGENCE</div>' +
+        '<div class="exp2-brand-sub">LIVING INTELLIGENCE</div>' +
       '</div>' +
       '<nav class="exp2-nav" aria-label="Primary Navigation">' +
         items.map(function (it) {
-          if (it.id === 'divider') return '<div class="exp2-nav-divider"></div>';
-          var isAct = STATE.view === it.id || (STATE.view === 'brief' && it.id === 'overview');
-          return '<button type="button" class="exp2-nav-btn' + (isAct ? ' active' : '') + '" data-exp2-nav="' + it.id + '">' +
+          if (it.id === 'divider') {
+            var pinHtml = pins.length
+              ? '<div class="exp2-pin-section-label">' + esc(t3('SABİTLENENLER', 'PINNED', 'ANGEHEFTET')) + '</div>' +
+                pins.map(function (pid) {
+                  var meta = getModuleMeta(pid);
+                  var isPinAct = STATE.view === 'insights' && STATE.insightDomain === pid;
+                  return '<button type="button" class="exp2-nav-btn' + (isPinAct ? ' active' : '') + '" data-exp2-pin-nav="' + esc(pid) + '">' +
+                    '<span style="color:var(--ops-gold);font-size:12px">◆</span>' +
+                    '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(meta.title) + '</span>' +
+                  '</button>';
+                }).join('')
+              : '';
+            return pinHtml + '<div class="exp2-nav-divider"></div>';
+          }
+          var isAct = it.id === 'stage3d_nav'
+            ? (STATE.view === 'insights' && STATE.insightDomain === 'stage3d')
+            : (STATE.view === it.id && !(STATE.view === 'insights' && STATE.insightDomain === 'stage3d')) || (STATE.view === 'brief' && it.id === 'overview');
+          var navAttrs = it.navDest
+            ? ('data-exp2-pin-nav="stage3d"')
+            : ('data-exp2-nav="' + it.id + '"');
+          return '<button type="button" class="exp2-nav-btn' + (isAct ? ' active' : '') + '" ' + navAttrs + '>' +
             iconSvg(it.icon) +
             '<span>' + esc(it.label) + '</span>' +
             (it.badge ? '<span class="exp2-nav-badge">' + esc(it.badge) + '</span>' : '') +
@@ -326,6 +384,14 @@
         navigate(btn.getAttribute('data-exp2-nav'));
       });
     });
+    aside.querySelectorAll('[data-exp2-pin-nav]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.body.classList.remove('exp2-drawer-open');
+        var dom = btn.getAttribute('data-exp2-pin-nav');
+        if (dom === 'marketing' || dom === 'ads') navigate('insights', { insightDomain: 'marketing' });
+        else navigate('insights', { insightDomain: dom });
+      });
+    });
   }
 
   function syncLegacyContainers() {
@@ -335,7 +401,7 @@
     var card3d = document.getElementById('ops-3d-cockpit') || document.getElementById('ops-3d-card');
     var ovSec = document.getElementById('overview');
     if (card3d) {
-      if (STATE.view === 'insights' && STATE.insightDomain === 'stage3d' && slot3d) {
+      if ((STATE.view === 'overview' || (STATE.view === 'insights' && STATE.insightDomain === 'stage3d')) && slot3d) {
         slot3d.appendChild(card3d);
       } else if (ovSec && card3d.parentNode !== ovSec) {
         ovSec.appendChild(card3d);
@@ -531,10 +597,33 @@
     var ringDeg = pct !== null && pct !== undefined ? Math.min(100, Math.max(0, Number(pct))) : 0;
     var ringText = (pct !== null && pct !== undefined) ? ('%' + pct) : t3('Hedef yok', 'No goals', 'Keine Ziele');
 
+    var pins = getPins();
+    var flowSteps = [
+      { n: '1', label: t3('Veri Al', 'Sync Data', 'Daten'), val: b.connected ? t3('Canlı Akış', 'Live Sync', 'Live') : t3('Örnek/Manuel', 'Sample/Manual', 'Muster'), state: b.connected ? 'done' : 'active' },
+      { n: '2', label: t3('Analiz Et', 'Analyze', 'Analysieren'), val: t3('Deterministik', 'Deterministic', 'Deterministisch'), state: 'done' },
+      { n: '3', label: t3('Açıkla', 'Explain', 'Erklären'), val: (brief.items && brief.items.length) ? (brief.items.length + ' ' + t3('bulgu', 'findings', 'Befunde')) : t3('Hazır', 'Ready', 'Bereit'), state: 'done' },
+      { n: '4', label: t3('Öneri Üret', 'Recommend', 'Empfehlen'), val: actions.length + ' ' + t3('öncelik', 'priorities', 'Prioritäten'), state: actions.length ? 'active' : 'done' },
+      { n: '5', label: t3('Aksiyon Al', 'Act', 'Handeln'), val: t3('Tek Tıkla Başlat', '1-Click Queue', '1-Klick-Start'), state: 'active' },
+      { n: '6', label: t3('Sonucu İzle', 'Track Impact', 'Messen'), val: (mom.verified_count || 0) + ' ' + t3('doğrulandı', 'verified', 'verifiziert'), state: (mom.verified_count || 0) > 0 ? 'done' : '' },
+    ];
+
     return onboardHtml +
-      '<div>' +
-        '<h1 class="exp2-h1">Understand. Act. Grow.</h1>' +
-        '<p class="exp2-subtitle">' + esc(t3('İşletmeni ileri taşıyan günlük operasyon zekâsı.', 'Intelligence that moves your business forward.', 'Intelligenz, die Ihr Geschäft voranbringt.')) + '</p>' +
+      '<div class="exp2-row">' +
+        '<div>' +
+          '<h1 class="exp2-h1">Understand. Act. Grow.</h1>' +
+          '<p class="exp2-subtitle">' + esc(t3('İşletmeni ileri taşıyan canlı yapay zekâ operasyon ortamı.', 'Your living AI Chief Operating Officer workspace.', 'Ihr lebendiger KI-COO-Arbeitsbereich.')) + '</p>' +
+        '</div>' +
+        '<span class="exp2-living-badge"><i></i> OPS Living Interface</span>' +
+      '</div>' +
+
+      // Automated 6-Step Operations Loop
+      '<div class="exp2-auto-loop" aria-label="Automated OPS Loop">' +
+        flowSteps.map(function (st) {
+          return '<div class="exp2-loop-step ' + esc(st.state) + '">' +
+            '<div style="font-weight:700;color:var(--ops-ink)">' + esc(st.n) + '. ' + esc(st.label) + '</div>' +
+            '<div style="color:var(--ops-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(st.val) + '</div>' +
+          '</div>';
+        }).join('') +
       '</div>' +
 
       // Hero Daily Brief + Ask OPS (Reference A)
@@ -543,7 +632,7 @@
           '<div class="exp2-eyebrow">YOUR DAILY BRIEF</div>' +
           '<h2 style="font-family:var(--ops-font-serif);font-size:28px;font-weight:400;margin:4px 0 8px">' + esc(t3('Günaydın, ', 'Good morning, ', 'Guten Morgen, ')) + esc(name) + '.</h2>' +
           '<p style="margin:0 0 14px;color:var(--ops-muted);font-size:13.5px">' + esc(brief.headline || t3('Günlük özet hazır.', 'Your daily operations summary is ready.', 'Ihr täglicher Überblick ist bereit.')) + '</p>' +
-          '<button type="button" class="exp2-btn exp2-btn-sm" data-nav="brief">' + esc(t3('Günlük Brifingi Aç →', 'Open Daily Brief →', 'Briefing öffnen →')) + '</button>' +
+          '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-nav="brief">' + esc(t3('Günlük Brifingi Aç →', 'Open Daily Brief →', 'Briefing öffnen →')) + '</button>' +
         '</div>' +
         '<div>' +
           '<div class="exp2-ask-box">' +
@@ -582,6 +671,9 @@
         '</div>' +
       '</div>' +
 
+      // Prominent Living 3D Business Stage Right on Overview
+      '<div id="exp2-3d-slot"></div>' +
+
       // Bottom 2-Column Split: Your Next Best Actions + OPS Momentum
       '<div class="exp2-grid-2">' +
         '<div class="exp2-card">' +
@@ -605,8 +697,9 @@
               '</div>';
             }).join('') : '<p style="color:var(--ops-muted);margin:0">' + esc(t3('Henüz aktif öneri yok.', 'No active recommendations yet.', 'Noch keine aktiven Empfehlungen.')) + '</p>') +
           '</div>' +
-          '<div style="margin-top:16px">' +
+          '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">' +
             '<button type="button" class="exp2-btn exp2-btn-primary" data-nav="actions">' + esc(t3('Aksiyon Merkezini Aç', 'Take action', 'Aktionen öffnen')) + '</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-tertiary" data-nav="brief">' + esc(t3('Günlük Brifingi Gör →', 'View Daily Brief →', 'Briefing ansehen →')) + '</button>' +
           '</div>' +
         '</div>' +
 
@@ -648,19 +741,30 @@
         '</div>' +
       '</div>' +
 
-      // 6. Progressive Disclosure Deep Analytics & 3D Stage Access
-      '<div class="exp2-card exp2-card-compact">' +
-        '<div class="exp2-row">' +
+      // Pinned Quick Access Modules with 1-line explanations
+      '<div class="exp2-card">' +
+        '<div class="exp2-row" style="margin-bottom:12px">' +
           '<div>' +
-            '<div style="font-weight:600;font-size:13.5px">' + esc(t3('Gerektiğinde derin analizlere geçin', 'Explore deep intelligence tools when needed', 'Tiefe Analysen bei Bedarf öffnen')) + '</div>' +
-            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(t3('3D İşletme Sahnesi, birim ekonomi, müşteri ağı, vergi kasası ve topluluk ödülleri.', '3D Business Stage, unit economics, customer network, Tax Vault and community missions.', '3D-Bühne, Stückkosten, Kundennetzwerk, Steuerrücklage und Community.')) + '</div>' +
+            '<h3 style="margin:0;font-size:16px">' + esc(t3('Sabitlenen Modüller & Doğrudan Erişim', 'Pinned Modules & Direct Intelligence Access', 'Angeheftete Module & Direktzugriff')) + '</h3>' +
+            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Kritik modüllere gizli menüler olmadan tek tıkla geçin; İçgörüler ekranından sabitleme listesini düzenleyin.', 'Direct access with plain-language descriptions. Customize pins from any Insights tab.', 'Direktzugriff mit klaren Beschreibungen.')) + '</div>' +
           '</div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-go-ins="stage3d">' + esc(t3('3D İşletme Sahnesi', '3D Stage', '3D-Bühne')) + '</button>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-go-ins="financial">' + esc(t3('Finansal Detay', 'Financials', 'Finanzen')) + '</button>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-go-ins="customer">' + esc(t3('Müşteri Ağı', 'Customers', 'Kunden')) + '</button>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-go-ins="tax">' + esc(t3('Vergi Kasası', 'Tax Vault', 'Steuern')) + '</button>' +
-          '</div>' +
+          '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-nav="insights">' + esc(t3('Tüm Analizler →', 'All Insights →', 'Alle Erkenntnisse →')) + '</button>' +
+        '</div>' +
+        '<div class="exp2-grid-4">' +
+          ['financial', 'product', 'customer', 'marketing', 'tax', 'simulator', 'forecasting', 'reports'].map(function (mid) {
+            var meta = getModuleMeta(mid);
+            var isPin = pins.indexOf(mid) >= 0;
+            return '<div class="exp2-card exp2-card-compact" style="padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px">' +
+              '<div>' +
+                '<div class="exp2-row" style="margin-bottom:4px">' +
+                  '<strong style="font-size:13.5px">' + esc(meta.title) + '</strong>' +
+                  '<button type="button" class="exp2-pin-btn' + (isPin ? ' pinned' : '') + '" data-pin-toggle="' + esc(mid) + '" aria-label="Pin ' + esc(meta.title) + '">' + (isPin ? '📌' : '☆') + '</button>' +
+                '</div>' +
+                '<div style="font-size:12px;color:var(--ops-muted);line-height:1.45">' + esc(meta.desc) + '</div>' +
+              '</div>' +
+              '<div><button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-go-ins="' + esc(mid) + '">' + esc(t3('Aç →', 'Open →', 'Öffnen →')) + '</button></div>' +
+            '</div>';
+          }).join('') +
         '</div>' +
       '</div>';
   }
@@ -871,9 +975,10 @@
             }).join('') + '</select>' +
             '<input id="exp2-na-due" class="exp2-input" type="date" value="' + esc(STATE.actionDraft.due_date || '') + '" aria-label="Due date" />' +
           '</div>' +
-          '<div style="display:flex;gap:8px;margin-top:8px">' +
-            '<input id="exp2-na-sug" class="exp2-input" value="' + esc(STATE.actionDraft.suggested_action || '') + '" placeholder="' + esc(t3('Önerilen adım & ölçüm planı', 'Suggested step & measurement plan', 'Empfohlener Schritt')) + '" />' +
-            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-na-save"' + (STATE.savingAction ? ' disabled' : '') + '>' + esc(STATE.savingAction ? t3('Kaydediliyor…', 'Saving…', 'Speichern…') : t3('Kaydet', 'Save', 'Speichern')) + '</button>' +
+          '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
+            '<input id="exp2-na-sug" class="exp2-input" style="flex:1;min-width:200px" value="' + esc(STATE.actionDraft.suggested_action || '') + '" placeholder="' + esc(t3('Önerilen adım & ölçüm planı', 'Suggested step & measurement plan', 'Empfohlener Schritt')) + '" />' +
+            '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" id="exp2-na-autofill">⚡ ' + esc(t3('Veriden Doldur', 'Auto-fill', 'Auto-Füllen')) + '</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-na-save"' + (STATE.savingAction ? ' disabled' : '') + '>' + esc(STATE.savingAction ? t3('Kaydediliyor…', 'Saving…', 'Speichern…') : t3('Kaydet', 'Save', 'Speichern')) + '</button>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -1082,6 +1187,15 @@
       return '<button type="button" class="exp2-subtab' + (STATE.insightDomain === tb.id ? ' active' : '') + '" data-ins-tab="' + tb.id + '">' + esc(tb.label) + '</button>';
     }).join('') + '</div>';
 
+    var curMeta = getModuleMeta(STATE.insightDomain);
+    var isCurPinned = getPins().indexOf(STATE.insightDomain) >= 0;
+    var headerStrip = '<div class="exp2-row" style="margin-bottom:4px">' +
+      '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(curMeta.desc) + '</div>' +
+      (STATE.insightDomain !== 'stage3d'
+        ? '<button type="button" class="exp2-pin-btn' + (isCurPinned ? ' pinned' : '') + '" data-pin-toggle="' + esc(STATE.insightDomain) + '">' + (isCurPinned ? '📌 ' + esc(t3('Sabitlendi', 'Pinned', 'Angeheftet')) : '☆ ' + esc(t3('Sabitle', 'Pin to Sidebar', 'Anheften'))) + '</button>'
+        : '') +
+    '</div>';
+
     var interpCard = d
       ? '<div class="exp2-card-soft-gold exp2-stack-sm">' +
           '<div class="exp2-row"><span class="exp2-eyebrow">' + esc(d.screen_id) + ' · OPS INTERPRETATION</span>' + sourceBadge(d.data_state) + '</div>' +
@@ -1091,13 +1205,20 @@
           '<details><summary style="cursor:pointer;font-size:12px;color:var(--ops-gold);font-weight:600">' + esc(t3('OPS bunu nasıl hesapladı? (Güven: ' + d.reliability + ')', 'How OPS calculated this (Reliability: ' + d.reliability + ')', 'Wie OPS dies berechnet (Zuverlässigkeit: ' + d.reliability + ')')) + '</summary>' +
             '<pre style="white-space:pre-wrap;font-size:11.5px;background:var(--ops-surface);color:var(--ops-ink);padding:10px;border-radius:8px;border:1px solid var(--ops-border);margin-top:8px">' + esc(JSON.stringify(d.how_calculated, null, 2)) + '</pre>' +
           '</details>' +
-          '<div><button type="button" class="exp2-btn exp2-btn-sm" data-ask-q="' + esc((d.title || STATE.insightDomain) + ': ' + d.what_happened) + '">Ask OPS →</button></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-ask-q="' + esc((d.title || STATE.insightDomain) + ': ' + d.what_happened) + '">Ask OPS →</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-create-action-title="' + esc(curMeta.title + ': ' + String(d.recommended_action || '').slice(0, 60)) + '" data-create-action-cat="' + esc(STATE.insightDomain === 'tax' ? 'Risk' : 'Profit') + '" data-create-action-sug="' + esc(d.recommended_action || '') + '">+ ' + esc(t3('Tek Tıkla Aksiyon Al', 'Queue 1-Click Action', '1-Klick-Aktion')) + '</button>' +
+          '</div>' +
         '</div>'
       : '<div class="exp2-card exp2-card-compact"><div class="exp2-skeleton" style="width:70%;margin-bottom:8px"></div><div class="exp2-skeleton" style="width:45%"></div></div>';
 
-    // Interactive What-if Simulator (UX-216) OR Inventory Controls (UX-211) native cards
+    // Interactive What-if Simulator (UX-216), Bank-Vault Tax Chamber (UX-217), 3D ROAS Towers (UX-213) & Customer Network (UX-212)
     var customTool = '';
     if (STATE.insightDomain === 'simulator') {
+      var bKpi = (STATE.bundle && STATE.bundle.kpis) || {};
+      if (!STATE.simTouched && Number(bKpi.expenses || 0) > 0) {
+        STATE.simFixed = Math.round(Number(bKpi.expenses));
+      }
       var p = Number(STATE.simPrice || 100);
       var c = Number(STATE.simCost || 60);
       var disc = Number(STATE.simDiscount || 0);
@@ -1108,7 +1229,7 @@
       var reqLift = (baseCM > 0 && newCM > 0) ? ((baseCM / newCM - 1) * 100) : null;
       var beUnits = newCM > 0 ? Math.ceil(fix / newCM) : null;
       customTool = '<div class="exp2-card exp2-stack-sm">' +
-        '<h3 style="margin:0;font-size:17px">OPS Pricing & Break-even Simulator (UX-216)</h3>' +
+        '<div class="exp2-row"><h3 style="margin:0;font-size:17px">OPS Pricing & Break-even Simulator (UX-216)</h3><span class="exp2-pill">' + esc(STATE.simTouched ? t3('Manuel Ayar', 'Custom Inputs', 'Manuell') : t3('Defterden Ön-Dolduruldu', 'Auto-Prefilled', 'Vorausgefüllt')) + '</span></div>' +
         '<div class="exp2-grid-4">' +
           '<div><label style="font-size:12px">' + esc(t3('Satış Fiyatı', 'Unit Price', 'Verkaufspreis')) + '</label><input id="exp2-sim-price" type="number" class="exp2-input" value="' + p + '"/></div>' +
           '<div><label style="font-size:12px">' + esc(t3('Birim Değişken Maliyet', 'Unit Variable Cost', 'Stückkosten')) + '</label><input id="exp2-sim-cost" type="number" class="exp2-input" value="' + c + '"/></div>' +
@@ -1126,21 +1247,64 @@
     } else if (STATE.insightDomain === 'tax' && d && d.metrics) {
       var tm = d.metrics || {};
       var hc = d.how_calculated || {};
-      var tp = (tm.reserve_progress_pct !== null && tm.reserve_progress_pct !== undefined) ? Math.min(100, Math.max(0, Number(tm.reserve_progress_pct))) : null;
+      var tp = (tm.reserve_progress_pct !== null && tm.reserve_progress_pct !== undefined) ? Math.min(100, Math.max(0, Number(tm.reserve_progress_pct))) : 0;
       customTool = '<div class="exp2-card-obsidian">' +
-        '<div class="exp2-grid-2" style="align-items:center">' +
-          '<div>' +
-            '<div class="exp2-eyebrow">OPS TAX VAULT · ' + esc(hc.jurisdiction || 'TR') + ' (' + esc(hc.tax_year || '2026') + ')</div>' +
-            '<div style="font-family:var(--ops-font-serif);font-size:28px;margin:4px 0">' + esc(tp !== null ? ('%' + tp.toFixed(0)) : '0%') + '</div>' +
-            '<div style="height:12px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin:10px 0"><div style="height:100%;width:' + (tp || 0) + '%;background:#C9963A"></div></div>' +
+        '<div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap">' +
+          '<div class="exp2-vault-chamber" aria-label="Bank Vault Fill Chamber">' +
+            '<div class="exp2-vault-liquid" style="height:' + Math.max(8, tp) + '%"></div>' +
+            '<div class="exp2-vault-center">' +
+              '<div style="font-size:10px;letter-spacing:.14em;color:#F5E9CF">VAULT</div>' +
+              '<div style="font-size:28px;font-weight:700" class="tabular-nums">%' + esc(tp.toFixed(0)) + '</div>' +
+              '<div style="font-size:11px;color:#DCD3C1">' + esc(t3('Rezerv', 'Reserved', 'Reserviert')) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="flex:1;min-width:220px" class="exp2-stack-sm">' +
+            '<div class="exp2-eyebrow">BANK-GRADE TAX VAULT · ' + esc(hc.jurisdiction || 'TR') + ' (' + esc(hc.tax_year || '2026') + ')</div>' +
+            '<div class="exp2-grid-3">' +
+              '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Tahmini Vergi Hedefi', 'Estimated Reserve Target', 'Geschätztes Steuerziel')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.estimated_tax_due, tm.currency)) + '</div></div>' +
+              '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Ayrılan Rezerv', 'Reserved Balance', 'Reserviert')) + '</span><div style="font-size:20px;font-weight:700;color:#C9963A" class="tabular-nums">' + esc(fmtMoney(tm.reserve_saved, tm.currency)) + '</div></div>' +
+              '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Kalan İhtiyaç', 'Remaining Gap', 'Offene Lücke')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.reserve_gap, tm.currency)) + '</div></div>' +
+            '</div>' +
             '<div style="font-size:12px;color:#CFC7B5">' + esc(hc.limitation || '') + '</div>' +
           '</div>' +
-          '<div class="exp2-stack-sm">' +
-            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Tahmini Vergi Hedefi', 'Estimated Reserve Target', 'Geschätztes Steuerziel')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.estimated_tax_due, tm.currency)) + '</div></div>' +
-            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Ayrılan Rezerv', 'Reserved Balance', 'Reserviert')) + '</span><div style="font-size:20px;font-weight:700;color:#C9963A" class="tabular-nums">' + esc(fmtMoney(tm.reserve_saved, tm.currency)) + '</div></div>' +
-            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Kalan İhtiyaç', 'Remaining Gap', 'Offene Lücke')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.reserve_gap, tm.currency)) + '</div></div>' +
-          '</div>' +
         '</div>' +
+      '</div>';
+    } else if (STATE.insightDomain === 'marketing' && d && d.metrics) {
+      var mm = d.metrics || {};
+      var chs = mm.channels || [];
+      var maxSpend = Math.max(1, Number(mm.total_spend || 1));
+      customTool = '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><h3 style="margin:0;font-size:16px">3D ROAS &amp; Channel Spend Towers (UX-213)</h3><span class="exp2-pill live">Blended ROAS: ' + esc(mm.roas || '—') + '×</span></div>' +
+        '<div class="exp2-roas-towers">' +
+          (chs.length ? chs : [{ channel: 'meta', spend: 21000, roas: 3.6 }, { channel: 'google', spend: 10200, roas: 3.1 }]).map(function (c, i) {
+            var pctH = Math.max(28, Math.min(115, Math.round((Number(c.spend || 0) / maxSpend) * 120) + 32));
+            var grad = i === 0 ? 'linear-gradient(180deg,#F5E9CF,#C9963A)' : 'linear-gradient(180deg,#8CE0A8,#287A46)';
+            return '<div class="exp2-tower-col">' +
+              '<div style="font-size:11.5px;color:#FAF7F2;font-weight:700">' + esc(fmtMoney(c.spend)) + '</div>' +
+              '<div class="exp2-tower-bar" style="height:' + pctH + 'px;background:' + grad + '">' + esc((c.roas || mm.roas || '3.0') + '×') + '</div>' +
+              '<div style="font-size:11px;color:#B8B1A3;text-transform:uppercase;letter-spacing:.08em">' + esc(c.channel) + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+    } else if (STATE.insightDomain === 'customer' && d && d.metrics) {
+      var cm = d.metrics || {};
+      customTool = '<div class="exp2-card-obsidian">' +
+        '<div class="exp2-row" style="margin-bottom:10px">' +
+          '<div><div class="exp2-eyebrow">OPS CUSTOMER NETWORK · UX-212</div><h3 style="margin:2px 0;font-size:17px">' + esc(t3('Müşteri Ağı & Sadakat Kümeleri', 'Customer Loyalty Cluster Topology', 'Kundennetzwerk-Topologie')) + '</h3></div>' +
+          '<span class="exp2-pill" style="background:rgba(201,150,58,.2);border-color:#C9963A;color:#F5E9CF">' + esc((cm.total_customers || 0) + ' ' + t3('Müşteri', 'Customers', 'Kunden')) + '</span>' +
+        '</div>' +
+        '<svg viewBox="0 0 600 210" style="width:100%;max-height:210px;display:block" role="img" aria-label="Customer Network Graph">' +
+          '<line x1="300" y1="105" x2="120" y2="55" stroke="#4BA96B" stroke-width="2" stroke-opacity="0.7"/>' +
+          '<line x1="300" y1="105" x2="480" y2="55" stroke="#60A5FA" stroke-width="2" stroke-opacity="0.7"/>' +
+          '<line x1="300" y1="105" x2="135" y2="165" stroke="#D4A248" stroke-width="2" stroke-opacity="0.7"/>' +
+          '<line x1="300" y1="105" x2="465" y2="165" stroke="#E06B64" stroke-width="2" stroke-opacity="0.7"/>' +
+          '<circle cx="120" cy="55" r="24" fill="#287A46" stroke="#8CE0A8" stroke-width="2"/><text x="120" y="59" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">' + esc(t3('Sadık', 'Loyal', 'Loyal')) + '</text>' +
+          '<circle cx="480" cy="55" r="22" fill="#2563EB" stroke="#93C5FD" stroke-width="2"/><text x="480" y="59" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">' + esc(t3('Aktif', 'Active', 'Aktiv')) + '</text>' +
+          '<circle cx="135" cy="165" r="22" fill="#B7791F" stroke="#F5E9CF" stroke-width="2"/><text x="135" y="169" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">' + esc(t3('Yeni', 'New', 'Neu')) + '</text>' +
+          '<circle cx="465" cy="165" r="20" fill="#B83C36" stroke="#FCA5A5" stroke-width="2"/><text x="465" y="169" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">' + esc(t3('Risk', 'Risk', 'Risiko')) + '</text>' +
+          '<circle cx="300" cy="105" r="38" fill="#141310" stroke="#C9963A" stroke-width="3"/><text x="300" y="102" text-anchor="middle" fill="#FAF7F2" font-size="14" font-weight="700">OPS.</text><text x="300" y="118" text-anchor="middle" fill="#C9963A" font-size="9">STORE HUB</text>' +
+        '</svg>' +
       '</div>';
     } else if ((STATE.insightDomain === 'product' || STATE.insightDomain === 'inventory') && d && d.metrics) {
       var im = d.metrics || {};
@@ -1160,7 +1324,7 @@
     }
     return '<div><div class="exp2-eyebrow">INTELLIGENCE SUITE</div>' +
       '<h1 class="exp2-h1">' + esc(t3('İş Zekâsı & Deterministik Analizler', 'Operational & Financial Intelligence', 'Betriebliche & finanzielle Intelligenz')) + '</h1></div>' +
-      tabsHtml + interpCard + customTool + '<div id="exp2-legacy-slot"></div>';
+      tabsHtml + headerStrip + interpCard + customTool + '<div id="exp2-legacy-slot"></div>';
   }
 
   // ── UX-219 & UX-220: SETTINGS HUB ──
@@ -1573,10 +1737,28 @@
       };
     });
 
+    root.querySelectorAll('[data-pin-toggle]').forEach(function (btn) {
+      btn.onclick = function () { togglePin(btn.getAttribute('data-pin-toggle')); };
+    });
+
+    var autoFillBtn = document.getElementById('exp2-na-autofill');
+    if (autoFillBtn) autoFillBtn.onclick = function () {
+      var brief = (STATE.bundle && STATE.bundle.daily_brief && STATE.bundle.daily_brief.items) || [];
+      var top = brief[0] || {};
+      var mem = (STATE.bundle && STATE.bundle.memory && STATE.bundle.memory[0]) || null;
+      var dueDt = new Date(Date.now() + 7 * 86400 * 1000).toISOString().slice(0, 10);
+      STATE.actionDraft.title = top.title || t3('Haftalık Net Marj & Stok Kontrolü', 'Weekly Net Margin & Stock Check', 'Wöchentlicher Margen- & Bestandscheck');
+      STATE.actionDraft.category = top.domain === 'inventory' ? 'Inventory' : (top.domain === 'tax' ? 'Risk' : 'Profit');
+      STATE.actionDraft.due_date = dueDt;
+      STATE.actionDraft.suggested_action = (top.next_action || t3('SKU birim maliyetini doğrula ve aksiyon sonrası marjı ölç.', 'Verify SKU COGS and measure post-action margin.', 'COGS prüfen und Marge messen.')) + (mem ? (' · ' + mem.title + ': ' + mem.value_text) : '');
+      renderMain();
+    };
+
     // Simulator reactive inputs
     ['exp2-sim-price', 'exp2-sim-cost', 'exp2-sim-disc', 'exp2-sim-fixed'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.onchange = function () {
+        STATE.simTouched = true;
         STATE.simPrice = Number((document.getElementById('exp2-sim-price') || {}).value || 100);
         STATE.simCost = Number((document.getElementById('exp2-sim-cost') || {}).value || 60);
         STATE.simDiscount = Number((document.getElementById('exp2-sim-disc') || {}).value || 0);

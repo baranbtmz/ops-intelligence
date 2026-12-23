@@ -63,11 +63,12 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   const page = await context.newPage();
 
-  // 1. Homepage (Section 6.1): clean nav + sample label + zero orbs/marquee + responsive check
+  // 1. Homepage (Experience 2.2 Living Interface): orbs, marquee strip, clean nav, sample label & section visibility
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.nav-more', { timeout: 10_000 });
   await nextFrame(page);
-  expect(await page.locator('.orb, .strip').count()).toBe(0);
+  expect(await page.locator('.orb').count()).toBeGreaterThanOrEqual(2);
+  expect(await page.locator('.strip').count()).toBe(1);
   expect(await page.locator('.nav-more').count()).toBe(1);
   expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
 
@@ -143,16 +144,20 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   expect(arch.mainMarginLeft).toBe('0px');
   expect(arch.mainOverflowX).toBe('visible');
 
-  // 4. Verify 17+ Preserved Features (3D Stage, Customer Network, SKU Profit, Ads, Tax, Simulator, Reports, Connections, Co-Build/Rewards, Personalize)
+  // 4. Verify 17+ Preserved Features & Experience 2.2 Living Interface visuals
+  await page.waitForSelector('.exp2-auto-loop', { timeout: 8_000 });
+  await page.waitForSelector('#ops-contextual-assistant-btn', { timeout: 8_000 });
+  await page.waitForSelector('#ops-3d-stage', { timeout: 8_000 }); // Visible directly on Overview!
+
   const featureChecks = [
     ['stage3d', () => { window.OPS_EXP2.navigate('insights', { insightDomain: 'stage3d' }); }, '#ops-3d-stage'],
     ['financial', () => { window.go('finance'); }, '#exp2-legacy-slot #finance'],
     ['product', () => { window.go('sku-profit'); }, '#exp2-legacy-slot #sku-profit'],
-    ['customers', () => { window.go('customers'); }, '#exp2-legacy-slot #customers'],
-    ['marketing', () => { window.go('ads'); }, '#exp2-legacy-slot #ads'],
+    ['customers_network', () => { window.go('customers'); }, '[aria-label="Customer Network Graph"]'],
+    ['marketing_towers', () => { window.go('ads'); }, '.exp2-roas-towers'],
     ['market', () => { window.go('benchmark'); }, '#exp2-legacy-slot #benchmark'],
     ['simulator', () => { window.go('simulator'); }, '#exp2-sim-disc'],
-    ['tax', () => { window.go('tax'); }, '#exp2-legacy-slot #tax'],
+    ['tax_vault', () => { window.go('tax'); }, '.exp2-vault-chamber'],
     ['reports', () => { window.go('reports'); }, '#exp2-legacy-slot #reports'],
     ['connections', () => { window.go('connections'); }, '#exp2-legacy-slot #connections'],
     ['personalize', () => { window.go('personalize'); }, '#exp2-legacy-slot #personalize'],

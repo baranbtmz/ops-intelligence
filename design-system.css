@@ -120,8 +120,69 @@ html.ops-auth-locked body.exp2-active > main {
 html:not(.ops-auth-locked) #ops-auth-gate {
   display: none !important;
 }
-body.exp2-active .opsbot {
-  display: none !important;
+/* ── OPS Living Contextual AI Assistant (.opsbot) ── */
+.opsbot {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 95;
+}
+.opsbot .opsbot-launch {
+  background: var(--ops-obsidian) !important;
+  color: #FAF7F2 !important;
+  border: 1px solid rgba(201, 150, 58, 0.55) !important;
+  box-shadow: 0 10px 28px rgba(20, 19, 16, 0.24) !important;
+  transition: transform 0.16s ease, border-color 0.16s ease !important;
+}
+.opsbot .opsbot-launch:hover {
+  transform: translateY(-2px);
+  border-color: var(--ops-gold) !important;
+}
+.opsbot .opsbot-panel {
+  background: var(--ops-surface) !important;
+  border: 1px solid var(--ops-border) !important;
+  color: var(--ops-ink) !important;
+  box-shadow: 0 22px 60px rgba(20, 19, 16, 0.26) !important;
+}
+.opsbot .opsbot-messages {
+  background: var(--ops-bg) !important;
+  color: var(--ops-ink) !important;
+}
+.opsbot .opsbot-message {
+  background: var(--ops-surface) !important;
+  border-color: var(--ops-border) !important;
+  color: var(--ops-ink) !important;
+}
+.opsbot .opsbot-message.user {
+  background: var(--ops-gold-soft) !important;
+  border-color: rgba(201, 150, 58, 0.35) !important;
+}
+.opsbot .opsbot-input {
+  background: var(--ops-surface) !important;
+  color: var(--ops-ink) !important;
+  border-color: var(--ops-border) !important;
+}
+@media (max-width: 600px) {
+  .opsbot {
+    right: 12px;
+    bottom: 12px;
+  }
+  .opsbot .opsbot-launch {
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+  }
+  .opsbot .opsbot-launch-label {
+    display: none;
+  }
+  .opsbot .opsbot-panel {
+    width: calc(100vw - 24px);
+    height: min(440px, calc(100vh - 96px));
+    bottom: 58px;
+    right: 0;
+  }
+  body.exp2-active > main {
+    padding-bottom: 92px;
+  }
 }
 
 /* ── App Shell Layout (Desktop 1440/1280/1024 + Tablet 768 + Mobile 320..430) ── */
@@ -578,7 +639,8 @@ body.exp2-active header.top .topright > .avatar {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 18px;
+  min-height: 40px;
+  padding: 9px 16px;
   border-radius: 10px;
   border: 1px solid var(--ops-border);
   background: var(--ops-surface);
@@ -586,28 +648,196 @@ body.exp2-active header.top .topright > .avatar {
   font-family: var(--ops-font-sans);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.exp2-btn:hover { background: var(--ops-surface-muted); }
-.exp2-btn:active { transform: translateY(1px); }
+.exp2-btn:hover:not(:disabled) { background: var(--ops-surface-muted); border-color: #CFC7B7; transform: translateY(-1px); }
+.exp2-btn:active:not(:disabled) { transform: translateY(1px); }
+.exp2-btn:disabled { opacity: 0.56; cursor: not-allowed; transform: none; }
 .exp2-btn-primary {
   background: var(--ops-gold);
   border-color: var(--ops-gold);
   color: #141310;
+  box-shadow: 0 2px 8px rgba(201, 150, 58, 0.22);
 }
-.exp2-btn-primary:hover {
+.exp2-btn-primary:hover:not(:disabled) {
   background: var(--ops-gold-hover);
   border-color: var(--ops-gold-hover);
+  box-shadow: 0 6px 16px rgba(201, 150, 58, 0.28);
+}
+.exp2-btn-secondary {
+  background: var(--ops-surface);
+  border-color: var(--ops-border);
+  color: var(--ops-ink);
+}
+.exp2-btn-tertiary {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ops-gold);
+  padding: 6px 10px;
+}
+.exp2-btn-tertiary:hover:not(:disabled) {
+  background: var(--ops-gold-soft);
+  border-color: transparent;
 }
 .exp2-btn-dark {
   background: var(--ops-obsidian);
   border-color: var(--ops-obsidian);
   color: #FAF7F2;
 }
-.exp2-btn-dark:hover { background: #26231D; }
-.exp2-btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+.exp2-btn-dark:hover:not(:disabled) { background: #26231D; }
+.exp2-btn-sm { min-height: 34px; padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+.exp2-btn.is-loading { position: relative; pointer-events: none; opacity: 0.78; }
+.exp2-btn.is-success { background: var(--ops-positive-soft); border-color: var(--ops-positive); color: var(--ops-positive); }
+
+/* ── Experience 2.2 Living Interface Components ── */
+@keyframes exp2LivingPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 150, 58, 0.28); }
+  50% { box-shadow: 0 0 0 6px rgba(201, 150, 58, 0); }
+}
+@keyframes exp2LiquidRise {
+  from { transform: translateY(8px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.exp2-living-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(201, 150, 58, 0.14);
+  color: var(--ops-gold);
+  border: 1px solid rgba(201, 150, 58, 0.35);
+}
+.exp2-living-badge i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ops-positive);
+  animation: exp2LivingPulse 2.4s infinite;
+}
+.exp2-auto-loop {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.exp2-loop-step {
+  background: var(--ops-bg);
+  border: 1px solid var(--ops-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+.exp2-loop-step.done {
+  border-color: rgba(40, 122, 70, 0.38);
+  background: var(--ops-positive-soft);
+}
+.exp2-loop-step.active {
+  border-color: var(--ops-gold);
+  background: var(--ops-gold-soft);
+}
+.exp2-pin-section-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8A8273;
+  padding: 10px 12px 4px;
+  font-weight: 700;
+}
+.exp2-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ops-border);
+  background: var(--ops-surface);
+  color: var(--ops-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.exp2-pin-btn.pinned {
+  background: var(--ops-gold-soft);
+  border-color: var(--ops-gold);
+  color: var(--ops-ink);
+}
+.exp2-vault-chamber {
+  position: relative;
+  width: 140px;
+  height: 162px;
+  border-radius: 18px;
+  border: 2px solid rgba(201, 150, 58, 0.55);
+  background: linear-gradient(180deg, #1E1C17, #11100D);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+.exp2-vault-liquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(201, 150, 58, 0.85), rgba(40, 122, 70, 0.85));
+  transition: height 0.6s cubic-bezier(.22, 1, .36, 1);
+  animation: exp2LiquidRise 0.8s ease;
+}
+.exp2-vault-center {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  color: #FAF7F2;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+.exp2-roas-towers {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  min-height: 138px;
+  padding: 16px 12px 6px;
+  border-radius: 14px;
+  background: var(--ops-obsidian);
+  border: 1px solid #2A271F;
+}
+.exp2-tower-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.exp2-tower-bar {
+  width: 100%;
+  max-width: 58px;
+  border-radius: 8px 8px 4px 4px;
+  transition: height 0.5s cubic-bezier(.22, 1, .36, 1);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #141310;
+}
+@media (max-width: 960px) {
+  .exp2-auto-loop { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .exp2-auto-loop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exp2-living-badge i, .exp2-vault-liquid, .exp2-skeleton { animation: none !important; }
+  .exp2-btn, .exp2-tower-bar, .exp2-vault-liquid { transition: none !important; }
+}
 
 /* ── Pills & Semantic Provenance Badges ── */
 .exp2-pill {
