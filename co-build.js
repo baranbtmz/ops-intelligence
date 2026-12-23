@@ -2631,6 +2631,10 @@
     }
   }
 
+  document.addEventListener('ops-community-open', () => {
+    if (!document.documentElement.classList.contains('ops-auth-locked')) refreshAllCobuildData();
+  });
+
   document.addEventListener('ops-auth-changed', (e) => {
     if (!e || !e.detail || !e.detail.token) return;
     setTimeout(() => {
