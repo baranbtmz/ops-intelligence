@@ -1,5 +1,5 @@
-const CACHE_NAME = 'ops-pwa-v3-exp2';
-const SHELL_ASSETS = ['/app.html', '/index.html', '/calculators.html', '/premium.css', '/manifest.json', '/assets/ops-pwa-192.png'];
+const CACHE_NAME = 'ops-pwa-v4-exp21';
+const SHELL_ASSETS = ['/app.html', '/index.html', '/calculators.html', '/design-system.css', '/ops-exp2.js', '/manifest.json', '/assets/ops-pwa-192.png'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

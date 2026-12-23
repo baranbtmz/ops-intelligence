@@ -875,18 +875,26 @@
       dynStyle.id = 'ops-personalize-css';
       document.head.appendChild(dynStyle);
     }
-    dynStyle.textContent = `
-      aside{background:${side.bg}!important}
-      aside .side-bottom{border-color:${side.border}!important}
-      aside .nav button.active,aside .nav button:hover,.nav button.active,.nav [data-page].active{background:${side.active}!important;box-shadow:inset 3px 0 ${theme.accent}!important;color:${theme.accent}!important}
-      aside .nav button.active i,.nav button.active i{color:${theme.accent}!important}
-      .card,.stat,.panel,.ops-cb-card{border-radius:${rad}!important}
-      .primary,.btn-gold,.ops-btn-gold,.ops-cb-btn{background:${theme.accent}!important;color:${theme.textOnAccent}!important}
-      .eyebrow{color:${theme.accentDark || theme.accent}}
-      ${densityCss}
-      ${fontCss}
-      ${blurCss}
-    `;
+    const isExp2 = document.body.classList.contains('exp2-active');
+    if (isExp2) {
+      dynStyle.textContent = `
+        body.exp2-active{--ops-gold:${theme.accent};--ops-radius:${rad}}
+        ${blurCss}
+      `;
+    } else {
+      dynStyle.textContent = `
+        aside{background:${side.bg}}
+        aside .side-bottom{border-color:${side.border}}
+        aside .nav button.active,aside .nav button:hover,.nav button.active,.nav [data-page].active{background:${side.active};box-shadow:inset 3px 0 ${theme.accent};color:${theme.accent}}
+        aside .nav button.active i,.nav button.active i{color:${theme.accent}}
+        .card,.stat,.panel,.ops-cb-card{border-radius:${rad}}
+        .primary,.btn-gold,.ops-btn-gold,.ops-cb-btn{background:${theme.accent};color:${theme.textOnAccent}}
+        .eyebrow{color:${theme.accentDark || theme.accent}}
+        ${densityCss}
+        ${fontCss}
+        ${blurCss}
+      `;
+    }
 
     const h1 = document.querySelector('#overview .heading h1');
     const sub = document.querySelector('#overview .heading p.muted, #overview .heading .muted');
