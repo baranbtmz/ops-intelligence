@@ -11,6 +11,9 @@ const REPORT_DIR = path.resolve('qa/reports/latest');
 const SHOTS_DIR = path.join(REPORT_DIR, 'screenshots');
 const COMPARE_DIR = path.join(REPORT_DIR, 'comparisons');
 const BASELINE_DIR = path.resolve('qa/baselines/approved');
+const SKIP_VISUAL_SHOTS = process.env.OPS_SKIP_VISUAL_SHOTS === '1';
+const SUITE_TIER = process.env.OPS_QA_TIER || (SKIP_VISUAL_SHOTS ? 'targeted_fast' : 'full_visual');
+const nextFrame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
 fs.mkdirSync(COMPARE_DIR, { recursive: true });
@@ -57,6 +60,7 @@ const LEGACY_REQUIRED_ROUTES = [
 ];
 
 test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
+  const qaStartedAt = Date.now();
   const defects = [];
   const consoleErrors = [];
   const failedRequests = [];
@@ -150,8 +154,10 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
 
   // 1. Public Homepage verification
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(350);
-  await safeShot(page, path.join(SHOTS_DIR, '00_public_index.png'));
+  await nextFrame(page);
+  if (!SKIP_VISUAL_SHOTS) {
+    await safeShot(page, path.join(SHOTS_DIR, '00_public_index.png'));
+  }
 
   // 2. Real Authentication Flow through Login Form (#ops-form-login)
   await page.goto(`${BASE_URL}/app.html?auth=login`, { waitUntil: 'domcontentloaded' });
@@ -174,32 +180,34 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
       if (v === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
       window.OPS_EXP2.navigate(v, o);
     }, { v: view, o: opts });
-    await page.waitForTimeout(350);
+    await nextFrame(page);
 
     const hasRootText = await page.evaluate(() => (document.getElementById('exp2-root')?.innerText || '').trim().length > 20);
     if (!hasRootText) {
       defects.push({ defect_key: `empty_${name}`, category: 'navigation', severity: 'high', title: `Empty render on ${name}`, screen_id: name });
     }
 
-    const shotPath = path.join(SHOTS_DIR, `${name}.png`);
-    await safeShot(page, shotPath);
+    if (!SKIP_VISUAL_SHOTS) {
+      const shotPath = path.join(SHOTS_DIR, `${name}.png`);
+      await safeShot(page, shotPath);
 
-    // Visual baseline comparison (never overwrites approved baseline)
-    const diff = comparePngFiles(
-      path.join(BASELINE_DIR, `${name}.png`),
-      shotPath,
-      path.join(COMPARE_DIR, `${name}__compare.png`),
-    );
-    visualComparisons.push({ screen: name, ...diff });
-    if (diff.status === 'visual_drift' || diff.status === 'dimension_changed') {
-      defects.push({
-        defect_key: `visual_drift_${name}`,
-        category: 'visual_regression',
-        severity: 'medium',
-        title: `Visual diff (${diff.diffPct}%) on ${name}`,
-        detail: `Compared against immutable approved baseline; diff=${diff.diffPct}%`,
-        screen_id: name,
-      });
+      // Visual baseline comparison (never overwrites approved baseline)
+      const diff = comparePngFiles(
+        path.join(BASELINE_DIR, `${name}.png`),
+        shotPath,
+        path.join(COMPARE_DIR, `${name}__compare.png`),
+      );
+      visualComparisons.push({ screen: name, ...diff });
+      if (diff.status === 'visual_drift' || diff.status === 'dimension_changed') {
+        defects.push({
+          defect_key: `visual_drift_${name}`,
+          category: 'visual_regression',
+          severity: 'medium',
+          title: `Visual diff (${diff.diffPct}%) on ${name}`,
+          detail: `Compared against immutable approved baseline; diff=${diff.diffPct}%`,
+          screen_id: name,
+        });
+      }
     }
   }
 
@@ -213,16 +221,17 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   // 4b. Action Center: filter buttons, create action, Action Detail save
   await page.click('[data-exp2-nav="actions"]');
   await page.click('[data-act-filter-st="New"]');
-  await page.waitForTimeout(150);
+  await nextFrame(page);
   await page.click('[data-act-filter-st="all"]');
-  await page.waitForTimeout(150);
+  await nextFrame(page);
   await page.click('#exp2-add-action-toggle');
   await page.fill('#exp2-na-title', 'Automated QA Restock Check');
   await page.click('#exp2-na-save');
   await page.waitForFunction(() => (window.OPS_EXP2.state.bundle.actions || []).some((a) => a.title === 'Automated QA Restock Check'));
+  await page.locator('[data-select-action]', { hasText: 'Automated QA Restock Check' }).first().click();
   await page.fill('#exp2-act-outcome', 'QA outcome checked');
   await page.click('#exp2-act-save-btn');
-  await page.waitForTimeout(350);
+  await page.waitForFunction(() => (window.OPS_EXP2.state.bundle.actions || []).some((a) => a.actual_outcome === 'QA outcome checked'), null, { timeout: 10_000 });
 
   // 4c. Business Memory create & export button presence
   await page.click('[data-exp2-nav="memory"]');
@@ -246,7 +255,7 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   const delTlBtn = page.locator('[data-del-tl]').first();
   if (await delTlBtn.count()) {
     await delTlBtn.click();
-    await page.waitForTimeout(300);
+    await nextFrame(page);
   }
 
   // 4e. What-if Simulator calculation + Overview charts + OPS Experience 2.0 Design Reference Comparison
@@ -260,7 +269,7 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   }
 
   await page.click('[data-exp2-nav="overview"]');
-  await page.waitForTimeout(300);
+  await page.waitForSelector('#exp2-root svg', { timeout: 8_000 });
   const svgCount = await page.locator('#exp2-root svg').count();
   if (svgCount < 2) {
     defects.push({ defect_key: 'missing_charts', category: 'charts', severity: 'medium', title: 'Missing SVG sparklines/charts on Overview', screen_id: 'UX-201' });
@@ -327,7 +336,11 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         document.dispatchEvent(new CustomEvent('ops-language-change', { detail: { language: c } }));
       }, code);
     }
-    await page.waitForTimeout(500);
+    await page.waitForFunction(
+      (word) => (document.getElementById('exp2-root')?.innerText || '').includes(word),
+      expectedWord,
+      { timeout: 6_000 },
+    ).catch(() => {});
     const locked = await page.evaluate(() => document.documentElement.classList.contains('ops-auth-locked'));
     const onApp = page.url().includes('/app.html');
     const txt = await page.locator('#exp2-root').innerText();
@@ -345,20 +358,32 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   }
 
   // 7. Light & Dark Theme Verification (verify genuine visual palette shift)
+  const themePalettes = {};
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate((s) => window.OPS_EXP2.setTheme && window.OPS_EXP2.setTheme(s), scheme);
-    await page.waitForTimeout(250);
-    const themeShot = path.join(SHOTS_DIR, `theme_${scheme}_overview.png`);
-    await safeShot(page, themeShot);
+    await nextFrame(page);
+    themePalettes[scheme] = await page.evaluate(() => {
+      const cs = getComputedStyle(document.body);
+      return { bg: cs.backgroundColor, color: cs.color };
+    });
+    if (!SKIP_VISUAL_SHOTS) {
+      const themeShot = path.join(SHOTS_DIR, `theme_${scheme}_overview.png`);
+      await safeShot(page, themeShot);
+    }
   }
-  const themeDiff = comparePngFiles(
-    path.join(SHOTS_DIR, 'theme_light_overview.png'),
-    path.join(SHOTS_DIR, 'theme_dark_overview.png'),
-    path.join(COMPARE_DIR, 'theme_light_vs_dark__compare.png'),
-  );
-  if (!themeDiff || themeDiff.diffPct === null || themeDiff.diffPct < 5.0) {
-    defects.push({ defect_key: 'dark_theme_no_effect', category: 'theme', severity: 'high', title: 'Dark theme did not visibly alter UI palette', detail: JSON.stringify(themeDiff), screen_id: 'UX-201' });
+  const themeDiff = !SKIP_VISUAL_SHOTS
+    ? comparePngFiles(
+        path.join(SHOTS_DIR, 'theme_light_overview.png'),
+        path.join(SHOTS_DIR, 'theme_dark_overview.png'),
+        path.join(COMPARE_DIR, 'theme_light_vs_dark__compare.png'),
+      )
+    : {
+        status: themePalettes.light.bg !== themePalettes.dark.bg ? 'matched' : 'no_effect',
+        diffPct: themePalettes.light.bg !== themePalettes.dark.bg ? 100.0 : 0.0,
+      };
+  if (themePalettes.light.bg === themePalettes.dark.bg || (!SKIP_VISUAL_SHOTS && (!themeDiff || themeDiff.diffPct === null || themeDiff.diffPct < 5.0))) {
+    defects.push({ defect_key: 'dark_theme_no_effect', category: 'theme', severity: 'high', title: 'Dark theme did not visibly alter UI palette', detail: JSON.stringify({ themePalettes, themeDiff }), screen_id: 'UX-201' });
   }
   await page.evaluate(() => window.OPS_EXP2.setTheme && window.OPS_EXP2.setTheme('light'));
   await page.emulateMedia({ colorScheme: 'light' });
@@ -372,11 +397,13 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
         window.OPS_EXP2.navigate(viewName);
       }, v);
-      await page.waitForTimeout(250);
+      await nextFrame(page);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
       const shotName = v === 'overview' ? `viewport_${label}.png` : `viewport_${label}_${v}.png`;
       viewportResults.push({ label: `${label}:${v}`, width: w, height: h, horizontalOverflow: overflow });
-      await safeShot(page, path.join(SHOTS_DIR, shotName));
+      if (!SKIP_VISUAL_SHOTS) {
+        await safeShot(page, path.join(SHOTS_DIR, shotName));
+      }
       if (overflow) {
         defects.push({ defect_key: `overflow_${label}_${v}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} on ${v} (${w}x${h})`, screen_id: `${label}_${v}` });
       }
@@ -392,12 +419,16 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   }
 
   // 10. Save sanitized machine-readable JSON + Markdown QA report
+  const durationMs = Date.now() - qaStartedAt;
   const report = {
     generated_at: new Date().toISOString(),
     commit_sha: process.env.GITHUB_SHA || 'local',
     target_url: BASE_URL,
     status: defects.length ? 'failed' : 'passed',
     summary: {
+      suite_tier: SUITE_TIER,
+      duration_ms: durationMs,
+      visual_shots_skipped: SKIP_VISUAL_SHOTS,
       screens_checked: EXPERIENCE_2_SCREENS.length,
       legacy_routes_verified: LEGACY_REQUIRED_ROUTES.length,
       viewports: viewportResults,

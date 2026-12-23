@@ -332,7 +332,7 @@
     var mainEl = document.querySelector('main');
     var slot = document.getElementById('exp2-legacy-slot');
     var slot3d = document.getElementById('exp2-3d-slot');
-    var card3d = document.getElementById('ops-3d-card');
+    var card3d = document.getElementById('ops-3d-cockpit') || document.getElementById('ops-3d-card');
     var ovSec = document.getElementById('overview');
     if (card3d) {
       if (STATE.view === 'insights' && STATE.insightDomain === 'stage3d' && slot3d) {
@@ -1213,7 +1213,7 @@
     if (!root) return;
     // CRITICAL: Rescue any mounted legacy <section> & 3D card back into <main>/#overview BEFORE overwriting root.innerHTML
     var mainEl = document.querySelector('main');
-    var existing3d = document.getElementById('ops-3d-card');
+    var existing3d = document.getElementById('ops-3d-cockpit') || document.getElementById('ops-3d-card');
     var ovSec = document.getElementById('overview');
     if (existing3d && ovSec && existing3d.parentNode && existing3d.parentNode.id === 'exp2-3d-slot') {
       ovSec.appendChild(existing3d);
@@ -1442,6 +1442,7 @@
         var idxExist = STATE.bundle.actions.findIndex(function (x) { return x.id === savedRes.action.id; });
         if (idxExist >= 0) STATE.bundle.actions[idxExist] = savedRes.action;
         else STATE.bundle.actions.unshift(savedRes.action);
+        STATE.selectedActionId = savedRes.action.id;
       }
 
       try {

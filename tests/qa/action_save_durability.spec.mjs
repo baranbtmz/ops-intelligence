@@ -7,7 +7,8 @@ const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(
 const REVIEWER_EMAIL = process.env.OPS_DURABILITY_EMAIL || 'qa-durability@ops-verify.local';
 const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const SHOTS_DIR = path.resolve('qa/reports/latest/screenshots');
-fs.mkdirSync(SHOTS_DIR, { recursive: true });
+const SKIP_SHOTS = process.env.OPS_SKIP_VISUAL_SHOTS === '1';
+if (!SKIP_SHOTS) fs.mkdirSync(SHOTS_DIR, { recursive: true });
 
 test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preservation on 503, and refresh-only recovery', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -95,17 +96,22 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
 
   mode = 'fail_503';
   await page.click('#exp2-na-save');
-  await page.waitForTimeout(350);
+  await page.waitForSelector('#exp2-msg-close', { timeout: 10_000 });
 
   expect(await page.inputValue('#exp2-na-title')).toBe(titleFailRetry);
   expect(await page.inputValue('#exp2-na-sug')).toBe('Audit carrier invoices');
   expect(await page.inputValue('#exp2-na-due')).toBe('2026-12-30');
-  await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_draft_fail.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_draft_fail.png'), animations: 'disabled', timeout: 15_000 });
+  }
 
   mode = 'normal';
   await page.click('#exp2-na-save');
-  await page.waitForTimeout(500);
-  expect(await page.locator('#exp2-root').innerText()).toContain(titleFailRetry);
+  await page.waitForFunction(
+    (t) => (document.getElementById('exp2-root')?.innerText || '').includes(t),
+    titleFailRetry,
+    { timeout: 10_000 },
+  );
 
   // Scenario B: Rapid double-tap Save at 390px fires only ONE POST
   postActionCount = 0;
@@ -121,9 +127,12 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
       btn.click();
     }
   });
-  await page.waitForTimeout(500);
+  await page.waitForFunction(
+    (t) => (document.getElementById('exp2-root')?.innerText || '').includes(t),
+    titleDoubleTap,
+    { timeout: 10_000 },
+  );
   expect(postActionCount).toBe(1);
-  expect(await page.locator('#exp2-root').innerText()).toContain(titleDoubleTap);
 
   // Scenario C: POST 200 OK + GET /exp2/bundle 500 -> Refresh-only banner without duplicate POST
   postActionCount = 0;
@@ -137,15 +146,18 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
   await page.waitForSelector('#exp2-refresh-only-btn', { timeout: 10_000 });
   const noticeTxt = await page.locator('#exp2-root').innerText();
   expect(noticeTxt).toContain('Saved; list could not refresh');
-  await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_refresh_recovery.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_refresh_recovery.png'), animations: 'disabled', timeout: 15_000 });
+  }
 
   const postsBeforeRefresh = postActionCount;
   await page.click('#exp2-refresh-only-btn');
-  await page.waitForTimeout(450);
+  await page.waitForFunction(() => !document.getElementById('exp2-refresh-only-btn'), null, { timeout: 10_000 });
   expect(postActionCount).toBe(postsBeforeRefresh);
-  expect(await page.locator('#exp2-refresh-only-btn').count()).toBe(0);
   expect(await page.locator('#exp2-root').innerText()).toContain(titleRefreshRecover);
-  await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_saved.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'mobile_390_action_saved.png'), animations: 'disabled', timeout: 15_000 });
+  }
 
   await context.close();
 });

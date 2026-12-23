@@ -7,11 +7,15 @@ const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(
 const REVIEWER_EMAIL = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
 const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const EXP21_DIR = path.resolve('qa/reports/exp21_after');
-fs.mkdirSync(EXP21_DIR, { recursive: true });
+const SKIP_SHOTS = process.env.OPS_SKIP_VISUAL_SHOTS === '1';
+if (!SKIP_SHOTS) fs.mkdirSync(EXP21_DIR, { recursive: true });
+else fs.mkdirSync(EXP21_DIR, { recursive: true });
 
 const WIDTHS = [320, 360, 390, 430, 768, 1024, 1280, 1440];
+const nextFrame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-width matrix, Dark Mode & Legacy Feature Parity', async ({ browser }) => {
+  const startedAt = Date.now();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 
   if (API_BASE.includes('127.0.0.1') || API_BASE.includes('localhost')) {
@@ -61,17 +65,18 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   // 1. Homepage (Section 6.1): clean nav + sample label + zero orbs/marquee + responsive check
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(350);
+  await page.waitForSelector('.nav-more', { timeout: 10_000 });
+  await nextFrame(page);
   expect(await page.locator('.orb, .strip').count()).toBe(0);
   expect(await page.locator('.nav-more').count()).toBe(1);
   expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
 
   for (const w of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width: w, height: 844 });
-    await page.waitForTimeout(150);
+    await nextFrame(page);
     const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     expect(ov, `Homepage horizontal overflow at ${w}px`).toBe(false);
-    if (w === 1440 || w === 320) {
+    if (!SKIP_SHOTS && (w === 1440 || w === 320)) {
       await page.screenshot({ path: path.join(EXP21_DIR, `index_${w}.png`), animations: 'disabled', timeout: 15_000 });
     }
   }
@@ -84,18 +89,22 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   await page.fill('#ops-form-login input[name="email"]', 'founder-preserve@test.local');
   await page.locator('#ops-auth-gate select[data-language]').selectOption('en');
-  await page.waitForTimeout(150);
+  await nextFrame(page);
   expect(await page.inputValue('#ops-form-login input[name="email"]')).toBe('founder-preserve@test.local');
   await page.locator('#ops-auth-gate select[data-language]').selectOption('de');
-  await page.waitForTimeout(150);
+  await nextFrame(page);
   expect(await page.inputValue('#ops-form-login input[name="email"]')).toBe('founder-preserve@test.local');
   await page.locator('#ops-auth-gate select[data-language]').selectOption('tr');
 
-  await page.screenshot({ path: path.join(EXP21_DIR, 'auth_1440.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(EXP21_DIR, 'auth_1440.png'), animations: 'disabled', timeout: 15_000 });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(150);
+  await nextFrame(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBe(true);
-  await page.screenshot({ path: path.join(EXP21_DIR, 'auth_390.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(EXP21_DIR, 'auth_390.png'), animations: 'disabled', timeout: 15_000 });
+  }
 
   // 3. Authenticate and verify Layout Architecture (240px grid, zero 230/248 margin hacks, no overflow:hidden on main)
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -141,7 +150,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   for (const [label, navFn, sel] of featureChecks) {
     await page.evaluate(navFn);
-    await page.waitForTimeout(250);
+    await page.waitForSelector(sel, { timeout: 8_000 });
     const present = await page.locator(sel).count();
     expect(present, `Preserved feature '${label}' missing selector ${sel}`).toBeGreaterThan(0);
   }
@@ -156,21 +165,22 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
         if (viewName === 'insights') window.OPS_EXP2.state.insightDomain = 'product';
         window.OPS_EXP2.navigate(viewName);
       }, v);
-      await page.waitForTimeout(180);
+      await nextFrame(page);
       const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
       matrixResults.push({ width: w, view: v, horizontalOverflow: ov });
       expect(ov, `Overflow at ${w}px on '${v}'`).toBe(false);
     }
-    await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
-    await page.waitForTimeout(180);
-    await page.screenshot({ path: path.join(EXP21_DIR, `overview_${w}.png`), animations: 'disabled', timeout: 15_000 });
+    if (!SKIP_SHOTS) {
+      await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+      await nextFrame(page);
+      await page.screenshot({ path: path.join(EXP21_DIR, `overview_${w}.png`), animations: 'disabled', timeout: 15_000 });
+    }
   }
 
   // 6. Dark Theme Contrast & Visual Check via topbar #exp2-theme-toggle button
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('#exp2-theme-toggle');
-  await page.waitForTimeout(250);
-  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark', null, { timeout: 5_000 });
   const darkCheck = await page.evaluate(() => {
     const cs = getComputedStyle(document.body);
     const goldCard = document.querySelector('.exp2-card-soft-gold');
@@ -185,10 +195,14 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   if (darkCheck.goldBg && darkCheck.goldInk) {
     expect(darkCheck.goldBg).not.toBe(darkCheck.goldInk);
   }
-  await page.screenshot({ path: path.join(EXP21_DIR, 'overview_1440_dark.png'), animations: 'disabled', timeout: 15_000 });
+  if (!SKIP_SHOTS) {
+    await page.screenshot({ path: path.join(EXP21_DIR, 'overview_1440_dark.png'), animations: 'disabled', timeout: 15_000 });
+  }
 
   fs.writeFileSync(path.join(EXP21_DIR, 'exp21-matrix-report.json'), JSON.stringify({
     generated_at: new Date().toISOString(),
+    duration_ms: Date.now() - startedAt,
+    suite_tier: SKIP_SHOTS ? 'targeted_fast' : 'full_visual',
     widths_tested: WIDTHS,
     layout_architecture: arch,
     preserved_features_verified: featureChecks.map((f) => f[0]),

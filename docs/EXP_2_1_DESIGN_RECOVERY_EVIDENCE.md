@@ -39,6 +39,11 @@
 - [x] `Kişiselleştirme (#personalize)`, `Co-Build / Ödüller (#cobuild)`, `Sektör Kıyaslama (#benchmark)`
 - [x] `OPS HQ Kurucu Paneli` (`admin.html`)
 
+## Tiered QA & CI Optimization
+- **Runner (`scripts/qa/run_targeted_tests.py`):** Maps changed files via `git diff --name-only` into `smoke`, `targeted`, and `nightly`/`full` tiers while NEVER skipping critical Security, Auth, Billing, or Durability gates (`test_shopify_review_billing.py`, `test_audit_002_durability.py`, `test_audit_002_action_goal_evidence.py`, `test_v2_ops_trust_and_enhancements.py`, `tests/qa/action_save_durability.spec.mjs`).
+- **Playwright Speed & Parallelism (`playwright.config.mjs`):** Parallel workers (`workers: 2`), `requestAnimationFrame` DOM readiness waits instead of fixed `waitForTimeout` sleeps, and `OPS_SKIP_VISUAL_SHOTS=1` on targeted runs while preserving full nightly screenshot diffing (`cron: '0 2 * * *'`).
+- **Duration Telemetry in OPS HQ (`admin.html`):** `/ops-hq/qa/report` and `#hqQaRunsBody` now track per-run `duration_ms`, `suite_tier`, defect count, and screen coverage.
+
 ## Open Visual Review Item (Immutable Baselines Preserved)
 - Approved visual baselines in `qa/baselines/approved/` remain intentionally untouched (pre-EXP-2.1 snapshots from Audit #002).
 - `tests/qa/ops-qa.spec.mjs` compares current captures against those pre-EXP-2.1 baselines and generates Before/After side-by-side diffs (`qa/reports/latest/comparisons/*__compare.png`) + `qa/reports/exp21_before/` vs `qa/reports/exp21_after/` for independent ChatGPT/Founder visual sign-off before baseline promotion.

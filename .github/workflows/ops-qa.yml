@@ -1,4 +1,4 @@
-name: OPS Independent Playwright QA
+name: OPS Independent Playwright & Security QA
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main, audit-002-remediation]
   deployment_status:
   schedule:
-    - cron: '0 6 * * *'
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,22 +24,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js & Python
+      - name: Setup Node.js (cached npm)
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install QA dependencies & Chromium
+      - name: Setup Python (cached pip)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'requirements_api.txt'
+
+      - name: Install Python QA & API dependencies
+        run: |
+          python3 -m pip install -r requirements_api.txt pytest
+
+      - name: Cache Playwright Browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json', 'package.json') }}
+
+      - name: Install npm dependencies & Chromium
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
 
       - name: Generate CI Release Manifest Traceability
         run: |
           python3 scripts/generate_release_manifest.py || true
 
-      - name: Execute OPS Playwright Full QA Suite (PR / Isolated Harness or Live Prod)
+      - name: Execute Mandatory Security, Auth, Billing & Durability Python Gates
+        run: |
+          pytest test_release_traceability.py test_shopify_review_billing.py test_audit_002_durability.py test_audit_002_action_goal_evidence.py test_v2_ops_trust_and_enhancements.py test_analytics_ie_engine.py test_audit_002_ask_and_analytics.py test_ops_qa_integration.py test_phase_regression_restored.py
+
+      - name: Execute Tiered OPS Playwright QA Suite (Fast Targeted vs Nightly Full Visual)
         id: qa_run
         continue-on-error: true
         env:
@@ -49,9 +75,16 @@ jobs:
           OPS_REVIEWER_PASSWORD: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && secrets.OPS_REVIEWER_PASSWORD || '' }}
           OPS_QA_INGEST_KEY: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && secrets.OPS_QA_INGEST_KEY || '' }}
         run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export OPS_QA_TIER="nightly"
+            export OPS_SKIP_VISUAL_SHOTS="0"
+          else
+            export OPS_QA_TIER="targeted"
+            export OPS_SKIP_VISUAL_SHOTS="1"
+          fi
+          echo "Running OPS Playwright tier=${OPS_QA_TIER} skip_visual_shots=${OPS_SKIP_VISUAL_SHOTS}"
           if [ "${{ github.event_name }}" = "pull_request" ] || [ -z "$OPS_REVIEWER_EMAIL" ] || [ -z "$OPS_REVIEWER_PASSWORD" ]; then
-            echo "Running isolated SQLite QA harness (PR / sandboxed verification — never touches production data)."
-            python3 -m pip install -r requirements_api.txt || true
+            echo "Using isolated SQLite QA harness (never mutates production Supabase)."
             python3 scripts/qa/local_qa_harness.py >/tmp/ci_qa_srv.log 2>&1 &
             SRV_PID=$!
             for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18442/health >/dev/null && curl -fsS http://127.0.0.1:18441/app.html >/dev/null && break; sleep 0.5; done
@@ -63,11 +96,11 @@ jobs:
             npx playwright test
           fi
 
-      - name: Upload Protected QA Artifacts & Before/After Comparisons
+      - name: Upload Protected QA Artifacts & Timing Telemetry
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ops-qa-report-${{ github.run_number }}
+          name: ops-qa-report-${{ github.run_number }}-${{ github.event_name }}
           path: |
             qa/reports/latest/
             playwright-report/
@@ -84,7 +117,7 @@ jobs:
             if (fs.existsSync(reportPath)) {
               const r = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
               const lines = (r.defects || []).map(d => `- **[${d.severity}]** \`${d.screen_id}\` (${d.category}): ${d.title}`);
-              summary = `### OPS Automated QA Run Failed (Commit \`${process.env.GITHUB_SHA}\`)\n\n${lines.join('\n') || 'See artifact report.'}\n\n[Workflow Run](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID})`;
+              summary = `### OPS Automated QA Run Failed (Tier: \`${r.summary?.suite_tier || 'unknown'}\`, Duration: \`${((r.summary?.duration_ms || 0) / 1000).toFixed(1)}s\`, Commit \`${process.env.GITHUB_SHA}\`)\n\n${lines.join('\n') || 'See artifact report.'}\n\n[Workflow Run](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID})`;
             }
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner,

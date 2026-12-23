@@ -887,8 +887,9 @@
             </div>
           </div>
           <div class="card" style="margin-top:16px;">
-            <div class="card-head"><div><h3>🧪 OPS HQ Quality Control (Otomatik Playwright QA)</h3><p>Her dağıtım sonrası bağımsız tarayıcı doğrulaması, ekran görüntüsü farkları ve otomatik kusur kaydı</p></div></div>
+            <div class="card-head"><div><h3>🧪 OPS HQ Quality Control (Otomatik Playwright QA)</h3><p>Her dağıtım sonrası bağımsız tarayıcı doğrulaması, test süreleri, ekran görüntüsü farkları ve otomatik kusur kaydı</p></div></div>
             <div id="hqQaSummaryBox" class="muted-sm" style="margin-bottom:12px;">QA çalıştırma geçmişi yükleniyor…</div>
+            <div class="table-wrap" style="margin-bottom:14px;"><table><thead><tr><th>Tarih</th><th>Kaynak</th><th>Katman</th><th>Süre</th><th>Ekran / Kusur</th><th>Durum</th></tr></thead><tbody id="hqQaRunsBody"></tbody></table></div>
             <div class="table-wrap"><table><thead><tr><th>Önem</th><th>Ekran / Kategori</th><th>Kusur</th><th>Durum</th><th>İşlem</th></tr></thead><tbody id="hqQaDefectsBody"></tbody></table></div>
           </div>
         </section>
@@ -1852,9 +1853,22 @@
           const qaRes = await apiFetch('/ops-hq/qa');
           const qa = qaRes.qa || { runs: [], defects: [], open_defects_count: 0 };
           const latest = (qa.runs || [])[0];
+          const fmtDur = (ms) => (typeof ms === 'number' && isFinite(ms) ? `${(ms / 1000).toFixed(1)}s` : '-');
           $('hqQaSummaryBox').innerHTML = latest
-            ? `<strong>Son QA Çalışması:</strong> ${esc(latest.status.toUpperCase())} · Kaynak: ${esc(latest.run_source)} · Açık Kusur: ${esc(qa.open_defects_count)} · Ekran: ${esc(latest.summary?.screens_checked ?? '-')} · Tarih: ${esc((latest.created_at || '').slice(0, 19))}`
+            ? `<strong>Son QA Çalışması:</strong> ${esc(latest.status.toUpperCase())} · Kaynak: ${esc(latest.run_source)} · Katman: ${esc(latest.summary?.suite_tier || 'full')} · Süre: ${esc(fmtDur(latest.summary?.duration_ms))} · Açık Kusur: ${esc(qa.open_defects_count)} · Ekran: ${esc(latest.summary?.screens_checked ?? '-')} · Tarih: ${esc((latest.created_at || '').slice(0, 19))}`
             : 'Henüz kayıtlı Playwright QA koşumu yok.';
+          if ($('hqQaRunsBody')) {
+            $('hqQaRunsBody').innerHTML = (qa.runs || []).length ? (qa.runs || []).slice(0, 8).map((r) => `
+              <tr>
+                <td>${esc((r.created_at || '').slice(0, 19))}</td>
+                <td>${esc(r.run_source || '-')}</td>
+                <td>${esc(r.summary?.suite_tier || 'full')}</td>
+                <td>${esc(fmtDur(r.summary?.duration_ms))}</td>
+                <td>${esc(r.summary?.screens_checked ?? '-')} / ${esc(r.summary?.defect_count ?? (r.defects || []).length)}</td>
+                <td><span class="badge">${esc((r.status || '').toUpperCase())}</span></td>
+              </tr>
+            `).join('') : '<tr><td colspan="6" class="muted-sm">Henüz QA koşum süresi kaydı yok.</td></tr>';
+          }
           $('hqQaDefectsBody').innerHTML = (qa.defects || []).length ? (qa.defects || []).map((d) => `
             <tr>
               <td><span class="badge">${esc(d.severity)}</span></td>
