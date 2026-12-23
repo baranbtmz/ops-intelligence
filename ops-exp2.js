@@ -1365,6 +1365,24 @@
       if (box) box.style.display = STATE.actionDraftOpen ? 'block' : 'none';
     };
 
+    var syncDraftInputs = function () {
+      var t = document.getElementById('exp2-na-title');
+      var c = document.getElementById('exp2-na-cat');
+      var d = document.getElementById('exp2-na-due');
+      var s = document.getElementById('exp2-na-sug');
+      if (t) STATE.actionDraft.title = t.value || '';
+      if (c) STATE.actionDraft.category = c.value || 'Profit';
+      if (d) STATE.actionDraft.due_date = d.value || '';
+      if (s) STATE.actionDraft.suggested_action = s.value || '';
+    };
+    ['exp2-na-title', 'exp2-na-cat', 'exp2-na-due', 'exp2-na-sug'].forEach(function (fid) {
+      var fel = document.getElementById(fid);
+      if (fel) {
+        fel.oninput = syncDraftInputs;
+        fel.onchange = syncDraftInputs;
+      }
+    });
+
     var refreshOnlyBtn = document.getElementById('exp2-refresh-only-btn');
     if (refreshOnlyBtn) refreshOnlyBtn.onclick = function () {
       STATE.lastError = '';

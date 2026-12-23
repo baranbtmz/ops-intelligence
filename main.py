@@ -9441,15 +9441,22 @@ def root():
 
 def _read_release_manifest() -> Dict[str, Any]:
     manifest_path = os.path.join(os.path.dirname(__file__), "release-manifest.json")
+    env_sha = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GITHUB_SHA") or "").strip()
+    env_branch = (os.environ.get("RAILWAY_GIT_BRANCH") or os.environ.get("GITHUB_REF_NAME") or "").strip()
     if os.path.isfile(manifest_path):
         try:
             with open(manifest_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
+                if env_sha:
+                    data["commit_sha"] = env_sha
+                    data["short_sha"] = env_sha[:7]
+                if env_branch:
+                    data["branch"] = env_branch
                 return data
         except Exception:
             pass
-    sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GITHUB_SHA") or "unknown"
+    sha = env_sha or "unknown"
     return {
         "service": "ops-intelligence",
         "release_version": "2.0.0",
