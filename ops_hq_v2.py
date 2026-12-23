@@ -15,7 +15,11 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-# In-memory tenant-isolated fallback stores (used cleanly when Supabase tables are offline/unit-tested)
+class DurablePersistenceError(RuntimeError):
+    """Raised when a configured database handle fails during a durable read or write."""
+
+
+# In-memory tenant-isolated fallback stores (used ONLY when db is None / unconfigured)
 _MEM_ACTIONS: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_MEMORY: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_GOALS: Dict[str, List[Dict[str, Any]]] = {}
@@ -25,32 +29,36 @@ _MEM_PREFS: Dict[str, Dict[str, Any]] = {}
 _MEM_HQ_OVERRIDES: Dict[str, Dict[str, Any]] = {}
 
 
-def _safe_db_select(db: Any, table: str, email: str) -> Optional[List[Dict[str, Any]]]:
+def _safe_db_select(db: Any, table: str, email: str, *, strict: bool = False) -> Optional[List[Dict[str, Any]]]:
     if not db or not email:
         return None
     try:
         res = db.table(table).select("*").eq("user_email", email).execute()
         return list(res.data or [])
-    except Exception:
+    except Exception as exc:
+        if strict:
+            raise DurablePersistenceError(f"Durable read failed for {table}: {exc}") from exc
         return None
 
 
-def _safe_db_upsert(db: Any, table: str, payload: Dict[str, Any]) -> None:
+def _safe_db_upsert(db: Any, table: str, payload: Dict[str, Any], *, strict: bool = True) -> None:
     if not db:
         return
     try:
         db.table(table).upsert(payload).execute()
-    except Exception:
-        pass
+    except Exception as exc:
+        if strict:
+            raise DurablePersistenceError(f"Durable write failed for {table}: {exc}") from exc
 
 
-def _safe_db_delete(db: Any, table: str, email: str, row_id: str) -> None:
+def _safe_db_delete(db: Any, table: str, email: str, row_id: str, *, strict: bool = True) -> None:
     if not db:
         return
     try:
         db.table(table).delete().eq("user_email", email).eq("id", row_id).execute()
-    except Exception:
-        pass
+    except Exception as exc:
+        if strict:
+            raise DurablePersistenceError(f"Durable delete failed for {table}: {exc}") from exc
 
 
 def classify_account_segment(user_row: Dict[str, Any]) -> str:
@@ -251,8 +259,19 @@ def get_coo_v2_state(
 ) -> Dict[str, Any]:
     brief = build_daily_brief(email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
 
-    # Refresh default auto-seeded system brief actions cleanly to stay localized while preserving custom/modified actions
-    existing_actions = _MEM_ACTIONS.get(email)
+    # Actions (read durably from DB first when configured)
+    db_actions = _safe_db_select(db, "ops_actions", email)
+    if db_actions is not None:
+        if db_actions:
+            existing_actions = db_actions
+        else:
+            existing_actions = [{**a, "user_email": email} for a in _default_actions(brief, lang=lang)]
+            for a in existing_actions:
+                _safe_db_upsert(db, "ops_actions", a, strict=False)
+        _MEM_ACTIONS[email] = existing_actions
+    else:
+        existing_actions = _MEM_ACTIONS.get(email)
+
     if existing_actions is None:
         actions = _default_actions(brief, lang=lang)
         _MEM_ACTIONS[email] = actions
@@ -263,11 +282,28 @@ def get_coo_v2_state(
         actions = custom_or_modified + fresh_defaults
         _MEM_ACTIONS[email] = actions
 
-    # Business Memory
-    memory = _MEM_MEMORY.get(email)
-    if memory is None:
-        memory = [
-            {
+    # Business Memory (read durably from DB first when configured)
+    db_mem = _safe_db_select(db, "ops_business_memory", email)
+    if db_mem is not None:
+        if db_mem:
+            memory = sorted(db_mem, key=lambda x: str(x.get("updated_at") or ""), reverse=True)
+        else:
+            memory = [{
+                "id": f"mem-brand-{secrets.token_hex(4)}",
+                "user_email": email,
+                "category": "business_profile",
+                "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
+                "value_text": _lang_pick(lang, "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.", "Profit-first growth: discount promotions require break-even unit margin verification.", "Gewinnorientiertes Wachstum: Rabatte erfordern Break-even-Prüfung."),
+                "provenance": "merchant_provided",
+                "confidence": "high",
+                "updated_at": _now_iso(),
+            }]
+            _safe_db_upsert(db, "ops_business_memory", memory[0], strict=False)
+        _MEM_MEMORY[email] = memory
+    else:
+        memory = _MEM_MEMORY.get(email)
+        if memory is None:
+            memory = [{
                 "id": "mem-brand-core",
                 "category": "business_profile",
                 "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
@@ -275,26 +311,43 @@ def get_coo_v2_state(
                 "provenance": "merchant_provided",
                 "confidence": "high",
                 "updated_at": _now_iso(),
-            }
-        ]
-        _MEM_MEMORY[email] = memory
+            }]
+            _MEM_MEMORY[email] = memory
 
-    # OPS Momentum Goals (eligible weekly goals -> verified progress)
-    goals = _MEM_GOALS.get(email)
-    if goals is None:
-        goals = [
-            {"id": "mom-1", "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported"},
-            {"id": "mom-2", "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported"},
-            {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported"},
-        ]
+    # OPS Momentum Goals (read durably from DB first when configured)
+    db_goals = _safe_db_select(db, "ops_momentum_goals", email)
+    if db_goals is not None:
+        if db_goals:
+            goals = db_goals
+        else:
+            goals = [
+                {"id": f"mom-1-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported", "updated_at": _now_iso()},
+                {"id": f"mom-2-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
+                {"id": f"mom-3-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
+            ]
+            for g in goals:
+                _safe_db_upsert(db, "ops_momentum_goals", g, strict=False)
         _MEM_GOALS[email] = goals
+    else:
+        goals = _MEM_GOALS.get(email)
+        if goals is None:
+            goals = [
+                {"id": "mom-1", "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported"},
+                {"id": "mom-2", "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported"},
+                {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported"},
+            ]
+            _MEM_GOALS[email] = goals
 
     eligible = [g for g in goals if g.get("status") in ("active", "completed")]
     completed = [g for g in eligible if g.get("status") == "completed"]
+    verified_eligible = [g for g in eligible if g.get("evidence_type") in ("observed", "verified")]
+    verified_completed = [g for g in verified_eligible if g.get("status") == "completed"]
     progress_pct = round((len(completed) / len(eligible)) * 100, 1) if eligible else None
+    verified_progress_pct = round((len(verified_completed) / len(verified_eligible)) * 100, 1) if verified_eligible else None
 
     return {
         "philosophy": "Understand. Act. Grow.",
+        "persistence": "durable" if db is not None else "memory_fallback",
         "daily_brief": brief,
         "actions": sorted(actions, key=lambda x: float(x.get("priority_score") or 0), reverse=True),
         "memory": list(memory),
@@ -302,31 +355,40 @@ def get_coo_v2_state(
             "weekly_objectives_total": len(eligible),
             "weekly_objectives_completed": len(completed),
             "progress_pct": progress_pct,
+            "verified_objectives_total": len(verified_eligible),
+            "verified_objectives_completed": len(verified_completed),
+            "verified_progress_pct": verified_progress_pct,
+            "self_reported_completed": sum(1 for g in completed if g.get("evidence_type") == "self_reported"),
             "goals": list(goals),
             "attribution_note": _lang_pick(lang, "Ölçülen ilerleme ile OPS aksiyonuna bağlı nedensel etki ayrı takip edilir.", "Observed progress is tracked separately from causal attribution.", "Beobachteter Fortschritt wird getrennt von Kausalitätsbehauptungen geführt."),
         },
     }
 
 
-def update_coo_action(email: str, action_id: str, new_status: str, actual_outcome: str = "") -> Dict[str, Any]:
+def update_coo_action(email: str, action_id: str, new_status: str, actual_outcome: str = "", *, db: Any = None) -> Dict[str, Any]:
     allowed = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
     if new_status not in allowed:
         raise ValueError("Invalid action status")
-    rows = _MEM_ACTIONS.setdefault(email, [])
-    for a in rows:
+    rows = _safe_db_select(db, "ops_actions", email) if db is not None else None
+    bucket = list(rows) if rows is not None else _MEM_ACTIONS.setdefault(email, [])
+    for a in bucket:
         if a["id"] == action_id:
             a["status"] = new_status
             if actual_outcome:
                 a["actual_outcome"] = actual_outcome[:300]
             a["updated_at"] = _now_iso()
+            a["user_email"] = email
+            if db is not None:
+                _safe_db_upsert(db, "ops_actions", a, strict=True)
+            _MEM_ACTIONS[email] = bucket
             return a
     raise KeyError("Action not found")
 
 
-def upsert_coo_memory(email: str, category: str, title: str, value_text: str, provenance: str = "merchant_provided") -> Dict[str, Any]:
-    rows = _MEM_MEMORY.setdefault(email, [])
+def upsert_coo_memory(email: str, category: str, title: str, value_text: str, provenance: str = "merchant_provided", *, db: Any = None) -> Dict[str, Any]:
     item = {
         "id": f"mem-{secrets.token_hex(6)}",
+        "user_email": email,
         "category": category[:48] or "business_profile",
         "title": title[:120],
         "value_text": value_text[:1000],
@@ -334,17 +396,23 @@ def upsert_coo_memory(email: str, category: str, title: str, value_text: str, pr
         "confidence": "high" if provenance == "merchant_provided" else "medium",
         "updated_at": _now_iso(),
     }
+    if db is not None:
+        _safe_db_upsert(db, "ops_business_memory", item, strict=True)
+    rows = _MEM_MEMORY.setdefault(email, [])
     rows.insert(0, item)
     return item
 
 
-def delete_coo_memory(email: str, memory_id: str) -> None:
+def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
+    if db is not None:
+        _safe_db_delete(db, "ops_business_memory", email, memory_id, strict=True)
     if email in _MEM_MEMORY:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
 
 
-def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported") -> Dict[str, Any]:
-    rows = _MEM_GOALS.setdefault(email, [])
+def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, db: Any = None) -> Dict[str, Any]:
+    rows_db = _safe_db_select(db, "ops_momentum_goals", email) if db is not None else None
+    rows = list(rows_db) if rows_db is not None else _MEM_GOALS.setdefault(email, [])
     if goal_id:
         for g in rows:
             if g["id"] == goal_id:
@@ -352,17 +420,26 @@ def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", st
                     g["status"] = status
                 if title:
                     g["title"] = title[:160]
-                g["evidence_type"] = evidence_type
+                if evidence_type in ("self_reported", "observed", "verified"):
+                    g["evidence_type"] = evidence_type
+                g["user_email"] = email
                 g["updated_at"] = _now_iso()
+                if db is not None:
+                    _safe_db_upsert(db, "ops_momentum_goals", g, strict=True)
+                _MEM_GOALS[email] = rows
                 return g
     item = {
         "id": f"mom-{secrets.token_hex(5)}",
+        "user_email": email,
         "title": (title or "Yeni operasyon hedefi")[:160],
         "status": status if status in ("active", "completed") else "active",
         "evidence_type": evidence_type if evidence_type in ("self_reported", "observed", "verified") else "self_reported",
         "updated_at": _now_iso(),
     }
+    if db is not None:
+        _safe_db_upsert(db, "ops_momentum_goals", item, strict=True)
     rows.append(item)
+    _MEM_GOALS[email] = rows
     return item
 
 
@@ -523,7 +600,16 @@ def upsert_action_item_extended(
     payload: Dict[str, Any],
 ) -> Dict[str, Any]:
     allowed_statuses = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
-    rows = _MEM_ACTIONS.setdefault(email, [])
+    client_req_id = str(payload.get("client_request_id") or "").strip()[:80]
+    db_rows = _safe_db_select(db, "ops_actions", email, strict=True) if db is not None else None
+    rows = list(db_rows) if db_rows is not None else _MEM_ACTIONS.setdefault(email, [])
+
+    # Server-side idempotency guard: never insert a duplicate action for the same client_request_id
+    if client_req_id:
+        idem_hit = next((r for r in rows if r.get("client_request_id") == client_req_id), None)
+        if idem_hit:
+            return {**idem_hit, "idempotent_replay": True}
+
     aid = str(payload.get("id") or f"act-{secrets.token_hex(5)}")
     impact = float(payload.get("impact_score") or 80)
     urgency = float(payload.get("urgency_score") or 70)
@@ -554,9 +640,15 @@ def upsert_action_item_extended(
         "actual_outcome": str(payload.get("actual_outcome") or rec.get("actual_outcome") or "")[:300],
         "measurement_plan": str(payload.get("measurement_plan") or rec.get("measurement_plan") or "Compare 14-day post-action margin vs baseline")[:300],
         "dismissal_reason": str(payload.get("dismissal_reason") or rec.get("dismissal_reason") or "")[:200],
+        "snoozed_until": str(payload.get("snoozed_until") or rec.get("snoozed_until") or "")[:40],
         "target_page": str(payload.get("target_page") or rec.get("target_page") or "insights")[:48],
+        "client_request_id": client_req_id or rec.get("client_request_id") or "",
+        "measurement_source": str(payload.get("measurement_source") or rec.get("measurement_source") or "self_reported")[:32],
+        "verified_measurement": str(payload.get("verified_measurement") or rec.get("verified_measurement") or "")[:300],
         "updated_at": _now_iso(),
     })
+    if db is not None:
+        _safe_db_upsert(db, "ops_actions", rec, strict=True)
     if not existing:
         rows.insert(0, rec)
     else:
@@ -564,7 +656,8 @@ def upsert_action_item_extended(
             if item.get("id") == aid:
                 rows[idx] = rec
                 break
-    return rec
+    _MEM_ACTIONS[email] = rows
+    return {**rec, "idempotent_replay": False, "persistence": "durable" if db is not None else "memory_fallback"}
 
 
 def list_conversations(db: Any, email: str) -> List[Dict[str, Any]]:
@@ -812,15 +905,15 @@ def add_growth_timeline_entry(db: Any, email: str, payload: Dict[str, Any]) -> D
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     }
+    _safe_db_upsert(db, "ops_growth_timeline", rec, strict=True)
     rows.insert(0, rec)
-    _safe_db_upsert(db, "ops_growth_timeline", rec)
     return rec
 
 
 def delete_growth_timeline_entry(db: Any, email: str, entry_id: str) -> None:
+    _safe_db_delete(db, "ops_growth_timeline", email, entry_id, strict=True)
     if email in _MEM_TIMELINE:
         _MEM_TIMELINE[email] = [x for x in _MEM_TIMELINE[email] if x.get("id") != entry_id]
-    _safe_db_delete(db, "ops_growth_timeline", email, entry_id)
 
 
 def build_experience_2_bundle(
