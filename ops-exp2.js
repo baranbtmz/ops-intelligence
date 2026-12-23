@@ -111,6 +111,10 @@
     insightCache: {},
     loading: false,
     asking: false,
+    savingAction: false,
+    refreshFailedAfterSave: false,
+    actionDraftOpen: false,
+    actionDraft: { title: '', category: 'Profit', due_date: '', suggested_action: '', client_request_id: '' },
     notifOpen: false,
     simPrice: 100,
     simCost: 60,
@@ -364,17 +368,18 @@
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
   }
 
-  async function refreshBundle() {
+  async function refreshBundle(throwOnError) {
     if (!token()) return;
     STATE.loading = true;
     renderMain();
     try {
       var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
       STATE.bundle = data;
+      STATE.refreshFailedAfterSave = false;
       if (!STATE.activeConvId && data.conversations && data.conversations.length) {
         STATE.activeConvId = data.conversations[0].id;
       }
-    } catch (_) {
+    } catch (err) {
       // Offline / unauthenticated safe fallback without fabricating revenue figures
       if (!STATE.bundle) {
         STATE.bundle = {
@@ -393,6 +398,7 @@
           onboarding: { steps: [], completed_count: 0, total_steps: 6, all_done: false },
         };
       }
+      if (throwOnError) throw err;
     } finally {
       STATE.loading = false;
       syncHeaderUtilities();
@@ -727,8 +733,10 @@
           return '<button type="button" class="exp2-prompt-chip" data-ask-q="' + esc(f) + '">' + esc(f) + '</button>';
         }).join('');
 
+        var gr = m.grounding || {};
+        var modeBadge = m.analysis_mode ? '<span class="exp2-pill' + (gr.used_fallback ? ' exp2-pill-warn' : ' exp2-pill-ok') + '">' + esc((gr.fallback_label || m.analysis_mode) + ' · ' + m.analysis_mode) + '</span>' : '';
         return '<div class="exp2-card exp2-stack-sm">' +
-          '<div style="font-weight:700;font-size:16px">' + esc(m.headline) + '</div>' +
+          '<div class="exp2-row"><div style="font-weight:700;font-size:16px">' + esc(m.headline) + '</div>' + modeBadge + '</div>' +
           '<p style="margin:0;color:var(--ops-muted)">' + esc(m.summary) + '</p>' +
           '<div class="exp2-grid-4">' + metricsHtml + '</div>' +
           (m.findings && m.findings.length ? '<div><strong>' + esc(t3('Detaylı Bulgular', 'Detailed Findings', 'Detaillierte Befunde')) + '</strong><ul style="margin:6px 0 0;padding-left:18px">' + m.findings.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>' : '') +
@@ -803,15 +811,18 @@
           '</div>' +
           '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-add-action-toggle">+ ' + esc(t3('Yeni Aksiyon', 'New Action', 'Neue Aktion')) + '</button>' +
         '</div>' +
-        '<div id="exp2-new-action-box" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--ops-border)">' +
+        (STATE.refreshFailedAfterSave ? '<div class="exp2-card-soft-gold exp2-row" style="margin-top:12px;padding:10px 14px"><span>' + esc(t3('Kaydedildi; liste yenilenemedi.', 'Saved; list could not refresh.', 'Gespeichert; Liste nicht aktualisiert.')) + '</span><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-refresh-only-btn">' + esc(t3('Listeyi Yenile', 'Refresh list', 'Aktualisieren')) + '</button></div>' : '') +
+        '<div id="exp2-new-action-box" style="display:' + (STATE.actionDraftOpen ? 'block' : 'none') + ';margin-top:14px;padding-top:14px;border-top:1px solid var(--ops-border)">' +
           '<div class="exp2-grid-3">' +
-            '<input id="exp2-na-title" class="exp2-input" placeholder="' + esc(t3('Aksiyon başlığı', 'Action title', 'Aktionstitel')) + '" />' +
-            '<select id="exp2-na-cat" class="exp2-select"><option>Profit</option><option>Inventory</option><option>Revenue</option><option>Marketing</option><option>Customers</option><option>Pricing</option><option>Risk</option></select>' +
-            '<input id="exp2-na-due" class="exp2-input" type="date" aria-label="Due date" />' +
+            '<input id="exp2-na-title" class="exp2-input" value="' + esc(STATE.actionDraft.title || '') + '" placeholder="' + esc(t3('Aksiyon başlığı', 'Action title', 'Aktionstitel')) + '" />' +
+            '<select id="exp2-na-cat" class="exp2-select">' + ['Profit', 'Inventory', 'Revenue', 'Marketing', 'Customers', 'Pricing', 'Risk'].map(function (c) {
+              return '<option' + ((STATE.actionDraft.category || 'Profit') === c ? ' selected' : '') + '>' + c + '</option>';
+            }).join('') + '</select>' +
+            '<input id="exp2-na-due" class="exp2-input" type="date" value="' + esc(STATE.actionDraft.due_date || '') + '" aria-label="Due date" />' +
           '</div>' +
           '<div style="display:flex;gap:8px;margin-top:8px">' +
-            '<input id="exp2-na-sug" class="exp2-input" placeholder="' + esc(t3('Önerilen adım & ölçüm planı', 'Suggested step & measurement plan', 'Empfohlener Schritt')) + '" />' +
-            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-na-save">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button>' +
+            '<input id="exp2-na-sug" class="exp2-input" value="' + esc(STATE.actionDraft.suggested_action || '') + '" placeholder="' + esc(t3('Önerilen adım & ölçüm planı', 'Suggested step & measurement plan', 'Empfohlener Schritt')) + '" />' +
+            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-na-save"' + (STATE.savingAction ? ' disabled' : '') + '>' + esc(STATE.savingAction ? t3('Kaydediliyor…', 'Saving…', 'Speichern…') : t3('Kaydet', 'Save', 'Speichern')) + '</button>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -850,8 +861,15 @@
               '<select id="exp2-act-status" class="exp2-select">' + statuses.map(function (s) {
                 return '<option value="' + s + '"' + (selected.status === s ? ' selected' : '') + '>' + s + '</option>';
               }).join('') + '</select></div>' +
+            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçüm Kaynağı (Doğrulama için zorunlu)', 'Measurement Source (required for Verified)', 'Messquelle')) + '</label>' +
+              '<select id="exp2-act-source" class="exp2-select">' +
+                [['self_reported', t3('Kendi Beyanım (Self-reported)', 'Self-reported', 'Selbstbericht')], ['live_sync', t3('Canlı Mağaza Senkronizasyonu (live_sync)', 'Live Store Sync (live_sync)', 'Live-Shop-Sync')], ['ledger_audit', t3('Gelir-Gider Defteri Denetimi (ledger_audit)', 'Ledger Audit (ledger_audit)', 'Kontobuch-Prüfung')], ['verified_telemetry', t3('Doğrulanmış Telemetri (verified_telemetry)', 'Verified Telemetry (verified_telemetry)', 'Verifizierte Telemetrie')]].map(function (opt) {
+                  return '<option value="' + opt[0] + '"' + ((selected.measurement_source || 'self_reported') === opt[0] ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
+                }).join('') + '</select></div>' +
             '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçülen Gerçek Sonuç / Ret Nedeni', 'Measured Actual Outcome / Dismissal Reason', 'Gemessenes Ergebnis / Grund')) + '</label>' +
-              '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
+              '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.verified_measurement || selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
+            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Erteleme Tarihi (Snoozed ise)', 'Snooze Until (if Snoozed)', 'Erinnerung am')) + '</label>' +
+              '<input id="exp2-act-snooze" type="date" class="exp2-input" value="' + esc((selected.snoozed_until || '').slice(0, 10)) + '" /></div>' +
             '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-act-save-btn" data-aid="' + esc(selected.id) + '">' + esc(t3('Durumu ve Sonucu Kaydet', 'Save Status & Outcome', 'Speichern')) + '</button>' +
           '</div>' : '<p style="color:var(--ops-muted)">' + esc(t3('Detay görmek için bir aksiyon seçin.', 'Select an action to inspect evidence and outcome tracking.', 'Wählen Sie eine Aktion zur Detailansicht.')) + '</p>') +
         '</div>' +
@@ -1267,22 +1285,83 @@
 
     var addActToggle = document.getElementById('exp2-add-action-toggle');
     if (addActToggle) addActToggle.onclick = function () {
+      STATE.actionDraftOpen = !STATE.actionDraftOpen;
+      if (STATE.actionDraftOpen && !STATE.actionDraft.client_request_id) {
+        STATE.actionDraft.client_request_id = 'actreq-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8);
+      }
       var box = document.getElementById('exp2-new-action-box');
-      if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+      if (box) box.style.display = STATE.actionDraftOpen ? 'block' : 'none';
     };
+
+    var refreshOnlyBtn = document.getElementById('exp2-refresh-only-btn');
+    if (refreshOnlyBtn) refreshOnlyBtn.onclick = function () {
+      STATE.lastError = '';
+      STATE.toast = '';
+      refreshBundle(false);
+    };
+
     var naSave = document.getElementById('exp2-na-save');
-    if (naSave) naSave.onclick = function () {
-      var title = (document.getElementById('exp2-na-title') || {}).value || '';
-      if (!title.trim()) { STATE.lastError = t3('Lütfen aksiyon başlığı girin.', 'Please enter an action title.', 'Bitte Aktionstitel eingeben.'); renderMain(); return; }
-      safeRun(async function () {
-        await apiSend('POST', '/exp2/actions', {
-          title: title.trim(),
-          category: (document.getElementById('exp2-na-cat') || {}).value || 'Profit',
-          due_date: (document.getElementById('exp2-na-due') || {}).value || '',
-          suggested_action: (document.getElementById('exp2-na-sug') || {}).value || '',
+    if (naSave) naSave.onclick = async function () {
+      if (STATE.savingAction) return;
+      var titleEl = document.getElementById('exp2-na-title');
+      var catEl = document.getElementById('exp2-na-cat');
+      var dueEl = document.getElementById('exp2-na-due');
+      var sugEl = document.getElementById('exp2-na-sug');
+      STATE.actionDraft.title = (titleEl && titleEl.value) || '';
+      STATE.actionDraft.category = (catEl && catEl.value) || 'Profit';
+      STATE.actionDraft.due_date = (dueEl && dueEl.value) || '';
+      STATE.actionDraft.suggested_action = (sugEl && sugEl.value) || '';
+      if (!STATE.actionDraft.title.trim()) {
+        STATE.lastError = t3('Lütfen aksiyon başlığı girin.', 'Please enter an action title.', 'Bitte Aktionstitel eingeben.');
+        renderMain();
+        return;
+      }
+      if (!STATE.actionDraft.client_request_id) {
+        STATE.actionDraft.client_request_id = 'actreq-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8);
+      }
+
+      STATE.savingAction = true;
+      STATE.lastError = '';
+      STATE.toast = '';
+      STATE.refreshFailedAfterSave = false;
+      naSave.disabled = true;
+      naSave.textContent = t3('Kaydediliyor…', 'Saving…', 'Speichern…');
+
+      var savedRes = null;
+      try {
+        savedRes = await apiSend('POST', '/exp2/actions', {
+          title: STATE.actionDraft.title.trim(),
+          category: STATE.actionDraft.category,
+          due_date: STATE.actionDraft.due_date,
+          suggested_action: STATE.actionDraft.suggested_action,
+          client_request_id: STATE.actionDraft.client_request_id,
         });
-        await refreshBundle();
-      }, t3('Yeni aksiyon kaydedildi.', 'Action created.', 'Aktion gespeichert.'));
+      } catch (err) {
+        // Failed durable write: preserve draft + client_request_id cleanly for safe retry
+        STATE.savingAction = false;
+        STATE.lastError = (err && err.message) ? err.message : t3('Kayıt başarısız.', 'Save failed.', 'Speichern fehlgeschlagen.');
+        renderMain();
+        return;
+      }
+
+      // Durable write succeeded -> clear draft & lock, merge saved record locally
+      STATE.actionDraft = { title: '', category: 'Profit', due_date: '', suggested_action: '', client_request_id: '' };
+      STATE.actionDraftOpen = false;
+      STATE.savingAction = false;
+      if (savedRes && savedRes.action && STATE.bundle && Array.isArray(STATE.bundle.actions)) {
+        var idxExist = STATE.bundle.actions.findIndex(function (x) { return x.id === savedRes.action.id; });
+        if (idxExist >= 0) STATE.bundle.actions[idxExist] = savedRes.action;
+        else STATE.bundle.actions.unshift(savedRes.action);
+      }
+
+      try {
+        await refreshBundle(true);
+        STATE.toast = t3('Yeni aksiyon kaydedildi.', 'Action created.', 'Aktion gespeichert.');
+      } catch (_) {
+        STATE.refreshFailedAfterSave = true;
+        STATE.toast = t3('Kaydedildi; liste yenilenemedi.', 'Saved; list could not refresh.', 'Gespeichert; Liste konnte nicht aktualisiert werden.');
+      }
+      renderMain();
     };
 
     var actSave = document.getElementById('exp2-act-save-btn');
@@ -1290,8 +1369,16 @@
       var aid = actSave.getAttribute('data-aid');
       var st = (document.getElementById('exp2-act-status') || {}).value;
       var out = (document.getElementById('exp2-act-outcome') || {}).value || '';
+      var src = (document.getElementById('exp2-act-source') || {}).value || 'self_reported';
+      var snz = (document.getElementById('exp2-act-snooze') || {}).value || '';
       safeRun(async function () {
-        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), { status: st, actual_outcome: out });
+        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), {
+          status: st,
+          actual_outcome: out,
+          verified_measurement: st === 'Verified' ? out : '',
+          measurement_source: src,
+          snoozed_until: snz,
+        });
         await refreshBundle();
       }, t3('Aksiyon güncellendi.', 'Action updated.', 'Aktion aktualisiert.'));
     };
@@ -1429,14 +1516,29 @@
     };
   }
 
+  function applyTheme(mode) {
+    try {
+      var m = String(mode || localStorage.getItem('ops-theme') || 'system').toLowerCase();
+      if (m === 'dark' || m === 'light') {
+        document.documentElement.setAttribute('data-theme', m);
+        localStorage.setItem('ops-theme', m);
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.removeItem('ops-theme');
+      }
+    } catch (_) {}
+  }
+
   window.OPS_EXP2 = {
     navigate: navigate,
     refresh: refreshBundle,
     loadInsight: loadInsightDomain,
+    setTheme: applyTheme,
     state: STATE,
   };
 
   function boot() {
+    applyTheme();
     ensureShellDOM();
     hookLegacyRouter();
     renderMain();

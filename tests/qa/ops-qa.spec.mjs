@@ -84,6 +84,32 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         await route.abort();
       }
     });
+    await context.route('https://fonts.googleapis.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-css-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      }
+    });
+    await context.route('https://fonts.gstatic.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-woff-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.alloc(0) });
+      }
+    });
+  }
+
+  async function safeShot(p, outPath) {
+    await p.screenshot({ path: outPath, animations: 'disabled', timeout: 15_000 });
   }
 
   const page = await context.newPage();
@@ -106,10 +132,26 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     }
   });
 
+  // 0. Traceability verification (/release-manifest.json & /version parity)
+  const manifestRes = await page.request.get(`${BASE_URL}/release-manifest.json`).catch(() => null);
+  const apiVerRes = await page.request.get(`${API_BASE}/version`).catch(() => null);
+  const releaseMeta = { frontend_sha: null, backend_sha: null };
+  if (manifestRes && manifestRes.ok()) {
+    const mj = await manifestRes.json().catch(() => ({}));
+    releaseMeta.frontend_sha = mj.commit_sha || null;
+  }
+  if (apiVerRes && apiVerRes.ok()) {
+    const vj = await apiVerRes.json().catch(() => ({}));
+    releaseMeta.backend_sha = vj.commit_sha || null;
+  }
+  if (!releaseMeta.backend_sha || releaseMeta.backend_sha === 'unknown') {
+    defects.push({ defect_key: 'missing_backend_revision', category: 'release_traceability', severity: 'high', title: 'Backend /version missing source commit_sha', screen_id: 'version' });
+  }
+
   // 1. Public Homepage verification
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: path.join(SHOTS_DIR, '00_public_index.png') });
+  await page.waitForTimeout(350);
+  await safeShot(page, path.join(SHOTS_DIR, '00_public_index.png'));
 
   // 2. Real Authentication Flow through Login Form (#ops-form-login)
   await page.goto(`${BASE_URL}/app.html?auth=login`, { waitUntil: 'domcontentloaded' });
@@ -140,7 +182,7 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     }
 
     const shotPath = path.join(SHOTS_DIR, `${name}.png`);
-    await page.screenshot({ path: shotPath });
+    await safeShot(page, shotPath);
 
     // Visual baseline comparison (never overwrites approved baseline)
     const diff = comparePngFiles(
@@ -168,8 +210,12 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   await page.click('#exp2-chat-send');
   await page.waitForSelector('.exp2-card-soft-gold', { timeout: 15_000 });
 
-  // 4b. Action Center: filter, create action, Action Detail save
+  // 4b. Action Center: filter buttons, create action, Action Detail save
   await page.click('[data-exp2-nav="actions"]');
+  await page.click('[data-act-filter-st="New"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-act-filter-st="all"]');
+  await page.waitForTimeout(150);
   await page.click('#exp2-add-action-toggle');
   await page.fill('#exp2-na-title', 'Automated QA Restock Check');
   await page.click('#exp2-na-save');
@@ -184,8 +230,26 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   await page.fill('#exp2-mem-val', 'Minimum 25% CM');
   await page.click('#exp2-mem-add-btn');
   await page.waitForFunction(() => (window.OPS_EXP2.state.bundle.memory || []).some((m) => m.title === 'QA Guardrail'));
+  const hasExportBtn = (await page.locator('#exp2-export-mem-btn').count()) > 0;
+  if (!hasExportBtn) {
+    defects.push({ defect_key: 'missing_memory_export', category: 'functional', severity: 'medium', title: 'Missing Business Memory JSON export button', screen_id: 'UX-208' });
+  }
 
-  // 4d. What-if Simulator calculation + SVG chart check
+  // 4d. Growth Timeline form create & delete (UX-207)
+  await page.click('[data-exp2-nav="progress"]');
+  await page.click('[data-prog-tab="timeline"]');
+  await page.fill('#exp2-tl-title', 'QA Timeline Milestone');
+  await page.fill('#exp2-tl-before', '28%');
+  await page.fill('#exp2-tl-after', '34%');
+  await page.click('#exp2-tl-add-btn');
+  await page.waitForFunction(() => (document.getElementById('exp2-root')?.innerText || '').includes('QA Timeline Milestone'));
+  const delTlBtn = page.locator('[data-del-tl]').first();
+  if (await delTlBtn.count()) {
+    await delTlBtn.click();
+    await page.waitForTimeout(300);
+  }
+
+  // 4e. What-if Simulator calculation + Overview charts + OPS Experience 2.0 Design Reference Comparison
   await page.evaluate(() => window.go('simulator'));
   await page.waitForSelector('#exp2-sim-disc');
   await page.fill('#exp2-sim-disc', '10');
@@ -200,6 +264,38 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   const svgCount = await page.locator('#exp2-root svg').count();
   if (svgCount < 2) {
     defects.push({ defect_key: 'missing_charts', category: 'charts', severity: 'medium', title: 'Missing SVG sparklines/charts on Overview', screen_id: 'UX-201' });
+  }
+
+  const designChecks = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const navCount = document.querySelectorAll('[data-exp2-nav]').length;
+    const h1 = document.querySelector('.exp2-h1');
+    const h1Font = h1 ? getComputedStyle(h1).fontFamily : '';
+    const bodyText = document.body.innerText || '';
+    return {
+      bg_token: (cs.getPropertyValue('--ops-bg') || '').trim().toLowerCase(),
+      obsidian_token: (cs.getPropertyValue('--ops-obsidian') || '').trim().toLowerCase(),
+      gold_token: (cs.getPropertyValue('--ops-gold') || '').trim().toLowerCase(),
+      serif_loaded: h1Font.toLowerCase().includes('instrument serif') || h1Font.toLowerCase().includes('georgia'),
+      nav_items_count: navCount,
+      has_brand_philosophy: bodyText.includes('Understand. Act. Grow.'),
+    };
+  });
+  if (
+    designChecks.bg_token !== '#faf7f2' ||
+    designChecks.obsidian_token !== '#141310' ||
+    designChecks.gold_token !== '#c9963a' ||
+    designChecks.nav_items_count < 7 ||
+    !designChecks.has_brand_philosophy
+  ) {
+    defects.push({
+      defect_key: 'design_reference_mismatch',
+      category: 'design_reference',
+      severity: 'high',
+      title: 'OPS Experience 2.0 design reference tokens/nav/philosophy mismatch',
+      detail: JSON.stringify(designChecks),
+      screen_id: 'UX-201',
+    });
   }
 
   // 5. Legacy Preservation Audit (all 13 routes resolvable via window.go)
@@ -248,24 +344,42 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     }
   }
 
-  // 7. Light & Dark Theme Verification
+  // 7. Light & Dark Theme Verification (verify genuine visual palette shift)
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
+    await page.evaluate((s) => window.OPS_EXP2.setTheme && window.OPS_EXP2.setTheme(s), scheme);
     await page.waitForTimeout(250);
     const themeShot = path.join(SHOTS_DIR, `theme_${scheme}_overview.png`);
-    await page.screenshot({ path: themeShot });
+    await safeShot(page, themeShot);
   }
+  const themeDiff = comparePngFiles(
+    path.join(SHOTS_DIR, 'theme_light_overview.png'),
+    path.join(SHOTS_DIR, 'theme_dark_overview.png'),
+    path.join(COMPARE_DIR, 'theme_light_vs_dark__compare.png'),
+  );
+  if (!themeDiff || themeDiff.diffPct === null || themeDiff.diffPct < 5.0) {
+    defects.push({ defect_key: 'dark_theme_no_effect', category: 'theme', severity: 'high', title: 'Dark theme did not visibly alter UI palette', detail: JSON.stringify(themeDiff), screen_id: 'UX-201' });
+  }
+  await page.evaluate(() => window.OPS_EXP2.setTheme && window.OPS_EXP2.setTheme('light'));
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // 8. Responsive Multi-Viewport Captures (Desktop 1440, Tablet 768, Mobile 390)
-  for (const [label, w, h] of [['desktop_1440', 1440, 900], ['tablet_768', 768, 1024], ['mobile_390', 390, 844]]) {
+  // 8. Responsive Multi-Viewport Captures (Desktop 1440, 1280, Tablet 768, Mobile 390) across primary Exp 2.0 surfaces
+  for (const [label, w, h] of [['desktop_1440', 1440, 900], ['desktop_1280', 1280, 800], ['tablet_768', 768, 1024], ['mobile_390', 390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(300);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
-    viewportResults.push({ label, width: w, height: h, horizontalOverflow: overflow });
-    await page.screenshot({ path: path.join(SHOTS_DIR, `viewport_${label}.png`) });
-    if (overflow) {
-      defects.push({ defect_key: `overflow_${label}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} (${w}x${h})`, screen_id: label });
+    const viewsForViewport = ['overview', 'ask', 'actions', 'progress'];
+    for (const v of viewsForViewport) {
+      await page.evaluate((viewName) => {
+        if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
+        window.OPS_EXP2.navigate(viewName);
+      }, v);
+      await page.waitForTimeout(250);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+      const shotName = v === 'overview' ? `viewport_${label}.png` : `viewport_${label}_${v}.png`;
+      viewportResults.push({ label: `${label}:${v}`, width: w, height: h, horizontalOverflow: overflow });
+      await safeShot(page, path.join(SHOTS_DIR, shotName));
+      if (overflow) {
+        defects.push({ defect_key: `overflow_${label}_${v}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} on ${v} (${w}x${h})`, screen_id: `${label}_${v}` });
+      }
     }
   }
 
@@ -289,6 +403,8 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
       viewports: viewportResults,
       localization: langChecks,
       svg_charts_on_overview: svgCount,
+      design_reference_checks: designChecks,
+      theme_light_vs_dark_diff_pct: themeDiff.diffPct,
       console_error_count: consoleErrors.length,
       failed_request_count: failedRequests.length,
       defect_count: defects.length,
@@ -317,10 +433,10 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   ].join('\n');
   fs.writeFileSync(path.join(REPORT_DIR, 'ops-qa-report.md'), md);
 
-  // Push sanitized run to OPS HQ Quality Control if ingest key provided
+  // Push sanitized run to OPS HQ Quality Control if ingest key provided (assert 200 OK — never swallow 422/500!)
   const ingestKey = process.env.OPS_QA_INGEST_KEY || '';
   if (ingestKey) {
-    await fetch(`${API_BASE}/ops-hq/qa/report`, {
+    const ingestRes = await fetch(`${API_BASE}/ops-hq/qa/report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ingestKey}` },
       body: JSON.stringify({
@@ -330,9 +446,14 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         status: report.status,
         summary: report.summary,
         defects,
-        screenshots: report.screenshots.slice(0, 30),
+        screenshots: report.screenshots.slice(0, 60),
       }),
-    }).catch(() => {});
+    });
+    expect(ingestRes.ok, `OPS HQ QA ingest failed with status ${ingestRes.status}`).toBe(true);
+    const latestRes = await fetch(`${API_BASE}/ops-hq/qa/latest`, {
+      headers: { Authorization: `Bearer ${ingestKey}` },
+    });
+    expect(latestRes.ok, `OPS HQ QA /latest failed with status ${latestRes.status}`).toBe(true);
   }
 
   expect(defects, `QA Defects detected: ${JSON.stringify(defects)}`).toEqual([]);

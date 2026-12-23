@@ -8836,23 +8836,28 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
     }
     try:
         db = get_supabase()
-        db.table("ledger_entries").insert({
-            "id": item_id,
-            "user_email": email,
-            "description": item["description"],
-            "entry_type": etype,
-            "amount": item["amount"],
-            "currency": cur,
-            "entry_date": entry_date,
-            "source": "manual",
-            "created_at": now_iso,
-            "updated_at": now_iso,
-        }).execute()
-        return {"success": True, "item": item, "persistence": "supabase"}
     except Exception:
-        bucket = _MEM_LEDGER_STORE.setdefault(email, [])
-        bucket.insert(0, item)
-        return {"success": True, "item": item, "persistence": "memory_fallback"}
+        db = None
+    if db is not None:
+        try:
+            db.table("ledger_entries").insert({
+                "id": item_id,
+                "user_email": email,
+                "description": item["description"],
+                "entry_type": etype,
+                "amount": item["amount"],
+                "currency": cur,
+                "entry_date": entry_date,
+                "source": "manual",
+                "created_at": now_iso,
+                "updated_at": now_iso,
+            }).execute()
+            return {"success": True, "item": item, "persistence": "supabase"}
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"Durable ledger write failed: {exc}")
+    bucket = _MEM_LEDGER_STORE.setdefault(email, [])
+    bucket.insert(0, item)
+    return {"success": True, "item": item, "persistence": "memory_fallback"}
 
 
 @app.delete("/ledger/items/{item_id}")
@@ -8860,9 +8865,13 @@ def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     try:
         db = get_supabase()
-        db.table("ledger_entries").delete().eq("id", item_id).eq("user_email", email).execute()
     except Exception:
-        pass
+        db = None
+    if db is not None:
+        try:
+            db.table("ledger_entries").delete().eq("id", item_id).eq("user_email", email).execute()
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"Durable ledger delete failed: {exc}")
     if email in _MEM_LEDGER_STORE:
         _MEM_LEDGER_STORE[email] = [x for x in _MEM_LEDGER_STORE[email] if x.get("id") != item_id]
     return {"success": True, "deleted": item_id}
@@ -8875,6 +8884,10 @@ def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
 class V2ActionUpdateRequest(BaseModel):
     status: str
     actual_outcome: Optional[str] = ""
+    measurement_source: Optional[str] = "self_reported"
+    verified_measurement: Optional[str] = ""
+    snoozed_until: Optional[str] = ""
+    dismissal_reason: Optional[str] = ""
 
 
 class V2MemoryRequest(BaseModel):
@@ -8889,6 +8902,7 @@ class V2MomentumRequest(BaseModel):
     title: Optional[str] = ""
     status: str = "active"
     evidence_type: str = "self_reported"
+    measurement_source: Optional[str] = "manual"
 
 
 class V2HQTaskRequest(BaseModel):
@@ -8933,8 +8947,24 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
 def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     try:
-        act = ops_hq_v2.update_coo_action(email, action_id, req.status, req.actual_outcome or "")
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        act = ops_hq_v2.update_coo_action(
+            email,
+            action_id,
+            req.status,
+            req.actual_outcome or "",
+            measurement_source=req.measurement_source or "self_reported",
+            verified_measurement=req.verified_measurement or "",
+            snoozed_until=req.snoozed_until or "",
+            dismissal_reason=req.dismissal_reason or "",
+            db=db,
+        )
         return {"success": True, "action": act}
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except KeyError:
@@ -8944,22 +8974,53 @@ def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, pa
 @app.post("/v2/coo/memory")
 def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    item = ops_hq_v2.upsert_coo_memory(email, req.category, req.title, req.value_text, req.provenance)
-    return {"success": True, "item": item}
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        item = ops_hq_v2.upsert_coo_memory(email, req.category, req.title, req.value_text, req.provenance, db=db)
+        return {"success": True, "item": item}
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.delete("/v2/coo/memory/{memory_id}")
 def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ops_hq_v2.delete_coo_memory(email, memory_id)
-    return {"success": True, "deleted": memory_id}
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
+        return {"success": True, "deleted": memory_id}
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/momentum")
 def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    goal = ops_hq_v2.update_momentum_goal(email, req.goal_id, req.title or "", req.status, req.evidence_type)
-    return {"success": True, "goal": goal}
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        goal = ops_hq_v2.update_momentum_goal(
+            email,
+            req.goal_id,
+            req.title or "",
+            req.status,
+            req.evidence_type,
+            measurement_source=req.measurement_source or "manual",
+            db=db,
+        )
+        return {"success": True, "goal": goal}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
@@ -9031,11 +9092,29 @@ class OpsQaReportRequest(BaseModel):
     status: str = "passed"
     summary: Dict[str, Any] = {}
     defects: List[Dict[str, Any]] = []
-    screenshots: List[Dict[str, Any]] = []
+    screenshots: List[Any] = []
 
 
 class OpsQaDefectStatusRequest(BaseModel):
     status: str
+
+
+def _authorize_qa_reader(request: Request) -> None:
+    auth_hdr = str(request.headers.get("authorization") or "")
+    bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+    ingest_key = os.environ.get("OPS_QA_INGEST_KEY", "").strip()
+    if ingest_key and bearer and hmac.compare_digest(bearer, ingest_key):
+        return
+    if not bearer:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    try:
+        payload = jwt.decode(bearer, JWT_SECRET, algorithms=["HS256"])
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token.")
+    admin_emails = get_admin_emails()
+    email = (payload.get("sub") or "").lower().strip()
+    if not admin_emails or email not in admin_emails:
+        raise HTTPException(status_code=403, detail="Admin or QA token authorization required.")
 
 
 @app.get("/ops-hq/qa")
@@ -9045,6 +9124,24 @@ def get_ops_hq_qa(admin_payload: dict = Depends(require_admin)):
     except Exception:
         db = None
     return make_json_safe({"success": True, "qa": ops_hq_v2.list_qa_overview(db)})
+
+
+@app.get("/ops-hq/qa/latest")
+def get_ops_hq_qa_latest(request: Request):
+    """Protected, machine-readable QA report & screenshot index for OPS HQ & authorized reviewers."""
+    _authorize_qa_reader(request)
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    overview = ops_hq_v2.list_qa_overview(db)
+    latest_run = (overview.get("runs") or [None])[0]
+    return make_json_safe({
+        "success": True,
+        "latest_run": latest_run,
+        "open_defects": [d for d in (overview.get("defects") or []) if d.get("status") == "open"],
+        "open_defects_count": overview.get("open_defects_count", 0),
+    })
 
 
 @app.post("/ops-hq/qa/report")
@@ -9116,7 +9213,11 @@ class Exp2ActionUpsertRequest(BaseModel):
     actual_outcome: str = ""
     measurement_plan: str = ""
     dismissal_reason: str = ""
+    snoozed_until: str = ""
     target_page: str = "insights"
+    client_request_id: str = ""
+    measurement_source: str = "self_reported"
+    verified_measurement: str = ""
 
 
 class Exp2TimelineRequest(BaseModel):
@@ -9273,6 +9374,8 @@ def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verif
     try:
         item = ops_hq_v2.upsert_action_item_extended(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
         return make_json_safe({"success": True, "action": item})
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -9292,8 +9395,11 @@ def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_
         db = get_supabase()
     except Exception:
         db = None
-    entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
-    return make_json_safe({"success": True, "entry": entry})
+    try:
+        entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+        return make_json_safe({"success": True, "entry": entry})
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.delete("/exp2/timeline/{entry_id}")
@@ -9303,8 +9409,11 @@ def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
         db = get_supabase()
     except Exception:
         db = None
-    ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
-    return {"success": True, "deleted": entry_id}
+    try:
+        ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
+        return {"success": True, "deleted": entry_id}
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/exp2/preferences")
@@ -9314,8 +9423,11 @@ def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_
         db = get_supabase()
     except Exception:
         db = None
-    prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
-    return make_json_safe({"success": True, "preferences": prefs})
+    try:
+        prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
+        return make_json_safe({"success": True, "preferences": prefs})
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 # ─────────────────────────────────────────────
@@ -9324,8 +9436,50 @@ def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_
 
 @app.get("/")
 def root():
-    return {"status": "ok", "service": "OPS Intelligence API", "version": "1.0.0"}
+    return {"status": "ok", "service": "OPS Intelligence API", "version": "2.0.0"}
+
+
+def _read_release_manifest() -> Dict[str, Any]:
+    manifest_path = os.path.join(os.path.dirname(__file__), "release-manifest.json")
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GITHUB_SHA") or "unknown"
+    return {
+        "service": "ops-intelligence",
+        "release_version": "2.0.0",
+        "commit_sha": sha,
+        "short_sha": sha[:7] if sha != "unknown" else "unknown",
+        "branch": os.environ.get("RAILWAY_GIT_BRANCH") or "unknown",
+        "rollback_target": "checkpoint-v2.0-pre-experience2",
+        "assets": {},
+    }
+
+
+@app.get("/version")
+def version():
+    m = _read_release_manifest()
+    return {
+        "service": m.get("service", "ops-intelligence"),
+        "release_version": m.get("release_version", "2.0.0"),
+        "commit_sha": m.get("commit_sha", "unknown"),
+        "short_sha": m.get("short_sha", "unknown"),
+        "branch": m.get("branch", "unknown"),
+        "rollback_target": m.get("rollback_target", "checkpoint-v2.0-pre-experience2"),
+    }
+
+
+@app.get("/release-manifest")
+def release_manifest():
+    return make_json_safe(_read_release_manifest())
+
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
+    v = version()
+    return {"status": "healthy", "timestamp": datetime.now().isoformat(), "commit_sha": v["commit_sha"], "short_sha": v["short_sha"]}

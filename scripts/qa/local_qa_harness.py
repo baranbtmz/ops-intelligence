@@ -16,12 +16,31 @@ sys.path.insert(0, REPO_DIR)
 
 import main
 import ops_hq_v2
+import tempfile
 import uvicorn
+from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
+QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
 os.environ.setdefault("OPS_QA_INGEST_KEY", QA_INGEST_KEY)
+
+_QA_DB_FILE = os.path.join(tempfile.gettempdir(), "ops_local_qa_harness.sqlite3")
+if os.path.exists(_QA_DB_FILE):
+    try:
+        os.remove(_QA_DB_FILE)
+    except OSError:
+        pass
+QA_DB = SQLiteSupabaseDB(_QA_DB_FILE)
+for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability")):
+    QA_DB.table("users").upsert({
+        "email": _qa_mail,
+        "name": _qa_name,
+        "plan": "growth",
+        "is_admin": False,
+        "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}],
+    }).execute()
 
 SYNTH_LIVE_PROFIT = {
     "connected": True,
@@ -44,7 +63,7 @@ SYNTH_LIVE_PROFIT = {
 }
 
 main._collect_exp2_context_sync = lambda email: {
-    "db": None,
+    "db": QA_DB,
     "user_name": "Reviewer",
     "shopify_stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False, "connection_health_pct": 100}],
     "live_profit": SYNTH_LIVE_PROFIT,
@@ -56,44 +75,7 @@ main._collect_exp2_context_sync = lambda email: {
     ],
 }
 
-# Clean isolated non-Supabase stub so legacy endpoints (/profit/overview, /marketplaces/status, /tax/overview, etc.) return 200 OK
-from types import SimpleNamespace
-
-
-class _QaDbQuery:
-    def __init__(self, table_name: str):
-        self.table_name = table_name
-        self._email = None
-
-    def select(self, *a, **kw): return self
-    def insert(self, *a, **kw): return self
-    def upsert(self, *a, **kw): return self
-    def update(self, *a, **kw): return self
-    def delete(self, *a, **kw): return self
-    def eq(self, col, val):
-        if col in ("email", "user_email"):
-            self._email = val
-        return self
-    def order(self, *a, **kw): return self
-    def limit(self, *a, **kw): return self
-
-    def execute(self):
-        if self.table_name == "users":
-            return SimpleNamespace(data=[{
-                "email": QA_REVIEWER_EMAIL,
-                "name": "QA Reviewer",
-                "plan": "growth",
-                "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}],
-            }])
-        return SimpleNamespace(data=[])
-
-
-class _QaDbStub:
-    def table(self, name: str):
-        return _QaDbQuery(name)
-
-
-main.get_supabase = lambda: _QaDbStub()
+main.get_supabase = lambda: QA_DB
 main._compute_user_live_profit_sync = lambda *a, **kw: SYNTH_LIVE_PROFIT
 
 
@@ -112,11 +94,12 @@ class _LoginBody(BaseModel):
 # Replace existing route handlers safely via FastAPI middleware / priority route registration
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
-    if body.email.strip().lower() != QA_REVIEWER_EMAIL.lower() or body.password != QA_REVIEWER_PASSWORD:
+    em = body.email.strip().lower()
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower()) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
-    tok = main.create_token(QA_REVIEWER_EMAIL, "growth")
-    user = {"email": QA_REVIEWER_EMAIL, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": []}
+    tok = main.create_token(em, "growth")
+    user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": []}
     return {"token": tok, "user": user}
 
 # Force our /auth/login handler to the front of routes
