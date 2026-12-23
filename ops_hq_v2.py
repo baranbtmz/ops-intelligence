@@ -15,11 +15,42 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-# In-memory tenant-isolated fallback stores (used cleanly when Supabase V2 tables are not yet migrated)
+# In-memory tenant-isolated fallback stores (used cleanly when Supabase tables are offline/unit-tested)
 _MEM_ACTIONS: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_MEMORY: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_GOALS: Dict[str, List[Dict[str, Any]]] = {}
+_MEM_CONVERSATIONS: Dict[str, List[Dict[str, Any]]] = {}
+_MEM_TIMELINE: Dict[str, List[Dict[str, Any]]] = {}
+_MEM_PREFS: Dict[str, Dict[str, Any]] = {}
 _MEM_HQ_OVERRIDES: Dict[str, Dict[str, Any]] = {}
+
+
+def _safe_db_select(db: Any, table: str, email: str) -> Optional[List[Dict[str, Any]]]:
+    if not db or not email:
+        return None
+    try:
+        res = db.table(table).select("*").eq("user_email", email).execute()
+        return list(res.data or [])
+    except Exception:
+        return None
+
+
+def _safe_db_upsert(db: Any, table: str, payload: Dict[str, Any]) -> None:
+    if not db:
+        return
+    try:
+        db.table(table).upsert(payload).execute()
+    except Exception:
+        pass
+
+
+def _safe_db_delete(db: Any, table: str, email: str, row_id: str) -> None:
+    if not db:
+        return
+    try:
+        db.table(table).delete().eq("user_email", email).eq("id", row_id).execute()
+    except Exception:
+        pass
 
 
 def classify_account_segment(user_row: Dict[str, Any]) -> str:
@@ -238,7 +269,7 @@ def get_coo_v2_state(
 
 
 def update_coo_action(email: str, action_id: str, new_status: str, actual_outcome: str = "") -> Dict[str, Any]:
-    allowed = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed"}
+    allowed = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
     if new_status not in allowed:
         raise ValueError("Invalid action status")
     rows = _MEM_ACTIONS.setdefault(email, [])
@@ -301,13 +332,30 @@ def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", st
 
 DEFAULT_HQ_TASKS: List[Dict[str, Any]] = [
     {"task_id": "P0-1", "priority": "P0", "requirement": "OPS Trust Layer: Canonical metric provenance & missing-vs-zero semantics", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-trust-layer.js", "main.py", "data_layer.py", "profit_digest.py"]},
-    {"task_id": "P0-2", "priority": "P0", "requirement": "Tax Vault: Never show 100% when reserve=0 or estimated_tax_due=0; fix US LLC calendar & FX prefill", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "ads-tax.js", "visual-3d.js"]},
-    {"task_id": "P0-3", "priority": "P0", "requirement": "Connection Health: Reflect expired Shopify read_customers / needs_reauth accurately (<100%)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "data_layer.py", "account-connect.js", "charts.js"]},
-    {"task_id": "P0-4", "priority": "P0", "requirement": "Durable account-level persistence for manual income/expense ledger (/ledger/items)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "app.html", "migrations/001_v2_trust_ledger_and_ops_hq.sql"]},
-    {"task_id": "V2-DS", "priority": "P0", "requirement": "Centralized Design System preserving Black/Cream/Gold identity + grouped collapsible nav", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["design-system.css", "ops-v2-enhancements.js", "app.html"]},
-    {"task_id": "V2-AI", "priority": "P1", "requirement": "Integrate Daily Brief, Action Center, Business Memory, Pricing Simulator & Customer Network", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops_hq_v2.py", "ops-v2-enhancements.js", "main.py"]},
-    {"task_id": "V2-MOM", "priority": "P1", "requirement": "OPS Momentum: weekly objectives & verified vs self-reported outcomes without confetti", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops_hq_v2.py", "ops-v2-enhancements.js"]},
-    {"task_id": "V2-ADM", "priority": "P1", "requirement": "Founder Admin extension: Real/Test/Demo account split & OPS HQ hub", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["admin.html", "ops_hq_v2.py", "main.py"]},
+    {"task_id": "P0-2", "priority": "P0", "requirement": "Tax Vault: Never show 100% when reserve=0 or due=0; fix US LLC calendar & FX prefill", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "ads-tax.js", "analytics_ie_engine.py"]},
+    {"task_id": "P0-3", "priority": "P0", "requirement": "Connection Health: Reflect expired Shopify read_customers / needs_reauth accurately (<100%)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "data_layer.py", "account-connect.js"]},
+    {"task_id": "P0-4", "priority": "P0", "requirement": "Durable account-level persistence for ledger, conversations, timeline, memory & actions", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["main.py", "ops_hq_v2.py", "migrations/001_v2_trust_ledger_and_ops_hq.sql", "migrations/002_ops_experience_2_0.sql"]},
+    {"task_id": "EXP-200", "priority": "P0", "requirement": "OPS Experience 2.0: Complete AI-first Business Operating Platform transformation (7-item nav, progressive disclosure, #FAF7F2/#141310/#C9963A design system)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["design-system.css", "ops-exp2.js", "app.html", "ops_hq_v2.py", "analytics_ie_engine.py", "main.py"]},
+    {"task_id": "UX-201", "priority": "P0", "requirement": "Overview: Editorial hero, Ask OPS bar, 3 quick prompts, Daily Brief summary, 4 key metrics, Next Best Actions & Momentum", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-202", "priority": "P0", "requirement": "Daily Brief: Executive summary, period changes, urgent alerts, priorities & real verified schedule", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-203", "priority": "P0", "requirement": "Ask OPS: Conversational history, deterministic inline metrics, findings, top 3 actions, data sources & follow-up chips", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py", "main.py"]},
+    {"task_id": "UX-204", "priority": "P0", "requirement": "Action Center: Normalized priority formula (0.35*I + 0.25*U + 0.25*C + 0.15*E), lifecycle statuses & filters", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-205", "priority": "P0", "requirement": "Action Detail: Evidence, importance, outcome measurement plan, dismissal reason & completion vs verification separation", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-206", "priority": "P0", "requirement": "OPS Momentum: Weekly goal progress, verified milestones & trend chart without fake streaks or confetti", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-207", "priority": "P1", "requirement": "Growth Timeline: Historical decisions, milestones, before/after metrics & OPS growth narrative", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-208", "priority": "P0", "requirement": "Business Memory: Tenant-isolated knowledge records with provenance, confidence, export & deletion", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
+    {"task_id": "UX-209", "priority": "P1", "requirement": "Financial Intelligence: Revenue, ledger/expenses, margins & OPS deterministic interpretation", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-210", "priority": "P1", "requirement": "Product Intelligence: SKU-level unit economics, COGS entry & ABC Product Priorities", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-211", "priority": "P1", "requirement": "Inventory Intelligence: Safety Stock (Inventory Protection), Smart Restock (ROP) & Smart Order Quantity (EOQ)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-212", "priority": "P1", "requirement": "Customer Intelligence: Descriptive RFM Customer Loyalty, cohorts & Protected Data restriction state", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-213", "priority": "P1", "requirement": "Marketing Intelligence: Multi-channel ad spend & ROAS towers without clutter", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-214", "priority": "P1", "requirement": "Market Intelligence: Sector benchmarks (k-anonymity) & Pricing Opportunities caveats", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-215", "priority": "P1", "requirement": "Sales Forecasting: Walk-forward backtest MAE/RMSE/WAPE & insufficient-history protection", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-216", "priority": "P1", "requirement": "Scenario Simulator: Interactive price/discount/COGS What-if & Break-even threshold calculator", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-217", "priority": "P0", "requirement": "Tax and Cash Planning: Geometric Tax Vault reserve bar, jurisdiction, tax year & caveats", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "analytics_ie_engine.py"]},
+    {"task_id": "UX-218", "priority": "P1", "requirement": "Reports: Executive PDF, Excel & CSV exports localized in TR/EN/DE", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "report.js"]},
+    {"task_id": "UX-219", "priority": "P0", "requirement": "Store Connections: Shopify-first connection health, reauth recovery & secondary marketplace connectors", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "account-connect.js"]},
+    {"task_id": "UX-220", "priority": "P0", "requirement": "Onboarding: 6-step guided first-value flow collapsible once completed", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops-exp2.js", "ops_hq_v2.py"]},
 ]
 
 DEFAULT_RISKS: List[Dict[str, Any]] = [
@@ -315,7 +363,7 @@ DEFAULT_RISKS: List[Dict[str, Any]] = [
     {"id": "R-002", "category": "Security", "description": "Cross-tenant isolation across Supabase ledger/memory/COO routes", "probability": 1, "impact": 5},
     {"id": "R-003", "category": "Competition", "description": "Shopify Sidekick & native Analytics bundling free core metrics", "probability": 4, "impact": 4},
     {"id": "R-004", "category": "Trust", "description": "Fabricated health or zero-filled metrics damaging founder credibility", "probability": 2, "impact": 5},
-    {"id": "R-005", "category": "Conversion", "description": "13-tab cognitive overload delaying time-to-first-value", "probability": 3, "impact": 4},
+    {"id": "R-005", "category": "Conversion", "description": "Legacy cognitive overload delaying time-to-first-value (mitigated by EXP-200)", "probability": 2, "impact": 4},
 ]
 
 
@@ -349,9 +397,9 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
             {"name": "Polar Analytics", "weighted_score": None, "status": "Source verification pending"},
         ],
         "campaigns": [
-            {"id": "CAM-001", "name": "Know Your Real Profit", "status": "Planned"},
+            {"id": "CAM-001", "name": "Your First AI COO", "status": "Planned"},
             {"id": "CAM-002", "name": "Hidden Profit Leaks", "status": "Planned"},
-            {"id": "CAM-003", "name": "Discount Break-Even Check", "status": "Planned"},
+            {"id": "CAM-003", "name": "Stop Guessing", "status": "Planned"},
         ],
         "financial_scenarios": {"note": "Modeling scenarios only — not guaranteed income", "matrix": scenarios},
     }
@@ -375,12 +423,442 @@ def approve_hq_task(task_id: str, actor_role: str, status: str, feedback: str = 
 def export_hq_review_markdown(snapshot: Dict[str, Any]) -> str:
     rm = snapshot.get("real_metrics") or {}
     lines = [
-        "# OPS Intelligence V2.0 — Independent Review Package (ChatGPT & Founder)",
+        "# OPS Experience 2.0 — Independent Review Package (ChatGPT & Founder)",
         f"- Generated At: {snapshot.get('generated_at')}",
         f"- Real Accounts: {rm.get('real_accounts', 'unavailable')} · Test Accounts: {rm.get('test_accounts', 'unavailable')} · Connected Stores: {rm.get('connected_shopify_stores', 'unavailable')}",
         "",
-        "## Task Registry (No Fabricated Status)",
+        "## Task Registry (EXP-200 & UX-201 .. UX-220)",
     ]
     for t in snapshot.get("tasks") or []:
         lines.append(f"- **{t['task_id']}** [{t['priority']}] {t['requirement']} — Impl: `{t['implementation_status']}` | Review: `{t['review_status']}` | Founder: `{t['founder_approval_status']}`")
     return "\n".join(lines)
+
+
+# ─────────────────────────────────────────────
+# OPS EXPERIENCE 2.0 CONVERSATIONAL ASK OPS, TIMELINE, PREFS & BUNDLE
+# ─────────────────────────────────────────────
+
+def get_notification_prefs(db: Any, email: str) -> Dict[str, Any]:
+    rows = _safe_db_select(db, "ops_notification_prefs", email)
+    if rows:
+        return rows[0]
+    return _MEM_PREFS.setdefault(email, {
+        "user_email": email,
+        "brief_frequency": "daily",
+        "timezone_name": "Europe/Istanbul",
+        "motivation_tone": "analytical_supportive",
+        "onboarding_step": 1,
+        "onboarding_completed": False,
+        "updated_at": _now_iso(),
+    })
+
+
+def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+    cur = dict(get_notification_prefs(db, email))
+    for k in ("brief_frequency", "timezone_name", "motivation_tone"):
+        if k in updates and isinstance(updates[k], str) and updates[k].strip():
+            cur[k] = updates[k].strip()[:64]
+    if "onboarding_step" in updates:
+        try:
+            cur["onboarding_step"] = max(1, min(6, int(updates["onboarding_step"])))
+        except Exception:
+            pass
+    if "onboarding_completed" in updates:
+        cur["onboarding_completed"] = bool(updates["onboarding_completed"])
+    cur["user_email"] = email
+    cur["updated_at"] = _now_iso()
+    _MEM_PREFS[email] = cur
+    _safe_db_upsert(db, "ops_notification_prefs", cur)
+    return cur
+
+
+def upsert_action_item_extended(
+    db: Any,
+    email: str,
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    allowed_statuses = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
+    rows = _MEM_ACTIONS.setdefault(email, [])
+    aid = str(payload.get("id") or f"act-{secrets.token_hex(5)}")
+    impact = float(payload.get("impact_score") or 80)
+    urgency = float(payload.get("urgency_score") or 70)
+    conf = float(payload.get("confidence_score") or 80)
+    ease = float(payload.get("ease_score") or 75)
+    status = str(payload.get("status") or "New")
+    if status not in allowed_statuses:
+        raise ValueError("Invalid action status")
+    existing = next((r for r in rows if r.get("id") == aid), None)
+    rec = dict(existing or {})
+    rec.update({
+        "id": aid,
+        "user_email": email,
+        "category": str(payload.get("category") or rec.get("category") or "Profit")[:60],
+        "title": str(payload.get("title") or rec.get("title") or "Operational Action")[:180],
+        "description": str(payload.get("description") or rec.get("description") or "")[:600],
+        "evidence_text": str(payload.get("evidence_text") or rec.get("evidence_text") or "")[:600],
+        "suggested_action": str(payload.get("suggested_action") or rec.get("suggested_action") or "")[:600],
+        "impact_score": impact,
+        "urgency_score": urgency,
+        "confidence_score": conf,
+        "ease_score": ease,
+        "priority_score": compute_action_priority_score(impact, urgency, conf, ease),
+        "status": status,
+        "owner": str(payload.get("owner") or rec.get("owner") or "Founder")[:64],
+        "due_date": str(payload.get("due_date") or rec.get("due_date") or "")[:32],
+        "estimated_impact": str(payload.get("estimated_impact") or rec.get("estimated_impact") or "Measured after verification")[:200],
+        "actual_outcome": str(payload.get("actual_outcome") or rec.get("actual_outcome") or "")[:300],
+        "measurement_plan": str(payload.get("measurement_plan") or rec.get("measurement_plan") or "Compare 14-day post-action margin vs baseline")[:300],
+        "dismissal_reason": str(payload.get("dismissal_reason") or rec.get("dismissal_reason") or "")[:200],
+        "target_page": str(payload.get("target_page") or rec.get("target_page") or "insights")[:48],
+        "updated_at": _now_iso(),
+    })
+    if not existing:
+        rows.insert(0, rec)
+    else:
+        for idx, item in enumerate(rows):
+            if item.get("id") == aid:
+                rows[idx] = rec
+                break
+    return rec
+
+
+def list_conversations(db: Any, email: str) -> List[Dict[str, Any]]:
+    rows = _safe_db_select(db, "ops_conversations", email)
+    if rows is not None and rows:
+        _MEM_CONVERSATIONS[email] = sorted(rows, key=lambda r: r.get("updated_at") or "", reverse=True)
+    return list(_MEM_CONVERSATIONS.get(email, []))
+
+
+def run_ask_ops_turn(
+    db: Any,
+    *,
+    email: str,
+    question: str,
+    conversation_id: Optional[str] = None,
+    period_days: int = 30,
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+    ads_summary: Optional[Dict[str, Any]] = None,
+    ledger_items: Optional[List[Dict[str, Any]]] = None,
+    shopify_stores: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "en",
+) -> Dict[str, Any]:
+    l = (lang or "en").strip().lower()
+    if l not in ("tr", "en", "de"):
+        l = "en"
+
+    def pick(tr: str, en: str, de: str) -> str:
+        return tr if l == "tr" else (de if l == "de" else en)
+
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    connected = bool(lp.get("connected"))
+    ledger = ledger_items or []
+    stores = shopify_stores or []
+    needs_reauth = any(bool(s.get("needs_reauth")) for s in stores)
+    tx_calc = (tax_summary or {}).get("calculations") or {}
+    tx_prof = (tax_summary or {}).get("profile") or {}
+    ads = ads_summary or {}
+    cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
+    memory_items = _MEM_MEMORY.get(email, [])
+
+    q_lower = (question or "").lower()
+    net_sales = pnl.get("net_sales")
+    net_profit = pnl.get("net_profit")
+    margin_pct = pnl.get("net_margin_pct")
+    orders_cnt = pnl.get("orders")
+    ad_spend = float(ads.get("total_spend") or 0)
+    roas = ads.get("roas")
+    est_skus = int(lp.get("estimated_sku_count") or 0)
+    crit_skus = int(lp.get("critical_stock_skus") or 0)
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+
+    inline_metrics = [
+        {
+            "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
+            "value": f"{net_profit if connected else (manual_inc - manual_exp)} {cur}" if (connected or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if connected else ("manual" if ledger else "unavailable"),
+        },
+        {
+            "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
+            "value": f"{net_sales if connected else manual_inc} {cur}" if (connected or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if connected else ("manual" if ledger else "unavailable"),
+        },
+        {
+            "label": pick("Kâr Marjı", "Profit Margin", "Gewinnmarge"),
+            "value": f"%{margin_pct}" if (connected and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if (connected and margin_pct is not None) else "unavailable",
+        },
+        {
+            "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
+            "value": f"{ad_spend:.2f} {cur}" + (f" ({roas}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
+            "source": "live" if ads.get("channels") else ("manual" if ad_spend > 0 else "unavailable"),
+        },
+    ]
+
+    findings = []
+    if connected:
+        findings.append(pick(
+            f"Son {period_days} günde {int(orders_cnt or 0)} canlı siparişten {net_sales} {cur} net satış ve {net_profit} {cur} net kâr ölçüldü.",
+            f"Measured {net_sales} {cur} net sales and {net_profit} {cur} profit across {int(orders_cnt or 0)} synced orders.",
+            f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Gewinn gemessen.",
+        ))
+        if est_skus > 0:
+            findings.append(pick(
+                f"{est_skus} SKU tahmini birim maliyet kullanıyor — gerçek COGS girilince marj netleşir.",
+                f"{est_skus} SKU(s) still use estimated unit costs — adding exact COGS tightens profit accuracy.",
+                f"{est_skus} SKUs verwenden geschätzte COGS — echte Stückkosten schärfen die Marge.",
+            ))
+        if crit_skus > 0:
+            findings.append(pick(
+                f"{crit_skus} üründe 14 gün altı stok riski tespit edildi.",
+                f"{crit_skus} product(s) sit below 14 days of projected stock cover.",
+                f"{crit_skus} Produkt(e) haben weniger als 14 Tage Reichweite.",
+            ))
+    else:
+        findings.append(pick(
+            f"Canlı Shopify bağlantısı yok; yanıt {len(ledger)} manuel defter kaydı ve {len(memory_items)} İşletme Hafızası kaydı üzerinden üretildi.",
+            f"No live Shopify store connected yet; analysis is grounded strictly on {len(ledger)} manual ledger record(s) and {len(memory_items)} Business Memory entry(s).",
+            f"Noch kein Live-Shopify-Shop verbunden; Analyse basiert auf {len(ledger)} manuellen Buchungen und {len(memory_items)} Speicher-Einträgen.",
+        ))
+
+    if needs_reauth:
+        findings.append(pick(
+            "Shopify Protected Customer Data (read_customers) izni yenilenmeli — müşteri bazlı analizler güvenli şekilde gizlendi.",
+            "Shopify read_customers authorization needs renewal — customer cohort breakdowns are cleanly withheld.",
+            "Shopify read_customers-Berechtigung muss erneuert werden — Kundendaten bleiben sicher verborgen.",
+        ))
+
+    if "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
+        headline = pick(
+            "İndirim kararı öncesinde birim katkı kârı eşiği kontrol edilmeli.",
+            "Check unit contribution break-even lift before running a discount.",
+            "Prüfen Sie die Break-even-Absatzsteigerung vor jedem Rabatt.",
+        )
+        summary = pick(
+            "Örneğin %40 katkı marjlı bir üründe %20 indirim yaparsanız, aynı toplam kârı korumak için satış adedinizin %100 artması gerekir. Insights -> What-if Simülatörü ile kendi SKU rakamlarınızı doğrulayabilirsiniz.",
+            "On a 40% contribution margin SKU, a 20% price cut halves unit contribution and requires +100% unit volume just to keep total contribution flat. Verify your exact SKU threshold inside Insights -> What-if Simulator.",
+            "Bei 40% Deckungsbeitrag halbiert ein 20%-Rabatt den Stückbeitrag und erfordert +100% Absatzmenge für gleichen Gesamtgewinn.",
+        )
+    elif "stok" in q_lower or "reorder" in q_lower or "stock" in q_lower or "bestand" in q_lower:
+        headline = pick(
+            "Stok kararları Smart Restock (ROP) ve güvenlik stoğuna dayanır.",
+            "Restock decisions follow Smart Restock (ROP) and Inventory Protection math.",
+            "Nachbestellungen basieren auf Smart Restock (Meldebestand) und Sicherheitsbestand.",
+        )
+        summary = pick(
+            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if connected else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Settings -> Store Connections üzerinden Shopify'ı bağlayın.",
+            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if connected else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings -> Store Connections first.",
+            f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if connected else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
+        )
+    else:
+        headline = pick(
+            "Mevcut operasyon tablosu doğrulandı.",
+            "Verified operational snapshot analyzed.",
+            "Verifizierter Betriebsstatus ausgewertet.",
+        )
+        summary = pick(
+            "Hesaplamalar deterministik finans/envanter motoru ve Business Memory kuralları üzerinden yapıldı; eksik veriler sıfır ya da tahmini kazanç olarak şişirilmedi.",
+            "Every figure below uses OPS deterministic accounting & IE calculations alongside your Business Memory — missing inputs are never backfilled as fake numbers.",
+            "Alle Werte basieren auf deterministischen Berechnungen und Ihrem Business Memory — fehlende Daten werden niemals geschönt.",
+        )
+
+    rec_actions = [
+        {
+            "title": pick("Yüksek öncelikli COGS veya marj kontrolünü doğrula", "Audit SKU unit COGS and margin protection", "SKU-Stückkosten und Margenschutz prüfen"),
+            "category": "Profit",
+            "suggested_action": pick("Insights -> Product Profitability sekmesinde eksik maliyetleri tamamlayın.", "Complete missing unit costs in Insights -> Product Profitability.", "Fehlende COGS unter Insights -> Produktrentabilität ergänzen."),
+            "target_page": "insights:product",
+        },
+        {
+            "title": pick("Vergi kasası rezerv hedefini gözden geçir", "Verify Tax Vault reserve gap", "Tax-Vault-Steuerrücklage prüfen"),
+            "category": "Risk",
+            "suggested_action": pick("Insights -> Tax & Cash Planning altından güncel vergi diliminizi kaydedin.", "Confirm active tax jurisdiction and reserve rate in Insights -> Tax Planning.", "Steuergebiet und Rücklage unter Insights -> Steuern aktualisieren."),
+            "target_page": "insights:tax",
+        },
+    ]
+
+    sources = [
+        {"name": "Shopify", "status": "Live" if connected else "Not connected", "detail": pick("Sipariş ve SKU akışı", "Orders & SKU catalog", "Bestellungen & SKUs")},
+        {"name": "Ledger & Tax", "status": f"{len(ledger)} items", "detail": pick("Doğrulanmış defter kayıtları", "Account-persisted entries", "Gespeicherte Buchungen")},
+        {"name": "Business Memory", "status": f"{len(memory_items)} rules", "detail": pick("Kurucu bağlamı", "Founder constraints & goals", "Unternehmenskontext")},
+    ]
+
+    follow_ups = [
+        pick("Hangi ürünlerim için yeniden sipariş planlamalıyım?", "Which SKUs need replenishment next?", "Welche SKUs muss ich nachbestellen?"),
+        pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"),
+        pick("Vergi kasası açığım kârlılığımı nasıl etkiliyor?", "How does my tax reserve gap affect spendable cash?", "Wie wirkt sich meine Steuerlücke auf meine Liquidität aus?"),
+    ]
+
+    convs = list(_MEM_CONVERSATIONS.get(email, []))
+    conv = next((c for c in convs if c.get("id") == conversation_id), None) if conversation_id else None
+    if not conv:
+        conv = {
+            "id": f"conv-{secrets.token_hex(5)}",
+            "user_email": email,
+            "title": (question or "Ask OPS").strip()[:64],
+            "messages": [],
+            "created_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }
+        convs.insert(0, conv)
+    conv["messages"].append({"role": "user", "text": question.strip(), "ts": _now_iso()})
+    assistant_msg = {
+        "role": "assistant",
+        "headline": headline,
+        "summary": summary,
+        "inline_metrics": inline_metrics,
+        "findings": findings,
+        "recommended_actions": rec_actions,
+        "sources": sources,
+        "follow_ups": follow_ups,
+        "ts": _now_iso(),
+    }
+    conv["messages"].append(assistant_msg)
+    conv["updated_at"] = _now_iso()
+    _MEM_CONVERSATIONS[email] = convs
+    _safe_db_upsert(db, "ops_conversations", conv)
+    return {"conversation": conv, "reply": assistant_msg}
+
+
+def list_growth_timeline(db: Any, email: str, live_profit: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    rows = _safe_db_select(db, "ops_growth_timeline", email)
+    if rows is not None and rows:
+        _MEM_TIMELINE[email] = sorted(rows, key=lambda x: x.get("event_date") or "", reverse=True)
+    existing = _MEM_TIMELINE.get(email)
+    if existing is None:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        lp = live_profit or {}
+        seed = [{
+            "id": "tl-baseline-init",
+            "user_email": email,
+            "event_type": "baseline",
+            "title": "OPS Operating Baseline Initialized",
+            "summary": "Live connected store detected" if lp.get("connected") else "Workspace initialized awaiting first live or manual data baseline.",
+            "evidence_text": f"Source: {'Shopify live sync' if lp.get('connected') else 'Account initialization'}",
+            "metric_before": "",
+            "metric_after": "",
+            "verification_status": "observed" if lp.get("connected") else "self_reported",
+            "causal_attribution": "observed_only",
+            "event_date": today,
+            "created_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }]
+        _MEM_TIMELINE[email] = seed
+        return seed
+    return list(existing)
+
+
+def add_growth_timeline_entry(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    rows = _MEM_TIMELINE.setdefault(email, [])
+    rec = {
+        "id": f"tl-{secrets.token_hex(5)}",
+        "user_email": email,
+        "event_type": str(payload.get("event_type") or "decision")[:32],
+        "title": str(payload.get("title") or "Strategic Decision")[:160],
+        "summary": str(payload.get("summary") or "")[:600],
+        "evidence_text": str(payload.get("evidence_text") or "Merchant logged")[:400],
+        "metric_before": str(payload.get("metric_before") or "")[:64],
+        "metric_after": str(payload.get("metric_after") or "")[:64],
+        "verification_status": str(payload.get("verification_status") or "self_reported")[:32],
+        "causal_attribution": "observed_only",
+        "event_date": str(payload.get("event_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:32],
+        "created_at": _now_iso(),
+        "updated_at": _now_iso(),
+    }
+    rows.insert(0, rec)
+    _safe_db_upsert(db, "ops_growth_timeline", rec)
+    return rec
+
+
+def delete_growth_timeline_entry(db: Any, email: str, entry_id: str) -> None:
+    if email in _MEM_TIMELINE:
+        _MEM_TIMELINE[email] = [x for x in _MEM_TIMELINE[email] if x.get("id") != entry_id]
+    _safe_db_delete(db, "ops_growth_timeline", email, entry_id)
+
+
+def build_experience_2_bundle(
+    db: Any,
+    *,
+    email: str,
+    user_name: str = "",
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+    ads_summary: Optional[Dict[str, Any]] = None,
+    ledger_items: Optional[List[Dict[str, Any]]] = None,
+    shopify_stores: Optional[List[Dict[str, Any]]] = None,
+    upcoming_tax_dates: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "en",
+) -> Dict[str, Any]:
+    """Unified Experience 2.0 payload powering Overview, Daily Brief, Momentum, Timeline & Onboarding."""
+    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    prefs = get_notification_prefs(db, email)
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    connected = bool(lp.get("connected"))
+    ledger = ledger_items or []
+    stores = shopify_stores or []
+    needs_reauth = any(bool(s.get("needs_reauth")) for s in stores)
+    tx_prof = (tax_summary or {}).get("profile") or {}
+    tx_calc = (tax_summary or {}).get("calculations") or {}
+    cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
+    display_name = (user_name or email.split("@")[0] or "Founder").strip().split(" ")[0]
+
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+
+    # Upcoming verified events ONLY from real sources (never invented team meetings!)
+    upcoming_events: List[Dict[str, Any]] = []
+    for d in (upcoming_tax_dates or [])[:3]:
+        if isinstance(d, dict) and d.get("title"):
+            upcoming_events.append({"date": d.get("date") or d.get("due_date") or "", "title": d["title"], "category": "Tax Calendar", "verified": True})
+    for a in base["actions"]:
+        if a.get("due_date") and a.get("status") not in ("Completed", "Verified", "Dismissed"):
+            upcoming_events.append({"date": a["due_date"], "title": a["title"], "category": "Action Due", "verified": True})
+
+    # 6-step Onboarding state (UX-220)
+    steps = [
+        {"step": 1, "key": "connect_store", "done": bool(stores and any(s.get("status") == "connected" for s in stores))},
+        {"step": 2, "key": "sync_data", "done": connected},
+        {"step": 3, "key": "complete_costs", "done": bool(connected and int(lp.get("estimated_sku_count") or 0) == 0) or len(ledger) > 0},
+        {"step": 4, "key": "define_goals", "done": len(base["momentum"]["goals"]) > 0},
+        {"step": 5, "key": "first_insight", "done": bool(base["daily_brief"]["items"])},
+        {"step": 6, "key": "accept_action", "done": any(a.get("status") in ("Accepted", "In Progress", "Completed", "Verified") for a in base["actions"])},
+    ]
+
+    timeline = list_growth_timeline(db, email, live_profit=live_profit)
+    convs = list_conversations(db, email)
+
+    return {
+        "philosophy": "Understand. Act. Grow.",
+        "user": {"name": display_name, "email": email},
+        "currency": cur,
+        "connected": connected,
+        "needs_reauth": needs_reauth,
+        "kpis": {
+            "revenue": pnl.get("net_sales") if connected else (manual_inc if ledger else None),
+            "net_profit": pnl.get("net_profit") if connected else (round(manual_inc - manual_exp, 2) if ledger else None),
+            "margin_pct": pnl.get("net_margin_pct") if connected else (round(((manual_inc - manual_exp) / manual_inc) * 100, 1) if manual_inc > 0 else None),
+            "orders": pnl.get("orders") if connected else None,
+            "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
+            "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
+            "source": "live" if connected else ("manual" if ledger else "unavailable"),
+            "period_comparison_available": False,
+        },
+        "daily_brief": base["daily_brief"],
+        "actions": base["actions"],
+        "memory": base["memory"],
+        "momentum": base["momentum"],
+        "timeline": timeline,
+        "conversations": convs,
+        "upcoming_events": upcoming_events,
+        "preferences": prefs,
+        "onboarding": {
+            "steps": steps,
+            "completed_count": sum(1 for s in steps if s["done"]),
+            "total_steps": len(steps),
+            "all_done": all(s["done"] for s in steps),
+        },
+    }
+

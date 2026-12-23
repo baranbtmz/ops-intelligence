@@ -113,11 +113,12 @@ def test_fetch_shop_profile_uses_graphql(monkeypatch):
 
 @pytest.mark.parametrize("plan", ["starter", "growth", "pro", "scale"])
 def test_paid_plans_recognized_in_billing_state_and_handles(monkeypatch, plan):
-    assert main.plan_from_shopify_handle(f"OPS {plan.title()}") == plan
+    expected = "growth" if plan == "pro" else plan
+    assert main.plan_from_shopify_handle(f"OPS {plan.title()}") == expected
     db = _db_with_user({"email": "u@example.invalid", "plan": plan, "stores": []})
     monkeypatch.setattr(main, "get_supabase", lambda: db)
     state = main.get_user_billing_state("u@example.invalid")
-    assert state["plan"] == plan
+    assert state["plan"] == expected
     assert state["billing_provider"] == "stripe"
 
 

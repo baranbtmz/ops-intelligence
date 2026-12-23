@@ -1,0 +1,751 @@
+"""
+OPS Intelligence — Industrial Engineering Analytics Engine & Continuous Model Evaluation (Phase C).
+
+Architecture:
+  Raw Data -> Validation -> Deterministic Analytics -> Model Evaluation (MAE/RMSE/WAPE)
+    -> Confidence Assessment -> Customer-Friendly Translation -> Action Tracking
+
+Statistical Honesty Rules:
+- RFM scores are descriptive customer loyalty segments, NEVER presented as churn probabilities.
+- Price/sales correlations list confounding variables and NEVER claim causal pricing effects.
+- Insufficient history (<14 daily periods) returns status="insufficient_history" instead of extrapolating.
+- No unsupported industry benchmarks are invented.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import math
+from typing import Any, Dict, List, Optional, Tuple
+
+import commerce_model
+
+
+FRIENDLY_LABELS: Dict[str, Dict[str, str]] = {
+    "eoq": {"customer_label": "Smart Order Quantity", "technical_name": "Economic Order Quantity (EOQ)"},
+    "reorder_point": {"customer_label": "Smart Restock", "technical_name": "Reorder Point (ROP)"},
+    "safety_stock": {"customer_label": "Inventory Protection", "technical_name": "Safety Stock"},
+    "rfm": {"customer_label": "Customer Loyalty Intelligence", "technical_name": "RFM Segmentation"},
+    "abc_pareto": {"customer_label": "Product Priorities", "technical_name": "ABC Inventory Analysis"},
+    "forecast": {"customer_label": "Sales Outlook", "technical_name": "Revenue & Demand Forecasting"},
+    "pareto": {"customer_label": "Biggest Opportunities", "technical_name": "Pareto Analysis (80/20)"},
+    "break_even": {"customer_label": "Profit Threshold", "technical_name": "Break-even Analysis"},
+    "pricing": {"customer_label": "Pricing Opportunities", "technical_name": "Price Elasticity Assessment"},
+    "contribution_margin": {"customer_label": "Product Profitability", "technical_name": "Contribution Margin"},
+    "scenario": {"customer_label": "What-if Simulator", "technical_name": "Scenario Analysis"},
+    "anomaly": {"customer_label": "Unusual Activity", "technical_name": "Anomaly Detection"},
+}
+
+_MEM_PREDICTIONS: Dict[str, List[Dict[str, Any]]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _safe_std(vals: List[float]) -> float:
+    n = len(vals)
+    if n < 2:
+        return 0.0
+    mean = sum(vals) / n
+    var = sum((x - mean) ** 2 for x in vals) / (n - 1)
+    return math.sqrt(max(0.0, var))
+
+
+# ─────────────────────────────────────────────
+# 1. DEMAND & REVENUE FORECASTING + MAE / RMSE / WAPE
+# ─────────────────────────────────────────────
+
+def compute_forecast_metrics(actuals: List[float], preds: List[float]) -> Dict[str, Optional[float]]:
+    if not actuals or len(actuals) != len(preds):
+        return {"mae": None, "rmse": None, "wape": None}
+    n = len(actuals)
+    abs_err = [abs(a - p) for a, p in zip(actuals, preds)]
+    sq_err = [(a - p) ** 2 for a, p in zip(actuals, preds)]
+    mae = sum(abs_err) / n
+    rmse = math.sqrt(sum(sq_err) / n)
+    tot_actual = sum(abs(a) for a in actuals)
+    wape = (sum(abs_err) / tot_actual * 100.0) if tot_actual > 0 else None
+    return {
+        "mae": round(mae, 2),
+        "rmse": round(rmse, 2),
+        "wape": round(wape, 2) if wape is not None else None,
+    }
+
+
+def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, window: int = 7) -> Dict[str, Any]:
+    """
+    Holdout backtest using rolling weighted moving average over actual daily revenue
+    series (preserving zero-demand days). Requires >= 14 days for validated evaluation.
+    """
+    series = [max(0.0, float(x or 0.0)) for x in (daily_revenues or [])]
+    n = len(series)
+    zero_days = sum(1 for x in series if x == 0.0)
+    if n < 14:
+        return {
+            "label": FRIENDLY_LABELS["forecast"]["customer_label"],
+            "technical_name": FRIENDLY_LABELS["forecast"]["technical_name"],
+            "status": "insufficient_history",
+            "days_available": n,
+            "minimum_required_days": 14,
+            "zero_demand_days": zero_days,
+            "projected_daily_avg": None,
+            "projected_horizon_total": None,
+            "horizon_days": horizon_days,
+            "validation_metrics": {"mae": None, "rmse": None, "wape": None},
+            "confidence": "Low (insufficient history)",
+            "methodology": "Requires at least 14 continuous daily observations (including zero-demand days) before issuing validated holdout errors.",
+        }
+
+    k = max(3, min(window, n // 2))
+    actuals_eval: List[float] = []
+    preds_eval: List[float] = []
+    for idx in range(k, n):
+        hist_slice = series[idx - k:idx]
+        preds_eval.append(sum(hist_slice) / len(hist_slice))
+        actuals_eval.append(series[idx])
+
+    err = compute_forecast_metrics(actuals_eval, preds_eval)
+    recent = series[-k:]
+    daily_avg = sum(recent) / len(recent)
+    proj_total = daily_avg * max(1, int(horizon_days))
+    wape = err.get("wape")
+    conf = "High" if (wape is not None and wape <= 20.0) else ("Medium" if (wape is not None and wape <= 45.0) else "Low")
+    return {
+        "label": FRIENDLY_LABELS["forecast"]["customer_label"],
+        "technical_name": FRIENDLY_LABELS["forecast"]["technical_name"],
+        "status": "validated",
+        "days_available": n,
+        "zero_demand_days": zero_days,
+        "projected_daily_avg": round(daily_avg, 2),
+        "projected_horizon_total": round(proj_total, 2),
+        "horizon_days": int(horizon_days),
+        "validation_metrics": err,
+        "confidence": conf,
+        "methodology": f"Rolling {k}-day moving average validated with one-step-ahead walk-forward backtest across {len(actuals_eval)} periods.",
+    }
+
+
+# ─────────────────────────────────────────────
+# 2. INVENTORY PROTECTION, SMART RESTOCK, EOQ & ABC / PARETO
+# ─────────────────────────────────────────────
+
+def compute_inventory_controls(
+    *,
+    avg_daily_demand: float,
+    demand_std_daily: float,
+    lead_time_days: float,
+    service_level_z: float = 1.65,  # ~95% cycle service level
+    annual_demand: Optional[float] = None,
+    order_setup_cost: Optional[float] = None,
+    holding_cost_per_unit_year: Optional[float] = None,
+) -> Dict[str, Any]:
+    d_bar = max(0.0, float(avg_daily_demand or 0.0))
+    sigma = max(0.0, float(demand_std_daily or 0.0))
+    lt = max(0.0, float(lead_time_days or 0.0))
+    z = max(0.0, float(service_level_z or 1.65))
+
+    safety_stock = z * sigma * math.sqrt(lt) if lt > 0 else 0.0
+    reorder_point = (d_bar * lt) + safety_stock
+
+    eoq: Optional[float] = None
+    eoq_status = "missing_cost_inputs"
+    if (
+        annual_demand is not None and annual_demand > 0
+        and order_setup_cost is not None and order_setup_cost > 0
+        and holding_cost_per_unit_year is not None and holding_cost_per_unit_year > 0
+    ):
+        eoq = round(math.sqrt((2.0 * float(annual_demand) * float(order_setup_cost)) / float(holding_cost_per_unit_year)), 1)
+        eoq_status = "calculated"
+
+    return {
+        "inventory_protection_safety_stock": round(safety_stock, 1),
+        "smart_restock_reorder_point": round(reorder_point, 1),
+        "eoq": eoq,
+        "eoq_status": eoq_status,
+        "inputs": {
+            "avg_daily_demand": round(d_bar, 3),
+            "demand_std_daily": round(sigma, 3),
+            "lead_time_days": lt,
+            "service_level_z": z,
+        },
+        "labels": {
+            "safety_stock": FRIENDLY_LABELS["safety_stock"],
+            "reorder_point": FRIENDLY_LABELS["reorder_point"],
+        },
+    }
+
+
+def compute_abc_pareto(sku_revenues: List[Dict[str, Any]]) -> Dict[str, Any]:
+    cleaned = [
+        {"sku": str(r.get("sku") or "UNKNOWN"), "revenue": max(0.0, float(r.get("revenue") or 0.0))}
+        for r in (sku_revenues or [])
+    ]
+    cleaned.sort(key=lambda x: x["revenue"], reverse=True)
+    total_rev = sum(x["revenue"] for x in cleaned)
+    if total_rev <= 0 or not cleaned:
+        return {
+            "label": FRIENDLY_LABELS["abc_pareto"]["customer_label"],
+            "status": "insufficient_data",
+            "total_revenue": 0.0,
+            "top_20_pct_revenue_share": None,
+            "items": [],
+        }
+
+    cum = 0.0
+    classified = []
+    for item in cleaned:
+        cum += item["revenue"]
+        share_cum = (cum / total_rev) * 100.0
+        tier = "A" if share_cum <= 80.0 else ("B" if share_cum <= 95.0 else "C")
+        classified.append({
+            **item,
+            "revenue_share_pct": round((item["revenue"] / total_rev) * 100.0, 2),
+            "cumulative_pct": round(share_cum, 2),
+            "abc_tier": tier,
+        })
+
+    top_n = max(1, math.ceil(len(classified) * 0.20))
+    top_share = round(sum(x["revenue"] for x in classified[:top_n]) / total_rev * 100.0, 1)
+    return {
+        "label": FRIENDLY_LABELS["abc_pareto"]["customer_label"],
+        "technical_name": FRIENDLY_LABELS["abc_pareto"]["technical_name"],
+        "status": "computed",
+        "total_revenue": round(total_rev, 2),
+        "top_20_pct_revenue_share": top_share,
+        "counts": {
+            "A": sum(1 for x in classified if x["abc_tier"] == "A"),
+            "B": sum(1 for x in classified if x["abc_tier"] == "B"),
+            "C": sum(1 for x in classified if x["abc_tier"] == "C"),
+        },
+        "items": classified[:50],
+    }
+
+
+# ─────────────────────────────────────────────
+# 3. CUSTOMER LOYALTY (RFM), CONTRIBUTION MARGIN, BREAK-EVEN, ANOMALIES & WHAT-IF
+# ─────────────────────────────────────────────
+
+def compute_rfm_loyalty(customers: List[commerce_model.NormalizedCustomer]) -> Dict[str, Any]:
+    if not customers:
+        return {
+            "label": FRIENDLY_LABELS["rfm"]["customer_label"],
+            "technical_name": FRIENDLY_LABELS["rfm"]["technical_name"],
+            "status": "insufficient_data",
+            "warning_note": "RFM segments describe historical purchase cadence/spend and are NOT validated churn probabilities.",
+            "segments": {},
+        }
+    champions = loyal = new_or_occasional = at_risk_descriptive = 0
+    for c in customers:
+        if c.orders_count >= 3 and c.total_spent >= 150:
+            champions += 1
+        elif c.orders_count >= 2:
+            loyal += 1
+        elif c.orders_count == 1:
+            new_or_occasional += 1
+        else:
+            at_risk_descriptive += 1
+    total = len(customers)
+    repeat = sum(1 for c in customers if c.orders_count >= 2)
+    return {
+        "label": FRIENDLY_LABELS["rfm"]["customer_label"],
+        "technical_name": FRIENDLY_LABELS["rfm"]["technical_name"],
+        "status": "computed",
+        "total_customers": total,
+        "repeat_customer_rate_pct": round((repeat / total) * 100.0, 1) if total else None,
+        "avg_ltv": round(sum(c.total_spent for c in customers) / total, 2) if total else None,
+        "segments": {
+            "high_frequency_high_spend": champions,
+            "repeat_buyers": loyal,
+            "single_order_buyers": new_or_occasional,
+            "zero_order_leads": at_risk_descriptive,
+        },
+        "statistical_caveat": "RFM segments reflect observed frequency and spend tiers only — NOT trained churn probabilities.",
+    }
+
+
+def detect_anomalies(series: List[float], z_threshold: float = 2.5) -> Dict[str, Any]:
+    vals = [float(x or 0.0) for x in (series or [])]
+    if len(vals) < 7:
+        return {"status": "insufficient_history", "anomalies": []}
+    mean = sum(vals) / len(vals)
+    std = _safe_std(vals)
+    if std <= 0:
+        return {"status": "stable_zero_variance", "mean": round(mean, 2), "std": 0.0, "anomalies": []}
+    out = []
+    for idx, v in enumerate(vals):
+        z = (v - mean) / std
+        if abs(z) >= z_threshold:
+            out.append({"period_index": idx, "value": round(v, 2), "z_score": round(z, 2), "direction": "spike" if z > 0 else "drop"})
+    return {"status": "evaluated", "mean": round(mean, 2), "std": round(std, 2), "anomalies": out}
+
+
+def run_what_if_scenario(
+    *,
+    unit_price: float,
+    unit_cost: Optional[float],
+    variable_cost_per_order: float,
+    fixed_monthly_costs: float,
+    price_change_pct: float = 0.0,
+    conversion_change_pct: float = 0.0,
+    baseline_units: int = 100,
+) -> Dict[str, Any]:
+    if unit_cost is None:
+        return {
+            "label": FRIENDLY_LABELS["scenario"]["customer_label"],
+            "status": "unknown_unit_cost",
+            "warning": "Cannot compute true product profit or break-even without known unit COGS (missing cost is never treated as 0).",
+        }
+    adj_price = max(0.01, float(unit_price) * (1.0 + float(price_change_pct) / 100.0))
+    adj_units = max(0, int(round(baseline_units * (1.0 + float(conversion_change_pct) / 100.0))))
+    contrib_per_unit = adj_price - float(unit_cost) - float(variable_cost_per_order or 0.0)
+    contrib_margin_pct = round((contrib_per_unit / adj_price) * 100.0, 2) if adj_price > 0 else 0.0
+    break_even_units = math.ceil(fixed_monthly_costs / contrib_per_unit) if contrib_per_unit > 0 else None
+    projected_operating_profit = round((contrib_per_unit * adj_units) - float(fixed_monthly_costs or 0.0), 2)
+    return {
+        "label": FRIENDLY_LABELS["scenario"]["customer_label"],
+        "technical_name": FRIENDLY_LABELS["scenario"]["technical_name"],
+        "status": "simulated",
+        "adjusted_unit_price": round(adj_price, 2),
+        "simulated_units": adj_units,
+        "contribution_margin_per_unit": round(contrib_per_unit, 2),
+        "contribution_margin_pct": contrib_margin_pct,
+        "break_even_units": break_even_units,
+        "projected_operating_profit": projected_operating_profit,
+        "confounding_warning": "Pricing scenario outputs assume demand response inputs cleanly isolate confounding variables (seasonality, ad spend, competitor promos) and are non-causal estimates.",
+    }
+
+
+def evaluate_snapshot_suite(
+    snapshot: commerce_model.NormalizedChannelSnapshot,
+    *,
+    daily_revenues: Optional[List[float]] = None,
+    lead_time_days: float = 14.0,
+    fixed_monthly_costs: float = 0.0,
+) -> Dict[str, Any]:
+    """Run deterministic IE analytics end-to-end over a normalized commerce snapshot."""
+    # Aggregate revenue per SKU + check COGS coverage
+    sku_rev: Dict[str, float] = {}
+    known_cost_lines = 0
+    total_lines = 0
+    total_net_rev = 0.0
+    total_refunds = 0.0
+    unfulfilled = 0
+    for o in snapshot.orders:
+        total_net_rev += o.net_revenue
+        total_refunds += o.refund_amount
+        if o.fulfillment_status not in ("fulfilled", "restocked"):
+            unfulfilled += 1
+        for li in o.line_items:
+            total_lines += 1
+            if li.cost_known:
+                known_cost_lines += 1
+            sku_rev[li.sku] = sku_rev.get(li.sku, 0.0) + (li.unit_price * li.quantity - li.discount_amount)
+
+    abc = compute_abc_pareto([{"sku": k, "revenue": v} for k, v in sku_rev.items()])
+    rfm = compute_rfm_loyalty(snapshot.customers)
+    series = daily_revenues if daily_revenues is not None else [o.net_revenue for o in snapshot.orders]
+    forecast = forecast_sales_outlook(series)
+    anomalies = detect_anomalies(series)
+    d_avg = (sum(series) / len(series)) if series else 0.0
+    inv_ctrl = compute_inventory_controls(
+        avg_daily_demand=d_avg / 50.0 if d_avg > 0 else 0.0,
+        demand_std_daily=_safe_std(series) / 50.0 if series else 0.0,
+        lead_time_days=lead_time_days,
+    )
+    fulfillment_bottleneck = {
+        "total_orders": len(snapshot.orders),
+        "unfulfilled_orders": unfulfilled,
+        "unfulfilled_rate_pct": round((unfulfilled / len(snapshot.orders)) * 100.0, 1) if snapshot.orders else None,
+        "refund_rate_pct": round((total_refunds / max(0.01, total_net_rev + total_refunds)) * 100.0, 1) if snapshot.orders else None,
+    }
+    cogs_coverage_pct = round((known_cost_lines / total_lines) * 100.0, 1) if total_lines else None
+    return {
+        "generated_at": _now_iso(),
+        "platform": snapshot.platform,
+        "shop_domain": snapshot.shop_domain,
+        "friendly_labels": FRIENDLY_LABELS,
+        "data_quality": {
+            "orders_count": len(snapshot.orders),
+            "products_count": len(snapshot.products),
+            "customers_count": len(snapshot.customers),
+            "cogs_line_coverage_pct": cogs_coverage_pct,
+        },
+        "sales_outlook": forecast,
+        "customer_loyalty": rfm,
+        "inventory_controls": inv_ctrl,
+        "product_priorities_abc": abc,
+        "fulfillment_and_leakage": fulfillment_bottleneck,
+        "anomaly_detection": anomalies,
+        "pricing_opportunities": {
+            "label": FRIENDLY_LABELS["pricing"]["customer_label"],
+            "status": "requires_controlled_price_test",
+            "confounding_variables": ["seasonality", "paid ad spend shifts", "bundle/discount promotions", "stockouts"],
+            "note": "OPS never infers causal price elasticity from observational correlations alone.",
+        },
+    }
+
+
+# ─────────────────────────────────────────────
+# 4. CONTINUOUS ANALYTICAL IMPROVEMENT (SECTION 14)
+# ─────────────────────────────────────────────
+
+def log_model_prediction(
+    db: Any,
+    *,
+    user_email: str,
+    shop_domain: str,
+    model_name: str,
+    model_version: str,
+    metric_name: str,
+    predicted_value: float,
+    horizon_days: int = 30,
+    confidence: str = "Medium",
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    email = (user_email or "").strip().lower()
+    pred_id = "PRED-" + hashlib.sha1(f"{email}::{model_name}::{metric_name}::{_now_iso()}".encode()).hexdigest()[:12]
+    rec = {
+        "prediction_id": pred_id,
+        "user_email": email,
+        "shop_domain": shop_domain,
+        "model_name": model_name,
+        "model_version": model_version,
+        "metric_name": metric_name,
+        "horizon_days": int(horizon_days),
+        "predicted_value": float(predicted_value),
+        "actual_value": None,
+        "mae": None,
+        "rmse": None,
+        "wape": None,
+        "confidence": confidence,
+        "metadata": metadata or {},
+        "evaluated_at": None,
+        "created_at": _now_iso(),
+    }
+    _MEM_PREDICTIONS.setdefault(email, []).append(rec)
+    if db is not None:
+        try:
+            db.table("model_predictions").insert({
+                "user_email": email,
+                "shop_domain": shop_domain,
+                "model_name": model_name,
+                "model_version": model_version,
+                "metric_name": metric_name,
+                "horizon_days": int(horizon_days),
+                "predicted_value": float(predicted_value),
+                "confidence": confidence,
+                "metadata": {"prediction_id": pred_id, **(metadata or {})},
+            }).execute()
+        except Exception:
+            pass
+    return dict(rec)
+
+
+def evaluate_prediction_outcome(
+    db: Any,
+    *,
+    user_email: str,
+    prediction_id: str,
+    actual_value: float,
+) -> Dict[str, Any]:
+    email = (user_email or "").strip().lower()
+    bucket = _MEM_PREDICTIONS.get(email, [])
+    rec = next((p for p in bucket if p.get("prediction_id") == prediction_id), None)
+    if not rec:
+        raise ValueError("Prediction record not found for this merchant.")
+    metrics = compute_forecast_metrics([float(actual_value)], [float(rec["predicted_value"])])
+    rec["actual_value"] = float(actual_value)
+    rec["mae"] = metrics["mae"]
+    rec["rmse"] = metrics["rmse"]
+    rec["wape"] = metrics["wape"]
+    rec["evaluated_at"] = _now_iso()
+    drift_flag = bool(metrics["wape"] is not None and metrics["wape"] > 35.0)
+    rec["drift_detected"] = drift_flag
+    return dict(rec)
+
+
+def evaluate_model_promotion_gate(
+    baseline_wape: Optional[float],
+    candidate_wape: Optional[float],
+    sample_count: int,
+    min_improvement_pct: float = 2.0,
+) -> Dict[str, Any]:
+    """Never automatically replace a model solely because a newer model exists."""
+    if baseline_wape is None or candidate_wape is None or sample_count < 14:
+        return {
+            "promote": False,
+            "reason": "Insufficient validated evaluation samples (minimum 14 evaluated predictions required).",
+        }
+    gain = float(baseline_wape) - float(candidate_wape)
+    if gain >= min_improvement_pct:
+        return {"promote": True, "wape_improvement_pct": round(gain, 2), "reason": "Validated holdout improvement meets promotion threshold."}
+    return {"promote": False, "wape_improvement_pct": round(gain, 2), "reason": "Candidate does not clear minimum validated error improvement threshold."}
+
+
+def build_domain_insight_interpretation(
+    domain: str,
+    *,
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+    ads_summary: Optional[Dict[str, Any]] = None,
+    ledger_items: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "en",
+) -> Dict[str, Any]:
+    """
+    Deterministic interpretation layer for Insights screens (UX-209 .. UX-218).
+    Produces honest 'What happened / Why it matters / Recommended action / How calculated'
+    without ever inventing metrics or hiding insufficient-history limitations.
+    """
+    l = (lang or "en").strip().lower()
+    if l not in ("tr", "en", "de"):
+        l = "en"
+
+    def pick(tr: str, en: str, de: str) -> str:
+        return tr if l == "tr" else (de if l == "de" else en)
+
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    skus = lp.get("skus") or []
+    customers = lp.get("customers") or []
+    connected = bool(lp.get("connected"))
+    cust_auth_ok = lp.get("customers_auth_ok")
+    tx = (tax_summary or {}).get("calculations") or {}
+    tx_prof = (tax_summary or {}).get("profile") or {}
+    ads = ads_summary or {}
+    ledger = ledger_items or []
+
+    # Compute SKU ABC & Inventory summaries deterministically if SKUs present
+    sku_rev_list = [
+        {"sku": str(s.get("sku") or s.get("title") or "SKU"), "revenue": float(s.get("net_sales") or s.get("revenue") or 0)}
+        for s in skus
+    ]
+    abc = compute_abc_pareto(sku_rev_list)
+    demand_series = [float(d.get("revenue") or 0) for d in (lp.get("demand_forecast") or {}).get("daily_actuals", [])]
+    if not demand_series and lp.get("transactions"):
+        demand_series = [float(t.get("total_price") or 0) for t in (lp.get("transactions") or [])[:30]]
+    forecast = forecast_sales_outlook(demand_series, horizon_days=30)
+    anomalies = detect_anomalies(demand_series)
+
+    est_skus = int(lp.get("estimated_sku_count") or 0)
+    crit_skus = int(lp.get("critical_stock_skus") or 0)
+    oos_skus = int(lp.get("out_of_stock_skus") or 0)
+    net_sales = pnl.get("net_sales")
+    net_profit = pnl.get("net_profit")
+    margin_pct = pnl.get("net_margin_pct")
+    cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
+
+    if domain == "financial":
+        manual_inc = sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income")
+        manual_exp = sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense")
+        if connected and net_sales is not None:
+            return {
+                "domain": domain,
+                "screen_id": "UX-209",
+                "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
+                "data_state": "live" if est_skus == 0 else "estimated",
+                "what_happened": pick(
+                    f"Canlı mağazada {net_sales} {cur} net satış ve {net_profit} {cur} net kâr (marj %{margin_pct}) hesaplandı.",
+                    f"Live store calculated {net_sales} {cur} net sales and {net_profit} {cur} contribution/net profit ({margin_pct}% margin).",
+                    f"Im Live-Shop wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Nettogewinn ({margin_pct}% Marge) berechnet.",
+                ),
+                "why_it_matters": pick(
+                    "Gerçek katkı kârı, yalnızca brüt ciro değil; iade, indirim, COGS, kargo ve ödeme komisyonları düşüldükten sonra kalan tutardır.",
+                    "Contribution margin separates spendable cash generation from top-line revenue after refunds, discounts, COGS, shipping, and fees.",
+                    "Der Deckungsbeitrag trennt echten Ertrag vom Bruttoumsatz nach Retouren, Rabatten, COGS, Versand und Gebühren.",
+                ),
+                "recommended_action": pick(
+                    f"{est_skus} üründe tahmini maliyet yerine gerçek COGS girerek kâr hesabını kesinleştirin." if est_skus > 0 else "En kârlı kanallardaki kâr marjını sabit tutup yüksek gider kalemlerini aylık inceleyin.",
+                    f"Replace estimated unit costs on {est_skus} SKUs with exact COGS to tighten margin accuracy." if est_skus > 0 else "Protect contribution margins on top channels and review recurring operating expenses.",
+                    f"Ersetzen Sie geschätzte Stückkosten bei {est_skus} SKUs durch exakte COGS." if est_skus > 0 else "Sichern Sie die Deckungsbeiträge Ihrer Top-Kanäle und prüfen Sie laufende Fixkosten.",
+                ),
+                "how_calculated": {
+                    "formula": "Net Profit = Gross Sales - Discounts - Refunds - COGS - Shipping - Payment Fees - Ad Spend - Fixed Costs",
+                    "cogs_note": pick(
+                        f"{est_skus} SKU tahmini maliyet kullanıyor." if est_skus > 0 else "Bilinen tüm SKU'lar gerçek maliyet içerir.",
+                        f"{est_skus} SKU(s) currently rely on fallback cost estimates." if est_skus > 0 else "All priced SKUs include explicit COGS.",
+                        f"{est_skus} SKU(s) nutzen aktuell geschätzte Kosten." if est_skus > 0 else "Alle bewerteten SKUs enthalten explizite COGS.",
+                    ),
+                },
+                "reliability": "High" if est_skus == 0 else "Medium",
+                "metrics": {"net_sales": net_sales, "net_profit": net_profit, "margin_pct": margin_pct, "manual_ledger_entries": len(ledger), "currency": cur},
+            }
+        return {
+            "domain": domain,
+            "screen_id": "UX-209",
+            "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
+            "data_state": "manual" if ledger else "unavailable",
+            "what_happened": pick(
+                f"Defterde {len(ledger)} manuel kayıt var (Gelir: {manual_inc:.2f}, Gider: {manual_exp:.2f})." if ledger else "Henüz canlı Shopify siparişi veya manuel finansal defter kaydı bulunmuyor.",
+                f"Recorded {len(ledger)} manual ledger items (Income: {manual_inc:.2f}, Expense: {manual_exp:.2f})." if ledger else "No live Shopify order stream or manual ledger entries exist yet.",
+                f"{len(ledger)} manuelle Buchungen vorhanden (Einnahmen: {manual_inc:.2f}, Ausgaben: {manual_exp:.2f})." if ledger else "Noch keine Live-Shopify-Bestellungen oder manuelle Buchungen vorhanden.",
+            ),
+            "why_it_matters": pick(
+                "Eksik maliyet veya mağaza bağlantısı yokkenOPS sıfırları sahte kâr olarak göstermez.",
+                "Without connected store orders or explicit expenses, OPS keeps profit baselines separate from unverified estimates.",
+                "Ohne verbundene Shop-Daten oder explizite Kosten trennt OPS reale Werte strikt von Schätzungen.",
+            ),
+            "recommended_action": pick(
+                "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify mağazanızı bağlayın veya ilk gelir/gider kaydınızı ekleyin.",
+                "Connect your Shopify store in Settings -> Store Connections or add your first income/expense record.",
+                "Verbinden Sie Ihren Shopify-Shop unter Einstellungen -> Shop-Verbindungen oder erfassen Sie Ihren ersten Eintrag.",
+            ),
+            "how_calculated": {"formula": "Net Balance = Verified Income - Verified Expenses (missing inputs omitted from ratios)"},
+            "reliability": "Manual" if ledger else "Insufficient Data",
+            "metrics": {"manual_income": round(manual_inc, 2), "manual_expense": round(manual_exp, 2), "manual_net": round(manual_inc - manual_exp, 2), "currency": cur},
+        }
+
+    if domain in ("product", "inventory"):
+        sid = "UX-210" if domain == "product" else "UX-211"
+        return {
+            "domain": domain,
+            "screen_id": sid,
+            "title": pick("Ürün Kârlılığı", "Product Intelligence", "Produktintelligenz") if domain == "product" else pick("Stok Zekâsı", "Inventory Intelligence", "Bestandsintelligenz"),
+            "data_state": "live" if skus else "unavailable",
+            "what_happened": pick(
+                f"{len(skus)} SKU analiz edildi; {crit_skus} kritik stok ve {oos_skus} tükenmiş ürün var.",
+                f"Analyzed {len(skus)} SKUs: {crit_skus} low-stock alerts and {oos_skus} out-of-stock SKUs detected.",
+                f"{len(skus)} SKUs analysiert: {crit_skus} mit niedrigem Bestand, {oos_skus} ausverkauft.",
+            ) if skus else pick("Henüz canlı ürün/SKU envanter akışı senkronize değil.", "No live SKU or inventory snapshot synced yet.", "Noch keine Live-SKU- oder Bestandsdaten synchronisiert."),
+            "why_it_matters": pick(
+                "ABC analizi (Product Priorities) ve Smart Restock (ROP + Güvenlik Stoğu), nakdi yüksek marjlı A-sınıfı ürünlerde tutar.",
+                "Product Priorities (ABC/Pareto) and Smart Restock (ROP + Inventory Protection) keep working capital concentrated on high-margin winners.",
+                "Produktprioritäten (ABC) und Smart Restock (Meldebestand + Sicherheitsbestand) schützen Ihr Kapital vor Über- oder Unterbestand.",
+            ),
+            "recommended_action": pick(
+                "Stok koruma seviyesi altına inen A sınıfı ürünler için tedarik süresi (lead time) girip sipariş planlayın." if crit_skus > 0 else "Düşük marjlı C sınıfı SKU'larda paket veya fiyat optimizasyonu değerlendirin.",
+                "Schedule replenishment for A-tier SKUs below Smart Restock threshold." if crit_skus > 0 else "Audit low-margin C-tier SKUs for bundling or cost renegotiation.",
+                "Planen Sie Nachbestellungen für A-SKUs unter dem Smart-Restock-Schwellenwert." if crit_skus > 0 else "Prüfen Sie margenschwache C-SKUs für Bundles oder Kostensenkung.",
+            ),
+            "how_calculated": {
+                "abc_pareto": abc,
+                "formula": "Smart Restock (ROP) = (Avg Daily Demand * Lead Time) + (z * sigma * sqrt(Lead Time))",
+                "eoq_note": "Smart Order Quantity (EOQ) requires annual demand, order setup cost, and annual holding cost.",
+            },
+            "reliability": "High" if (skus and est_skus == 0) else ("Medium" if skus else "Insufficient Data"),
+            "metrics": {"sku_count": len(skus), "critical_stock_skus": crit_skus, "out_of_stock_skus": oos_skus, "abc_counts": abc.get("counts")},
+        }
+
+    if domain == "customer":
+        return {
+            "domain": domain,
+            "screen_id": "UX-212",
+            "title": pick("Müşteri Zekâsı", "Customer Loyalty Intelligence", "Kundentreue-Intelligenz"),
+            "data_state": "unavailable" if cust_auth_ok is False else ("live" if customers else "unavailable"),
+            "what_happened": pick(
+                "Shopify Protected Customer Data (read_customers) izni eksik/süresi dolmuş — müşteri cohort verisi kilitli." if cust_auth_ok is False else (f"{len(customers)} müşteri kaydı sadakat segmentlerine ayrıldı." if customers else "Henüz canlı müşteri verisi yok."),
+                "Shopify Protected Customer Data access (read_customers) is restricted — customer cohort metrics are safely withheld." if cust_auth_ok is False else (f"Segmented {len(customers)} customers into descriptive loyalty tiers." if customers else "No live customer records available yet."),
+                "Shopify-Zugriff auf geschützte Kundendaten (read_customers) fehlt — Kohortenwerte werden sicher zurückgehalten." if cust_auth_ok is False else (f"{len(customers)} Kunden in Loyalitätssegmente unterteilt." if customers else "Noch keine Live-Kundendaten verfügbar."),
+            ),
+            "why_it_matters": pick(
+                "OPS asla sahte veya demoda kalmış müşteri profillerini canlı veri gibi göstermez (Shopify 2.1.4 kuralı).",
+                "OPS never mixes sample profiles into live customer segments and never presents RFM scores as causal churn probabilities.",
+                "OPS mischt niemals Beispieldaten unter Live-Kunden und gibt RFM-Scores nie als trainierte Abwanderungswahrscheinlichkeiten aus.",
+            ),
+            "recommended_action": pick(
+                "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify OAuth bağlantısını yenileyin." if cust_auth_ok is False else "Tekrar sipariş potansiyeli yüksek segment için hedefli kampanya planlayın.",
+                "Reauthorize Shopify read_customers scope in Settings -> Store Connections." if cust_auth_ok is False else "Target repeat-buyer segments with lifecycle follow-up offers.",
+                "Erneuern Sie den Shopify-OAuth-Scope unter Einstellungen -> Shop-Verbindungen." if cust_auth_ok is False else "Sprechen Sie Wiederkäufer gezielt mit Folgeangeboten an.",
+            ),
+            "how_calculated": {"formula": "RFM descriptive frequency & monetary buckets (non-predictive, non-PII segmented summary)"},
+            "reliability": "Restricted" if cust_auth_ok is False else ("High" if customers else "Insufficient Data"),
+            "metrics": {"customers_count": len(customers), "customers_auth_ok": cust_auth_ok},
+        }
+
+    if domain == "forecasting":
+        return {
+            "domain": domain,
+            "screen_id": "UX-215",
+            "title": pick("Satış Görünümü", "Sales Outlook", "Umsatzprognose"),
+            "data_state": "estimated" if forecast.get("status") == "validated" else "unavailable",
+            "what_happened": pick(
+                f"{forecast.get('days_available', 0)} günlük veri ile günlük ort. {forecast.get('projected_daily_avg')} öngörülüyor (WAPE %{forecast.get('validation_metrics', {}).get('wape')})." if forecast.get("status") == "validated" else f"Doğrulanmış tahmin için en az 14 gün gerekli (mevcut: {forecast.get('days_available', 0)} gün).",
+                f"Projected daily run-rate {forecast.get('projected_daily_avg')} over {forecast.get('days_available', 0)} days (WAPE {forecast.get('validation_metrics', {}).get('wape')}%)." if forecast.get("status") == "validated" else f"Minimum 14 continuous daily observations required before forecasting (available: {forecast.get('days_available', 0)}).",
+                f"Prognostizierter Tagesdurchschnitt {forecast.get('projected_daily_avg')} über {forecast.get('days_available', 0)} Tage (WAPE {forecast.get('validation_metrics', {}).get('wape')}%)." if forecast.get("status") == "validated" else f"Mindestens 14 tägliche Beobachtungen erforderlich (verfügbar: {forecast.get('days_available', 0)}).",
+            ),
+            "why_it_matters": pick(
+                "Sıfır satışlı günler ve walk-forward doğrulama hatası (MAE/RMSE/WAPE) gizlenmeden şeffaf raporlanır.",
+                "Walk-forward holdout validation (MAE, RMSE, WAPE) preserves zero-demand days so forecasts reflect real volatility.",
+                "Walk-Forward-Validierung (MAE, RMSE, WAPE) berücksichtigt Null-Tage für realistische Erwartungen.",
+            ),
+            "recommended_action": pick(
+                "Tahmin güveni Düşük ise yüksek sabit maliyet taahhütlerini kademeli tutun.",
+                "Keep fixed inventory commitments conservative when WAPE uncertainty is elevated.",
+                "Halten Sie fixe Bestellmengen konservativ, solange die WAPE-Unsicherheit hoch ist.",
+            ),
+            "how_calculated": forecast,
+            "anomalies": anomalies,
+            "reliability": forecast.get("confidence", "Low"),
+            "metrics": forecast,
+        }
+
+    if domain == "tax":
+        gap = float(tx.get("reserve_gap") or 0)
+        due = float(tx.get("estimated_tax_due") or 0)
+        saved = float(tx_prof.get("reserve_saved") or 0)
+        pct = round((saved / due) * 100.0, 1) if due > 0 else None
+        return {
+            "domain": domain,
+            "screen_id": "UX-217",
+            "title": pick("Vergi & Nakit Planlama", "Tax and Cash Planning", "Steuer- & Liquiditätsplanung"),
+            "data_state": "estimated" if due > 0 else "unavailable",
+            "what_happened": pick(
+                f"Tahmini vergi hedefi {due:,.2f} {cur}, ayrılan tutar {saved:,.2f} {cur} (kalan açık: {gap:,.2f} {cur})." if due > 0 else "Seçili vergi bölgesi için henüz tahmini vergi yükümlülüğü hesaplanmadı.",
+                f"Estimated tax reserve target {due:,.2f} {cur}, reserved {saved:,.2f} {cur} (remaining gap: {gap:,.2f} {cur})." if due > 0 else "No estimated tax obligation computed for the active jurisdiction yet.",
+                f"Geschätztes Steuerziel {due:,.2f} {cur}, reserviert {saved:,.2f} {cur} (offene Lücke: {gap:,.2f} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
+            ),
+            "why_it_matters": pick(
+                "Satışlardan gelen brüt nakdin vergi ve KDV/income tax payı ayrılmadığında kasa yanılsaması oluşur (kesin mali müşavirlik tavsiyesi değildir).",
+                "Setting aside tax reserves prevents spending money owed to tax authorities. Estimates depend on configured jurisdiction and are not formal legal/tax advice.",
+                "Steuerrücklagen verhindern Cashflow-Engpässe bei Fälligkeit (Schätzung auf Basis Ihrer Angaben, keine Steuerberatung).",
+            ),
+            "recommended_action": pick(
+                f"Kasaya {gap:,.2f} {cur} ek rezerv ayırın ve vergi takvimini doğrulayın." if gap > 0 else "Vergi bölgenizi ve efektif oranınızı profilinizden güncel tutun.",
+                f"Allocate {gap:,.2f} {cur} into your Tax Vault reserve and confirm jurisdiction filings." if gap > 0 else "Review jurisdiction, tax year, and effective rate assumptions.",
+                f"Legen Sie {gap:,.2f} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
+            ),
+            "how_calculated": {
+                "jurisdiction": tx_prof.get("country") or tx_prof.get("jurisdiction") or "TR",
+                "tax_year": datetime.now(timezone.utc).year,
+                "reserve_progress_pct": pct,
+                "limitation": "Estimated planning reserve only — verify filings with a licensed CPA / SMMM.",
+            },
+            "reliability": "Estimated",
+            "metrics": {"estimated_tax_due": due, "reserve_saved": saved, "reserve_gap": gap, "reserve_progress_pct": pct, "currency": cur},
+        }
+
+    # Marketing, Market, Simulator, Reports generalized clean envelopes
+    screen_map = {
+        "marketing": ("UX-213", pick("Pazarlama Zekâsı", "Marketing Intelligence", "Marketing-Intelligenz")),
+        "market": ("UX-214", pick("Pazar & Rekabet Zekâsı", "Market Intelligence", "Markt- & Wettbewerbsintelligenz")),
+        "simulator": ("UX-216", pick("What-if Simülatörü", "Scenario Simulator", "What-if-Simulator")),
+        "reports": ("UX-218", pick("Yönetici Raporları", "Executive Reports", "Management-Berichte")),
+    }
+    sid, title = screen_map.get(domain, ("UX-209", domain.title()))
+    total_ad = float(ads.get("total_spend") or 0)
+    roas = ads.get("roas")
+    return {
+        "domain": domain,
+        "screen_id": sid,
+        "title": title,
+        "data_state": "live" if (domain == "marketing" and total_ad > 0) or connected else "manual",
+        "what_happened": pick(
+            f"Reklam harcaması {total_ad:,.2f} {cur} | Ortalama ROAS: {roas if roas is not None else 'Hesaplanamıyor'}." if domain == "marketing" else pick("Karar simülasyonu ve yönetici dışa aktarım araçları aktif verinizle çalışmaya hazır.", "Deterministic decision models and export tools are ready.", "Deterministische Entscheidungsmodelle und Berichte stehen bereit."),
+            f"Tracked ad spend {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Unavailable'}." if domain == "marketing" else "Deterministic decision engines and executive exports run directly on your verified store & ledger state.",
+            f"Erfasste Werbeausgaben {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Nicht verfügbar'}." if domain == "marketing" else "Deterministische Entscheidungsmodelle und Berichte arbeiten direkt auf Ihrem verifizierten Datenstand.",
+        ),
+        "why_it_matters": pick(
+            "Hesaplamalar yapay zekâ tahmini değil, deterministik birim ekonomi formülleri kullanır.",
+            "All metrics distinguish observed performance from pricing hypotheses and confounding variables.",
+            "Alle Kennzahlen trennen beobachtete Ergebnisse sauber von Preishypothesen.",
+        ),
+        "recommended_action": pick(
+            "Fiyat/indirim değişikliklerini devreye almadan önce Başabaş Adet artışını doğrulayın.",
+            "Run break-even sensitivity checks before discounting high-volume SKUs.",
+            "Prüfen Sie vor Rabattaktionen immer die Break-even-Absatzschwelle.",
+        ),
+        "how_calculated": {"friendly_labels": FRIENDLY_LABELS},
+        "reliability": "Deterministic",
+        "metrics": {"ad_spend": total_ad, "roas": roas, "currency": cur},
+    }
+

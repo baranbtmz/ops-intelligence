@@ -19,9 +19,9 @@
   <section class="hero">
     <div class="hero-inner">
       <div class="hero-copy">
-        <div class="eyebrow" id="v2-hero-eyebrow">Shopify Kurucuları İçin Kâr Zekâsı · Anla. Harekete Geç. Büyü.</div>
-        <h1>Tüm kanallarda net kâr.<br><em>Kontrol sizde olsun.</em></h1>
-        <p id="v2-hero-sub">Gerçek kârınızı bilin. Güvenle karar verin. Daha sağlıklı bir işletme kurun. Shopify mağazanızı ve satış kanallarınızı COGS, reklam ROAS ve vergi kasasıyla tek kokpitte birleştirin.</p>
+        <div class="eyebrow" id="v2-hero-eyebrow">Yapay Zekâ Operasyon Direktörünüz · Anla. Harekete Geç. Büyü.</div>
+        <h1 id="v2-hero-h1">Mağazanız bir COO’yu<br><em>hak ediyor.</em></h1>
+        <p id="v2-hero-sub">Yapay zekâ operasyon ortağınız OPS ile tanışın. Shopify mağazanızda neler olduğunu anlayın, neyin önemli olduğunu görün ve güvenle harekete geçin.</p>
         <div class="actions">
           <a class="btn black" href="app.html?auth=register">Ücretsiz Başla →</a>
           <a class="btn outline" href="calculators.html">Ücretsiz Hesaplayıcılar</a>
@@ -178,10 +178,12 @@
   function applyV2HeroLang(lang){
     var l=lang||localStorage.getItem('ops-language')||'tr';
     var e=document.getElementById('v2-hero-eyebrow');
+    var h1=document.getElementById('v2-hero-h1');
     var s=document.getElementById('v2-hero-sub');
     var ce=document.getElementById('v2-cta-eyebrow');
-    if(e) e.textContent = l==='en' ? 'Profit-First BI for Shopify Founders · Understand. Act. Grow.' : l==='de' ? 'Gewinnorientierte BI für Shopify-Gründer · Verstehen. Handeln. Wachsen.' : 'Shopify Kurucuları İçin Kâr Zekâsı · Anla. Harekete Geç. Büyü.';
-    if(s) s.textContent = l==='en' ? 'Know your real profit. Make confident decisions. Build a healthier business. Unify Shopify and your sales channels with true COGS, ad ROAS, and Tax Vault.' : l==='de' ? 'Kennen Sie Ihren echten Gewinn. Entscheiden Sie sicher. Bauen Sie ein gesünderes Geschäft auf.' : 'Gerçek kârınızı bilin. Güvenle karar verin. Daha sağlıklı bir işletme kurun. Shopify mağazanızı ve satış kanallarınızı COGS, reklam ROAS ve vergi kasasıyla tek kokpitte birleştirin.';
+    if(e) e.textContent = l==='en' ? 'Your AI Chief Operating Officer · Understand. Act. Grow.' : l==='de' ? 'Ihr KI-Chief Operating Officer · Verstehen. Handeln. Wachsen.' : 'Yapay Zekâ Operasyon Direktörünüz · Anla. Harekete Geç. Büyü.';
+    if(h1) h1.innerHTML = l==='en' ? 'Your store deserves<br><em>a COO.</em>' : l==='de' ? 'Ihr Shop verdient<br><em>einen COO.</em>' : 'Mağazanız bir COO’yu<br><em>hak ediyor.</em>';
+    if(s) s.textContent = l==='en' ? 'Meet OPS, your AI operations partner. Understand what is happening in your Shopify store, discover what needs attention and make your next decision with confidence.' : l==='de' ? 'Lernen Sie OPS kennen, Ihren KI-Betriebspartner für Shopify. Verstehen Sie Ihren echten Gewinn und handeln Sie souverän.' : 'Yapay zekâ operasyon ortağınız OPS ile tanışın. Shopify mağazanızda neler olduğunu anlayın, neyin önemli olduğunu görün ve güvenle harekete geçin.';
     if(ce) ce.textContent = l==='en' ? 'Understand. Act. Grow.' : l==='de' ? 'Verstehen. Handeln. Wachsen.' : 'Anla. Harekete Geç. Büyü.';
   }
   document.addEventListener('DOMContentLoaded',()=>applyV2HeroLang());

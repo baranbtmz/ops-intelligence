@@ -154,7 +154,7 @@ def test_v2_frontend_preservation_and_trust_layer_js():
 
     assert "design-system.css" in app_html
     assert "ops-trust-layer.js" in app_html
-    assert "ops-v2-enhancements.js" in app_html
+    assert "ops-exp2.js" in app_html
     assert "stripe" not in idx_html.lower()
     assert "marketplaces.html" not in idx_html.lower()
     assert 'id="segmentFilter"' in adm_html and 'data-tab="opshq"' in adm_html
@@ -163,12 +163,12 @@ def test_v2_frontend_preservation_and_trust_layer_js():
     for page_id in ("overview", "insights", "finance", "sku-profit", "tax", "customers", "ads", "connections", "benchmark", "reports", "cobuild", "plans", "personalize"):
         assert f"'{page_id}'" in enh_js
 
-    # Run Node check executing ops-trust-layer.js & validating JS syntax of all V2 modules
+    # Run Node check executing ops-trust-layer.js & validating JS syntax of all V2 / Exp 2.0 modules
     node_bin = "/usr/local/bin/node"
     js_script = """
     const fs = require('fs');
     const vm = require('vm');
-    for (const f of ['ops-trust-layer.js', 'ops-v2-enhancements.js', 'visual-3d.js', 'charts.js', 'ads-tax.js', 'profit-cohort.js', 'account-connect.js']) {
+    for (const f of ['ops-trust-layer.js', 'ops-exp2.js', 'ops-v2-enhancements.js', 'visual-3d.js', 'charts.js', 'ads-tax.js', 'profit-cohort.js', 'account-connect.js']) {
       new Function(fs.readFileSync(f, 'utf8'));
     }
     const ctx = { window: {}, localStorage: { getItem: () => 'tr' } };

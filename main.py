@@ -52,6 +52,7 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import analytics_ie_engine
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -9020,6 +9021,237 @@ def export_ops_hq_review(admin_payload: dict = Depends(require_admin)):
         db = None
     snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db))
     return {"success": True, "markdown": ops_hq_v2.export_hq_review_markdown(snap), "snapshot": snap}
+
+
+# ─────────────────────────────────────────────
+# OPS EXPERIENCE 2.0 ENDPOINTS (UX-201 .. UX-220)
+# ─────────────────────────────────────────────
+
+class Exp2AskRequest(BaseModel):
+    question: str
+    conversation_id: Optional[str] = None
+    period_days: int = 30
+    lang: str = "en"
+
+
+class Exp2ActionUpsertRequest(BaseModel):
+    id: Optional[str] = None
+    category: str = "Profit"
+    title: str
+    description: str = ""
+    evidence_text: str = ""
+    suggested_action: str = ""
+    impact_score: float = 80
+    urgency_score: float = 70
+    confidence_score: float = 80
+    ease_score: float = 75
+    status: str = "New"
+    owner: str = "Founder"
+    due_date: str = ""
+    estimated_impact: str = ""
+    actual_outcome: str = ""
+    measurement_plan: str = ""
+    dismissal_reason: str = ""
+    target_page: str = "insights"
+
+
+class Exp2TimelineRequest(BaseModel):
+    event_type: str = "decision"
+    title: str
+    summary: str = ""
+    evidence_text: str = ""
+    metric_before: str = ""
+    metric_after: str = ""
+    verification_status: str = "self_reported"
+    event_date: Optional[str] = None
+
+
+class Exp2PrefsRequest(BaseModel):
+    brief_frequency: Optional[str] = None
+    timezone_name: Optional[str] = None
+    motivation_tone: Optional[str] = None
+    onboarding_step: Optional[int] = None
+    onboarding_completed: Optional[bool] = None
+
+
+def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
+    db = None
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    user_name = ""
+    shopify_stores: List[Dict[str, Any]] = []
+    live_profit: Dict[str, Any] = {"connected": False}
+    tax_summary: Dict[str, Any] = {}
+    upcoming_dates: List[Dict[str, Any]] = []
+    ads_summary: Dict[str, Any] = {}
+    ledger_items: List[Dict[str, Any]] = list(ops_hq_v2._MEM_MEMORY.get(f"__ledger::{email}", []))
+    if db is not None:
+        try:
+            ures = db.table("users").select("name,stores").eq("email", email).limit(1).execute()
+            urow = (ures.data or [{}])[0] if ures.data else {}
+            user_name = str(urow.get("name") or "")
+            stores = urow.get("stores") or []
+            shopify_stores = [public_store(s) for s in stores if isinstance(s, dict) and s.get("platform") == "shopify"]
+        except Exception:
+            pass
+        try:
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
+        except Exception:
+            live_profit = {"connected": False}
+        try:
+            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
+            if tres.data:
+                tprof = tres.data[0]
+                tax_summary = _compute_tax_summary(tprof)
+                upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"))
+        except Exception:
+            pass
+        try:
+            ares = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+            if ares.data:
+                ads_summary = _build_ads_overview(ares.data)
+        except Exception:
+            pass
+        try:
+            lres = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute()
+            if lres.data is not None:
+                ledger_items = [
+                    {
+                        "id": r.get("id"),
+                        "description": r.get("description"),
+                        "type": r.get("entry_type"),
+                        "amount": float(r.get("amount") or 0),
+                        "currency": r.get("currency") or "TRY",
+                        "date": r.get("entry_date"),
+                    }
+                    for r in lres.data
+                ]
+        except Exception:
+            pass
+    return {
+        "db": db,
+        "user_name": user_name,
+        "shopify_stores": shopify_stores,
+        "live_profit": live_profit,
+        "tax_summary": tax_summary,
+        "upcoming_dates": upcoming_dates,
+        "ads_summary": ads_summary,
+        "ledger_items": ledger_items,
+    }
+
+
+@app.get("/exp2/bundle")
+async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    bundle = ops_hq_v2.build_experience_2_bundle(
+        ctx["db"],
+        email=email,
+        user_name=ctx["user_name"],
+        live_profit=ctx["live_profit"],
+        tax_summary=ctx["tax_summary"],
+        ads_summary=ctx["ads_summary"],
+        ledger_items=ctx["ledger_items"],
+        shopify_stores=ctx["shopify_stores"],
+        upcoming_tax_dates=ctx["upcoming_dates"],
+        lang=lang,
+    )
+    return make_json_safe({"success": True, **bundle})
+
+
+@app.post("/exp2/ask")
+async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    q = (req.question or "").strip()
+    if len(q) < 2:
+        raise HTTPException(status_code=400, detail="Question is too short.")
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    out = ops_hq_v2.run_ask_ops_turn(
+        ctx["db"],
+        email=email,
+        question=q,
+        conversation_id=req.conversation_id,
+        period_days=req.period_days,
+        live_profit=ctx["live_profit"],
+        tax_summary=ctx["tax_summary"],
+        ads_summary=ctx["ads_summary"],
+        ledger_items=ctx["ledger_items"],
+        shopify_stores=ctx["shopify_stores"],
+        lang=req.lang,
+    )
+    return make_json_safe({"success": True, **out})
+
+
+@app.get("/exp2/insights/{domain}")
+async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    res = analytics_ie_engine.build_domain_insight_interpretation(
+        domain.strip().lower(),
+        live_profit=ctx["live_profit"],
+        tax_summary=ctx["tax_summary"],
+        ads_summary=ctx["ads_summary"],
+        ledger_items=ctx["ledger_items"],
+        lang=lang,
+    )
+    return make_json_safe({"success": True, "insight": res})
+
+
+@app.post("/exp2/actions")
+def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        item = ops_hq_v2.upsert_action_item_extended(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+        return make_json_safe({"success": True, "action": item})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/exp2/timeline")
+async def get_exp2_timeline(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    entries = ops_hq_v2.list_growth_timeline(ctx["db"], email, live_profit=ctx["live_profit"])
+    return make_json_safe({"success": True, "entries": entries})
+
+
+@app.post("/exp2/timeline")
+def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+    return make_json_safe({"success": True, "entry": entry})
+
+
+@app.delete("/exp2/timeline/{entry_id}")
+def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
+    return {"success": True, "deleted": entry_id}
+
+
+@app.post("/exp2/preferences")
+def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
+    return make_json_safe({"success": True, "preferences": prefs})
 
 
 # ─────────────────────────────────────────────
