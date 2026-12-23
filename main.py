@@ -9092,11 +9092,29 @@ class OpsQaReportRequest(BaseModel):
     status: str = "passed"
     summary: Dict[str, Any] = {}
     defects: List[Dict[str, Any]] = []
-    screenshots: List[Dict[str, Any]] = []
+    screenshots: List[Any] = []
 
 
 class OpsQaDefectStatusRequest(BaseModel):
     status: str
+
+
+def _authorize_qa_reader(request: Request) -> None:
+    auth_hdr = str(request.headers.get("authorization") or "")
+    bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+    ingest_key = os.environ.get("OPS_QA_INGEST_KEY", "").strip()
+    if ingest_key and bearer and hmac.compare_digest(bearer, ingest_key):
+        return
+    if not bearer:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    try:
+        payload = jwt.decode(bearer, JWT_SECRET, algorithms=["HS256"])
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token.")
+    admin_emails = get_admin_emails()
+    email = (payload.get("sub") or "").lower().strip()
+    if not admin_emails or email not in admin_emails:
+        raise HTTPException(status_code=403, detail="Admin or QA token authorization required.")
 
 
 @app.get("/ops-hq/qa")
@@ -9106,6 +9124,24 @@ def get_ops_hq_qa(admin_payload: dict = Depends(require_admin)):
     except Exception:
         db = None
     return make_json_safe({"success": True, "qa": ops_hq_v2.list_qa_overview(db)})
+
+
+@app.get("/ops-hq/qa/latest")
+def get_ops_hq_qa_latest(request: Request):
+    """Protected, machine-readable QA report & screenshot index for OPS HQ & authorized reviewers."""
+    _authorize_qa_reader(request)
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    overview = ops_hq_v2.list_qa_overview(db)
+    latest_run = (overview.get("runs") or [None])[0]
+    return make_json_safe({
+        "success": True,
+        "latest_run": latest_run,
+        "open_defects": [d for d in (overview.get("defects") or []) if d.get("status") == "open"],
+        "open_defects_count": overview.get("open_defects_count", 0),
+    })
 
 
 @app.post("/ops-hq/qa/report")

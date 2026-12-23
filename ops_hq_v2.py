@@ -1245,7 +1245,7 @@ def record_qa_run_and_defects(db: Any, payload: Dict[str, Any]) -> Dict[str, Any
         "status": "failed" if sanitized_defects or payload.get("status") == "failed" else "passed",
         "summary": raw_summary,
         "defects": sanitized_defects,
-        "screenshots": payload.get("screenshots") if isinstance(payload.get("screenshots"), list) else [],
+        "screenshots": [_sanitize_qa_text(s.get("name") or s)[:160] if isinstance(s, dict) else _sanitize_qa_text(s)[:160] for s in (payload.get("screenshots") or [])[:60]],
         "created_at": _now_iso(),
     }
     _MEM_QA_RUNS.insert(0, run_rec)

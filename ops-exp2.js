@@ -1516,14 +1516,29 @@
     };
   }
 
+  function applyTheme(mode) {
+    try {
+      var m = String(mode || localStorage.getItem('ops-theme') || 'system').toLowerCase();
+      if (m === 'dark' || m === 'light') {
+        document.documentElement.setAttribute('data-theme', m);
+        localStorage.setItem('ops-theme', m);
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.removeItem('ops-theme');
+      }
+    } catch (_) {}
+  }
+
   window.OPS_EXP2 = {
     navigate: navigate,
     refresh: refreshBundle,
     loadInsight: loadInsightDomain,
+    setTheme: applyTheme,
     state: STATE,
   };
 
   function boot() {
+    applyTheme();
     ensureShellDOM();
     hookLegacyRouter();
     renderMain();

@@ -40,9 +40,16 @@ def test_qa_endpoints_enforce_auth_and_redact_pii(monkeypatch):
                     "screen_id": "UX-201",
                 }
             ],
+            "screenshots": ["00_public_index.png", "UX-201_overview.png"],
         },
     )
     assert r.status_code == 200
+
+    # Protected ChatGPT/CI latest QA summary endpoint works with CI key or Admin JWT (rejected without)
+    assert c.get("/ops-hq/qa/latest").status_code in (401, 403)
+    latest_ci = c.get("/ops-hq/qa/latest", headers={"Authorization": "Bearer test-ci-ingest-secret"})
+    assert latest_ci.status_code == 200
+    assert latest_ci.json()["latest_run"]["screenshots"] == ["00_public_index.png", "UX-201_overview.png"]
 
     # Admin reads OPS HQ QA report cleanly with secrets/PII scrubbed
     adm_tok = main.create_token("admin@example.com", "scale")
