@@ -8,15 +8,12 @@
       login:'Giriş yap',register:'Hesap oluştur',
       forgotTitle:'Şifrenizi mi unuttunuz?',forgotSub:'Kayıtlı e-posta adresinizi girin, size hemen güvenli bir sıfırlama bağlantısı gönderelim.',
       resetTitle:'Yeni şifre belirle',resetSub:'Hesabınız için yeni bir şifre girin.',
-      heroBadge:'Çoklu Pazaryeri Zekâsı',
-      heroTitle:'Tüm kanallarınızı net görün.',heroTitleEm:'Daha hızlı büyüyün.',
-      heroSub:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce siparişleriniz, net kârınız ve yapay zekâ önerileriniz tek bir çalışma alanında buluşur.',
-      sparkLabel:'Çoklu kanal net kâr ivmesi',sparkVal:'+34,8%',sparkNote:'Canlı çoklu kanal hazır',
-      feat1Title:'Çoklu mağaza & pazaryeri senkronizasyonu',feat1Desc:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce verilerini tek panelde birleştirin.',
-      feat2Title:'OPS Yapay Zekâ Asistanı',feat2Desc:'Her sekmede kârlılık, reklam ROAS ve stok fırsatlarını anında yorumlayın.',
-      feat3Title:'Çoklu şirket & döviz desteği',feat3Desc:'TRY, USD ve EUR hesaplarıyla birden fazla mağazayı tek oturumdan yönetin.',
-      quoteText:'“Trendyol, Amazon ve Shopify net kârını tek ekranda görmek saatlerce Excel hazırlamayı bitirdi.”',
-      quoteAuthor:'Kurgusal Senaryo · Çoklu Kanal Marka Örneği',
+      heroBadge:'Your AI Chief Operating Officer · Understand. Act. Grow.',
+      heroTitle:'Mağazanızı net görün.',heroTitleEm:'Güvenle karar alın.',
+      heroSub:'Günlük Brifing, deterministik kârlılık analizi ve öncelikli Aksiyon Merkezi tek çalışma alanında.',
+      feat1Title:'Günlük İşletme Özeti (Daily Brief)',feat1Desc:'Gelir, gerçek katkı kârı, vergi rezervi ve kritik stok riskleri her sabah hazır.',
+      feat2Title:'Deterministik Finans & IE Analitiği',feat2Desc:'Eksik COGS verisini sıfır saymadan net marj, başabaş eşiği ve stok planı hesaplar.',
+      feat3Title:'Kiracı-İzole Çalışma Alanı (RLS)',feat3Desc:'TRY, USD ve EUR hesapları; her oturumda kendi verinize özel Business Memory.',
       name:'Adınız / Şirket adı',email:'E-posta',password:'Şifre',newPass:'Yeni şifre (en az 8 karakter, harf + rakam)',confirmPass:'Yeni şifre (tekrar)',
       forgotLink:'Şifremi unuttum?',loginBtn:'Giriş yap →',registerBtn:'Hesap oluştur →',forgotBtn:'Sıfırlama bağlantısı gönder',
       resetBtn:'Şifreyi güncelle',backToLogin:'← Giriş ekranına dön',wait:'İşleniyor…',
@@ -40,15 +37,12 @@
       login:'Sign in',register:'Create account',
       forgotTitle:'Forgot your password?',forgotSub:'Enter your account email and we will send you a secure reset link.',
       resetTitle:'Set a new password',resetSub:'Choose a new password for your account.',
-      heroBadge:'Multi-Marketplace Intelligence',
-      heroTitle:'See every channel clearly.',heroTitleEm:'Grow faster.',
-      heroSub:'Your Shopify, Amazon, Etsy, Trendyol, Hepsiburada, and WooCommerce orders, true net margins, and AI insights come together in one focused workspace.',
-      sparkLabel:'Multi-channel net profit momentum',sparkVal:'+34.8%',sparkNote:'Live multi-channel ready',
-      feat1Title:'Unified store & marketplace sync',feat1Desc:'Track orders, unit costs, ad ROAS, and stock across Shopify, Amazon, Etsy, Trendyol, and WooCommerce.',
-      feat2Title:'OPS AI Assistant',feat2Desc:'Turn live numbers into clear margin, pricing, and retention actions.',
-      feat3Title:'Multi-store & multi-currency',feat3Desc:'Manage multiple stores across TRY, USD, and EUR from a single session.',
-      quoteText:'“Seeing Shopify, Amazon, and Etsy net profit side by side ended hours of weekly spreadsheet work.”',
-      quoteAuthor:'Fictional Scenario · Multi-Channel Seller',
+      heroBadge:'Your AI Chief Operating Officer · Understand. Act. Grow.',
+      heroTitle:'Understand your store.',heroTitleEm:'Act with confidence.',
+      heroSub:'Daily Brief, deterministic unit economics and a prioritized Action Center in one focused workspace.',
+      feat1Title:'Daily Operations Brief',feat1Desc:'Revenue, contribution profit, Tax Vault reserve gap and inventory risk signals summarized cleanly.',
+      feat2Title:'Deterministic Financial & IE Math',feat2Desc:'Break-even volume, reorder points and contribution margin calculated without guessing missing costs.',
+      feat3Title:'Tenant-Isolated Business Memory',feat3Desc:'Manage multiple stores across TRY, USD and EUR with private RLS-isolated context.',
       name:'Your name / Company',email:'Email',password:'Password',newPass:'New password (min 8 chars, letter + number)',confirmPass:'Confirm password',
       forgotLink:'Forgot password?',loginBtn:'Sign in →',registerBtn:'Create account →',forgotBtn:'Send reset link',
       resetBtn:'Update password',backToLogin:'← Back to sign in',wait:'Please wait…',
@@ -72,15 +66,12 @@
       login:'Anmelden',register:'Konto erstellen',
       forgotTitle:'Passwort vergessen?',forgotSub:'Geben Sie Ihre E-Mail-Adresse ein, um einen sicheren Link zum Zurücksetzen zu erhalten.',
       resetTitle:'Neues Passwort festlegen',resetSub:'Wählen Sie ein neues Passwort für Ihr Konto.',
-      heroBadge:'Multi-Marktplatz-Intelligenz',
-      heroTitle:'Alle Kanäle klar im Blick.',heroTitleEm:'Schneller wachsen.',
-      heroSub:'Bestellungen, Nettogewinne und KI-Einblicke von Shopify, Amazon, Etsy, Trendyol, Hepsiburada und WooCommerce vereint in einem Arbeitsbereich.',
-      sparkLabel:'Multi-Channel-Gewinnentwicklung',sparkVal:'+34,8%',sparkNote:'Multi-Channel Live-Sync',
-      feat1Title:'Shop- & Marktplatz-Synchronisierung',feat1Desc:'Verbinden Sie Shopify, Amazon, Etsy, Trendyol, Hepsiburada und WooCommerce an einem Ort.',
-      feat2Title:'OPS KI-Assistent',feat2Desc:'Machen Sie aus Live-Zahlen sofortige Empfehlungen für Marge, ROAS und Bestand.',
-      feat3Title:'Mehrere Shops & Währungen',feat3Desc:'Zwischen Konten, Marktplätzen und Währungen (TRY, USD, EUR) nahtlos wechseln.',
-      quoteText:'“Shopify-, Amazon- und Etsy-Nettogewinne nebeneinander zu sehen erspart uns jede Woche Stunden.”',
-      quoteAuthor:'Fiktives Beispiel · Multi-Channel-Händler',
+      heroBadge:'Ihr KI-Chief Operating Officer · Verstehen. Handeln. Wachsen.',
+      heroTitle:'Klarheit im Geschäft.',heroTitleEm:'Souverän handeln.',
+      heroSub:'Tägliches Briefing, deterministische Rentabilität und ein priorisiertes Aktionszentrum.',
+      feat1Title:'Tägliches Betriebs-Briefing',feat1Desc:'Umsatz, Nettogewinn, Steuerrücklage und Bestandsrisiken auf einen Blick.',
+      feat2Title:'Deterministische Analytik & IE',feat2Desc:'Break-even, Meldebestand und Deckungsbeitrag ohne geschätzte Scheinwerte.',
+      feat3Title:'Mandantenisoliertes Business Memory',feat3Desc:'Mehrere Shops und Währungen (TRY, USD, EUR) sauber getrennt verwalten.',
       name:'Ihr Name / Firma',email:'E-Mail',password:'Passwort',newPass:'Neues Passwort (mind. 8 Zeichen, Buchstabe + Zahl)',confirmPass:'Passwort bestätigen',
       forgotLink:'Passwort vergessen?',loginBtn:'Anmelden →',registerBtn:'Konto erstellen →',forgotBtn:'Link senden',
       resetBtn:'Passwort aktualisieren',backToLogin:'← Zurück zur Anmeldung',wait:'Bitte warten…',
@@ -187,147 +178,93 @@
   const style=document.createElement('style');
   style.textContent=`
     html.ops-auth-locked aside, html.ops-auth-locked main { display: none !important; }
-    .ops-auth-gate { position: relative; overflow: hidden; min-height: 100vh; background: radial-gradient(circle at 12% 18%, #f4ebd8 0%, transparent 45%), radial-gradient(circle at 88% 82%, #efe2c6 0%, transparent 42%), #fbfaf7; color: #171510; display: flex; flex-direction: column; padding: 24px 6%; font-family: system-ui, -apple-system, 'DM Sans', sans-serif; }
+    .ops-auth-gate { position: relative; min-height: 100vh; background: var(--ops-bg, #FAF7F2); color: var(--ops-ink, #191815); display: flex; flex-direction: column; padding: 24px 6%; font-family: var(--ops-font-sans, 'DM Sans', sans-serif); }
     .ops-auth-gate[hidden] { display: none !important; }
-    .ops-auth-orb { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 30% 25%, #fbe5aa, #d5a44c 48%, #a57221); box-shadow: inset -14px -16px 26px #825b1d36, 0 28px 65px #b5802d28; animation: opsOrbFloat 8s ease-in-out infinite; z-index: 0; }
-    .ops-auth-orb.orb-1 { width: 220px; height: 220px; top: -70px; right: -45px; opacity: .45; }
-    .ops-auth-orb.orb-2 { width: 120px; height: 120px; bottom: -36px; left: -28px; opacity: .38; animation-delay: -3.5s; }
-    .ops-auth-top { max-width: 1120px; width: 100%; margin: 0 auto 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; position: relative; z-index: 2; }
-    .ops-auth-brand { display: flex; align-items: center; gap: 16px; }
-    .ops-auth-logo { display: block; width: 112px; height: 38px; background: transparent url(/ops-logo-dark.png) center center / 175% auto no-repeat; transition: transform .2s ease; }
-    .ops-auth-logo:hover { transform: translateY(-1px); }
-    .ops-auth-back { color: #6f685d; text-decoration: none; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 99px; transition: background .2s ease, color .2s ease; }
-    .ops-auth-back:hover { color: #171510; background: #efe8da; }
-    .ops-auth-shell { max-width: 1120px; width: 100%; margin: auto; display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: 52px; align-items: center; position: relative; z-index: 2; }
-    .ops-auth-showcase { animation: opsGateRise .65s cubic-bezier(.22, 1, .36, 1) both; }
-    .ops-auth-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 99px; background: #f3ead7; border: 1px solid #e2cfa8; color: #8c6320; font-size: 12px; font-weight: 700; letter-spacing: .04em; margin-bottom: 18px; }
-    .ops-auth-pulse { width: 8px; height: 8px; border-radius: 50%; background: #c9963a; box-shadow: 0 0 0 0 rgba(201, 150, 58, .55); animation: opsPulseDot 2.2s ease-out infinite; }
-    .ops-auth-hero-h { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(34px, 3.6vw, 48px); line-height: 1.06; letter-spacing: -.03em; margin: 0 0 14px; color: #171510; }
-    .ops-auth-hero-h em { color: #b9852e; font-style: italic; font-weight: 400; }
-    .ops-auth-hero-p { margin: 0 0 16px; color: #6a6357; font-size: 15px; line-height: 1.65; max-width: 48ch; }
-    .ops-auth-channels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
-    .ops-auth-ch-pill { font-size: 11.5px; font-weight: 700; color: #544b3c; background: rgba(255,255,255,.88); border: 1px solid #e1d7c4; border-radius: 99px; padding: 4px 10px; }
-    .ops-auth-quote { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.68); border: 1px dashed #d8ccb8; font-size: 12.5px; color: #4d4538; line-height: 1.5; }
-    .ops-auth-quote small { display: block; margin-top: 4px; font-size: 11px; color: #8c7b5c; font-weight: 600; }
-    .ops-auth-preview { background: rgba(255, 255, 255, .86); backdrop-filter: blur(8px); border: 1px solid #e4ddd2; border-radius: 16px; padding: 18px 20px; box-shadow: 0 18px 42px rgba(68, 53, 27, .07); margin-bottom: 18px; }
-    .ops-auth-preview-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
-    .ops-auth-preview-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #8a8071; font-weight: 700; }
-    .ops-auth-preview-val { font-size: 26px; font-weight: 700; color: #171510; letter-spacing: -.03em; margin-top: 3px; }
-    .ops-auth-preview-note { font-size: 12px; font-weight: 600; color: #2f6b3e; background: #eaf4ec; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
-    .ops-auth-spark-wrap { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: flex-end; }
-    .ops-auth-spark { width: 100%; height: 52px; overflow: visible; display: block; }
-    .ops-auth-spark-path { fill: none; stroke: #c9963a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 320; stroke-dashoffset: 320; animation: opsDrawLine 1.4s cubic-bezier(.22, 1, .36, 1) .2s forwards; }
-    .ops-auth-bars { display: flex; align-items: flex-end; gap: 5px; height: 48px; }
-    .ops-auth-bar { width: 7px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #d7a64d, #eed8a5); transform-origin: bottom; animation: opsBarGrow .9s cubic-bezier(.22, 1, .36, 1) both; }
-    .ops-auth-bar:nth-child(1) { height: 42%; animation-delay: .1s; }
-    .ops-auth-bar:nth-child(2) { height: 58%; animation-delay: .18s; }
-    .ops-auth-bar:nth-child(3) { height: 50%; animation-delay: .26s; }
-    .ops-auth-bar:nth-child(4) { height: 76%; animation-delay: .34s; }
-    .ops-auth-bar:nth-child(5) { height: 96%; animation-delay: .42s; background: linear-gradient(180deg, #171611, #61543d); }
-    .ops-auth-feats { display: grid; gap: 10px; }
-    .ops-auth-feat { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border-radius: 14px; background: rgba(255, 255, 255, .78); border: 1px solid #e9e2d6; transition: transform .22s ease, background .22s ease, box-shadow .22s ease; }
-    .ops-auth-feat:hover { transform: translateX(4px); background: #fff; box-shadow: 0 8px 22px rgba(68, 53, 27, .06); }
-    .ops-auth-feat-ico { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(145deg, #221f17, #13120e); color: #e8b84b; display: flex; align-items: center; justify-content: center; flex: 0 0 38px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 4px 12px rgba(23, 21, 16, .16); }
-    .ops-auth-feat-ico svg { width: 18px; height: 18px; display: block; flex-shrink: 0; }
-    .ops-auth-feat strong { display: block; font-size: 13.5px; color: #171510; margin-bottom: 2px; }
-    .ops-auth-feat div span { display: block; font-size: 12.5px; color: #746d60; line-height: 1.45; }
-    .ops-auth-card { width: 100%; max-width: 460px; margin: 0 auto; background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px); border: 1px solid #e4ddd2; border-radius: 20px; padding: 30px; box-shadow: 0 28px 70px rgba(68, 53, 27, .1); animation: opsGateRise .65s cubic-bezier(.22, 1, .36, 1) .08s both; }
-    .ops-auth-eyebrow { font-size: 11px; letter-spacing: 1.8px; text-transform: uppercase; color: #9a702a; font-weight: 700; margin-bottom: 8px; }
-    .ops-auth-card h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.25; color: #171510; letter-spacing: -.02em; }
-    .ops-auth-sub { margin: 0 0 18px; color: #746d60; font-size: 14px; line-height: 1.55; }
-    .ops-auth-session { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #f6efe2; border: 1px solid #e6d6b8; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 13px; color: #5d4b29; }
+    .ops-auth-top { max-width: 1080px; width: 100%; margin: 0 auto 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .ops-auth-brand { display: flex; align-items: center; gap: 14px; }
+    .ops-auth-wordmark { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; color: var(--ops-ink, #191815); text-decoration: none; }
+    .ops-auth-wordmark span { color: var(--ops-gold, #C9963A); }
+    .ops-auth-back { color: var(--ops-muted, #716E66); text-decoration: none; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; transition: background .16s ease, color .16s ease; }
+    .ops-auth-back:hover { color: var(--ops-ink, #191815); background: var(--ops-surface-muted, #F5F1E8); }
+    .ops-auth-shell { max-width: 1080px; width: 100%; margin: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 56px; align-items: center; }
+    .ops-auth-badge { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--ops-gold-soft, #F5E9CF); color: var(--ops-gold, #C9963A); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 16px; }
+    .ops-auth-hero-h { font-family: var(--ops-font-serif, 'Instrument Serif', Georgia, serif); font-weight: 400; font-size: clamp(34px, 4vw, 48px); line-height: 1.06; letter-spacing: -.02em; margin: 0 0 14px; color: var(--ops-ink, #191815); }
+    .ops-auth-hero-h em { color: var(--ops-gold, #C9963A); font-style: italic; font-weight: 400; }
+    .ops-auth-hero-p { margin: 0 0 24px; color: var(--ops-muted, #716E66); font-size: 15px; line-height: 1.65; max-width: 46ch; }
+    .ops-auth-feats { display: grid; gap: 12px; }
+    .ops-auth-feat { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border-radius: var(--ops-radius, 14px); background: var(--ops-surface, #FFFFFF); border: 1px solid var(--ops-border, #E5E0D6); }
+    .ops-auth-feat-ico { width: 34px; height: 34px; border-radius: 10px; background: #141310; color: #C9963A; display: flex; align-items: center; justify-content: center; flex: 0 0 34px; }
+    .ops-auth-feat-ico svg { width: 17px; height: 17px; display: block; flex-shrink: 0; }
+    .ops-auth-feat strong { display: block; font-size: 13.5px; color: var(--ops-ink, #191815); margin-bottom: 2px; }
+    .ops-auth-feat div span { display: block; font-size: 12.5px; color: var(--ops-muted, #716E66); line-height: 1.45; }
+    .ops-auth-card { width: 100%; max-width: 440px; margin: 0 auto; background: var(--ops-surface, #FFFFFF); border: 1px solid var(--ops-border, #E5E0D6); border-radius: var(--ops-radius-lg, 18px); padding: 32px; box-shadow: var(--ops-shadow, 0 8px 24px rgba(20,19,16,.05)); }
+    .ops-auth-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ops-gold, #C9963A); font-weight: 700; margin-bottom: 8px; }
+    .ops-auth-card h1 { font-family: var(--ops-font-serif, 'Instrument Serif', Georgia, serif); font-weight: 400; margin: 0 0 8px; font-size: 30px; line-height: 1.15; color: var(--ops-ink, #191815); letter-spacing: -.015em; }
+    .ops-auth-sub { margin: 0 0 20px; color: var(--ops-muted, #716E66); font-size: 14px; line-height: 1.5; }
+    .ops-auth-session { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--ops-gold-soft, #F5E9CF); border: 1px solid var(--ops-border, #E5E0D6); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 13px; color: var(--ops-ink, #191815); }
     .ops-auth-session[hidden] { display: none !important; }
     .ops-auth-session-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    .ops-auth-session-actions button { border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .ops-auth-cont { border: 0; background: #171611; color: #fff; }
-    .ops-auth-switch { border: 1px solid #d5cab9; background: #fff; color: #3e382d; }
-    .ops-auth-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; background: #f4f1eb; padding: 5px; border-radius: 11px; margin-bottom: 18px; }
+    .ops-auth-session-actions button { border-radius: 8px; padding: 8px 12px; min-height: 40px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .ops-auth-cont { border: 0; background: #141310; color: #FFFFFF; }
+    .ops-auth-switch { border: 1px solid var(--ops-border, #E5E0D6); background: var(--ops-surface, #FFFFFF); color: var(--ops-ink, #191815); }
+    .ops-auth-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; background: var(--ops-surface-muted, #F5F1E8); padding: 4px; border-radius: 11px; margin-bottom: 18px; }
     .ops-auth-tabs[hidden] { display: none !important; }
-    .ops-auth-tab { border: 0; background: transparent; color: #6f685d; padding: 10px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .2s ease, color .2s ease, transform .15s ease; }
-    .ops-auth-tab.active { background: #171611; color: #fff; box-shadow: 0 4px 12px rgba(23, 22, 17, .16); }
+    .ops-auth-tab { border: 0; background: transparent; color: var(--ops-muted, #716E66); padding: 10px 8px; min-height: 40px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .16s ease, color .16s ease; }
+    .ops-auth-tab.active { background: #141310; color: #FFFFFF; }
     .ops-auth-form { display: none; }
-    .ops-auth-form.active { display: block; animation: opsFormFade .28s cubic-bezier(.22, 1, .36, 1) both; }
-    .ops-auth-form label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: #2c2a25; }
-    .ops-auth-form input { width: 100%; border: 1px solid #d7d1c7; border-radius: 10px; padding: 11px 13px; font: inherit; background: #fff; color: #171510; transition: border-color .18s ease, box-shadow .18s ease; }
-    .ops-auth-form input:focus { outline: 0; border-color: #c9963a; box-shadow: 0 0 0 3px rgba(201, 150, 58, .18); }
+    .ops-auth-form.active { display: block; }
+    .ops-auth-form label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--ops-ink, #191815); }
+    .ops-auth-form input { width: 100%; border: 1px solid var(--ops-border, #E5E0D6); border-radius: 10px; padding: 11px 13px; min-height: 44px; font: inherit; background: var(--ops-surface, #FFFFFF); color: var(--ops-ink, #191815); transition: border-color .16s ease, box-shadow .16s ease; }
+    .ops-auth-form input:focus { outline: 0; border-color: var(--ops-gold, #C9963A); box-shadow: 0 0 0 3px rgba(201, 150, 58, .18); }
     .ops-pass-wrap { position: relative; display: flex; align-items: center; }
     .ops-pass-wrap input { padding-right: 44px; }
-    .ops-pass-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #7a7162; display: grid; place-items: center; cursor: pointer; transition: background .15s ease, color .15s ease; }
-    .ops-pass-toggle:hover { background: #f4efe4; color: #171510; }
-    .ops-pass-toggle:focus-visible { outline: 2px solid #c9963a; outline-offset: 1px; }
+    .ops-pass-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--ops-muted, #716E66); display: grid; place-items: center; cursor: pointer; }
+    .ops-pass-toggle:hover { background: var(--ops-surface-muted, #F5F1E8); color: var(--ops-ink, #191815); }
     .ops-pass-toggle svg { width: 18px; height: 18px; display: block; }
     .ops-auth-inline { display: flex; justify-content: flex-end; margin-top: 8px; }
-    .ops-auth-link { background: none; border: 0; padding: 2px 0; color: #8b6522; font-size: 12.5px; font-weight: 600; text-decoration: none; border-bottom: 1px solid transparent; cursor: pointer; transition: color .18s ease, border-color .18s ease; }
-    .ops-auth-link:hover { color: #171510; border-bottom-color: #9a702a; }
-    .ops-auth-submit { width: 100%; margin-top: 16px; border: 0; border-radius: 11px; padding: 13px; background: linear-gradient(135deg, #ecc05b, #dfb044); color: #171510; font-weight: 700; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; box-shadow: 0 8px 20px rgba(201, 150, 58, .24); }
-    .ops-auth-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(201, 150, 58, .32); filter: brightness(.98); }
-    .ops-auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
-    .ops-auth-submit.is-loading::before { content: ''; width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(23, 21, 16, .25); border-top-color: #171510; animation: opsSpin .7s linear infinite; }
-    .ops-auth-gate { transition: opacity .24s ease, transform .24s ease; }
-    .ops-auth-gate.is-closing { opacity: 0; transform: scale(.992); pointer-events: none; }
-    .ops-auth-checking { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 36px 12px; text-align: center; color: #5d5446; font-size: 14px; font-weight: 600; }
-    .ops-auth-checking-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #ece3d2; border-top-color: #c9963a; animation: opsSpin .75s linear infinite; }
+    .ops-auth-link { background: none; border: 0; padding: 4px 0; color: var(--ops-gold, #C9963A); font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .ops-auth-link:hover { text-decoration: underline; }
+    .ops-auth-submit { width: 100%; margin-top: 16px; min-height: 46px; border: 0; border-radius: 10px; padding: 12px 16px; background: var(--ops-gold, #C9963A); color: #141310; font-weight: 700; font-size: 14.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background .16s ease; }
+    .ops-auth-submit:hover { background: var(--ops-gold-hover, #B88428); }
+    .ops-auth-submit:disabled { opacity: .7; cursor: wait; }
+    .ops-auth-submit.is-loading::before { content: ''; width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(20, 19, 16, .25); border-top-color: #141310; animation: opsSpin .7s linear infinite; }
+    .ops-auth-checking { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 36px 12px; text-align: center; color: var(--ops-muted, #716E66); font-size: 14px; font-weight: 600; }
+    .ops-auth-checking-ring { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ops-border, #E5E0D6); border-top-color: var(--ops-gold, #C9963A); animation: opsSpin .75s linear infinite; }
     .ops-auth-card.is-checking .ops-auth-tabs,
     .ops-auth-card.is-checking .ops-auth-form,
     .ops-auth-card.is-checking .ops-auth-session,
     .ops-auth-card.is-checking .ops-auth-legal { display: none !important; }
     .ops-auth-card.is-checking .ops-auth-checking { display: flex; }
     .ops-auth-msg { min-height: 1.2em; margin: 12px 0 0; font-size: 13px; line-height: 1.45; }
-    .ops-auth-msg.err { color: #a02f2f; animation: opsShake .32s ease; }
+    .ops-auth-msg.err { color: var(--ops-critical, #B83C36); }
+    .ops-auth-msg.ok { color: var(--ops-positive, #287A46); }
     @keyframes opsSpin { to { transform: rotate(360deg); } }
-    @keyframes opsShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-    .ops-auth-msg.ok { color: #2f6b3e; }
-    .ops-auth-legal { margin-top: 18px; font-size: 12px; color: #8a8071; line-height: 1.5; }
-    .ops-auth-legal a { color: #745524; text-decoration: underline; }
-    @keyframes opsOrbFloat { 50% { transform: translateY(-16px) rotate(6deg); } }
-    @keyframes opsGateRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes opsFormFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes opsPulseDot { 0% { box-shadow: 0 0 0 0 rgba(201, 150, 58, .55); } 70% { box-shadow: 0 0 0 9px rgba(201, 150, 58, 0); } 100% { box-shadow: 0 0 0 0 rgba(201, 150, 58, 0); } }
-    @keyframes opsDrawLine { to { stroke-dashoffset: 0; } }
-    @keyframes opsBarGrow { from { transform: scaleY(.12); opacity: .4; } to { transform: scaleY(1); opacity: 1; } }
-    @media(prefers-reduced-motion: reduce) { .ops-auth-orb, .ops-auth-showcase, .ops-auth-card, .ops-auth-pulse, .ops-auth-spark-path, .ops-auth-bar, .ops-auth-form.active { animation: none !important; transition: none !important; stroke-dashoffset: 0 !important; } }
-    header.top { padding: 0 28px !important; gap: 16px; }
-    header.top .topright { display: flex !important; align-items: center !important; gap: 10px !important; flex-wrap: wrap; }
-    header.top .topright .demo { display: none !important; }
-    header.top .topright > .avatar { display: none !important; }
-    header.top .fx-select, header.top select[data-language] { height: 36px; border: 1px solid #e4ddd2 !important; background: #fff !important; border-radius: 10px !important; padding: 0 10px !important; font-size: 13px !important; color: #292720 !important; }
+    .ops-auth-legal { margin-top: 18px; font-size: 12px; color: var(--ops-muted, #716E66); line-height: 1.5; }
+    .ops-auth-legal a { color: var(--ops-ink, #191815); text-decoration: underline; }
     .ops-acct-menu-wrap { position: relative; display: inline-flex; align-items: center; }
-    .ops-acct-trigger { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 3px 12px 3px 4px; border-radius: 99px; border: 1px solid #e4ddd2; background: #fff; color: #171510; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .2s, box-shadow .2s, background .2s; white-space: nowrap; }
-    .ops-acct-trigger:hover { border-color: #cbb994; background: #fcfaf6; box-shadow: 0 4px 12px rgba(68,53,27,.07); }
-    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: #ead7ac; color: #171510; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
+    .ops-acct-trigger { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 3px 12px 3px 4px; border-radius: 999px; border: 1px solid var(--ops-border, #E5E0D6); background: var(--ops-surface, #FFFFFF); color: var(--ops-ink, #191815); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .ops-acct-trigger:hover { border-color: var(--ops-gold, #C9963A); }
+    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ops-gold-soft, #F5E9CF); color: #141310; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
     .ops-acct-trigger-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ops-acct-chev { font-size: 10px; color: #8a8071; margin-left: 2px; }
-    .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; max-width: calc(100vw - 24px); overflow: hidden; background: #fff; border: 1px solid #e4ddd2; border-radius: 14px; box-shadow: 0 18px 48px rgba(23,21,16,.16); padding: 10px; z-index: 200; }
+    .ops-acct-chev { font-size: 10px; color: var(--ops-muted, #716E66); margin-left: 2px; }
+    .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; max-width: calc(100vw - 24px); overflow: hidden; background: var(--ops-surface, #FFFFFF); border: 1px solid var(--ops-border, #E5E0D6); border-radius: 14px; box-shadow: var(--ops-shadow-hover, 0 12px 32px rgba(20,19,16,.14)); padding: 10px; z-index: 200; }
     .ops-acct-popover[hidden] { display: none !important; }
-    .ops-pop-head { padding: 6px 8px 10px; border-bottom: 1px solid #f0ebe1; }
-    .ops-pop-name { font-weight: 700; font-size: 14px; color: #171510; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ops-pop-mail { font-size: 12px; color: #746d60; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-    .ops-pop-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 8px 0; border-bottom: 1px solid #f0ebe1; }
-    .ops-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; overflow: hidden; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 500; color: #292720; text-align: left; cursor: pointer; box-sizing: border-box; }
-    .ops-pop-item:hover { background: #f7f4ed; }
-    .ops-pop-item.active { background: #f6efe2; font-weight: 700; color: #171510; }
+    .ops-pop-head { padding: 6px 8px 10px; border-bottom: 1px solid var(--ops-border, #E5E0D6); }
+    .ops-pop-name { font-weight: 700; font-size: 14px; color: var(--ops-ink, #191815); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ops-pop-mail { font-size: 12px; color: var(--ops-muted, #716E66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .ops-pop-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--ops-border, #E5E0D6); }
+    .ops-pop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 500; color: var(--ops-ink, #191815); text-align: left; cursor: pointer; }
+    .ops-pop-item:hover { background: var(--ops-surface-muted, #F5F1E8); }
+    .ops-pop-item.active { background: var(--ops-gold-soft, #F5E9CF); font-weight: 700; }
     .ops-pop-item-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ops-pop-actions { display: grid; gap: 3px; padding-top: 8px; }
-    .ops-pop-btn { display: block; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 600; color: #292720; text-align: left; text-decoration: none; cursor: pointer; box-sizing: border-box; }
-    .ops-pop-btn:hover { background: #f7f4ed; }
-    .ops-pop-btn.admin { color: #8c621b; background: #fbf6eb; }
-    .ops-pop-btn.admin:hover { background: #f4ead2; }
-    .ops-pop-btn.danger { color: #9c2f2f; }
-    .ops-pop-btn.danger:hover { background: #fdf2f1; }
-    aside { overflow-x: hidden !important; }
-    .ops-side-actions { margin: 16px 0 0; display: grid; gap: 6px; width: 100%; }
-    .ops-side-actions a, .ops-side-actions button { width: 100%; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; box-sizing: border-box; }
-    .ops-side-admin { background: #e8b84b; color: #171510; border: 0; }
-    .ops-side-logout { border: 1px solid #3f382c; background: transparent; color: #d8cfc0; }
-    .ops-side-logout:hover { background: #2c261c; color: #fff; }
-    .ops-top-admin-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 99px; background: #171611; color: #e8b84b; border: 1px solid #c9963a; font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
-    .ops-top-admin-btn:hover { background: #29251b; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(23,21,16,.16); }
-    .ops-nav-admin { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid rgba(232, 184, 75, .36); background: rgba(232, 184, 75, .11); color: #f2cf80 !important; padding: 11px 14px; border-radius: 9px; font-size: 13.5px; font-weight: 700; text-decoration: none; margin-top: 6px; box-sizing: border-box; transition: background .2s ease, color .2s ease; }
-    .ops-nav-admin:hover { background: #e8b84b !important; color: #171510 !important; }
-    .ops-nav-admin i { color: inherit !important; }
-    @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-showcase { display: none; } }
-    @media(max-width: 700px) { header.top { padding: 10px 14px !important; } header.top .topright { gap: 6px !important; flex-wrap: wrap !important; } .ops-acct-trigger-label { max-width: 85px; } .ops-side-actions { display: none; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } .ops-auth-gate { padding: 16px 14px 36px; } .ops-auth-top { flex-wrap: wrap; gap: 10px; margin-bottom: 14px; } .ops-auth-logo { width: 88px; height: 32px; } .ops-auth-back { font-size: 13px; padding: 5px 9px; } }
-    @media(max-width: 520px) { .ops-auth-card { padding: 20px 16px; border-radius: 16px; } .ops-auth-orb { display: none; } }
+    .ops-pop-btn { display: block; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 8px 9px; font-size: 13px; font-weight: 600; color: var(--ops-ink, #191815); text-align: left; text-decoration: none; cursor: pointer; }
+    .ops-pop-btn:hover { background: var(--ops-surface-muted, #F5F1E8); }
+    .ops-pop-btn.admin { color: var(--ops-gold, #C9963A); }
+    .ops-pop-btn.danger { color: var(--ops-critical, #B83C36); }
+    .ops-top-admin-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: #141310; color: #C9963A; border: 1px solid #C9963A; font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    @media(max-width: 900px) { .ops-auth-shell { grid-template-columns: 1fr; gap: 24px; } .ops-auth-card { order: -1; } .ops-auth-showcase { display: none; } }
+    @media(max-width: 700px) { .ops-acct-trigger-label { max-width: 85px; } .ops-top-admin-btn { padding: 0 10px; font-size: 11.5px; } .ops-auth-gate { padding: 16px 14px 36px; } .ops-auth-card { padding: 22px 18px; border-radius: 16px; } }
   `;
   document.head.append(style);
 
@@ -335,59 +272,24 @@
   gate.id='ops-auth-gate';
   gate.className='ops-auth-gate';
   gate.innerHTML=`
-    <div class="ops-auth-orb orb-1" aria-hidden="true"></div>
-    <div class="ops-auth-orb orb-2" aria-hidden="true"></div>
     <div class="ops-auth-top">
       <div class="ops-auth-brand">
-        <a href="index.html" aria-label="OPS Intelligence"><span class="ops-auth-logo"></span></a>
+        <a href="index.html" class="ops-auth-wordmark" aria-label="OPS Intelligence">OPS<span>.</span></a>
         <a class="ops-auth-back" href="index.html" data-auth-t="back"></a>
       </div>
-      <select data-language aria-label="Language / Dil / Sprache" style="width:auto;border:1px solid #e0d8cc;background:#fff;border-radius:7px;padding:7px;color:#2c2a25">
+      <select data-language aria-label="Language / Dil / Sprache" style="width:auto;min-height:38px;border:1px solid var(--ops-border,#E5E0D6);background:var(--ops-surface,#fff);border-radius:8px;padding:6px 10px;color:var(--ops-ink,#191815)">
         <option value="tr">TR</option><option value="en">EN</option><option value="de">DE</option>
       </select>
     </div>
     <div class="ops-auth-shell">
       <div class="ops-auth-showcase">
-        <div class="ops-auth-badge"><span class="ops-auth-pulse" aria-hidden="true"></span><span data-auth-t="heroBadge"></span></div>
+        <div class="ops-auth-badge"><span data-auth-t="heroBadge"></span></div>
         <h2 class="ops-auth-hero-h"><span data-auth-t="heroTitle"></span><br><em data-auth-t="heroTitleEm"></em></h2>
         <p class="ops-auth-hero-p" data-auth-t="heroSub"></p>
-        <div class="ops-auth-channels" aria-label="Supported channels">
-          <span class="ops-auth-ch-pill">Shopify</span>
-          <span class="ops-auth-ch-pill">Trendyol</span>
-          <span class="ops-auth-ch-pill">Amazon</span>
-          <span class="ops-auth-ch-pill">Etsy</span>
-          <span class="ops-auth-ch-pill">Hepsiburada</span>
-          <span class="ops-auth-ch-pill">WooCommerce</span>
-        </div>
-        <div class="ops-auth-preview">
-          <div class="ops-auth-preview-top">
-            <div>
-              <div class="ops-auth-preview-label" data-auth-t="sparkLabel"></div>
-              <div class="ops-auth-preview-val" data-auth-t="sparkVal"></div>
-            </div>
-            <span class="ops-auth-preview-note" data-auth-t="sparkNote"></span>
-          </div>
-          <div class="ops-auth-spark-wrap">
-            <svg class="ops-auth-spark" viewBox="0 0 240 52" aria-hidden="true">
-              <path class="ops-auth-spark-path" d="M2 44 C32 42, 46 31, 74 34 C102 37, 118 22, 148 24 C178 26, 198 11, 236 6" />
-            </svg>
-            <div class="ops-auth-bars" aria-hidden="true">
-              <span class="ops-auth-bar"></span>
-              <span class="ops-auth-bar"></span>
-              <span class="ops-auth-bar"></span>
-              <span class="ops-auth-bar"></span>
-              <span class="ops-auth-bar"></span>
-            </div>
-          </div>
-        </div>
         <div class="ops-auth-feats">
           <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div><strong data-auth-t="feat1Title"></strong><span data-auth-t="feat1Desc"></span></div></div>
-          <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></div><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
+          <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/></svg></div><div><strong data-auth-t="feat2Title"></strong><span data-auth-t="feat2Desc"></span></div></div>
           <div class="ops-auth-feat"><div class="ops-auth-feat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg></div><div><strong data-auth-t="feat3Title"></strong><span data-auth-t="feat3Desc"></span></div></div>
-        </div>
-        <div class="ops-auth-quote">
-          <span data-auth-t="quoteText"></span>
-          <small data-auth-t="quoteAuthor"></small>
         </div>
       </div>
       <div class="ops-auth-card">
