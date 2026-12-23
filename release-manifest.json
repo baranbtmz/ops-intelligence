@@ -1,0 +1,55 @@
+{
+  "service": "ops-intelligence",
+  "release_version": "2.0.0",
+  "commit_sha": "b51512e34c50b45af1c12d8eb9eb358b8046e71a",
+  "short_sha": "b51512e",
+  "branch": "audit-002-remediation",
+  "generated_at": "2026-12-23T20:09:50.226373+00:00",
+  "rollback_target": "checkpoint-v2.0-pre-experience2",
+  "assets": {
+    "index.html": {
+      "sha256": "fe28aa3be31c68663f7701f0fc979215cc8d78932d35000042b3f13e72f6fe74",
+      "bytes": 21641
+    },
+    "app.html": {
+      "sha256": "06b0af3817c0ac72fe06bba50023390b0617c69ce856d55287bd6825dbad41c0",
+      "bytes": 30228
+    },
+    "admin.html": {
+      "sha256": "ef57dd6c3633f64cf364c8ac90f57300e173b79315e2d69fee50c49f6a7762cd",
+      "bytes": 92197
+    },
+    "design-system.css": {
+      "sha256": "0566ea484ebb447b95172d065b817be250f3d5cf4a37e358d099c06b6a00ba2b",
+      "bytes": 16628
+    },
+    "ops-exp2.js": {
+      "sha256": "cfbc51f8d6a817de57ec1e5322fd5b8176df7b90f1da3914d0cfd8166777e92a",
+      "bytes": 93937
+    },
+    "ops-trust-layer.js": {
+      "sha256": "29a43dd56cf6c050a69a98f219f95ae576ef3d84cbcdd94ee1da14c35a2d86d0",
+      "bytes": 6166
+    },
+    "sw.js": {
+      "sha256": "01f2b12fde43aec3611c6c269c1c24a321ebbab7291c62f789f960e2c2223a38",
+      "bytes": 1138
+    },
+    "main.py": {
+      "sha256": "cbd9674e7b15ef0947cfb6facd293a832356c632399aeeab1d02338077953b84",
+      "bytes": 442595
+    },
+    "ops_hq_v2.py": {
+      "sha256": "015a44dafd7f5bbd9d822c91b42c5757a0155e633d25b8766c47e232672979d8",
+      "bytes": 61058
+    },
+    "analytics_ie_engine.py": {
+      "sha256": "8f5aa2a523b822ce5583830e4b5f183b147f5e10a6d5223fa6f4eaad29c4f1dd",
+      "bytes": 42430
+    },
+    "commerce_model.py": {
+      "sha256": "d4916ea4aba5c7b8a270aab58061a2088ff68d0368ff539be90105b1d6f89958",
+      "bytes": 11479
+    }
+  }
+}

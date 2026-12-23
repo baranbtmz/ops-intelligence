@@ -84,6 +84,12 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
         await route.abort();
       }
     });
+    await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
+    await context.route('https://fonts.gstatic.com/**', (route) => route.abort());
+  }
+
+  async function safeShot(p, outPath) {
+    await p.screenshot({ path: outPath, animations: 'disabled', timeout: 15_000 });
   }
 
   const page = await context.newPage();
@@ -106,10 +112,26 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     }
   });
 
+  // 0. Traceability verification (/release-manifest.json & /version parity)
+  const manifestRes = await page.request.get(`${BASE_URL}/release-manifest.json`).catch(() => null);
+  const apiVerRes = await page.request.get(`${API_BASE}/version`).catch(() => null);
+  const releaseMeta = { frontend_sha: null, backend_sha: null };
+  if (manifestRes && manifestRes.ok()) {
+    const mj = await manifestRes.json().catch(() => ({}));
+    releaseMeta.frontend_sha = mj.commit_sha || null;
+  }
+  if (apiVerRes && apiVerRes.ok()) {
+    const vj = await apiVerRes.json().catch(() => ({}));
+    releaseMeta.backend_sha = vj.commit_sha || null;
+  }
+  if (!releaseMeta.backend_sha || releaseMeta.backend_sha === 'unknown') {
+    defects.push({ defect_key: 'missing_backend_revision', category: 'release_traceability', severity: 'high', title: 'Backend /version missing source commit_sha', screen_id: 'version' });
+  }
+
   // 1. Public Homepage verification
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: path.join(SHOTS_DIR, '00_public_index.png') });
+  await page.waitForTimeout(350);
+  await safeShot(page, path.join(SHOTS_DIR, '00_public_index.png'));
 
   // 2. Real Authentication Flow through Login Form (#ops-form-login)
   await page.goto(`${BASE_URL}/app.html?auth=login`, { waitUntil: 'domcontentloaded' });
@@ -140,7 +162,7 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     }
 
     const shotPath = path.join(SHOTS_DIR, `${name}.png`);
-    await page.screenshot({ path: shotPath });
+    await safeShot(page, shotPath);
 
     // Visual baseline comparison (never overwrites approved baseline)
     const diff = comparePngFiles(
@@ -251,19 +273,19 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   // 7. Light & Dark Theme Verification
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(200);
     const themeShot = path.join(SHOTS_DIR, `theme_${scheme}_overview.png`);
-    await page.screenshot({ path: themeShot });
+    await safeShot(page, themeShot);
   }
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // 8. Responsive Multi-Viewport Captures (Desktop 1440, Tablet 768, Mobile 390)
-  for (const [label, w, h] of [['desktop_1440', 1440, 900], ['tablet_768', 768, 1024], ['mobile_390', 390, 844]]) {
+  // 8. Responsive Multi-Viewport Captures (Desktop 1440, 1280, Tablet 768, Mobile 390)
+  for (const [label, w, h] of [['desktop_1440', 1440, 900], ['desktop_1280', 1280, 800], ['tablet_768', 768, 1024], ['mobile_390', 390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(250);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
     viewportResults.push({ label, width: w, height: h, horizontalOverflow: overflow });
-    await page.screenshot({ path: path.join(SHOTS_DIR, `viewport_${label}.png`) });
+    await safeShot(page, path.join(SHOTS_DIR, `viewport_${label}.png`));
     if (overflow) {
       defects.push({ defect_key: `overflow_${label}`, category: 'responsive', severity: 'high', title: `Horizontal overflow detected at ${label} (${w}x${h})`, screen_id: label });
     }

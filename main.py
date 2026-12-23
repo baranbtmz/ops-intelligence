@@ -9324,8 +9324,50 @@ def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_
 
 @app.get("/")
 def root():
-    return {"status": "ok", "service": "OPS Intelligence API", "version": "1.0.0"}
+    return {"status": "ok", "service": "OPS Intelligence API", "version": "2.0.0"}
+
+
+def _read_release_manifest() -> Dict[str, Any]:
+    manifest_path = os.path.join(os.path.dirname(__file__), "release-manifest.json")
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GITHUB_SHA") or "unknown"
+    return {
+        "service": "ops-intelligence",
+        "release_version": "2.0.0",
+        "commit_sha": sha,
+        "short_sha": sha[:7] if sha != "unknown" else "unknown",
+        "branch": os.environ.get("RAILWAY_GIT_BRANCH") or "unknown",
+        "rollback_target": "checkpoint-v2.0-pre-experience2",
+        "assets": {},
+    }
+
+
+@app.get("/version")
+def version():
+    m = _read_release_manifest()
+    return {
+        "service": m.get("service", "ops-intelligence"),
+        "release_version": m.get("release_version", "2.0.0"),
+        "commit_sha": m.get("commit_sha", "unknown"),
+        "short_sha": m.get("short_sha", "unknown"),
+        "branch": m.get("branch", "unknown"),
+        "rollback_target": m.get("rollback_target", "checkpoint-v2.0-pre-experience2"),
+    }
+
+
+@app.get("/release-manifest")
+def release_manifest():
+    return make_json_safe(_read_release_manifest())
+
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
+    v = version()
+    return {"status": "healthy", "timestamp": datetime.now().isoformat(), "commit_sha": v["commit_sha"], "short_sha": v["short_sha"]}
