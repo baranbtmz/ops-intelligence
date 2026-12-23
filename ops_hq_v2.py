@@ -806,7 +806,11 @@ def run_ask_ops_turn(
 
     lp = live_profit or {}
     pnl = lp.get("pnl") or {}
+    raw_source = str(lp.get("data_source") or "").strip().lower()
     connected = bool(lp.get("connected"))
+    is_demo_or_sample = raw_source in ("demo", "sample", "synthetic")
+    is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live"))
+    metric_source = "live" if is_live_sync else ("demo" if is_demo_or_sample else ("manual" if (ledger_items or []) else "unavailable"))
     ledger = ledger_items or []
     stores = shopify_stores or []
     needs_reauth = any(bool(s.get("needs_reauth")) for s in stores)
@@ -814,9 +818,10 @@ def run_ask_ops_turn(
     tx_prof = (tax_summary or {}).get("profile") or {}
     ads = ads_summary or {}
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
-    memory_items = _MEM_MEMORY.get(email, [])
+    db_mem_rows = _safe_db_select(db, "ops_business_memory", email) if db is not None else None
+    memory_items = list(db_mem_rows) if db_mem_rows is not None else _MEM_MEMORY.get(email, [])
 
-    q_lower = (question or "").lower()
+    q_lower = (question or "").replace("İ", "i").replace("\u0307", "").lower()
     net_sales = pnl.get("net_sales")
     net_profit = pnl.get("net_profit")
     margin_pct = pnl.get("net_margin_pct")
@@ -828,31 +833,43 @@ def run_ask_ops_turn(
     manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
     manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
 
+    missing_inputs: List[str] = []
+    if not is_live_sync:
+        missing_inputs.append("shopify_live_orders")
+    if needs_reauth:
+        missing_inputs.append("shopify_read_customers")
+    if est_skus > 0:
+        missing_inputs.append("exact_sku_cogs")
+    if ad_spend <= 0:
+        missing_inputs.append("ad_channel_spend")
+    if not ledger:
+        missing_inputs.append("manual_ledger_entries")
+
     inline_metrics = [
         {
             "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
-            "value": f"{net_profit if connected else (manual_inc - manual_exp)} {cur}" if (connected or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if connected else ("manual" if ledger else "unavailable"),
+            "value": f"{net_profit if is_live_sync else (manual_inc - manual_exp)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
-            "value": f"{net_sales if connected else manual_inc} {cur}" if (connected or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if connected else ("manual" if ledger else "unavailable"),
+            "value": f"{net_sales if is_live_sync else manual_inc} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Kâr Marjı", "Profit Margin", "Gewinnmarge"),
-            "value": f"%{margin_pct}" if (connected and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if (connected and margin_pct is not None) else "unavailable",
+            "value": f"%{margin_pct}" if (is_live_sync and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": "live" if (is_live_sync and margin_pct is not None) else "unavailable",
         },
         {
             "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
             "value": f"{ad_spend:.2f} {cur}" + (f" ({roas}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
-            "source": "live" if ads.get("channels") else ("manual" if ad_spend > 0 else "unavailable"),
+            "source": "live" if (is_live_sync and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
         },
     ]
 
     findings = []
-    if connected:
+    if is_live_sync:
         findings.append(pick(
             f"Son {period_days} günde {int(orders_cnt or 0)} canlı siparişten {net_sales} {cur} net satış ve {net_profit} {cur} net kâr ölçüldü.",
             f"Measured {net_sales} {cur} net sales and {net_profit} {cur} profit across {int(orders_cnt or 0)} synced orders.",
@@ -870,11 +887,17 @@ def run_ask_ops_turn(
                 f"{crit_skus} product(s) sit below 14 days of projected stock cover.",
                 f"{crit_skus} Produkt(e) haben weniger als 14 Tage Reichweite.",
             ))
+    elif is_demo_or_sample:
+        findings.append(pick(
+            "Örnek (demo/sandbox) mağaza verisi algılandı — canlı Shopify verisi gibi raporlanmaz; gerçek veri için mağaza bağlayın.",
+            "Sample/demo store dataset detected — withheld from Live claims; connect a production Shopify store for verified telemetry.",
+            "Beispiel-/Demo-Shop-Daten erkannt — werden nicht als Live gemeldet.",
+        ))
     else:
         findings.append(pick(
-            f"Canlı Shopify bağlantısı yok; yanıt {len(ledger)} manuel defter kaydı ve {len(memory_items)} İşletme Hafızası kaydı üzerinden üretildi.",
-            f"No live Shopify store connected yet; analysis is grounded strictly on {len(ledger)} manual ledger record(s) and {len(memory_items)} Business Memory entry(s).",
-            f"Noch kein Live-Shopify-Shop verbunden; Analyse basiert auf {len(ledger)} manuellen Buchungen und {len(memory_items)} Speicher-Einträgen.",
+            f"Canlı Shopify bağlantısı yok; yanıt {len(ledger)} manuel defter kaydı ve {len(memory_items)} İşletme Hafızası kaydı üzerinden deterministik yedek modda üretildi.",
+            f"No live Shopify store connected; deterministic fallback grounded strictly on {len(ledger)} manual ledger record(s) and {len(memory_items)} Business Memory entry(s).",
+            f"Kein Live-Shopify-Shop verbunden; deterministischer Fallback basiert auf {len(ledger)} manuellen Buchungen und {len(memory_items)} Speicher-Einträgen.",
         ))
 
     if needs_reauth:
@@ -934,16 +957,51 @@ def run_ask_ops_turn(
     ]
 
     sources = [
-        {"name": "Shopify", "status": "Live" if connected else "Not connected", "detail": pick("Sipariş ve SKU akışı", "Orders & SKU catalog", "Bestellungen & SKUs")},
-        {"name": "Ledger & Tax", "status": f"{len(ledger)} items", "detail": pick("Doğrulanmış defter kayıtları", "Account-persisted entries", "Gespeicherte Buchungen")},
+        {
+            "name": "Shopify",
+            "status": "Live" if is_live_sync else ("Demo / Sandbox" if is_demo_or_sample else "Not connected (Fallback)"),
+            "detail": pick("Sipariş ve SKU akışı", "Orders & SKU catalog", "Bestellungen & SKUs"),
+        },
+        {"name": "Ledger & Tax", "status": f"{len(ledger)} items" if ledger else "Empty", "detail": pick("Doğrulanmış defter kayıtları", "Account-persisted entries", "Gespeicherte Buchungen")},
         {"name": "Business Memory", "status": f"{len(memory_items)} rules", "detail": pick("Kurucu bağlamı", "Founder constraints & goals", "Unternehmenskontext")},
     ]
 
-    follow_ups = [
-        pick("Hangi ürünlerim için yeniden sipariş planlamalıyım?", "Which SKUs need replenishment next?", "Welche SKUs muss ich nachbestellen?"),
-        pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"),
-        pick("Vergi kasası açığım kârlılığımı nasıl etkiliyor?", "How does my tax reserve gap affect spendable cash?", "Wie wirkt sich meine Steuerlücke auf meine Liquidität aus?"),
-    ]
+    follow_ups: List[str] = []
+    if not is_live_sync:
+        follow_ups.append(pick("Shopify mağazamı bağlayınca hangi metrikler açılır?", "Which metrics unlock once I connect my Shopify store?", "Welche Kennzahlen werden nach der Shopify-Verbindung sichtbar?"))
+        follow_ups.append(pick("Mevcut gelir-gider defterime göre vergi kasası açığım nedir?", "Based on my manual ledger, what is my Tax Vault gap?", "Wie hoch ist meine Steuerlücke laut Buchhaltung?"))
+    else:
+        if crit_skus > 0:
+            follow_ups.append(pick(f"Kritik stoktaki {crit_skus} ürün için Smart Restock önerin nedir?", f"Which of my {crit_skus} low-stock SKU(s) should I reorder first?", f"Welche der {crit_skus} kritischen SKUs sollte ich zuerst nachbestellen?"))
+        if est_skus > 0:
+            follow_ups.append(pick(f"Tahmini maliyetli {est_skus} SKU kâr marjımı nasıl etkiliyor?", f"How do the {est_skus} estimated-COGS SKU(s) affect net margin confidence?", f"Wie beeinflussen {est_skus} geschätzte COGS meine Marge?"))
+        if ad_spend <= 0:
+            follow_ups.append(pick("Meta/Google reklam harcaması ekleyerek gerçek ROAS başabaş noktamı hesaplar mısın?", "How does tracking ad spend sharpen my true break-even ROAS?", "Wie verbessert Werbeausgaben-Tracking meinen Break-even-ROAS?"))
+    if needs_reauth:
+        follow_ups.append(pick("read_customers izni yenilendiğinde hangi müşteri analizleri açılır?", "What customer retention insights unlock after renewing read_customers?", "Welche Kundenanalysen werden nach Erneuerung von read_customers aktiv?"))
+    if len(follow_ups) < 3:
+        follow_ups.append(pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"))
+    follow_ups = follow_ups[:3]
+
+    fallback_label = (
+        pick("Canlı Doğrulanmış Veri", "Live Verified Grounding", "Live-Datenbasis")
+        if is_live_sync
+        else (
+            pick("Örnek Veri — Canlı Değil", "Sample / Sandbox — Not Live", "Beispieldaten — Nicht Live")
+            if is_demo_or_sample
+            else pick("Deterministik Yedek Mod (Canlı Mağaza Bağlı Değil)", "Deterministic Fallback (No Live Store Connected)", "Deterministischer Fallback (Kein Live-Shop)")
+        )
+    )
+    grounding = {
+        "analysis_mode": "deterministic_only",
+        "data_mode": "live_grounded" if is_live_sync else ("sample_non_live" if is_demo_or_sample else ("manual_fallback" if ledger else "unavailable_fallback")),
+        "live_connected": is_live_sync,
+        "used_fallback": not is_live_sync,
+        "fallback_label": fallback_label,
+        "missing_inputs": missing_inputs,
+        "metric_source": metric_source,
+        "sources": [s["name"] for s in sources],
+    }
 
     convs = list(_MEM_CONVERSATIONS.get(email, []))
     conv = next((c for c in convs if c.get("id") == conversation_id), None) if conversation_id else None
@@ -960,6 +1018,8 @@ def run_ask_ops_turn(
     conv["messages"].append({"role": "user", "text": question.strip(), "ts": _now_iso()})
     assistant_msg = {
         "role": "assistant",
+        "analysis_mode": "deterministic_only",
+        "grounding": grounding,
         "headline": headline,
         "summary": summary,
         "inline_metrics": inline_metrics,
@@ -973,7 +1033,12 @@ def run_ask_ops_turn(
     conv["updated_at"] = _now_iso()
     _MEM_CONVERSATIONS[email] = convs
     _safe_db_upsert(db, "ops_conversations", conv)
-    return {"conversation": conv, "reply": assistant_msg}
+    return {
+        "conversation": conv,
+        "reply": assistant_msg,
+        "analysis_mode": assistant_msg["analysis_mode"],
+        "grounding": assistant_msg["grounding"],
+    }
 
 
 def list_growth_timeline(db: Any, email: str, live_profit: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:

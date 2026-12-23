@@ -733,8 +733,10 @@
           return '<button type="button" class="exp2-prompt-chip" data-ask-q="' + esc(f) + '">' + esc(f) + '</button>';
         }).join('');
 
+        var gr = m.grounding || {};
+        var modeBadge = m.analysis_mode ? '<span class="exp2-pill' + (gr.used_fallback ? ' exp2-pill-warn' : ' exp2-pill-ok') + '">' + esc((gr.fallback_label || m.analysis_mode) + ' · ' + m.analysis_mode) + '</span>' : '';
         return '<div class="exp2-card exp2-stack-sm">' +
-          '<div style="font-weight:700;font-size:16px">' + esc(m.headline) + '</div>' +
+          '<div class="exp2-row"><div style="font-weight:700;font-size:16px">' + esc(m.headline) + '</div>' + modeBadge + '</div>' +
           '<p style="margin:0;color:var(--ops-muted)">' + esc(m.summary) + '</p>' +
           '<div class="exp2-grid-4">' + metricsHtml + '</div>' +
           (m.findings && m.findings.length ? '<div><strong>' + esc(t3('Detaylı Bulgular', 'Detailed Findings', 'Detaillierte Befunde')) + '</strong><ul style="margin:6px 0 0;padding-left:18px">' + m.findings.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>' : '') +
