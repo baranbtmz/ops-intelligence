@@ -468,6 +468,7 @@
     renderSidebar();
     updateCrumb();
     renderMain();
+    if (STATE.view === 'community') document.dispatchEvent(new CustomEvent('ops-community-open'));
     if (STATE.view === 'insights' && STATE.insightDomain !== 'stage3d' && !STATE.insightCache[STATE.insightDomain]) {
       loadInsightDomain(STATE.insightDomain);
     }
