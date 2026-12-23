@@ -8884,6 +8884,10 @@ def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
 class V2ActionUpdateRequest(BaseModel):
     status: str
     actual_outcome: Optional[str] = ""
+    measurement_source: Optional[str] = "self_reported"
+    verified_measurement: Optional[str] = ""
+    snoozed_until: Optional[str] = ""
+    dismissal_reason: Optional[str] = ""
 
 
 class V2MemoryRequest(BaseModel):
@@ -8898,6 +8902,7 @@ class V2MomentumRequest(BaseModel):
     title: Optional[str] = ""
     status: str = "active"
     evidence_type: str = "self_reported"
+    measurement_source: Optional[str] = "manual"
 
 
 class V2HQTaskRequest(BaseModel):
@@ -8946,7 +8951,17 @@ def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, pa
     except Exception:
         db = None
     try:
-        act = ops_hq_v2.update_coo_action(email, action_id, req.status, req.actual_outcome or "", db=db)
+        act = ops_hq_v2.update_coo_action(
+            email,
+            action_id,
+            req.status,
+            req.actual_outcome or "",
+            measurement_source=req.measurement_source or "self_reported",
+            verified_measurement=req.verified_measurement or "",
+            snoozed_until=req.snoozed_until or "",
+            dismissal_reason=req.dismissal_reason or "",
+            db=db,
+        )
         return {"success": True, "action": act}
     except ops_hq_v2.DurablePersistenceError as e:
         raise HTTPException(status_code=503, detail=str(e))
@@ -8992,8 +9007,18 @@ def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depe
     except Exception:
         db = None
     try:
-        goal = ops_hq_v2.update_momentum_goal(email, req.goal_id, req.title or "", req.status, req.evidence_type, db=db)
+        goal = ops_hq_v2.update_momentum_goal(
+            email,
+            req.goal_id,
+            req.title or "",
+            req.status,
+            req.evidence_type,
+            measurement_source=req.measurement_source or "manual",
+            db=db,
+        )
         return {"success": True, "goal": goal}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except ops_hq_v2.DurablePersistenceError as e:
         raise HTTPException(status_code=503, detail=str(e))
 

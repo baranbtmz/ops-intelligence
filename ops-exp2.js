@@ -859,8 +859,15 @@
               '<select id="exp2-act-status" class="exp2-select">' + statuses.map(function (s) {
                 return '<option value="' + s + '"' + (selected.status === s ? ' selected' : '') + '>' + s + '</option>';
               }).join('') + '</select></div>' +
+            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçüm Kaynağı (Doğrulama için zorunlu)', 'Measurement Source (required for Verified)', 'Messquelle')) + '</label>' +
+              '<select id="exp2-act-source" class="exp2-select">' +
+                [['self_reported', t3('Kendi Beyanım (Self-reported)', 'Self-reported', 'Selbstbericht')], ['live_sync', t3('Canlı Mağaza Senkronizasyonu (live_sync)', 'Live Store Sync (live_sync)', 'Live-Shop-Sync')], ['ledger_audit', t3('Gelir-Gider Defteri Denetimi (ledger_audit)', 'Ledger Audit (ledger_audit)', 'Kontobuch-Prüfung')], ['verified_telemetry', t3('Doğrulanmış Telemetri (verified_telemetry)', 'Verified Telemetry (verified_telemetry)', 'Verifizierte Telemetrie')]].map(function (opt) {
+                  return '<option value="' + opt[0] + '"' + ((selected.measurement_source || 'self_reported') === opt[0] ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
+                }).join('') + '</select></div>' +
             '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçülen Gerçek Sonuç / Ret Nedeni', 'Measured Actual Outcome / Dismissal Reason', 'Gemessenes Ergebnis / Grund')) + '</label>' +
-              '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
+              '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.verified_measurement || selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
+            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Erteleme Tarihi (Snoozed ise)', 'Snooze Until (if Snoozed)', 'Erinnerung am')) + '</label>' +
+              '<input id="exp2-act-snooze" type="date" class="exp2-input" value="' + esc((selected.snoozed_until || '').slice(0, 10)) + '" /></div>' +
             '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-act-save-btn" data-aid="' + esc(selected.id) + '">' + esc(t3('Durumu ve Sonucu Kaydet', 'Save Status & Outcome', 'Speichern')) + '</button>' +
           '</div>' : '<p style="color:var(--ops-muted)">' + esc(t3('Detay görmek için bir aksiyon seçin.', 'Select an action to inspect evidence and outcome tracking.', 'Wählen Sie eine Aktion zur Detailansicht.')) + '</p>') +
         '</div>' +
@@ -1360,8 +1367,16 @@
       var aid = actSave.getAttribute('data-aid');
       var st = (document.getElementById('exp2-act-status') || {}).value;
       var out = (document.getElementById('exp2-act-outcome') || {}).value || '';
+      var src = (document.getElementById('exp2-act-source') || {}).value || 'self_reported';
+      var snz = (document.getElementById('exp2-act-snooze') || {}).value || '';
       safeRun(async function () {
-        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), { status: st, actual_outcome: out });
+        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), {
+          status: st,
+          actual_outcome: out,
+          verified_measurement: st === 'Verified' ? out : '',
+          measurement_source: src,
+          snoozed_until: snz,
+        });
         await refreshBundle();
       }, t3('Aksiyon güncellendi.', 'Action updated.', 'Aktion aktualisiert.'));
     };

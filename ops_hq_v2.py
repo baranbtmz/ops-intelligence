@@ -282,6 +282,8 @@ def get_coo_v2_state(
         actions = custom_or_modified + fresh_defaults
         _MEM_ACTIONS[email] = actions
 
+    _reactivate_expired_snoozes(email, actions, db=db)
+
     # Business Memory (read durably from DB first when configured)
     db_mem = _safe_db_select(db, "ops_business_memory", email)
     if db_mem is not None:
@@ -365,17 +367,118 @@ def get_coo_v2_state(
     }
 
 
-def update_coo_action(email: str, action_id: str, new_status: str, actual_outcome: str = "", *, db: Any = None) -> Dict[str, Any]:
-    allowed = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
-    if new_status not in allowed:
+ALLOWED_ACTION_STATUSES = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
+AUTHORITATIVE_MEASUREMENT_SOURCES = {"live_sync", "ledger_audit", "verified_telemetry"}
+ALLOWED_ACTION_TRANSITIONS: Dict[str, set] = {
+    "New": {"New", "Reviewing", "Accepted", "In Progress", "Dismissed", "Snoozed"},
+    "Reviewing": {"New", "Reviewing", "Accepted", "In Progress", "Dismissed", "Snoozed"},
+    "Accepted": {"Accepted", "Reviewing", "In Progress", "Completed", "Dismissed", "Snoozed"},
+    "In Progress": {"In Progress", "Completed", "Measuring", "Dismissed", "Snoozed"},
+    "Completed": {"Completed", "Measuring", "Verified", "In Progress", "Dismissed"},
+    "Measuring": {"Measuring", "Verified", "Completed", "Dismissed"},
+    "Verified": {"Verified", "Measuring"},
+    "Dismissed": {"Dismissed", "New", "Reviewing"},
+    "Snoozed": {"Snoozed", "New", "Reviewing", "Accepted", "Dismissed"},
+}
+
+
+def _parse_snooze_dt(val: str) -> Optional[datetime]:
+    raw = str(val or "").strip()
+    if not raw:
+        return None
+    try:
+        if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+            return datetime.fromisoformat(raw + "T00:00:00+00:00")
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except Exception:
+        return None
+
+
+def _reactivate_expired_snoozes(email: str, actions: List[Dict[str, Any]], *, db: Any = None) -> None:
+    now_utc = datetime.now(timezone.utc)
+    changed = False
+    for a in actions:
+        if a.get("status") == "Snoozed" and a.get("snoozed_until"):
+            until_dt = _parse_snooze_dt(a.get("snoozed_until", ""))
+            if until_dt is not None and until_dt <= now_utc:
+                a["status"] = "New"
+                a["reactivated_from_snooze"] = True
+                a["snoozed_until"] = ""
+                a["updated_at"] = _now_iso()
+                a["user_email"] = email
+                changed = True
+                if db is not None:
+                    _safe_db_upsert(db, "ops_actions", a, strict=False)
+    if changed:
+        _MEM_ACTIONS[email] = actions
+
+
+def _validate_action_transition_and_evidence(
+    current_status: str,
+    new_status: str,
+    actual_outcome: str = "",
+    verified_measurement: str = "",
+    measurement_source: str = "self_reported",
+) -> None:
+    if new_status not in ALLOWED_ACTION_STATUSES:
+        raise ValueError("Invalid action status")
+    allowed_next = ALLOWED_ACTION_TRANSITIONS.get(current_status, ALLOWED_ACTION_STATUSES)
+    if new_status not in allowed_next:
+        raise ValueError(f"Transition from '{current_status}' to '{new_status}' is not allowed.")
+    if new_status == "Verified":
+        src = (measurement_source or "self_reported").strip()
+        meas = (verified_measurement or actual_outcome or "").strip()
+        if src not in AUTHORITATIVE_MEASUREMENT_SOURCES or not meas:
+            raise ValueError("Authoritative measurement source (live_sync, ledger_audit, verified_telemetry) and verified outcome are required before Verified status.")
+
+
+def update_coo_action(
+    email: str,
+    action_id: str,
+    new_status: str,
+    actual_outcome: str = "",
+    *,
+    measurement_source: str = "self_reported",
+    verified_measurement: str = "",
+    snoozed_until: str = "",
+    dismissal_reason: str = "",
+    db: Any = None,
+) -> Dict[str, Any]:
+    if new_status not in ALLOWED_ACTION_STATUSES:
         raise ValueError("Invalid action status")
     rows = _safe_db_select(db, "ops_actions", email) if db is not None else None
     bucket = list(rows) if rows is not None else _MEM_ACTIONS.setdefault(email, [])
     for a in bucket:
         if a["id"] == action_id:
+            cur_status = str(a.get("status") or "New")
+            eff_source = (measurement_source or a.get("measurement_source") or "self_reported").strip()
+            eff_meas = (verified_measurement or actual_outcome or a.get("verified_measurement") or a.get("actual_outcome") or "").strip()
+            _validate_action_transition_and_evidence(
+                cur_status,
+                new_status,
+                actual_outcome=actual_outcome or a.get("actual_outcome") or "",
+                verified_measurement=eff_meas,
+                measurement_source=eff_source,
+            )
             a["status"] = new_status
             if actual_outcome:
                 a["actual_outcome"] = actual_outcome[:300]
+            if new_status == "Verified":
+                a["measurement_source"] = eff_source
+                a["verified_measurement"] = eff_meas[:300]
+                a["evidence_type"] = "verified"
+                a["verified_at"] = _now_iso()
+            elif measurement_source:
+                a["measurement_source"] = eff_source[:32]
+            if new_status == "Snoozed":
+                a["snoozed_until"] = (snoozed_until or (datetime.now(timezone.utc) + timedelta(days=7)).date().isoformat())[:40]
+            elif new_status in ("New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring"):
+                a["snoozed_until"] = ""
+            if new_status == "Dismissed" and (dismissal_reason or actual_outcome):
+                a["dismissal_reason"] = (dismissal_reason or actual_outcome)[:200]
             a["updated_at"] = _now_iso()
             a["user_email"] = email
             if db is not None:
@@ -410,9 +513,13 @@ def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
 
 
-def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, db: Any = None) -> Dict[str, Any]:
+def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, measurement_source: str = "manual", db: Any = None) -> Dict[str, Any]:
     rows_db = _safe_db_select(db, "ops_momentum_goals", email) if db is not None else None
     rows = list(rows_db) if rows_db is not None else _MEM_GOALS.setdefault(email, [])
+    eff_src = (measurement_source or "manual").strip()
+    eff_evidence = evidence_type if evidence_type in ("self_reported", "observed", "verified") else "self_reported"
+    if eff_evidence == "verified" and eff_src not in AUTHORITATIVE_MEASUREMENT_SOURCES:
+        raise ValueError("Goal cannot be marked verified without an authoritative measurement_source.")
     if goal_id:
         for g in rows:
             if g["id"] == goal_id:
@@ -420,8 +527,8 @@ def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", st
                     g["status"] = status
                 if title:
                     g["title"] = title[:160]
-                if evidence_type in ("self_reported", "observed", "verified"):
-                    g["evidence_type"] = evidence_type
+                g["evidence_type"] = eff_evidence
+                g["measurement_source"] = eff_src[:32]
                 g["user_email"] = email
                 g["updated_at"] = _now_iso()
                 if db is not None:
@@ -433,7 +540,8 @@ def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", st
         "user_email": email,
         "title": (title or "Yeni operasyon hedefi")[:160],
         "status": status if status in ("active", "completed") else "active",
-        "evidence_type": evidence_type if evidence_type in ("self_reported", "observed", "verified") else "self_reported",
+        "evidence_type": eff_evidence,
+        "measurement_source": eff_src[:32],
         "updated_at": _now_iso(),
     }
     if db is not None:
@@ -616,9 +724,17 @@ def upsert_action_item_extended(
     conf = float(payload.get("confidence_score") or 80)
     ease = float(payload.get("ease_score") or 75)
     status = str(payload.get("status") or "New")
-    if status not in allowed_statuses:
-        raise ValueError("Invalid action status")
     existing = next((r for r in rows if r.get("id") == aid), None)
+    cur_status = str((existing or {}).get("status") or "New")
+    eff_source = str(payload.get("measurement_source") or (existing or {}).get("measurement_source") or "self_reported")[:32]
+    eff_meas = str(payload.get("verified_measurement") or payload.get("actual_outcome") or (existing or {}).get("verified_measurement") or (existing or {}).get("actual_outcome") or "")[:300]
+    _validate_action_transition_and_evidence(
+        cur_status,
+        status,
+        actual_outcome=eff_meas,
+        verified_measurement=eff_meas,
+        measurement_source=eff_source,
+    )
     rec = dict(existing or {})
     rec.update({
         "id": aid,
