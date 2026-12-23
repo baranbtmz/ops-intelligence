@@ -749,3 +749,162 @@ def build_domain_insight_interpretation(
         "metrics": {"ad_spend": total_ad, "roas": roas, "currency": cur},
     }
 
+
+def compute_macro_operating_scenario(
+    *,
+    base_revenue: float,
+    base_cogs: float,
+    base_fixed_costs: float,
+    base_ad_spend: float = 0.0,
+    price_change_pct: float = 0.0,
+    volume_change_pct: float = 0.0,
+    cogs_inflation_pct: float = 0.0,
+    overhead_inflation_pct: float = 0.0,
+    fx_shift_pct: float = 0.0,
+    ad_budget_change_pct: float = 0.0,
+    currency: str = "TRY",
+) -> Dict[str, Any]:
+    """
+    Whole-business sensitivity engine combining price, volume, cost inflation,
+    FX exposure and ad budget shifts behind the scenes into clear founder metrics.
+    """
+    rev0 = max(0.0, float(base_revenue or 0.0))
+    cogs0 = max(0.0, float(base_cogs or 0.0))
+    fixed0 = max(0.0, float(base_fixed_costs or 0.0))
+    ads0 = max(0.0, float(base_ad_spend or 0.0))
+    net0 = rev0 - cogs0 - fixed0 - ads0
+
+    price_f = max(0.1, 1.0 + float(price_change_pct) / 100.0)
+    vol_f = max(0.0, 1.0 + float(volume_change_pct) / 100.0)
+    cogs_f = max(0.1, (1.0 + float(cogs_inflation_pct) / 100.0) * (1.0 + max(-50.0, min(150.0, float(fx_shift_pct))) / 100.0))
+    fixed_f = max(0.1, 1.0 + float(overhead_inflation_pct) / 100.0)
+    ads_f = max(0.0, 1.0 + float(ad_budget_change_pct) / 100.0)
+
+    rev1 = rev0 * price_f * vol_f
+    cogs1 = cogs0 * vol_f * cogs_f
+    fixed1 = fixed0 * fixed_f
+    ads1 = ads0 * ads_f
+    net1 = rev1 - cogs1 - fixed1 - ads1
+    margin1 = round((net1 / rev1) * 100.0, 2) if rev1 > 0 else None
+    margin0 = round((net0 / rev0) * 100.0, 2) if rev0 > 0 else None
+    delta = round(net1 - net0, 2)
+    return {
+        "currency": currency,
+        "status": "simulated",
+        "baseline": {"revenue": round(rev0, 2), "net_profit": round(net0, 2), "margin_pct": margin0},
+        "projected": {
+            "revenue": round(rev1, 2),
+            "cogs": round(cogs1, 2),
+            "fixed_costs": round(fixed1, 2),
+            "ad_spend": round(ads1, 2),
+            "net_profit": round(net1, 2),
+            "margin_pct": margin1,
+        },
+        "net_profit_delta": delta,
+        "assumptions": {
+            "price_change_pct": float(price_change_pct),
+            "volume_change_pct": float(volume_change_pct),
+            "cogs_inflation_pct": float(cogs_inflation_pct),
+            "overhead_inflation_pct": float(overhead_inflation_pct),
+            "fx_shift_pct": float(fx_shift_pct),
+            "ad_budget_change_pct": float(ad_budget_change_pct),
+        },
+        "confounding_warning": "Sensitivity model illustrates arithmetic impact under isolated assumptions; real market demand elasticity and seasonality may differ.",
+    }
+
+
+def compute_multi_horizon_projections(
+    daily_revenues: List[float],
+    *,
+    margin_pct: Optional[float] = None,
+    currency: str = "TRY",
+    data_sources: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Produces Month-End (30d), Quarter-End (90d), Year-End (365d) projections
+    with Optimistic / Base / Pessimistic bands only when >=14 daily samples exist.
+    """
+    f30 = forecast_sales_outlook(daily_revenues, horizon_days=30, window=7)
+    srcs = data_sources or ["ledger_or_sample"]
+    if f30.get("status") != "validated" or f30.get("projected_daily_avg") is None:
+        return {
+            "status": "insufficient_history",
+            "currency": currency,
+            "minimum_required_days": 14,
+            "days_available": f30.get("days_available", 0),
+            "horizons": {},
+            "data_sources": srcs,
+            "assumptions": ["En az 14 günlük kesintisiz satış geçmişi olmadan aylık/çeyreklik/yıllık projeksiyon üretilmez."],
+        }
+    daily_avg = float(f30["projected_daily_avg"])
+    wape = float((f30.get("validation_metrics") or {}).get("wape") or 22.0)
+    spread = max(0.08, min(0.35, wape / 100.0))
+    m_ratio = (float(margin_pct) / 100.0) if margin_pct is not None else None
+    horizons = {}
+    for key, days in (("month_end", 30), ("quarter_end", 90), ("year_end", 365)):
+        base_rev = round(daily_avg * days, 2)
+        opt_rev = round(base_rev * (1.0 + spread), 2)
+        pes_rev = round(max(0.0, base_rev * (1.0 - spread)), 2)
+        horizons[key] = {
+            "horizon_days": days,
+            "optimistic_revenue": opt_rev,
+            "base_revenue": base_rev,
+            "pessimistic_revenue": pes_rev,
+            "base_net_profit": round(base_rev * m_ratio, 2) if m_ratio is not None else None,
+            "confidence_band_pct": round(spread * 100.0, 1),
+        }
+    return {
+        "status": "validated",
+        "currency": currency,
+        "confidence": f30.get("confidence", "Medium"),
+        "validation_metrics": f30.get("validation_metrics", {}),
+        "data_sources": srcs,
+        "assumptions": [
+            f"Son dönem günlük ortalama ciro ({daily_avg:,.2f} {currency}) ve geri-test sapma bandı (±%{round(spread * 100.0, 1)}) baz alındı.",
+            "Enflasyon/kur/kampanya şoku için Senaryo Simülatörü parametreleri ayrıca uygulanabilir.",
+        ],
+        "horizons": horizons,
+    }
+
+
+def compute_business_mind_nodes(
+    *,
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+    living_memory: Optional[Dict[str, Any]] = None,
+    projections: Optional[Dict[str, Any]] = None,
+    lang: str = "tr",
+) -> Dict[str, Any]:
+    """Assembles the 7 unified Business Mind domains wired to real metrics & Living Memory."""
+    def p3(tr: str, en: str, de: str) -> str:
+        return de if lang == "de" else (en if lang == "en" else tr)
+
+    lp = live_profit or {}
+    tax = tax_summary or {}
+    mem = living_memory or {}
+    cur = lp.get("currency") or "TRY"
+    rev = lp.get("revenue")
+    net = lp.get("net_profit")
+    margin = lp.get("profit_margin")
+    mem_count = int(mem.get("approved_count") or len(mem.get("learned_facts") or []))
+    has_live = bool(lp.get("connected"))
+    tax_pct = tax.get("reserve_progress_pct")
+    h_status = (projections or {}).get("status", "insufficient_history")
+
+    nodes = [
+        {"id": "finance", "name": p3("Finans", "Finance", "Finanzen"), "route": "insights:financial", "status": "healthy" if (margin or 0) >= 15 else ("warning" if has_live else "neutral"), "summary": p3(f"Net kâr ve nakit akışı · {mem_count} hafıza kuralı bağlı.", f"Net profit & cashflow · {mem_count} memory rules linked.", f"Nettogewinn & Cashflow · {mem_count} Regeln."), "metric": f"%{round(float(margin), 1)}" if margin is not None else "—"},
+        {"id": "products", "name": p3("Ürünler", "Products", "Produkte"), "route": "insights:product", "status": "healthy" if has_live else "neutral", "summary": p3("Birim ekonomisi, COGS ve öncelikli kâr getiren ürünler.", "Unit economics, COGS and high-margin SKU focus.", "Stückkosten, COGS und Top-Margen-SKUs."), "metric": p3("Canlı SKU", "SKU Focus", "SKU-Fokus")},
+        {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if (lp.get("orders_count") or 0) > 0 else "neutral", "summary": p3("Müşteri ağı, sadakat, LTV ve tekrar satın alma.", "Customer network, loyalty, LTV and repeat purchases.", "Kundennetzwerk, Treue, LTV & Wiederkauf."), "metric": f"{lp.get('orders_count') or 0}"},
+        {"id": "marketing", "name": p3("Pazarlama", "Marketing", "Marketing"), "route": "insights:marketing", "status": "neutral", "summary": p3("Reklam kuleleri, başabaş ROAS ve bütçe dağılımı.", "ROAS towers, break-even thresholds and channel split.", "ROAS-Türme, Break-even und Kanalbudget."), "metric": p3("ROAS Takibi", "ROAS Watch", "ROAS-Fokus")},
+        {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "warning" if not tax_pct and has_live else "healthy", "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{round(float(tax_pct), 0)}" if tax_pct is not None else "—"},
+        {"id": "future", "name": p3("Gelecek", "Future", "Zukunft"), "route": "insights:forecasting", "status": "healthy" if h_status == "validated" else "warning", "summary": p3("Ay/çeyrek/yıl sonu projeksiyonu ve doğruluk kalibrasyonu.", "Month/quarter/year projections & forecast calibration.", "Monats-/Quartals-/Jahresprognosen."), "metric": p3("3 Senaryo", "3 Bands", "3 Szenarien")},
+        {"id": "economy", "name": p3("Ekonomi", "Economy", "Ökonomie"), "route": "insights:simulator", "status": "neutral", "summary": p3("Enflasyon, döviz kuru (USD/EUR/TRY), maliyet ve fiyat duyarlılığı.", "Inflation, FX sensitivity, unit cost and price simulation.", "Inflation, Wechselkurse, Kosten & Preissimulation."), "metric": cur},
+    ]
+    return {
+        "tagline": "Your business. Your decisions. Your future. All in sight.",
+        "nodes": nodes,
+        "linked_memory_count": mem_count,
+        "projections_status": h_status,
+    }
+
+

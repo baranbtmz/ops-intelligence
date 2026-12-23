@@ -233,8 +233,12 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   await page.click('#exp2-act-save-btn');
   await page.waitForFunction(() => (window.OPS_EXP2.state.bundle.actions || []).some((a) => a.actual_outcome === 'QA outcome checked'), null, { timeout: 10_000 });
 
-  // 4c. Business Memory create & export button presence
+  // 4c. Business Memory create & export button presence (manual teach collapsed inside #exp2-mem-teach details)
   await page.click('[data-exp2-nav="memory"]');
+  await page.waitForSelector('#exp2-autolearn-toggle', { timeout: 8_000 });
+  if ((await page.locator('#exp2-mem-teach').count()) > 0 && !(await page.locator('#exp2-mem-title').isVisible())) {
+    await page.click('#exp2-mem-teach summary');
+  }
   await page.fill('#exp2-mem-title', 'QA Guardrail');
   await page.fill('#exp2-mem-val', 'Minimum 25% CM');
   await page.click('#exp2-mem-add-btn');

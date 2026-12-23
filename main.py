@@ -5315,6 +5315,24 @@ class FeedbackSubmitRequest(BaseModel):
     rating: Optional[int] = None
     title: Optional[str] = ""
     message: Optional[str] = ""
+    client_submission_key: Optional[str] = ""
+
+
+class MissionClaimRequest(BaseModel):
+    task_id: str
+
+
+class MissionAppealRequest(BaseModel):
+    task_id: str
+    reason: str
+
+
+class CircleBlockRequest(BaseModel):
+    author_handle: str
+    block: bool = True
+
+
+MAX_DAILY_MISSION_CREDITS = 25
 
 
 TASK_REWARDS = {
@@ -5366,43 +5384,70 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
         raise HTTPException(status_code=400, detail="Unsupported feedback kind.")
     if kind in ("feedback", "task") and len(message) < 5:
         raise HTTPException(status_code=400, detail="Lütfen en az 5 karakterlik bir açıklama yazın.")
+    if ops_hq_v2.contains_pii_or_secret(title) or ops_hq_v2.contains_pii_or_secret(message):
+        raise HTTPException(status_code=400, detail="Görev veya geri bildirim metninde e-posta, telefon veya gizli anahtar paylaşılamaz.")
 
     db = get_supabase()
     user_name = ""
     current_bonus = 0
     try:
-        u_res = db.table("users").select("name,bonus_analyses").eq("email", email).execute()
-        if u_res.data:
-            user_name = u_res.data[0].get("name") or ""
-            current_bonus = int(u_res.data[0].get("bonus_analyses") or 0)
+        if db is not None:
+            u_res = db.table("users").select("name,bonus_analyses").eq("email", email).execute()
+            if u_res.data:
+                user_name = u_res.data[0].get("name") or ""
+                current_bonus = int(u_res.data[0].get("bonus_analyses") or 0)
     except Exception:
         pass
 
     bonus_awarded = 0
+    already_claimed = False
     try:
         if kind == "task" and task_id in TASK_REWARDS:
-            dup = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "task").eq("task_id", task_id).execute()
-            if not dup.data:
-                bonus_awarded = TASK_REWARDS[task_id]
-        elif kind == "vote" and task_id:
+            if db is not None:
+                dup = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "task").eq("task_id", task_id).execute()
+                already_claimed = bool(dup.data)
+            else:
+                claim_key = f"{email}:{task_id}"
+                already_claimed = claim_key in ops_hq_v2._MEM_MISSION_CLAIMS and ops_hq_v2._MEM_MISSION_CLAIMS[claim_key].get("rewarded")
+            if not already_claimed:
+                # Server-enforced daily reward budget cap per user
+                today_prefix = datetime.utcnow().strftime("%Y-%m-%d")
+                today_credits = sum(
+                    int(v.get("credits") or 0)
+                    for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
+                    if k.startswith(f"{email}:") and str(v.get("at") or "").startswith(today_prefix)
+                )
+                candidate = TASK_REWARDS[task_id]
+                if today_credits + candidate <= MAX_DAILY_MISSION_CREDITS:
+                    bonus_awarded = candidate
+                    ops_hq_v2._MEM_MISSION_CLAIMS[f"{email}:{task_id}"] = {
+                        "status": "submitted",
+                        "rewarded": True,
+                        "credits": bonus_awarded,
+                        "at": datetime.utcnow().isoformat() + "Z",
+                    }
+        elif kind == "vote" and task_id and db is not None:
             dup_v = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "vote").eq("task_id", task_id).execute()
             if dup_v.data:
                 return {"success": True, "already_voted": True, "bonus_awarded": 0}
-        db.table("feedback_submissions").insert({
-            "user_email": email,
-            "user_name": user_name,
-            "kind": kind,
-            "category": (req.category or "feature")[:40],
-            "task_id": task_id,
-            "rating": req.rating,
-            "title": title,
-            "message": message,
-            "bonus_awarded": bonus_awarded,
-        }).execute()
+        if db is not None:
+            db.table("feedback_submissions").insert({
+                "user_email": email,
+                "user_name": user_name,
+                "kind": kind,
+                "category": (req.category or "feature")[:40],
+                "task_id": task_id,
+                "rating": req.rating,
+                "title": title,
+                "message": message,
+                "bonus_awarded": bonus_awarded,
+            }).execute()
     except Exception:
         pass
 
     new_bonus = grant_bonus_analyses(email, bonus_awarded) if bonus_awarded > 0 else current_bonus
+    if kind == "task":
+        ops_hq_v2.record_circle_telemetry("mission_submitted", email, task_id=task_id, credits=bonus_awarded)
     if kind in ("feedback", "task"):
         for target in sorted(get_admin_emails())[:2]:
             try:
@@ -5413,7 +5458,43 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
                 )
             except Exception:
                 pass
-    return {"success": True, "bonus_awarded": bonus_awarded, "bonus_analyses": new_bonus}
+    return {"success": True, "bonus_awarded": bonus_awarded, "bonus_analyses": new_bonus, "already_claimed": already_claimed}
+
+
+@app.post("/cobuild/missions/claim")
+def claim_circle_mission(req: MissionClaimRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    tid = (req.task_id or "").strip()[:80]
+    if tid not in TASK_REWARDS:
+        raise HTTPException(status_code=400, detail="Desteklenmeyen görev kimliği.")
+    ck = f"{email}:{tid}"
+    existing = ops_hq_v2._MEM_MISSION_CLAIMS.get(ck)
+    if existing and existing.get("rewarded"):
+        return {"success": True, "status": "approved", "task_id": tid}
+    ops_hq_v2._MEM_MISSION_CLAIMS[ck] = {"status": "claimed", "rewarded": False, "credits": 0, "at": datetime.utcnow().isoformat() + "Z"}
+    ops_hq_v2.record_circle_telemetry("mission_claimed", email, task_id=tid)
+    return {"success": True, "status": "claimed", "task_id": tid}
+
+
+@app.post("/cobuild/missions/appeal")
+def appeal_circle_mission(req: MissionAppealRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    tid = (req.task_id or "").strip()[:80]
+    reason = (req.reason or "").strip()[:500]
+    if len(reason) < 8:
+        raise HTTPException(status_code=400, detail="İtiraz gerekçesi en az 8 karakter olmalıdır.")
+    if ops_hq_v2.contains_pii_or_secret(reason):
+        raise HTTPException(status_code=400, detail="İtiraz metninde gizli bilgi paylaşılamaz.")
+    ops_hq_v2._MEM_MISSION_APPEALS.insert(0, {"task_id": tid, "reason": reason, "status": "pending_review", "at": datetime.utcnow().isoformat() + "Z"})
+    ops_hq_v2.record_circle_telemetry("mission_appealed", email, task_id=tid)
+    return {"success": True, "status": "appealed", "task_id": tid}
+
+
+@app.post("/cobuild/block")
+def block_circle_author(req: CircleBlockRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    blocked = ops_hq_v2.toggle_author_block(email, req.author_handle, block=req.block)
+    return {"success": True, "blocked_authors": blocked}
 
 
 class AdminManageCustomerRequest(BaseModel):
@@ -5613,14 +5694,16 @@ def get_peer_review_queue(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     items: List[Dict[str, Any]] = []
+    blocked = set(ops_hq_v2.get_blocked_authors(email))
     try:
         res = db.table("feedback_submissions").select("*").eq("kind", "task").order("created_at", desc=True).limit(30).execute()
         for row in (res.data or []):
             author = (row.get("user_email") or "").lower().strip()
+            author_lbl = (row.get("user_name") or author.split("@")[0] or "Üye").lower().strip()
             voters = row.get("peer_voters") or []
             if not isinstance(voters, list):
                 voters = []
-            if author == email or email in [str(v).lower() for v in voters]:
+            if author == email or author in blocked or author_lbl in blocked or email in [str(v).lower() for v in voters]:
                 continue
             if row.get("peer_status") in ("approved", "rejected"):
                 continue
@@ -5687,6 +5770,7 @@ def submit_peer_review(req: PeerReviewRequest, payload: dict = Depends(verify_to
     }).eq("id", req.submission_id).execute()
 
     new_bonus = grant_bonus_analyses(email, 2)
+    ops_hq_v2.record_circle_telemetry("peer_approved" if peer_status == "approved" else "peer_reviewed", email, task_id=str(row.get("task_id") or ""), credits=2 + author_bonus_granted)
     return {
         "success": True,
         "peer_status": peer_status,
@@ -5973,26 +6057,35 @@ def list_community_qa(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     questions: List[Dict[str, Any]] = []
+    blocked = set(ops_hq_v2.get_blocked_authors(email))
     try:
         q_res = db.table("community_questions").select("*").order("created_at", desc=True).limit(25).execute()
         a_res = db.table("community_answers").select("*").order("created_at", desc=False).limit(100).execute()
         by_q: Dict[int, List[Dict[str, Any]]] = {}
         for ans in (a_res.data or []):
+            a_lbl = (ans.get("author_name") or (ans.get("author_email") or "").split("@")[0] or "").lower().strip()
+            a_mail = (ans.get("author_email") or "").lower().strip()
+            if a_lbl in blocked or a_mail in blocked:
+                continue
             qid = int(ans.get("question_id") or 0)
             by_q.setdefault(qid, []).append({
                 "id": ans.get("id"),
                 "author_name": ans.get("author_name") or (ans.get("author_email") or "").split("@")[0],
-                "is_mine": (ans.get("author_email") or "").lower().strip() == email,
+                "is_mine": a_mail == email,
                 "body": ans.get("body") or "",
                 "is_accepted": bool(ans.get("is_accepted")),
                 "created_at": ans.get("created_at"),
             })
         for q in (q_res.data or []):
+            q_lbl = (q.get("author_name") or (q.get("author_email") or "").split("@")[0] or "").lower().strip()
+            q_mail = (q.get("author_email") or "").lower().strip()
+            if q_lbl in blocked or q_mail in blocked:
+                continue
             qid = int(q.get("id") or 0)
             questions.append({
                 "id": qid,
                 "author_name": q.get("author_name") or (q.get("author_email") or "").split("@")[0],
-                "is_mine": (q.get("author_email") or "").lower().strip() == email,
+                "is_mine": q_mail == email,
                 "title": q.get("title") or "",
                 "body": q.get("body") or "",
                 "bounty_analyses": int(q.get("bounty_analyses") or 5),
@@ -6058,6 +6151,7 @@ def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depen
         "body": body,
         "is_accepted": False,
     }).execute()
+    ops_hq_v2.record_circle_telemetry("qa_answered", email, task_id=f"q:{question_id}")
     return {"success": True, "answer": ins.data[0] if ins.data else {}}
 
 
@@ -6088,6 +6182,7 @@ def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
     if ans_author and ans_author != email:
         grant_bonus_analyses(ans_author, bounty)
         bounty_granted = bounty
+    ops_hq_v2.record_circle_telemetry("qa_accepted", ans_author or email, task_id=f"q:{qid}", credits=bounty_granted)
     return {"success": True, "status": "solved", "bounty_granted": bounty_granted}
 
 
@@ -6476,6 +6571,7 @@ def report_community_item(req: CommunityReportRequest, payload: dict = Depends(v
         }).execute()
     except Exception:
         pass
+    ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=f"report:{target_type}:{req.target_id}")
     return {"success": True, "message": "Bildiriminiz moderasyon ekibine iletildi."}
 
 
@@ -8897,6 +8993,30 @@ class V2MemoryRequest(BaseModel):
     provenance: str = "merchant_provided"
 
 
+class V2MemoryDecisionRequest(BaseModel):
+    decision: str
+    title: Optional[str] = ""
+    value_text: Optional[str] = ""
+
+
+class V2MemoryAutoLearnRequest(BaseModel):
+    enabled: bool = True
+
+
+class V2MacroScenarioRequest(BaseModel):
+    base_revenue: float = 0.0
+    base_cogs: float = 0.0
+    base_fixed_costs: float = 0.0
+    base_ad_spend: float = 0.0
+    price_change_pct: float = 0.0
+    volume_change_pct: float = 0.0
+    cogs_inflation_pct: float = 0.0
+    overhead_inflation_pct: float = 0.0
+    fx_shift_pct: float = 0.0
+    ad_budget_change_pct: float = 0.0
+    currency: str = "TRY"
+
+
 class V2MomentumRequest(BaseModel):
     goal_id: Optional[str] = None
     title: Optional[str] = ""
@@ -8981,8 +9101,86 @@ def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(
     try:
         item = ops_hq_v2.upsert_coo_memory(email, req.category, req.title, req.value_text, req.provenance, db=db)
         return {"success": True, "item": item}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except ops_hq_v2.DurablePersistenceError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/memory/{memory_id}/decision")
+def decide_v2_coo_memory_endpoint(memory_id: str, req: V2MemoryDecisionRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        item = ops_hq_v2.decide_coo_memory(
+            email, memory_id, req.decision, title=req.title or "", value_text=req.value_text or "", db=db
+        )
+        return {"success": True, "item": item}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Memory record not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/memory/auto-learn")
+def toggle_v2_coo_memory_autolearn_endpoint(req: V2MemoryAutoLearnRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
+        return {"success": True, **res}
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/memory/sync")
+def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    live_profit: Dict[str, Any] = {}
+    tax_summary: Dict[str, Any] = {}
+    if db is not None:
+        try:
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
+        except Exception:
+            live_profit = {}
+        try:
+            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
+            if tres.data:
+                tax_summary = _compute_tax_summary(tres.data[0])
+        except Exception:
+            tax_summary = {}
+    state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary)
+    return {"success": True, "living_memory": state.get("living_memory")}
+
+
+@app.post("/v2/coo/scenario")
+def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = Depends(verify_token)):
+    res = analytics_ie_engine.compute_macro_operating_scenario(
+        base_revenue=req.base_revenue,
+        base_cogs=req.base_cogs,
+        base_fixed_costs=req.base_fixed_costs,
+        base_ad_spend=req.base_ad_spend,
+        price_change_pct=req.price_change_pct,
+        volume_change_pct=req.volume_change_pct,
+        cogs_inflation_pct=req.cogs_inflation_pct,
+        overhead_inflation_pct=req.overhead_inflation_pct,
+        fx_shift_pct=req.fx_shift_pct,
+        ad_budget_change_pct=req.ad_budget_change_pct,
+        currency=req.currency,
+    )
+    return {"success": True, "scenario": res}
 
 
 @app.delete("/v2/coo/memory/{memory_id}")
@@ -9056,6 +9254,12 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
             "connected_shopify_stores": None,
             "accounts_with_analysis": None,
         }
+    circle_opt_in_count = None
+    try:
+        bench_rows = db.table("store_benchmarks").select("id").execute().data or []
+        circle_opt_in_count = len(bench_rows)
+    except Exception:
+        circle_opt_in_count = None
     return {
         "real_accounts": real_accounts,
         "test_accounts": test_accounts,
@@ -9063,6 +9267,9 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
         "paid_accounts": paid_accounts,
         "connected_shopify_stores": connected_stores,
         "accounts_with_analysis": accounts_with_analysis,
+        "circle_opt_in_count": circle_opt_in_count,
+        "d7_retention_pct": None,
+        "d30_retention_pct": None,
     }
 
 

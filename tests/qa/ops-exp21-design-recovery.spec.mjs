@@ -78,6 +78,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   expect(await page.locator('.mk-scenario').count()).toBeGreaterThanOrEqual(3);
   for (const [tabKey, expected] of [
     ['vault', 'Vergi'],
+    ['mindmap', 'OPS.'],
     ['roas', 'ROAS'],
     ['network', 'Müşteri Ağı'],
     ['ai', 'OPS AI ASSISTANT'],
@@ -86,6 +87,13 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
     await page.locator(`[data-demo-tab="${tabKey}"]`).click();
     await expect(page.locator('.mk-demo-shell .mk-demo-grid')).toContainText(expected);
   }
+
+  // Homepage MUST remain crisp light white/cream even if OS prefers dark mode
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await nextFrame(page);
+  const hpBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(hpBg, 'Homepage must remain light regardless of OS dark mode').toBe('rgb(255, 255, 255)');
+  await page.emulateMedia({ colorScheme: 'light' });
 
   // Verify Homepage sections (#ozellikler & #pricing) are NOT hidden by dashboard .section CSS and nav clicks reach them
   for (const secId of ['ozellikler', 'pricing']) {
@@ -163,6 +171,17 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   await page.waitForSelector('.exp2-auto-loop', { timeout: 8_000 });
   await page.waitForSelector('#ops-contextual-assistant-btn', { timeout: 8_000 });
   await page.waitForSelector('#ops-3d-stage', { timeout: 8_000 }); // Visible directly on Overview!
+  await page.locator('[data-3d-mode="mindmap"]').click();
+  await page.waitForSelector('.ops-3d-mm-svg', { timeout: 5_000 });
+
+  // Zero raw developer UX-2xx codes in merchant headings/actions/memory/community
+  for (const cleanView of ['actions', 'memory', 'community']) {
+    await page.evaluate((vn) => window.OPS_EXP2.navigate(vn), cleanView);
+    await nextFrame(page);
+    const vTxt = await page.locator('#exp2-root').innerText();
+    expect(vTxt, `Raw UX-2xx code leaked in ${cleanView}`).not.toMatch(/UX-2\d\d/);
+  }
+  await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
 
   const featureChecks = [
     ['stage3d', () => { window.OPS_EXP2.navigate('insights', { insightDomain: 'stage3d' }); }, '#ops-3d-stage'],
@@ -190,7 +209,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   const matrixResults = [];
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w, height: w >= 1024 ? 900 : 844 });
-    for (const v of ['overview', 'ask', 'actions', 'insights', 'progress']) {
+    for (const v of ['overview', 'ask', 'actions', 'insights', 'progress', 'memory', 'community']) {
       await page.evaluate((viewName) => {
         if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
         if (viewName === 'insights') window.OPS_EXP2.state.insightDomain = 'product';

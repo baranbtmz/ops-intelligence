@@ -38,6 +38,7 @@ CRITICAL_PYTHON_SUITES = [
 
 ALL_PYTHON_SUITES = CRITICAL_PYTHON_SUITES + [
     "test_experience_2_0.py",
+    "test_experience_2_3_living.py",
     "test_audit_002_ask_and_analytics.py",
     "test_ops_qa_integration.py",
     "test_phase_regression_restored.py",
@@ -46,9 +47,9 @@ ALL_PYTHON_SUITES = CRITICAL_PYTHON_SUITES + [
 ]
 
 MODULE_TEST_MAP = {
-    "analytics_ie_engine.py": ["test_experience_2_0.py", "test_audit_002_ask_and_analytics.py"],
-    "ops_hq_v2.py": ["test_experience_2_0.py", "test_audit_002_ask_and_analytics.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
-    "main.py": ["test_experience_2_0.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py", "test_app_store_compliance.py"],
+    "analytics_ie_engine.py": ["test_experience_2_0.py", "test_experience_2_3_living.py", "test_audit_002_ask_and_analytics.py"],
+    "ops_hq_v2.py": ["test_experience_2_0.py", "test_experience_2_3_living.py", "test_audit_002_ask_and_analytics.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
+    "main.py": ["test_experience_2_0.py", "test_experience_2_3_living.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py", "test_app_store_compliance.py"],
     "admin.html": ["test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
     "app.html": ["test_phase_regression_restored.py", "test_app_store_compliance.py"],
     "index.html": ["test_phase_regression_restored.py"],

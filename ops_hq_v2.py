@@ -28,6 +28,21 @@ _MEM_CONVERSATIONS: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_TIMELINE: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_PREFS: Dict[str, Dict[str, Any]] = {}
 _MEM_HQ_OVERRIDES: Dict[str, Dict[str, Any]] = {}
+_MEM_MEMORY_HISTORY: Dict[str, List[Dict[str, Any]]] = {}
+_MEM_AUTO_LEARN: Dict[str, bool] = {}
+_MEM_CIRCLE_EVENTS: List[Dict[str, Any]] = []
+_MEM_MISSION_CLAIMS: Dict[str, Dict[str, Any]] = {}
+_MEM_MISSION_APPEALS: List[Dict[str, Any]] = []
+_MEM_BLOCKED_AUTHORS: Dict[str, set] = {}
+
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_SECRET_RE = re.compile(r"(shpat_[A-Za-z0-9_-]{8,}|sk_(live|test)_[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]+|Bearer\s+[A-Za-z0-9._-]{12,})")
+
+
+def contains_pii_or_secret(text: str) -> bool:
+    s = str(text or "")
+    return bool(_EMAIL_RE.search(s) or _SECRET_RE.search(s))
 
 
 def _safe_db_select(db: Any, table: str, email: str, *, strict: bool = False) -> Optional[List[Dict[str, Any]]]:
@@ -285,37 +300,43 @@ def get_coo_v2_state(
 
     _reactivate_expired_snoozes(email, actions, db=db)
 
-    # Business Memory (read durably from DB first when configured)
+    # Living Business Memory (BM-001: read durably, unify, sync safe observations if opted in)
     db_mem = _safe_db_select(db, "ops_business_memory", email)
     if db_mem is not None:
-        if db_mem:
-            memory = sorted(db_mem, key=lambda x: str(x.get("updated_at") or ""), reverse=True)
-        else:
-            memory = [{
-                "id": f"mem-brand-{secrets.token_hex(4)}",
+        raw_mem = sorted(db_mem, key=lambda x: str(x.get("updated_at") or ""), reverse=True)
+        _MEM_MEMORY[email] = raw_mem
+    else:
+        raw_mem = _MEM_MEMORY.get(email)
+        if raw_mem is None:
+            raw_mem = [{
+                "id": "mem-brand-core",
                 "user_email": email,
                 "category": "business_profile",
                 "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
                 "value_text": _lang_pick(lang, "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.", "Profit-first growth: discount promotions require break-even unit margin verification.", "Gewinnorientiertes Wachstum: Rabatte erfordern Break-even-Prüfung."),
                 "provenance": "merchant_provided",
                 "confidence": "high",
+                "tags": ["status:approved", "source:manual"],
                 "updated_at": _now_iso(),
             }]
-            _safe_db_upsert(db, "ops_business_memory", memory[0], strict=False)
-        _MEM_MEMORY[email] = memory
-    else:
-        memory = _MEM_MEMORY.get(email)
-        if memory is None:
-            memory = [{
-                "id": "mem-brand-core",
-                "category": "business_profile",
-                "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
-                "value_text": _lang_pick(lang, "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.", "Profit-first growth: discount promotions require break-even unit margin verification.", "Gewinnorientiertes Wachstum: Rabatte erfordern Break-even-Prüfung."),
-                "provenance": "merchant_provided",
-                "confidence": "high",
-                "updated_at": _now_iso(),
-            }]
-            _MEM_MEMORY[email] = memory
+            if db is not None:
+                _safe_db_upsert(db, "ops_business_memory", raw_mem[0], strict=False)
+            _MEM_MEMORY[email] = raw_mem
+
+    auto_learn_on = is_auto_learn_enabled(db, email, raw_mem=raw_mem)
+    if auto_learn_on:
+        raw_mem = sync_living_memory_from_context(
+            db,
+            email,
+            raw_mem=raw_mem,
+            live_profit=live_profit,
+            tax_summary=tax_summary,
+            actions=actions,
+            lang=lang,
+        )
+
+    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on)
+    memory = living_mem_bundle["visible_records"]
 
     # OPS Momentum Goals (read durably from DB first when configured)
     db_goals = _safe_db_select(db, "ops_momentum_goals", email)
@@ -354,6 +375,7 @@ def get_coo_v2_state(
         "daily_brief": brief,
         "actions": sorted(actions, key=lambda x: float(x.get("priority_score") or 0), reverse=True),
         "memory": list(memory),
+        "living_memory": living_mem_bundle,
         "momentum": {
             "weekly_objectives_total": len(eligible),
             "weekly_objectives_completed": len(completed),
@@ -489,22 +511,322 @@ def update_coo_action(
     raise KeyError("Action not found")
 
 
-def upsert_coo_memory(email: str, category: str, title: str, value_text: str, provenance: str = "merchant_provided", *, db: Any = None) -> Dict[str, Any]:
+def _parse_tags(raw: Any) -> List[str]:
+    if isinstance(raw, list):
+        return [str(t) for t in raw]
+    if isinstance(raw, str):
+        try:
+            v = json.loads(raw)
+            return [str(t) for t in v] if isinstance(v, list) else []
+        except Exception:
+            return []
+    return []
+
+
+def _tag_get(tags: List[str], prefix: str, default: str = "") -> str:
+    pfx = prefix + ":"
+    for t in tags:
+        if t.startswith(pfx):
+            return t[len(pfx):]
+    return default
+
+
+def _tag_set(tags: List[str], prefix: str, val: str) -> List[str]:
+    pfx = prefix + ":"
+    out = [t for t in tags if not t.startswith(pfx)]
+    out.append(f"{pfx}{val}")
+    return out
+
+
+def _record_memory_change(email: str, action: str, item: Dict[str, Any]) -> None:
+    hist = _MEM_MEMORY_HISTORY.setdefault(email, [])
+    hist.insert(0, {
+        "action": action,
+        "memory_id": item.get("id"),
+        "title": item.get("title"),
+        "value_text": item.get("value_text"),
+        "at": _now_iso(),
+    })
+    if len(hist) > 40:
+        del hist[40:]
+
+
+def _decorate_memory_record(row: Dict[str, Any]) -> Dict[str, Any]:
+    tags = _parse_tags(row.get("tags"))
+    prov = row.get("provenance") or "merchant_provided"
+    default_status = "pending_review" if ("auto_learned" in tags and prov in ("observed", "inferred")) else "approved"
+    approval_status = _tag_get(tags, "status", default_status)
+    return {
+        **row,
+        "tags": tags,
+        "fact_key": _tag_get(tags, "fact_key", ""),
+        "approval_status": approval_status,
+        "source_label": _tag_get(tags, "source", "auto" if "auto_learned" in tags else "manual"),
+        "auto_learned": "auto_learned" in tags,
+    }
+
+
+def is_auto_learn_enabled(db: Any, email: str, *, raw_mem: Optional[List[Dict[str, Any]]] = None) -> bool:
+    if email in _MEM_AUTO_LEARN:
+        return bool(_MEM_AUTO_LEARN[email])
+    rows = raw_mem if raw_mem is not None else (_safe_db_select(db, "ops_business_memory", email) if db is not None else _MEM_MEMORY.get(email, []))
+    for r in (rows or []):
+        tags = _parse_tags(r.get("tags"))
+        if "sys:auto_learn" in tags:
+            val = str(r.get("value_text") or "").strip().lower() != "disabled"
+            _MEM_AUTO_LEARN[email] = val
+            return val
+    _MEM_AUTO_LEARN[email] = True
+    return True
+
+
+def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]:
+    _MEM_AUTO_LEARN[email] = bool(enabled)
+    pref_id = f"mem-pref-autolearn-{secrets.token_hex(4)}"
+    rows = _safe_db_select(db, "ops_business_memory", email, strict=(db is not None)) if db is not None else list(_MEM_MEMORY.get(email, []))
+    for r in (rows or []):
+        if "sys:auto_learn" in _parse_tags(r.get("tags")):
+            pref_id = r["id"]
+            break
     item = {
-        "id": f"mem-{secrets.token_hex(6)}",
+        "id": pref_id,
         "user_email": email,
-        "category": category[:48] or "business_profile",
-        "title": title[:120],
-        "value_text": value_text[:1000],
-        "provenance": provenance if provenance in ("merchant_provided", "observed", "inferred") else "merchant_provided",
-        "confidence": "high" if provenance == "merchant_provided" else "medium",
+        "category": "communication_preferences",
+        "title": "OPS Living Memory Auto-Learn",
+        "value_text": "enabled" if enabled else "disabled",
+        "provenance": "merchant_provided",
+        "confidence": "high",
+        "tags": ["sys:auto_learn", "status:system"],
+        "updated_at": _now_iso(),
+    }
+    if db is not None:
+        _safe_db_upsert(db, "ops_business_memory", item, strict=True)
+    mem_list = _MEM_MEMORY.setdefault(email, [])
+    mem_list[:] = [m for m in mem_list if m.get("id") != pref_id]
+    mem_list.insert(0, item)
+    _record_memory_change(email, "auto_learn_on" if enabled else "auto_learn_off", item)
+    return {"auto_learn_enabled": bool(enabled), "updated_at": item["updated_at"]}
+
+
+def sync_living_memory_from_context(
+    db: Any,
+    email: str,
+    *,
+    raw_mem: Optional[List[Dict[str, Any]]] = None,
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+    actions: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "tr",
+) -> List[Dict[str, Any]]:
+    """Derive safe, deduplicated, PII-free observations when auto_learn is enabled."""
+    rows = list(raw_mem if raw_mem is not None else (_MEM_MEMORY.get(email) or []))
+    if not is_auto_learn_enabled(db, email, raw_mem=rows):
+        return rows
+
+    by_fact: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        dec = _decorate_memory_record(r)
+        if dec["fact_key"]:
+            by_fact[dec["fact_key"]] = dec
+
+    candidates: List[Dict[str, str]] = []
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    if lp.get("connected") and pnl.get("net_sales") is not None:
+        cur = str(lp.get("currency") or "TRY")
+        margin = pnl.get("net_margin_pct")
+        sales = float(pnl.get("net_sales") or 0)
+        if sales > 0 and margin is not None:
+            candidates.append({
+                "fact_key": "obs_store_margin_baseline",
+                "category": "financial_targets",
+                "provenance": "observed",
+                "source": "live_store",
+                "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
+                "value_text": _lang_pick(
+                    lang,
+                    f"Bağlı mağazada net kâr marjı %{round(float(margin), 1)} ({round(sales, 0):,.0f} {cur} ciro üzerinden).",
+                    f"Connected store net margin is {round(float(margin), 1)}% across {round(sales, 0):,.0f} {cur}.",
+                    f"Beobachtete Nettomarge liegt bei {round(float(margin), 1)}% über {round(sales, 0):,.0f} {cur}.",
+                ),
+            })
+
+    tx = tax_summary or {}
+    tx_prof = tx.get("profile") or {}
+    tx_calc = tx.get("calculations") or {}
+    if tx_prof and tx_calc and tx_calc.get("estimated_total_tax") is not None:
+        juris = str(tx_prof.get("jurisdiction") or "TR")
+        res_pct = tx_calc.get("reserve_progress_pct")
+        candidates.append({
+            "fact_key": "obs_tax_reserve_posture",
+            "category": "operational_constraints",
+            "provenance": "inferred",
+            "source": "tax_vault",
+            "title": _lang_pick(lang, "Vergi bölgesi ve kasa karşılama durumu", "Tax jurisdiction & reserve posture", "Steuerregion & Rücklagenstatus"),
+            "value_text": _lang_pick(
+                lang,
+                f"Seçili bölge {juris}; vergi kasası karşılama oranı %{round(float(res_pct or 0), 0)}.",
+                f"Jurisdiction {juris}; Tax Vault reserve covers {round(float(res_pct or 0), 0)}% of target.",
+                f"Steuerregion {juris}; Rücklage deckt {round(float(res_pct or 0), 0)}%.",
+            ),
+        })
+
+    for act in (actions or [])[:5]:
+        if act.get("status") == "Verified":
+            aid = str(act.get("id") or "")
+            if aid:
+                candidates.append({
+                    "fact_key": f"obs_verified_action_{aid}",
+                    "category": "verified_outcomes",
+                    "provenance": "observed",
+                    "source": "action_center",
+                    "title": str(act.get("title") or "Verified Outcome")[:120],
+                    "value_text": str(act.get("actual_outcome") or act.get("estimated_impact") or "Verified improvement")[:500],
+                })
+
+    for cand in candidates:
+        fk = cand["fact_key"]
+        if contains_pii_or_secret(cand["title"]) or contains_pii_or_secret(cand["value_text"]):
+            continue
+        existing = by_fact.get(fk)
+        if existing:
+            if existing["approval_status"] == "rejected":
+                continue
+            if existing.get("value_text") == cand["value_text"]:
+                continue
+            # Preserve existing approval_status cleanly if already approved
+            tags = _tag_set(list(existing["tags"]), "status", existing["approval_status"])
+            tags = _tag_set(tags, "source", cand["source"])
+            updated = {
+                **{k: v for k, v in existing.items() if k not in ("fact_key", "approval_status", "source_label", "auto_learned")},
+                "title": cand["title"],
+                "value_text": cand["value_text"],
+                "tags": tags,
+                "updated_at": _now_iso(),
+            }
+            if db is not None:
+                _safe_db_upsert(db, "ops_business_memory", updated, strict=False)
+            rows = [updated if r.get("id") == updated["id"] else r for r in rows]
+            _record_memory_change(email, "updated_from_data", updated)
+        else:
+            new_row = {
+                "id": f"mem-auto-{secrets.token_hex(5)}",
+                "user_email": email,
+                "category": cand["category"],
+                "title": cand["title"],
+                "value_text": cand["value_text"],
+                "provenance": cand["provenance"],
+                "confidence": "medium" if cand["provenance"] == "inferred" else "high",
+                "tags": ["auto_learned", f"fact_key:{fk}", f"source:{cand['source']}", "status:pending_review"],
+                "updated_at": _now_iso(),
+            }
+            if db is not None:
+                _safe_db_upsert(db, "ops_business_memory", new_row, strict=False)
+            rows.insert(0, new_row)
+            _record_memory_change(email, "learned_suggestion", new_row)
+
+    _MEM_MEMORY[email] = rows
+    return rows
+
+
+def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool) -> Dict[str, Any]:
+    visible: List[Dict[str, Any]] = []
+    for r in raw_mem:
+        tags = _parse_tags(r.get("tags"))
+        if "sys:auto_learn" in tags:
+            continue
+        dec = _decorate_memory_record(r)
+        if dec["approval_status"] == "rejected":
+            continue
+        visible.append(dec)
+    pending = [m for m in visible if m["approval_status"] == "pending_review"]
+    approved = [m for m in visible if m["approval_status"] == "approved"]
+    return {
+        "auto_learn_enabled": bool(auto_learn_on),
+        "visible_records": visible,
+        "pending_suggestions": pending,
+        "learned_facts": approved,
+        "approved_count": len(approved),
+        "pending_count": len(pending),
+        "shared_count": sum(1 for m in visible if m.get("provenance") == "merchant_provided"),
+        "observed_count": sum(1 for m in visible if m.get("provenance") in ("observed", "inferred")),
+        "recent_changes": list(_MEM_MEMORY_HISTORY.get(email, []))[:12],
+    }
+
+
+def upsert_coo_memory(email: str, category: str, title: str, value_text: str, provenance: str = "merchant_provided", *, db: Any = None, fact_key: str = "") -> Dict[str, Any]:
+    if contains_pii_or_secret(title) or contains_pii_or_secret(value_text):
+        raise ValueError("Müşteri kişisel verisi, e-posta veya gizli anahtar hafızaya kaydedilemez.")
+    rows_existing = _safe_db_select(db, "ops_business_memory", email) if db is not None else _MEM_MEMORY.get(email, [])
+    clean_title = (title or "").strip()[:120]
+    clean_val = (value_text or "").strip()[:1000]
+    clean_cat = (category or "business_profile").strip()[:48]
+    # Deduplicate by normalized title+category or fact_key
+    match_row = None
+    for r in (rows_existing or []):
+        if "sys:auto_learn" in _parse_tags(r.get("tags")):
+            continue
+        if (fact_key and _tag_get(_parse_tags(r.get("tags")), "fact_key") == fact_key) or (
+            str(r.get("title") or "").strip().lower() == clean_title.lower() and r.get("category") == clean_cat
+        ):
+            match_row = r
+            break
+
+    prov = provenance if provenance in ("merchant_provided", "observed", "inferred") else "merchant_provided"
+    tags = _tag_set(_parse_tags(match_row.get("tags")) if match_row else [], "status", "approved")
+    tags = _tag_set(tags, "source", "manual" if prov == "merchant_provided" else "sync")
+    if fact_key:
+        tags = _tag_set(tags, "fact_key", fact_key)
+    item = {
+        "id": match_row["id"] if match_row else f"mem-{secrets.token_hex(6)}",
+        "user_email": email,
+        "category": clean_cat,
+        "title": clean_title,
+        "value_text": clean_val,
+        "provenance": prov,
+        "confidence": "high" if prov == "merchant_provided" else "medium",
+        "tags": tags,
         "updated_at": _now_iso(),
     }
     if db is not None:
         _safe_db_upsert(db, "ops_business_memory", item, strict=True)
     rows = _MEM_MEMORY.setdefault(email, [])
+    rows[:] = [r for r in rows if r.get("id") != item["id"]]
     rows.insert(0, item)
-    return item
+    _record_memory_change(email, "updated" if match_row else "saved", item)
+    return _decorate_memory_record(item)
+
+
+def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str = "", value_text: str = "", db: Any = None) -> Dict[str, Any]:
+    dec = (decision or "").strip().lower()
+    if dec not in ("approve", "reject", "edit"):
+        raise ValueError("Unsupported memory decision.")
+    if (title and contains_pii_or_secret(title)) or (value_text and contains_pii_or_secret(value_text)):
+        raise ValueError("Müşteri kişisel verisi veya gizli anahtar hafızaya kaydedilemez.")
+    rows = _safe_db_select(db, "ops_business_memory", email, strict=(db is not None)) if db is not None else list(_MEM_MEMORY.get(email, []))
+    target = next((r for r in (rows or []) if r.get("id") == memory_id and r.get("user_email", email) == email), None)
+    if not target:
+        raise KeyError("Memory record not found")
+    tags = _parse_tags(target.get("tags"))
+    new_status = "rejected" if dec == "reject" else "approved"
+    tags = _tag_set(tags, "status", new_status)
+    updated = {
+        "id": target["id"],
+        "user_email": email,
+        "category": target.get("category") or "business_profile",
+        "title": (title or target.get("title") or "")[:120],
+        "value_text": (value_text or target.get("value_text") or "")[:1000],
+        "provenance": "merchant_provided" if dec == "edit" else (target.get("provenance") or "observed"),
+        "confidence": "high" if dec in ("approve", "edit") else (target.get("confidence") or "medium"),
+        "tags": tags,
+        "updated_at": _now_iso(),
+    }
+    if db is not None:
+        _safe_db_upsert(db, "ops_business_memory", updated, strict=True)
+    mem_list = _MEM_MEMORY.setdefault(email, [])
+    mem_list[:] = [updated if r.get("id") == memory_id else r for r in mem_list]
+    _record_memory_change(email, dec, updated)
+    return _decorate_memory_record(updated)
 
 
 def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
@@ -512,6 +834,7 @@ def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
         _safe_db_delete(db, "ops_business_memory", email, memory_id, strict=True)
     if email in _MEM_MEMORY:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
+    _record_memory_change(email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
 
 
 def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, measurement_source: str = "manual", db: Any = None) -> Dict[str, Any]:
@@ -685,6 +1008,65 @@ def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, A
     }
 
 
+def record_circle_telemetry(event_type: str, user_email: str, *, task_id: str = "", credits: int = 0, meta: Optional[Dict[str, Any]] = None) -> None:
+    _MEM_CIRCLE_EVENTS.insert(0, {
+        "event": event_type,
+        "user_hash": secrets.token_hex(3) if not user_email else str(abs(hash(user_email.lower().strip())) % 9999999),
+        "task_id": task_id,
+        "credits": int(credits or 0),
+        "meta": meta or {},
+        "at": _now_iso(),
+    })
+    if len(_MEM_CIRCLE_EVENTS) > 2000:
+        del _MEM_CIRCLE_EVENTS[2000:]
+
+
+def toggle_author_block(email: str, target_handle: str, block: bool = True) -> List[str]:
+    clean_e = (email or "").lower().strip()
+    clean_t = (target_handle or "").lower().strip()[:80]
+    bucket = _MEM_BLOCKED_AUTHORS.setdefault(clean_e, set())
+    if clean_t:
+        if block:
+            bucket.add(clean_t)
+        else:
+            bucket.discard(clean_t)
+    return sorted(bucket)
+
+
+def get_blocked_authors(email: str) -> List[str]:
+    return sorted(_MEM_BLOCKED_AUTHORS.get((email or "").lower().strip(), set()))
+
+
+def build_circle_hq_telemetry(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
+    users = {e.get("user_hash") for e in _MEM_CIRCLE_EVENTS if e.get("user_hash")}
+    claimed = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_claimed")
+    submitted = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_submitted")
+    approved = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") in ("mission_approved", "peer_approved"))
+    appealed = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_appealed")
+    qa_answers = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "qa_answered")
+    qa_accepted = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "qa_accepted")
+    reports = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "moderation_report")
+    credits_granted = sum(int(e.get("credits") or 0) for e in _MEM_CIRCLE_EVENTS)
+    helpful_rate = _safe_rate(qa_accepted, qa_answers)
+    completion_rate = _safe_rate(submitted, claimed)
+    return {
+        "active_contributors": len(users) if users else real_metrics.get("circle_active_contributors"),
+        "helpful_answer_rate_pct": helpful_rate,
+        "missions_claimed": claimed,
+        "missions_submitted": submitted,
+        "missions_approved": approved,
+        "missions_appealed": appealed,
+        "mission_completion_rate_pct": completion_rate,
+        "reward_credits_granted": credits_granted,
+        "estimated_reward_cost_usd": round(credits_granted * 0.02, 2) if credits_granted else None,
+        "cohort_opt_in_count": real_metrics.get("circle_opt_in_count"),
+        "d7_retention_pct": real_metrics.get("d7_retention_pct"),
+        "d30_retention_pct": real_metrics.get("d30_retention_pct"),
+        "open_moderation_reports": reports,
+        "note": "Gerçek ölçüm bulunmayan kalemler dürüst biçimde null (Veri yok) döner; yapay aktivite üretilmez.",
+    }
+
+
 def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     tasks = []
     for t in DEFAULT_HQ_TASKS:
@@ -701,6 +1083,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
         "generated_at": _now_iso(),
         "real_metrics": real_metrics,
         "conversion_funnel": build_conversion_funnel_metrics(real_metrics),
+        "circle_telemetry": build_circle_hq_telemetry(real_metrics),
         "business_mind_strategy": OPS_BUSINESS_MIND_STRATEGY,
         "modules": [
             "Executive Overview", "Product Roadmap", "Technical Audit", "Shopify Compliance",
@@ -1243,9 +1626,21 @@ def build_experience_2_bundle(
 
     timeline = list_growth_timeline(db, email, live_profit=live_profit)
     convs = list_conversations(db, email)
+    bm_bundle: Dict[str, Any] = {}
+    try:
+        import analytics_ie_engine as ie
+        bm_bundle = ie.compute_business_mind_nodes(
+            live_profit={"connected": connected, "currency": cur, "revenue": pnl.get("net_sales"), "net_profit": pnl.get("net_profit"), "profit_margin": pnl.get("net_margin_pct"), "orders_count": pnl.get("orders")},
+            tax_summary=tax_summary,
+            living_memory=base.get("living_memory"),
+            lang=lang,
+        )
+    except Exception:
+        bm_bundle = {}
 
     return {
         "philosophy": "Understand. Act. Grow.",
+        "tagline": "Your business. Your decisions. Your future. All in sight.",
         "user": {"name": display_name, "email": email},
         "currency": cur,
         "connected": connected,
@@ -1263,6 +1658,8 @@ def build_experience_2_bundle(
         "daily_brief": base["daily_brief"],
         "actions": base["actions"],
         "memory": base["memory"],
+        "living_memory": base.get("living_memory"),
+        "business_mind": bm_bundle,
         "momentum": base["momentum"],
         "timeline": timeline,
         "conversations": convs,

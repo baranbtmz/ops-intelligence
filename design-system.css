@@ -31,9 +31,9 @@
   --ops-space-6: 48px;
   --ops-space-7: 64px;
 
-  --ops-radius-sm: 8px;
-  --ops-radius: 14px;
-  --ops-radius-lg: 18px;
+  --ops-radius-sm: 12px;
+  --ops-radius: 20px;
+  --ops-radius-lg: 26px;
   --ops-shadow: 0 1px 2px rgba(20, 19, 16, 0.04), 0 8px 24px rgba(20, 19, 16, 0.04);
   --ops-shadow-hover: 0 6px 24px rgba(20, 19, 16, 0.08);
   --ops-font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -62,7 +62,7 @@ html[data-theme="dark"] {
 }
 
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) {
+  html:not([data-theme="light"]):not(.ops-public-light) {
     --ops-bg: #11100D;
     --ops-surface: #1A1814;
     --ops-surface-muted: #221F1A;
@@ -128,21 +128,31 @@ html:not(.ops-auth-locked) #ops-auth-gate {
   z-index: 95;
 }
 .opsbot .opsbot-launch {
-  background: var(--ops-obsidian) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: var(--ops-ink) !important;
+  border: 1px solid rgba(201, 150, 58, 0.45) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 10px 28px rgba(20, 19, 16, 0.12) !important;
+  backdrop-filter: blur(12px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease !important;
+}
+html[data-theme="dark"] .opsbot .opsbot-launch {
+  background: rgba(26, 24, 20, 0.94) !important;
   color: #FAF7F2 !important;
-  border: 1px solid rgba(201, 150, 58, 0.55) !important;
-  box-shadow: 0 10px 28px rgba(20, 19, 16, 0.24) !important;
-  transition: transform 0.16s ease, border-color 0.16s ease !important;
+  border-color: rgba(212, 162, 72, 0.45) !important;
 }
 .opsbot .opsbot-launch:hover {
   transform: translateY(-2px);
   border-color: var(--ops-gold) !important;
+  box-shadow: 0 14px 32px rgba(201, 150, 58, 0.2) !important;
 }
 .opsbot .opsbot-panel {
   background: var(--ops-surface) !important;
   border: 1px solid var(--ops-border) !important;
+  border-radius: 26px !important;
   color: var(--ops-ink) !important;
-  box-shadow: 0 22px 60px rgba(20, 19, 16, 0.26) !important;
+  box-shadow: 0 24px 64px rgba(20, 19, 16, 0.22) !important;
+  overflow: hidden;
 }
 .opsbot .opsbot-messages {
   background: var(--ops-bg) !important;
@@ -151,7 +161,18 @@ html:not(.ops-auth-locked) #ops-auth-gate {
 .opsbot .opsbot-message {
   background: var(--ops-surface) !important;
   border-color: var(--ops-border) !important;
+  border-radius: 18px !important;
   color: var(--ops-ink) !important;
+}
+.opsbot .opsbot-quick-chip,
+.opsbot .opsbot-nav-cta button,
+.opsbot .opsbot-send {
+  border-radius: 999px !important;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease !important;
+}
+.opsbot .opsbot-input {
+  border-radius: 999px !important;
+  padding-left: 16px !important;
 }
 .opsbot .opsbot-message.user {
   background: var(--ops-gold-soft) !important;
@@ -640,8 +661,8 @@ body.exp2-active header.top .topright > .avatar {
   justify-content: center;
   gap: 8px;
   min-height: 40px;
-  padding: 9px 16px;
-  border-radius: 10px;
+  padding: 9px 18px;
+  border-radius: 999px;
   border: 1px solid var(--ops-border);
   background: var(--ops-surface);
   color: var(--ops-ink);
@@ -651,7 +672,7 @@ body.exp2-active header.top .topright > .avatar {
   line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
 }
 .exp2-btn:hover:not(:disabled) { background: var(--ops-surface-muted); border-color: #CFC7B7; transform: translateY(-1px); }
 .exp2-btn:active:not(:disabled) { transform: translateY(1px); }
@@ -688,7 +709,7 @@ body.exp2-active header.top .topright > .avatar {
   color: #FAF7F2;
 }
 .exp2-btn-dark:hover:not(:disabled) { background: #26231D; }
-.exp2-btn-sm { min-height: 34px; padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+.exp2-btn-sm { min-height: 36px; padding: 7px 14px; font-size: 12px; border-radius: 999px; }
 .exp2-btn.is-loading { position: relative; pointer-events: none; opacity: 0.78; }
 .exp2-btn.is-success { background: var(--ops-positive-soft); border-color: var(--ops-positive); color: var(--ops-positive); }
 
@@ -1122,58 +1143,58 @@ html[data-theme="dark"] .ops-at-kpi span {
   color: var(--ops-muted);
 }
 @media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) .exp2-card-soft-gold { background: rgba(212, 162, 72, 0.14); border-color: rgba(212, 162, 72, 0.35); color: var(--ops-ink); }
-  html:not([data-theme="light"]) .exp2-btn { background: var(--ops-surface-muted); color: var(--ops-ink); }
-  html:not([data-theme="light"]) .exp2-btn-primary { background: var(--ops-gold); color: #141310; }
-  html:not([data-theme="light"]) .exp2-btn-dark { background: #2D2A22; color: #FAF7F2; border-color: #464035; }
-  html:not([data-theme="light"]) .exp2-input,
-  html:not([data-theme="light"]) .exp2-select,
-  html:not([data-theme="light"]) .ops-cb-card,
-  html:not([data-theme="light"]) .ops-mt-card,
-  html:not([data-theme="light"]) .ops-qa-item,
-  html:not([data-theme="light"]) .ops-vote-row,
-  html:not([data-theme="light"]) .ops-p-goal-card,
-  html:not([data-theme="light"]) .ops-p-goal-box,
-  html:not([data-theme="light"]) .ops-conn-card,
-  html:not([data-theme="light"]) .ops-connect-hub,
-  html:not([data-theme="light"]) .ops-conn-topbar,
-  html:not([data-theme="light"]) .ops-mp-tile:not(.active),
-  html:not([data-theme="light"]) .ops-store-card,
-  html:not([data-theme="light"]) .ops-at-kpi,
-  html:not([data-theme="light"]) .ops-finding,
-  html:not([data-theme="light"]) .ops-ins-item {
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-card-soft-gold { background: rgba(212, 162, 72, 0.14); border-color: rgba(212, 162, 72, 0.35); color: var(--ops-ink); }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-btn { background: var(--ops-surface-muted); color: var(--ops-ink); }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-btn-primary { background: var(--ops-gold); color: #141310; }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-btn-dark { background: #2D2A22; color: #FAF7F2; border-color: #464035; }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-input,
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-select,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-cb-card,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mt-card,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-qa-item,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-vote-row,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-p-goal-card,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-p-goal-box,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-conn-card,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-connect-hub,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-conn-topbar,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mp-tile:not(.active),
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-store-card,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-at-kpi,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-finding,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-ins-item {
     background: var(--ops-surface);
     color: var(--ops-ink);
     border-color: var(--ops-border);
   }
-  html:not([data-theme="light"]) .ops-cb-subtabs,
-  html:not([data-theme="light"]) .ops-mp-rail,
-  html:not([data-theme="light"]) .ops-cb-toggle,
-  html:not([data-theme="light"]) .ops-mp-note,
-  html:not([data-theme="light"]) .ops-conn-kpi-pill {
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-cb-subtabs,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mp-rail,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-cb-toggle,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mp-note,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-conn-kpi-pill {
     background: var(--ops-surface-muted);
     color: var(--ops-ink);
     border-color: var(--ops-border);
   }
-  html:not([data-theme="light"]) .ops-cb-card h3,
-  html:not([data-theme="light"]) .ops-mt-top h4,
-  html:not([data-theme="light"]) .ops-vote-row h4,
-  html:not([data-theme="light"]) .ops-store-title,
-  html:not([data-theme="light"]) .ops-at-kpi strong,
-  html:not([data-theme="light"]) .ops-ins-item strong,
-  html:not([data-theme="light"]) .ops-conn-kpi-pill b {
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-cb-card h3,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mt-top h4,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-vote-row h4,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-store-title,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-at-kpi strong,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-ins-item strong,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-conn-kpi-pill b {
     color: var(--ops-ink);
   }
-  html:not([data-theme="light"]) .ops-cb-muted,
-  html:not([data-theme="light"]) .ops-mt-desc,
-  html:not([data-theme="light"]) .ops-vote-row p,
-  html:not([data-theme="light"]) .ops-mp-note,
-  html:not([data-theme="light"]) .ops-ins-item p,
-  html:not([data-theme="light"]) .ops-at-kpi span {
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-cb-muted,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mt-desc,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-vote-row p,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-mp-note,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-ins-item p,
+  html:not([data-theme="light"]):not(.ops-public-light) .ops-at-kpi span {
     color: var(--ops-muted);
   }
-  html:not([data-theme="light"]) .exp2-filter-chip.active { background: var(--ops-gold); color: #141310; }
-  html:not([data-theme="light"]) .exp2-subtab.active { background: var(--ops-gold); color: #141310; }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-filter-chip.active { background: var(--ops-gold); color: #141310; }
+  html:not([data-theme="light"]):not(.ops-public-light) .exp2-subtab.active { background: var(--ops-gold); color: #141310; }
 }
 
 /* ── Responsive Breakpoints: 1440, 1280, 1024, 768 Tablet, 430/390/360/320 Mobile ── */
@@ -1220,13 +1241,16 @@ html[data-theme="dark"] .ops-at-kpi span {
   .exp2-store-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
 
-/* Experience clarity — scoped to the application, with desktop and mobile targets. */
-body.exp2-active header.top .topright .ops-top-admin-btn{background:var(--ops-surface);color:var(--ops-ink);border:1px solid var(--ops-border);border-radius:10px;font-weight:600;box-shadow:none;min-height:40px}
-body.exp2-active header.top .topright select,body.exp2-active header.top #exp2-theme-toggle{min-height:40px}
-body.exp2-active header.top .exp2-store-pill{border-radius:10px;font-weight:500}
-body.exp2-active header.top .topright>.demo{font-weight:500;border-radius:8px}
-.ops-memory-summary{min-width:0;display:grid;gap:4px;padding:20px}
+/* Experience 2.3 clarity & soft-surface polish */
+body.exp2-active header.top .topright .ops-top-admin-btn{background:var(--ops-surface);color:var(--ops-ink);border:1px solid var(--ops-border);border-radius:999px;font-weight:600;box-shadow:none;min-height:40px;padding:7px 14px;transition:all .2s ease}
+body.exp2-active header.top .topright select,body.exp2-active header.top #exp2-theme-toggle{min-height:40px;border-radius:999px;padding:6px 12px}
+body.exp2-active header.top .exp2-store-pill{border-radius:999px;font-weight:500}
+body.exp2-active header.top .topright>.demo{font-weight:500;border-radius:999px}
+body.exp2-active .exp2-input,body.exp2-active .exp2-select,body.exp2-active textarea{border-radius:14px}
+body.exp2-active .exp2-action-row,body.exp2-active .ops-cb-card,body.exp2-active .ops-mt-card,body.exp2-active .ops-qa-item,body.exp2-active .ops-vote-row,body.exp2-active .ops-store-card{border-radius:18px;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}
+.ops-memory-summary{min-width:0;display:grid;gap:4px;padding:20px;border-radius:20px}
 .ops-memory-number{font-size:32px;font-variant-numeric:tabular-nums;font-weight:600;color:var(--ops-ink)}
-body.exp2-active .opsbot .opsbot-launch{background:var(--ops-surface)!important;color:var(--ops-ink)!important;border:1px solid var(--ops-border)!important;border-radius:16px!important;box-shadow:var(--ops-shadow-hover)!important;min-height:44px;padding:7px 12px!important}
-body.exp2-active .opsbot .opsbot-mark{width:34px;height:28px;background-size:145% auto;box-shadow:none}
-@media(max-width:768px){body.exp2-active header.top .topright select,body.exp2-active header.top #exp2-theme-toggle,body.exp2-active header.top .ops-top-admin-btn{min-height:44px}body.exp2-active header.top .topright .demo{font-size:10px}body.exp2-active .ops-memory-summary{padding:16px}} 
+body.exp2-active .opsbot .opsbot-launch{background:rgba(255,255,255,.96)!important;color:var(--ops-ink)!important;border:1px solid rgba(201,150,58,.45)!important;border-radius:999px!important;box-shadow:0 10px 26px rgba(20,19,16,.12)!important;min-height:44px;padding:7px 16px!important}
+html[data-theme="dark"] body.exp2-active .opsbot .opsbot-launch{background:rgba(26,24,20,.94)!important;color:#FAF7F2!important;border-color:rgba(212,162,72,.45)!important}
+body.exp2-active .opsbot .opsbot-mark{width:32px;height:26px;background-size:145% auto;box-shadow:none;border-radius:999px}
+@media(max-width:768px){body.exp2-active header.top .topright select,body.exp2-active header.top #exp2-theme-toggle,body.exp2-active header.top .ops-top-admin-btn{min-height:44px}body.exp2-active header.top .topright .demo{font-size:10px}body.exp2-active .ops-memory-summary{padding:16px}}

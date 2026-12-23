@@ -873,6 +873,13 @@
 
           <div class="card">
             <div class="card-head">
+              <div><h3>🌐 OPS Circle &amp; Görev Ekonomisi</h3><p>Topluluk etkileşimi, faydalı cevap oranı, görev onay/itiraz akışı ve ödül maliyet sınırı</p></div>
+            </div>
+            <div id="hqCircleBox" class="muted-sm" style="line-height:1.7;">Topluluk ve görev metrikleri yükleniyor…</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
               <div><h3>Görev Kaydı &amp; Bağımsız İnceleme</h3><p>Implementation agent kendi işine final onayı veremez; final onay Kurucu yetkisindedir.</p></div>
             </div>
             <div class="table-wrap">
@@ -1843,6 +1850,22 @@
               <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Ücretli Dönüşüm</strong><div>${fmtRate(fr.paid_conversion)} <span class="muted-sm">(${esc(fc.paid_accounts ?? 0)}/${esc(fc.real_accounts ?? 0)})</span></div></div>
             </div>
             <div class="muted-sm" style="margin-top:8px;">${esc(fn.data_integrity || '')}</div>
+          `;
+        }
+        if ($('hqCircleBox')) {
+          const ct = opsHqState.circle_telemetry || {};
+          const vOrDash = (val, suffix = '') => (val === null || val === undefined ? '<span class="muted-sm">Veri yok</span>' : `<strong>${esc(val)}${suffix}</strong>`);
+          $('hqCircleBox').innerHTML = `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Aktif Katkıcı</strong><div>${vOrDash(ct.active_contributors)}</div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Faydalı Cevap Oranı</strong><div>${vOrDash(ct.helpful_answer_rate_pct, '%')}</div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Görev Akışı (Al / Bitir / Onay)</strong><div><strong>${esc(ct.missions_claimed ?? 0)} / ${esc(ct.missions_submitted ?? 0)} / ${esc(ct.missions_approved ?? 0)}</strong></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>İtiraz / Rapor</strong><div><strong>${esc(ct.missions_appealed ?? 0)} itiraz · ${esc(ct.open_moderation_reports ?? 0)} rapor</strong></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Verilen Ödül / Tahmini Maliyet</strong><div><strong>+${esc(ct.reward_credits_granted ?? 0)} analiz</strong> <span class="muted-sm">(${ct.estimated_reward_cost_usd != null ? '$' + esc(ct.estimated_reward_cost_usd) : 'Veri yok'})</span></div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>Yarışma Katılımı (Opt-In)</strong><div>${vOrDash(ct.cohort_opt_in_count)}</div></div>
+              <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;"><strong>D7 / D30 Tutunma</strong><div>${vOrDash(ct.d7_retention_pct, '%')} / ${vOrDash(ct.d30_retention_pct, '%')}</div></div>
+            </div>
+            <div class="muted-sm" style="margin-top:8px;">${esc(ct.note || '')}</div>
           `;
         }
         $('hqTasksBody').innerHTML = (opsHqState.tasks || []).map((t) => `

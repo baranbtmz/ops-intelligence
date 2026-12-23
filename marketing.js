@@ -312,71 +312,72 @@
     .mk-wrap h2{font:400 clamp(40px,4.5vw,60px)/1.08 'Instrument Serif',Georgia,serif;letter-spacing:-.035em;margin:14px 0}
     .mk-sub{color:#756c60;line-height:1.7;max-width:700px}
     .mk-features{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:36px}
-    .mk-feature{border:1px solid #e7e0d4;background:#fff;border-radius:16px;padding:24px;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s,border-color .2s}
+    .mk-feature{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s}
     .mk-feature-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
     .mk-feature h3{font-size:16.5px;margin:0 0 8px;color:#171510}
     .mk-feature p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
-    .mk-status{font-size:10px;letter-spacing:.9px;font-weight:700;color:#8c631c;background:#f7efe0;border:1px solid #ead8b5;padding:4px 9px;border-radius:99px}
-    .mk-calc{background:linear-gradient(155deg,#1a1711 0%,#12100c 100%);color:white;border-radius:20px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:42px;margin:76px 0 0;border:1px solid #352d1f;box-shadow:0 24px 60px rgba(20,17,11,.16)}
+    .mk-status{font-size:10px;letter-spacing:.9px;font-weight:700;color:#8c631c;background:#f7efe0;border:1px solid #ead8b5;padding:4px 10px;border-radius:999px}
+    .mk-calc{background:linear-gradient(155deg,#1a1711 0%,#12100c 100%);color:white;border-radius:26px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:42px;margin:76px 0 0;border:1px solid #352d1f;box-shadow:0 24px 60px rgba(20,17,11,.16)}
     .mk-calc h2{color:white}
     .mk-calc .mk-sub{color:#c6bbab;margin-bottom:22px}
-    .mk-calc-cta{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:99px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.38);color:#f3cb6c;font-size:13px;font-weight:700;text-decoration:none}
+    .mk-calc-cta{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:999px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.38);color:#f3cb6c;font-size:13px;font-weight:700;text-decoration:none;transition:all .2s ease}
     .mk-calc-cta:hover{background:#e8b84b;color:#171510}
     .mk-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .mk-form label{display:block;color:#d4c8b5;font-size:13px}
-    .mk-form input{display:block;width:100%;background:#fff;color:#171510;border:0;border-radius:9px;padding:12px;margin-top:7px;font:inherit}
+    .mk-form input{display:block;width:100%;background:#fff;color:#171510;border:0;border-radius:14px;padding:12px 14px;margin-top:7px;font:inherit}
     .mk-result{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.14);padding-top:18px;display:flex;justify-content:space-between;gap:15px}
     .mk-result strong{display:block;font-size:26px;color:#e8bd68;margin-top:4px}
     .mk-disclaimer{grid-column:1/-1;color:#aea495;font-size:12px;line-height:1.6;margin:0}
-    .mk-compare-wrap{overflow-x:auto;border:1px solid #e7e0d4;border-radius:16px;margin-top:30px;box-shadow:0 12px 30px rgba(33,26,14,.04)}
+    .mk-compare-wrap{overflow-x:auto;border:1px solid #e7e0d4;border-radius:22px;margin-top:30px;box-shadow:0 12px 30px rgba(33,26,14,.04)}
     .mk-table{width:100%;min-width:680px;border-collapse:collapse;text-align:left;background:white}
     .mk-table th,.mk-table td{padding:18px 20px;border-bottom:1px solid #eee8df;vertical-align:top;line-height:1.6}
     .mk-table th{font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:#8b7b63;background:#f8f6f1}
     .mk-table td:first-child{font-weight:700;width:21%}
     .mk-table td{font-size:14px;color:#3c362c}
     .mk-table tr.is-ops{background:#fcf9f1}
-    .mk-ops-pill{display:inline-block;margin-top:6px;font-size:10px;letter-spacing:.8px;font-weight:700;padding:3px 8px;border-radius:99px;background:#171510;color:#e8b84b}
+    .mk-ops-pill{display:inline-block;margin-top:6px;font-size:10px;letter-spacing:.8px;font-weight:700;padding:4px 10px;border-radius:999px;background:#171510;color:#e8b84b}
     .mk-sources{font-size:13px;color:#7c6d59;margin-top:14px}
     .mk-sources a{color:#966d29;text-decoration:underline;margin-right:16px}
     .mk-trust-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-    .mk-trust-card{background:#171510;color:#f5efe4;border:1px solid #352d1f;border-radius:16px;padding:24px}
-    .mk-trust-card .trust-ico{background:rgba(232,184,75,.12);border-color:rgba(232,184,75,.35);margin-bottom:16px}
+    .mk-trust-card{background:#171510;color:#f5efe4;border:1px solid #352d1f;border-radius:22px;padding:24px}
+    .mk-trust-card .trust-ico{background:rgba(232,184,75,.12);border-color:rgba(232,184,75,.35);margin-bottom:16px;border-radius:14px}
     .mk-trust-card h3{font-size:17px;margin:0 0 8px;color:#fff}
     .mk-trust-card p{font-size:13.5px;line-height:1.62;color:#beb4a3;margin:0}
     .mk-scenarios-title{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#9e732b;font-weight:700;margin:38px 0 14px}
     .mk-scenarios{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-    .mk-scenario{border:1px solid #e7e0d4;background:#fff;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px}
+    .mk-scenario{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:10px}
     .mk-scenario-tag{font-size:10.5px;letter-spacing:1px;font-weight:700;color:#8b7b63}
     .mk-scenario h3{font-size:17px;margin:0;color:#171510}
-    .mk-scenario .mk-delta{display:inline-block;align-self:flex-start;padding:4px 10px;border-radius:99px;background:#eef8f0;color:#166534;font-size:12px;font-weight:700}
+    .mk-scenario .mk-delta{display:inline-block;align-self:flex-start;padding:4px 10px;border-radius:999px;background:#eef8f0;color:#166534;font-size:12px;font-weight:700}
     .mk-scenario p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
     .mk-scenario small{margin-top:auto;font-size:12px;color:#9a8f7e;font-weight:600}
     .mk-blog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
     .mk-blog-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-    .mk-blog-card{border:1px solid #e7e0d4;background:#fff;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;transition:transform .2s,box-shadow .2s,border-color .2s}
+    .mk-blog-card{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s}
     .mk-blog-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(68,53,27,.08);border-color:#d4ac5c}
     .mk-blog-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#8c631c;text-transform:uppercase;letter-spacing:.08em}
     .mk-blog-meta span.time{color:#8e8476;text-transform:none;letter-spacing:0}
     .mk-blog-card h3{font-size:17.5px;line-height:1.3;margin:0;color:#171510}
     .mk-blog-card p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
     .mk-blog-more{margin-top:auto;padding-top:10px;font-size:13px;font-weight:700;color:#9a702a}
-    .mk-demo-shell{background:#141310;color:#FAF7F2;border:1px solid #2E2A23;border-radius:22px;padding:28px;margin-top:26px;box-shadow:0 24px 60px rgba(20,19,16,.18)}
+    .mk-demo-shell{background:#141310;color:#FAF7F2;border:1px solid #2E2A23;border-radius:28px;padding:30px;margin-top:26px;box-shadow:0 24px 60px rgba(20,19,16,.18)}
     .mk-demo-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 22px}
-    .mk-demo-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#CFC7B5;border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+    .mk-demo-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#CFC7B5;border-radius:999px;padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .18s ease}
     .mk-demo-tab:hover{border-color:#C9963A;color:#fff}
     .mk-demo-tab.active{background:#C9963A;border-color:#C9963A;color:#141310}
     .mk-demo-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center}
     .mk-floors{display:grid;gap:8px}
-    .mk-floor{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#FAF7F2;cursor:pointer;transition:transform .16s,border-color .16s,background .16s;text-align:left;width:100%}
+    .mk-floor{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#FAF7F2;cursor:pointer;transition:transform .18s,border-color .18s,background .18s;text-align:left;width:100%}
     .mk-floor:hover,.mk-floor.active{border-color:#C9963A;background:rgba(201,150,58,.18);transform:translateX(4px)}
-    .mk-demo-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px}
-    .mk-vault-mini{width:130px;height:150px;border-radius:16px;border:2px solid #C9963A;background:linear-gradient(180deg,#1F1D17,#0E0D0B);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .mk-demo-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:22px}
+    .mk-vault-mini{width:130px;height:150px;border-radius:22px;border:2px solid #C9963A;background:linear-gradient(180deg,#1F1D17,#0E0D0B);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
     .mk-vault-fill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(201,150,58,.86),rgba(40,122,70,.88))}
-    .mk-roas-mini{display:flex;align-items:flex-end;gap:14px;min-height:140px;padding:14px;background:rgba(255,255,255,.03);border-radius:14px;border:1px solid rgba(255,255,255,.1)}
+    .mk-roas-mini{display:flex;align-items:flex-end;gap:14px;min-height:140px;padding:16px;background:rgba(255,255,255,.03);border-radius:20px;border:1px solid rgba(255,255,255,.1)}
     .mk-roas-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
-    .mk-roas-col{width:100%;max-width:60px;border-radius:8px 8px 4px 4px;display:flex;justify-content:center;padding-top:6px;font-size:11.5px;font-weight:700;color:#141310}
+    .mk-roas-col{width:100%;max-width:60px;border-radius:14px 14px 6px 6px;display:flex;justify-content:center;padding-top:6px;font-size:11.5px;font-weight:700;color:#141310}
     .mk-value-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
-    .mk-value-card{background:#fff;border:1px solid #e7e0d4;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px}
+    .mk-value-card{background:#fff;border:1px solid #e7e0d4;border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease,box-shadow .2s ease}
+    .mk-value-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(33,26,14,.06)}
     .mk-value-tag{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#9a702a;text-transform:uppercase}
     .mk-ai-chip{border:1px solid rgba(201,150,58,.4);background:rgba(201,150,58,.12);color:#F5E9CF;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;text-align:left}
     .mk-ai-chip.active,.mk-ai-chip:hover{background:#C9963A;color:#141310}
@@ -527,6 +528,34 @@
           <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Tekrar satın alma olasılığı yüksek müşterileri ve marka kararlarınızı hafızada tutarak her kampanyayı daha akıllı hale getirir.', 'Maps buyer loyalty tiers while Business Memory remembers your margin guardrails and past wins.', 'Segmentiert Wiederkäufer und speichert Ihre Geschäftsregeln im Business Memory.')}</p>
         </div>
       </div>
+    ` : activeDemoTab === 'mindmap' ? `
+      <div class="mk-demo-grid">
+        <div class="mk-demo-card" style="padding:14px">
+          <svg viewBox="0 0 420 230" style="width:100%;max-height:220px;display:block" role="img" aria-label="OPS Business Mind Map">
+            <line x1="210" y1="115" x2="210" y2="34" stroke="#4BA96B" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="322" y2="62" stroke="#C9963A" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="342" y2="145" stroke="#60A5FA" stroke-width="2.5" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="262" y2="196" stroke="#C084FC" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="158" y2="196" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="78" y2="145" stroke="#FB923C" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="210" y1="115" x2="98" y2="62" stroke="#FBBF24" stroke-width="2" stroke-dasharray="4 4"/>
+            <circle cx="210" cy="34" r="24" fill="#18231C" stroke="#4BA96B" stroke-width="1.8"/><text x="210" y="38" text-anchor="middle" fill="#8CE0A8" font-size="10.5" font-weight="700">${p3('Finans','Finance','Finanzen')}</text>
+            <circle cx="322" cy="62" r="24" fill="#231D12" stroke="#C9963A" stroke-width="1.8"/><text x="322" y="66" text-anchor="middle" fill="#F5E9CF" font-size="10.5" font-weight="700">${p3('Ürünler','Products','Produkte')}</text>
+            <circle cx="342" cy="145" r="26" fill="#162133" stroke="#60A5FA" stroke-width="2"/><text x="342" y="149" text-anchor="middle" fill="#DBEAFE" font-size="10" font-weight="700">${p3('Müşteriler','Customers','Kunden')}</text>
+            <circle cx="262" cy="196" r="24" fill="#261B2E" stroke="#C084FC" stroke-width="1.8"/><text x="262" y="200" text-anchor="middle" fill="#F3E8FF" font-size="9.5" font-weight="700">${p3('Pazarlama','Ads','Marketing')}</text>
+            <circle cx="158" cy="196" r="24" fill="#142329" stroke="#38BDF8" stroke-width="1.8"/><text x="158" y="200" text-anchor="middle" fill="#E0F2FE" font-size="9.5" font-weight="700">${p3('Operasyon','Ops','Betrieb')}</text>
+            <circle cx="78" cy="145" r="24" fill="#2B1C14" stroke="#FB923C" stroke-width="1.8"/><text x="78" y="149" text-anchor="middle" fill="#FFEDD5" font-size="10" font-weight="700">${p3('Gelecek','Future','Zukunft')}</text>
+            <circle cx="98" cy="62" r="24" fill="#292214" stroke="#FBBF24" stroke-width="1.8"/><text x="98" y="66" text-anchor="middle" fill="#FEF3C7" font-size="10" font-weight="700">${p3('Ekonomi','Macro','Makro')}</text>
+            <circle cx="210" cy="115" r="36" fill="#141310" stroke="#C9963A" stroke-width="2.5"/><text x="210" y="112" text-anchor="middle" fill="#FAF7F2" font-size="14" font-weight="700">OPS.</text><text x="210" y="128" text-anchor="middle" fill="#C9963A" font-size="9">${p3('İşletmem','Business','Firma')}</text>
+          </svg>
+        </div>
+        <div class="mk-demo-card">
+          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">OPS BUSINESS MIND MAP · ALL IN SIGHT</div>
+          <h3 style="margin:6px 0 8px;font-size:18px">${p3('Tüm İşletme Zihni Tek Haritada', 'Your Business. Your Future. All in Sight.', 'Das ganze Unternehmen auf einer Karte')}</h3>
+          <p style="margin:0 0 12px;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Finans, Ürünler, Müşteriler, Pazarlama, Operasyon, Gelecek ve Ekonomi birbirinden kopuk değildir; OPS tümünü canlı işletme hafızasıyla birbirine bağlar.', 'Connects finance, SKUs, customers, ads, operations, projections & macro risk inside one living business memory.', 'Verbindet Finanzen, Produkte, Kunden, Ads, Betrieb & Makro in einem lernenden System.')}</p>
+          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-mindmap" style="padding:8px 16px;min-height:38px;font-size:13px">${p3('Haritanı Canlı Gör →', 'Open Your Mind Map →', 'Karte öffnen →')}</a>
+        </div>
+      </div>
     ` : activeDemoTab === 'ai' ? `
       <div class="mk-demo-grid">
         <div style="display:grid;gap:8px">
@@ -572,6 +601,7 @@
         <div class="mk-demo-shell">
           <div class="mk-demo-tabs" role="tablist">
             <button type="button" class="mk-demo-tab ${activeDemoTab === 'stage3d' ? 'active' : ''}" data-demo-tab="stage3d">🏢 ${p3('3D İşletme Sahnesi', '3D Business Stage', '3D-Bühne')}</button>
+            <button type="button" class="mk-demo-tab ${activeDemoTab === 'mindmap' ? 'active' : ''}" data-demo-tab="mindmap">🧠 ${p3('Zihin Haritası', 'Business Mind Map', 'Mindmap')}</button>
             <button type="button" class="mk-demo-tab ${activeDemoTab === 'vault' ? 'active' : ''}" data-demo-tab="vault">🏦 ${p3('Vergi Kasası', 'Tax Vault', 'Steuer-Tresor')}</button>
             <button type="button" class="mk-demo-tab ${activeDemoTab === 'roas' ? 'active' : ''}" data-demo-tab="roas">📡 ${p3('3D ROAS Kuleleri', 'ROAS Towers', 'ROAS-Türme')}</button>
             <button type="button" class="mk-demo-tab ${activeDemoTab === 'network' ? 'active' : ''}" data-demo-tab="network">🕸 ${p3('Müşteri Ağı & Hafıza', 'Customer Network', 'Kundennetzwerk')}</button>

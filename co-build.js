@@ -749,42 +749,42 @@
     style.id = 'ops-cobuild-styles';
     style.textContent = `
       .ops-cb-wrap{max-width:1060px;display:grid;gap:18px}
-      .ops-cb-hero{background:linear-gradient(135deg,#181510 0%,#2b2416 100%);color:#fbf8f0;border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 16px 36px rgba(20,18,13,.12)}
+      .ops-cb-hero{background:linear-gradient(135deg,#181510 0%,#2b2416 100%);color:#fbf8f0;border-radius:24px;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 16px 36px rgba(20,18,13,.12)}
       .ops-cb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ops-accent,#e8b84b);font-weight:700;margin-bottom:6px}
       .ops-cb-hero h2{margin:0 0 6px;font-size:23px;line-height:1.2}
       .ops-cb-hero p{margin:0;color:#d6ceb8;font-size:13.5px;max-width:650px;line-height:1.5}
-      .ops-cb-pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 16px;text-align:right}
+      .ops-cb-pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:12px 18px;text-align:right}
       .ops-cb-pill span{display:block;font-size:11px;color:#d6ceb8;margin-bottom:2px}
       .ops-cb-pill strong{font-size:22px;color:var(--ops-accent,#e8b84b)}
-      .ops-cb-subtabs{display:flex;gap:8px;flex-wrap:wrap;background:#f5f1e7;padding:6px;border-radius:14px;border:1px solid #e7e1d5}
-      .ops-cb-subtab{border:none;background:transparent;color:#5a5347;font:inherit;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:10px;cursor:pointer;transition:all .15s}
+      .ops-cb-subtabs{display:flex;gap:8px;flex-wrap:wrap;background:#f5f1e7;padding:6px;border-radius:999px;border:1px solid #e7e1d5}
+      .ops-cb-subtab{border:none;background:transparent;color:#5a5347;font:inherit;font-size:12.5px;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer;transition:all .18s}
       .ops-cb-subtab.active{background:#171510;color:#fff}
-      .ops-cb-card{background:#fff;border:1px solid #e7e1d5;border-radius:16px;padding:20px 22px}
+      .ops-cb-card{background:#fff;border:1px solid #e7e1d5;border-radius:20px;padding:22px 24px}
       .ops-cb-card h3{margin:0 0 6px;font-size:16px;color:#171510}
       .ops-cb-muted{margin:0 0 14px;font-size:13px;color:#6e675b;line-height:1.45}
       .ops-cb-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
       .ops-cb-field{display:grid;gap:6px;margin-bottom:12px}
       .ops-cb-field label{font-size:12px;font-weight:600;color:#4a443b}
-      .ops-cb-field input,.ops-cb-field select,.ops-cb-field textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d1c2;border-radius:10px;font:inherit;font-size:13.5px;background:#fcfbf8;color:#171510}
+      .ops-cb-field input,.ops-cb-field select,.ops-cb-field textarea{width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid #d9d1c2;border-radius:14px;font:inherit;font-size:13.5px;background:#fcfbf8;color:#171510}
       .ops-cb-swatches{display:flex;gap:10px;flex-wrap:wrap}
-      .ops-cb-swatch{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:12px;border:1.5px solid #dfd7c8;background:#fff;cursor:pointer;font-size:13px;font-weight:600;color:#171510;transition:all .15s}
+      .ops-cb-swatch{display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;border:1.5px solid #dfd7c8;background:#fff;cursor:pointer;font-size:13px;font-weight:600;color:#171510;transition:all .18s}
       .ops-cb-swatch.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);box-shadow:0 4px 12px rgba(0,0,0,.06)}
       .ops-cb-dot{width:14px;height:14px;border-radius:50%;display:inline-block}
       .ops-cb-toggle-list{display:grid;gap:10px}
-      .ops-cb-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #eee8db;border-radius:10px;background:#faf8f3;font-size:13.5px;cursor:pointer}
+      .ops-cb-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid #eee8db;border-radius:14px;background:#faf8f3;font-size:13.5px;cursor:pointer}
       .ops-cb-toggle input{width:18px;height:18px;accent-color:var(--ops-accent,#e8b84b);cursor:pointer}
       .ops-cb-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-      .ops-cb-btn{padding:10px 16px;border-radius:10px;border:none;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--ops-accent,#e8b84b);color:var(--ops-accent-ink,#14120d);transition:filter .15s}
-      .ops-cb-btn:hover{filter:brightness(.96)}
-      .ops-cb-btn-ghost{padding:10px 14px;border-radius:10px;border:1px solid #d9d1c2;background:#fff;color:#3d372e;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-      .ops-cb-btn-sm{padding:7px 12px;font-size:12px;border-radius:8px}
-      .ops-cb-msg{padding:10px 12px;border-radius:10px;font-size:13px;margin-top:10px}
+      .ops-cb-btn{padding:10px 18px;border-radius:999px;border:none;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--ops-accent,#e8b84b);color:var(--ops-accent-ink,#14120d);transition:all .18s ease}
+      .ops-cb-btn:hover{filter:brightness(.96);transform:translateY(-1px)}
+      .ops-cb-btn-ghost{padding:10px 16px;border-radius:999px;border:1px solid #d9d1c2;background:#fff;color:#3d372e;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .18s ease}
+      .ops-cb-btn-sm{padding:7px 14px;font-size:12px;border-radius:999px}
+      .ops-cb-msg{padding:10px 14px;border-radius:14px;font-size:13px;margin-top:10px}
       .ops-cb-msg.ok{background:#edf7ed;color:#1b5e20;border:1px solid #c3e6cb}
       .ops-cb-msg.err{background:#fdf2f2;color:#9b1c1c;border:1px solid #f5c6cb}
-      .ops-mt-card{border:1px solid #e7e1d5;border-radius:14px;padding:15px 16px;background:#fcfbf8;display:grid;gap:10px}
+      .ops-mt-card{border:1px solid #e7e1d5;border-radius:18px;padding:16px 18px;background:#fcfbf8;display:grid;gap:10px}
       .ops-mt-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
       .ops-mt-top h4{margin:0;font-size:14.5px;color:#171510}
-      .ops-mt-reward{padding:4px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--ops-accent-soft,#fbf6e9);color:#5c4514;border:1px solid var(--ops-accent-border,#ebd8a4);white-space:nowrap}
+      .ops-mt-reward{padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--ops-accent-soft,#fbf6e9);color:#5c4514;border:1px solid var(--ops-accent-border,#ebd8a4);white-space:nowrap}
       .ops-mt-desc{margin:0;font-size:13px;color:#5e574c;line-height:1.45}
       .ops-mt-form{display:grid;gap:8px;padding-top:6px;border-top:1px dashed #e2dac9}
       .ops-vote-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8;flex-wrap:wrap}
@@ -2087,9 +2087,14 @@
                 <div class="ops-mt-card">
                   <div class="ops-mt-top">
                     <h4>${esc(task.title)}</h4>
-                    <span class="ops-mt-reward">+${task.reward}</span>
+                    <span class="ops-mt-reward">+${task.reward} ${esc(tr3('analiz', 'credits', 'Analysen'))}</span>
                   </div>
                   <p class="ops-mt-desc">${esc(task.desc)}</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#756d61">
+                    <span>⏱ ~2 dk</span> ·
+                    <span>🛡 ${esc(tr3('Yalnız anonim ürün geri bildirimi (mahrem veri paylaşılmaz)', 'Anonymous feedback only (no private store data)', 'Nur anonymes Feedback'))}</span> ·
+                    <span>✓ ${esc(done ? tr3('Tamamlandı / Ödül tanımlandı', 'Completed', 'Abgeschlossen') : tr3('Objektif veya akran doğrulamalı', 'Verified review', 'Verifiziert'))}</span>
+                  </div>
                   ${done ? `<div class="ops-cb-msg ok" style="margin:0">✓ ${esc(words.taskDone)}</div>` : open ? `
                     <div class="ops-mt-form">
                       <textarea rows="3" id="ops-mt-input-${esc(task.id)}" placeholder="${esc(words.taskPlaceholder)}"></textarea>
@@ -2098,7 +2103,7 @@
                         <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-close-task="1">${esc(words.taskCancel)}</button>
                       </div>
                     </div>
-                  ` : `<div><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-open-task="${esc(task.id)}">${esc(words.taskStart)}</button></div>`}
+                  ` : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ops-cb-btn ops-cb-btn-sm" data-open-task="${esc(task.id)}">${esc(words.taskStart)}</button></div>`}
                 </div>
               `;
             }).join('')}
@@ -2374,6 +2379,15 @@
             <strong>+${bonus}</strong>
           </div>
         </div>
+        <div class="ops-cb-card" style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#8c631c;text-transform:uppercase;letter-spacing:.08em">${esc(tr3('Haftalık Topluluk & Görev Katkın', 'Weekly Circle & Mission Progress', 'Wöchentlicher Circle-Fortschritt'))}</div>
+            <div style="font-size:13px;color:#5e574c;margin-top:2px">${esc(tr3(`${completed.length} / ${words.tasks.length} OPS Mission tamamlandı · Kazanılan: +${bonus} analiz hakkı`, `${completed.length} / ${words.tasks.length} OPS Missions completed · Earned: +${bonus} analyses`, `${completed.length} / ${words.tasks.length} Aufgaben · +${bonus} Analysen`))}</div>
+          </div>
+          <div style="flex:1;min-width:160px;max-width:280px;height:10px;border-radius:999px;background:#efe9dc;overflow:hidden">
+            <div style="height:100%;width:${Math.min(100, Math.round((completed.length / Math.max(1, words.tasks.length)) * 100))}%;background:linear-gradient(90deg,#C9963A,#287A46);border-radius:999px;transition:width .4s ease"></div>
+          </div>
+        </div>
         <div class="ops-cb-subtabs">
           ${Object.entries(words.subTabs).map(([k, lbl]) => `
             <button type="button" class="ops-cb-subtab${state.subTab === k ? ' active' : ''}" data-subtab="${esc(k)}">${esc(lbl)}</button>
@@ -2403,7 +2417,11 @@
     });
 
     sec.querySelectorAll('[data-open-task]').forEach((b) => {
-      b.onclick = () => { state.activeTaskId = b.dataset.openTask; renderCobuildSection(); };
+      b.onclick = () => {
+        state.activeTaskId = b.dataset.openTask;
+        apiCall('/cobuild/missions/claim', { task_id: state.activeTaskId }).catch(() => {});
+        renderCobuildSection();
+      };
     });
     sec.querySelectorAll('[data-close-task]').forEach((b) => {
       b.onclick = () => { state.activeTaskId = ''; renderCobuildSection(); };

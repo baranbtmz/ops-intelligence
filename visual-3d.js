@@ -12,6 +12,7 @@
       showBtn: '3D Sahneyi Aç',
       modes: {
         tower: '🏢 Apartman Katları',
+        mindmap: '🧠 İşletme Zihin Haritası',
         stairs: '🪜 Büyüme Merdiveni',
         vault: '🏦 3D Kasa & Likidite',
         towers: '📡 Kanal Kuleleri',
@@ -44,6 +45,7 @@
       showBtn: 'Expand 3D Stage',
       modes: {
         tower: '🏢 Building Floors',
+        mindmap: '🧠 Business Mind Map',
         stairs: '🪜 Growth Staircase',
         vault: '🏦 3D Liquidity Vault',
         towers: '📡 Channel Towers',
@@ -76,6 +78,7 @@
       showBtn: '3D-Bühne öffnen',
       modes: {
         tower: '🏢 Gebäude-Etagen',
+        mindmap: '🧠 Business-Mindmap',
         stairs: '🪜 Wachstums-Treppe',
         vault: '🏦 3D-Tresor',
         towers: '📡 Kanal-Türme',
@@ -124,20 +127,23 @@
     const s = document.createElement('style');
     s.id = 'ops-3d-css';
     s.textContent = `
-      .ops-3d-wrap{background:linear-gradient(155deg,#191610 0%,#0f0d09 100%);border:1px solid #352d1f;border-radius:18px;padding:22px 24px;margin:18px 0 22px;color:#f5efe4;box-shadow:0 24px 54px rgba(19,16,10,.22),inset 0 1px 0 rgba(255,255,255,.07);position:relative;overflow:hidden}
-      .ops-3d-wrap::before{content:'';position:absolute;inset:-40% auto auto -10%;width:420px;height:420px;background:radial-gradient(circle,rgba(232,184,75,.14),transparent 65%);pointer-events:none}
+      .ops-3d-wrap{background:linear-gradient(155deg,#191610 0%,#0f0d09 100%);border:1px solid #352d1f;border-radius:26px;padding:24px 26px;margin:18px 0 22px;color:#f5efe4;box-shadow:0 24px 54px rgba(19,16,10,.22),inset 0 1px 0 rgba(255,255,255,.07);position:relative;overflow:hidden}
+      .ops-3d-wrap::before{content:'';position:absolute;inset:-40% auto auto -10%;width:420px;height:420px;background:radial-gradient(circle,rgba(232,184,75,.16),transparent 65%);pointer-events:none}
       .ops-3d-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;position:relative;z-index:2}
       .ops-3d-eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#e8b84b;text-transform:uppercase}
       .ops-3d-top h2{margin:6px 0 4px;font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:28px;color:#fff;letter-spacing:-.02em}
       .ops-3d-top p{margin:0;font-size:13px;color:#bdb2a0;max-width:650px;line-height:1.5}
-      .ops-3d-tabs{display:inline-flex;gap:6px;flex-wrap:wrap;background:rgba(255,255,255,.05);padding:5px;border-radius:13px;border:1px solid rgba(255,255,255,.1);margin-top:16px;position:relative;z-index:2}
-      .ops-3d-tab{border:0;background:transparent;color:#cfc5b4;padding:8px 14px;border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .18s ease}
-      .ops-3d-tab:hover{color:#fff;background:rgba(255,255,255,.07)}
-      .ops-3d-tab.active{background:linear-gradient(180deg,#f2cb68 0%,#d7a02f 100%);color:#17140d;font-weight:700;box-shadow:0 6px 16px rgba(232,184,75,.28)}
-      .ops-3d-toggle{border:1px solid rgba(232,184,75,.32);background:rgba(255,255,255,.06);color:#f3cf75;padding:8px 13px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer}
+      .ops-3d-tabs{display:inline-flex;gap:6px;flex-wrap:wrap;background:rgba(255,255,255,.05);padding:6px;border-radius:999px;border:1px solid rgba(255,255,255,.1);margin-top:16px;position:relative;z-index:2}
+      .ops-3d-tab{border:0;background:transparent;color:#cfc5b4;padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .2s cubic-bezier(.22,1,.36,1)}
+      .ops-3d-tab:hover{color:#fff;background:rgba(255,255,255,.08)}
+      .ops-3d-tab.active{background:linear-gradient(180deg,#f2cb68 0%,#d7a02f 100%);color:#17140d;font-weight:700;box-shadow:0 6px 18px rgba(232,184,75,.32)}
+      .ops-3d-toggle{border:1px solid rgba(232,184,75,.34);background:rgba(255,255,255,.06);color:#f3cf75;padding:8px 16px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s ease}
       .ops-3d-toggle:hover{background:rgba(232,184,75,.16)}
       .ops-3d-grid{display:grid;grid-template-columns:1.25fr .95fr;gap:22px;align-items:center;margin-top:18px;position:relative;z-index:2}
-      .ops-3d-stage{min-height:330px;border-radius:16px;background:radial-gradient(circle at 50% 42%,rgba(232,184,75,.11),rgba(255,255,255,.02) 70%);border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;perspective:1150px;position:relative;overflow:hidden;padding:18px}
+      .ops-3d-stage{min-height:340px;border-radius:22px;background:radial-gradient(circle at 50% 42%,rgba(232,184,75,.12),rgba(255,255,255,.02) 72%);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;perspective:1150px;position:relative;overflow:hidden;padding:18px}
+      .ops-3d-mm-svg{width:100%;max-width:440px;height:290px;display:block}
+      .ops-3d-mm-node{cursor:pointer;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+      .ops-3d-mm-node:hover{filter:brightness(1.18)}
       .ops-3d-floor-grid-bg{position:absolute;inset:auto -20% -35% -20%;height:210px;background-image:linear-gradient(rgba(232,184,75,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(232,184,75,.14) 1px,transparent 1px);background-size:28px 28px;transform:rotateX(72deg);pointer-events:none;mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
 
       /* Mode 1: Isometric Building Floors (Apartman Katları) */
@@ -182,18 +188,18 @@
       .ops-twr span{font-size:9.5px;font-weight:700;color:rgba(255,255,255,.85);text-transform:uppercase;letter-spacing:.05em}
 
       /* Right Inspector */
-      .ops-3d-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:15px;padding:18px 20px;display:grid;gap:12px}
-      .ops-3d-badge{display:inline-flex;align-items:center;gap:6px;width:max-content;padding:4px 10px;border-radius:99px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.34);color:#f3cb6c;font-size:11px;font-weight:700}
+      .ops-3d-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.11);border-radius:22px;padding:20px 22px;display:grid;gap:12px}
+      .ops-3d-badge{display:inline-flex;align-items:center;gap:6px;width:max-content;padding:4px 12px;border-radius:999px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.34);color:#f3cb6c;font-size:11px;font-weight:700}
       .ops-3d-info h3{margin:0;font-size:18px;color:#fff}
       .ops-3d-big{font-size:28px;font-weight:800;color:#f3cb6c;font-variant-numeric:tabular-nums;line-height:1.1}
       .ops-3d-desc{margin:0;font-size:13px;line-height:1.55;color:#cbc0ae}
-      .ops-3d-list{display:grid;gap:6px}
-      .ops-3d-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);cursor:pointer;font-size:12.5px;transition:all .15s}
-      .ops-3d-item:hover,.ops-3d-item.active{background:rgba(232,184,75,.13);border-color:rgba(232,184,75,.4)}
+      .ops-3d-list{display:grid;gap:7px}
+      .ops-3d-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:12.5px;transition:all .18s ease}
+      .ops-3d-item:hover,.ops-3d-item.active{background:rgba(232,184,75,.14);border-color:rgba(232,184,75,.42)}
       .ops-3d-item b{color:#f3cb6c;font-variant-numeric:tabular-nums}
 
       /* Mini 3D Widgets in #tax & #ads */
-      .ops-3d-mini{background:linear-gradient(145deg,#181510 0%,#100e0a 100%);border:1px solid #352d1f;border-radius:16px;padding:18px 20px;color:#f5efe4;display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;margin-bottom:4px}
+      .ops-3d-mini{background:linear-gradient(145deg,#181510 0%,#100e0a 100%);border:1px solid #352d1f;border-radius:22px;padding:20px 22px;color:#f5efe4;display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;margin-bottom:4px}
       .ops-3d-mini h3{margin:0 0 4px;font-size:16px;color:#fff}
       .ops-3d-mini p{margin:0;font-size:12.5px;color:#bdb2a0;line-height:1.45}
 
@@ -296,8 +302,54 @@
     const sel = nodes[Math.max(0, Math.min(nodes.length - 1, st.selectedIdx))];
     const activeStepIdx = d.goalPct >= 85 ? 4 : d.profit > 0 && d.taxPct >= 50 ? 3 : d.profit > 0 ? 2 : d.rev > 0 ? 1 : 0;
 
+    const expBundle = window.OPS_EXP2?.state?.bundle || {};
+    const bmDomains = Array.isArray(expBundle.business_mind?.nodes) && expBundle.business_mind.nodes.length === 7
+      ? expBundle.business_mind.nodes
+      : [
+          { id: 'finance', name: tr3('Finans','Finance','Finanzen'), route: 'insights:financial', summary: tr3('Net kâr, nakit akışı ve kasa güvencesi.','Net profit, cashflow & vault reserve.','Nettogewinn & Cashflow.'), metric: `${Math.round(d.marginPct)}%` },
+          { id: 'products', name: tr3('Ürünler','Products','Produkte'), route: 'insights:product', summary: tr3('Birim ekonomisi, COGS ve öncelikli ürünler.','Unit economics & priority SKUs.','Stückkosten & Fokus-SKUs.'), metric: tr3('Kâr Odağı','SKU Focus','SKU-Fokus') },
+          { id: 'customers', name: tr3('Müşteriler','Customers','Kunden'), route: 'insights:customer', summary: tr3('Müşteri ağı, sadakat, LTV ve tekrar satın alma.','Customer network, loyalty, LTV & repeat purchases.','Kundennetzwerk & LTV.'), metric: tr3('Sadakat','Loyalty','Treue') },
+          { id: 'marketing', name: tr3('Pazarlama','Marketing','Marketing'), route: 'insights:marketing', summary: tr3('Reklam kuleleri, başabaş ROAS ve kanal bütçesi.','ROAS towers & channel spend efficiency.','ROAS-Türme & Kanäle.'), metric: `${d.roas.toFixed(1)}×` },
+          { id: 'operations', name: tr3('Operasyon','Operations','Betrieb'), route: 'insights:inventory', summary: tr3('Stok koruma, vergi kasası ve günlük aksiyonlar.','Inventory buffer, tax vault & actions.','Bestand & Steuertresor.'), metric: d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—' },
+          { id: 'future', name: tr3('Gelecek','Future','Zukunft'), route: 'insights:forecasting', summary: tr3('Ay/çeyrek/yıl projeksiyonu ve senaryo bantları.','Month/quarter/year projections & 3 bands.','Prognosen & Szenarien.'), metric: tr3('3 Senaryo','3 Bands','3 Bänder') },
+          { id: 'economy', name: tr3('Ekonomi','Economy','Ökonomie'), route: 'insights:simulator', summary: tr3('Enflasyon, döviz kuru, maliyet ve fiyat duyarlılığı.','Inflation, FX, cost & price sensitivity.','Inflation, Kurse & Preise.'), metric: d.cur },
+        ];
+    const mindPos = [
+      [220, 38, '#4BA96B'],
+      [345, 78, '#C9963A'],
+      [365, 178, '#60A5FA'],
+      [285, 250, '#C084FC'],
+      [155, 250, '#38BDF8'],
+      [75, 178, '#FB923C'],
+      [95, 78, '#FBBF24'],
+    ];
+
     let stageHtml = '';
-    if (st.mode === 'tower') {
+    if (st.mode === 'mindmap') {
+      const mmIdx = Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)));
+      stageHtml = `
+        <svg class="ops-3d-mm-svg" viewBox="0 0 440 290" role="img" aria-label="OPS Business Mind Map">
+          ${bmDomains.map((nd, idx) => {
+            const [nx, ny, col] = mindPos[idx];
+            const active = idx === mmIdx;
+            return `<line x1="220" y1="145" x2="${nx}" y2="${ny}" stroke="${col}" stroke-width="${active ? '3' : '1.6'}" stroke-dasharray="5 5" opacity="${active ? '0.95' : '0.45'}"/>`;
+          }).join('')}
+          <circle cx="220" cy="145" r="44" fill="#141310" stroke="#C9963A" stroke-width="2.5"/>
+          <text x="220" y="142" text-anchor="middle" fill="#FAF7F2" font-size="16" font-weight="800">OPS.</text>
+          <text x="220" y="159" text-anchor="middle" fill="#C9963A" font-size="10">${esc(tr3('İşletmem','My Business','Mein Shop'))}</text>
+          ${bmDomains.map((nd, idx) => {
+            const [nx, ny, col] = mindPos[idx];
+            const active = idx === mmIdx;
+            return `
+              <g class="ops-3d-mm-node" data-mm-pick="${idx}">
+                <circle cx="${nx}" cy="${ny}" r="${active ? 32 : 28}" fill="${active ? 'rgba(201,150,58,0.22)' : '#1D1A14'}" stroke="${col}" stroke-width="${active ? 2.6 : 1.6}"/>
+                <text x="${nx}" y="${ny + 3}" text-anchor="middle" fill="#FAF7F2" font-size="10.5" font-weight="700">${esc(nd.name)}</text>
+              </g>
+            `;
+          }).join('')}
+        </svg>
+      `;
+    } else if (st.mode === 'tower') {
       // Stack from top (index 4) down to base (index 0) visually in 3D
       const floors = [...nodes].map((n, i) => ({ ...n, idx: i })).reverse();
       stageHtml = `
@@ -392,20 +444,38 @@
             </div>
 
             <div class="ops-3d-info">
-              <span class="ops-3d-badge">${esc(sel.short)} · %${Math.round(sel.pct)}</span>
-              <h3>${esc(sel.title)}</h3>
-              <div class="ops-3d-big">${esc(sel.value)}</div>
-              <p class="ops-3d-desc">${esc(sel.desc)}</p>
-              <div class="ops-3d-list">
-                ${nodes.slice().reverse().map((n, ri) => {
-                  const origIdx = nodes.length - 1 - ri;
-                  return `<div class="ops-3d-item${origIdx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${origIdx}"><span>${esc(n.title)}</span><b>${esc(n.value)}</b></div>`;
-                }).join('')}
-              </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                <small style="color:#9e9483;font-size:11.5px">${esc(t.inspectHint)}</small>
-                ${sel.page !== 'overview' ? `<button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-jump">${esc(t.openSec)}</button>` : ''}
-              </div>
+              ${st.mode === 'mindmap' ? (() => {
+                const mmIdx = Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)));
+                const curNode = bmDomains[mmIdx];
+                return `
+                  <span class="ops-3d-badge">OPS BUSINESS MIND MAP · 7 DÜĞÜM</span>
+                  <h3>${esc(curNode.name)}</h3>
+                  <div class="ops-3d-big">${esc(curNode.metric || '—')}</div>
+                  <p class="ops-3d-desc">${esc(curNode.summary)}</p>
+                  <div class="ops-3d-list">
+                    ${bmDomains.map((nd, idx) => `<div class="ops-3d-item${idx === mmIdx ? ' active' : ''}" data-mm-pick="${idx}"><span>${esc(nd.name)}</span><b>${esc(nd.metric || '—')}</b></div>`).join('')}
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                    <small style="color:#9e9483;font-size:11.5px">${esc(tr3('Bir düğüme tıklayıp doğrudan bağlı analiz modülünü açın.', 'Click any domain node to inspect & open its live module.', 'Klicken Sie auf einen Knoten für Details.'))}</small>
+                    <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-mm-jump" style="border-radius:999px">${esc(t.openSec)}</button>
+                  </div>
+                `;
+              })() : `
+                <span class="ops-3d-badge">${esc(sel.short)} · %${Math.round(sel.pct)}</span>
+                <h3>${esc(sel.title)}</h3>
+                <div class="ops-3d-big">${esc(sel.value)}</div>
+                <p class="ops-3d-desc">${esc(sel.desc)}</p>
+                <div class="ops-3d-list">
+                  ${nodes.slice().reverse().map((n, ri) => {
+                    const origIdx = nodes.length - 1 - ri;
+                    return `<div class="ops-3d-item${origIdx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${origIdx}"><span>${esc(n.title)}</span><b>${esc(n.value)}</b></div>`;
+                  }).join('')}
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                  <small style="color:#9e9483;font-size:11.5px">${esc(t.inspectHint)}</small>
+                  ${sel.page !== 'overview' ? `<button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-jump" style="border-radius:999px">${esc(t.openSec)}</button>` : ''}
+                </div>
+              `}
             </div>
           </div>
         `}
@@ -433,6 +503,22 @@
         renderOverview3D();
       };
     });
+    host.querySelectorAll('[data-mm-pick]').forEach((mp) => {
+      mp.onclick = () => {
+        st.mmIdx = Number(mp.getAttribute('data-mm-pick') || 0);
+        renderOverview3D();
+      };
+    });
+    const mmJump = host.querySelector('#ops-3d-mm-jump');
+    if (mmJump) {
+      mmJump.onclick = () => {
+        const curNode = bmDomains[Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)))];
+        if (curNode && curNode.route && window.OPS_EXP2?.navigate) {
+          const [, dom] = curNode.route.split(':');
+          window.OPS_EXP2.navigate('insights', { insightDomain: dom || 'financial' });
+        }
+      };
+    }
     const jumpBtn = host.querySelector('#ops-3d-jump');
     if (jumpBtn) {
       jumpBtn.onclick = () => {
