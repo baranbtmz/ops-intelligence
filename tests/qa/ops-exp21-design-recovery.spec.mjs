@@ -1,0 +1,200 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE_URL = (process.env.OPS_BASE_URL || 'http://127.0.0.1:18441').replace(/\/+$/, '');
+const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(/\/+$/, '');
+const REVIEWER_EMAIL = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
+const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
+const EXP21_DIR = path.resolve('qa/reports/exp21_after');
+fs.mkdirSync(EXP21_DIR, { recursive: true });
+
+const WIDTHS = [320, 360, 390, 430, 768, 1024, 1280, 1440];
+
+test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-width matrix, Dark Mode & Legacy Feature Parity', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+
+  if (API_BASE.includes('127.0.0.1') || API_BASE.includes('localhost')) {
+    await context.route('https://fonts.googleapis.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      }
+    });
+    await context.route('https://fonts.gstatic.com/**', async (route) => {
+      try {
+        const res = await Promise.race([
+          route.fetch({ timeout: 2500 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('font-timeout')), 2500)),
+        ]);
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.fulfill({ status: 200, contentType: 'font/woff2', body: Buffer.alloc(0) });
+      }
+    });
+    await context.route('https://ops-intelligence-production.up.railway.app/**', async (route) => {
+      const localUrl = route.request().url().replace('https://ops-intelligence-production.up.railway.app', API_BASE);
+      try {
+        const res = await route.fetch({ url: localUrl });
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.abort();
+      }
+    });
+    await context.route(`${BASE_URL}/api/**`, async (route) => {
+      const localUrl = route.request().url().replace(BASE_URL, API_BASE);
+      try {
+        const res = await route.fetch({ url: localUrl });
+        await route.fulfill({ response: res });
+      } catch (_) {
+        await route.abort();
+      }
+    });
+  }
+
+  const page = await context.newPage();
+
+  // 1. Homepage (Section 6.1): clean nav + sample label + zero orbs/marquee + responsive check
+  await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(350);
+  expect(await page.locator('.orb, .strip').count()).toBe(0);
+  expect(await page.locator('.nav-more').count()).toBe(1);
+  expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
+
+  for (const w of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await page.waitForTimeout(150);
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+    expect(ov, `Homepage horizontal overflow at ${w}px`).toBe(false);
+    if (w === 1440 || w === 320) {
+      await page.screenshot({ path: path.join(EXP21_DIR, `index_${w}.png`), animations: 'disabled', timeout: 15_000 });
+    }
+  }
+
+  // 2. Auth Gate (Section 6.2): no unverified quote/orbs, mobile form-first, preserve typed input & tab on TR->EN->DE switch
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${BASE_URL}/app.html?auth=login`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#ops-form-login input[name="email"]', { timeout: 15_000 });
+  expect(await page.locator('.ops-auth-quote, .ops-auth-orb, .ops-auth-preview').count()).toBe(0);
+
+  await page.fill('#ops-form-login input[name="email"]', 'founder-preserve@test.local');
+  await page.locator('#ops-auth-gate select[data-language]').selectOption('en');
+  await page.waitForTimeout(150);
+  expect(await page.inputValue('#ops-form-login input[name="email"]')).toBe('founder-preserve@test.local');
+  await page.locator('#ops-auth-gate select[data-language]').selectOption('de');
+  await page.waitForTimeout(150);
+  expect(await page.inputValue('#ops-form-login input[name="email"]')).toBe('founder-preserve@test.local');
+  await page.locator('#ops-auth-gate select[data-language]').selectOption('tr');
+
+  await page.screenshot({ path: path.join(EXP21_DIR, 'auth_1440.png'), animations: 'disabled', timeout: 15_000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBe(true);
+  await page.screenshot({ path: path.join(EXP21_DIR, 'auth_390.png'), animations: 'disabled', timeout: 15_000 });
+
+  // 3. Authenticate and verify Layout Architecture (240px grid, zero 230/248 margin hacks, no overflow:hidden on main)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.fill('#ops-form-login input[name="email"]', REVIEWER_EMAIL);
+  await page.fill('#ops-form-login input[name="password"]', REVIEWER_PASSWORD);
+  await page.click('#ops-form-login .ops-auth-submit');
+  await page.waitForFunction(
+    () => !document.documentElement.classList.contains('ops-auth-locked') && Boolean(window.OPS_EXP2),
+    null,
+    { timeout: 25_000 },
+  );
+
+  const arch = await page.evaluate(() => {
+    const bodyCs = getComputedStyle(document.body);
+    const asideCs = getComputedStyle(document.querySelector('aside'));
+    const mainCs = getComputedStyle(document.querySelector('main'));
+    return {
+      gridCols: bodyCs.gridTemplateColumns,
+      asideWidth: asideCs.width,
+      mainMarginLeft: mainCs.marginLeft,
+      mainOverflowX: mainCs.overflowX,
+    };
+  });
+  expect(arch.asideWidth).toBe('240px');
+  expect(arch.mainMarginLeft).toBe('0px');
+  expect(arch.mainOverflowX).toBe('visible');
+
+  // 4. Verify 17+ Preserved Features (3D Stage, Customer Network, SKU Profit, Ads, Tax, Simulator, Reports, Connections, Co-Build/Rewards, Personalize)
+  const featureChecks = [
+    ['stage3d', () => { window.OPS_EXP2.navigate('insights', { insightDomain: 'stage3d' }); }, '#ops-3d-stage'],
+    ['financial', () => { window.go('finance'); }, '#exp2-legacy-slot #finance'],
+    ['product', () => { window.go('sku-profit'); }, '#exp2-legacy-slot #sku-profit'],
+    ['customers', () => { window.go('customers'); }, '#exp2-legacy-slot #customers'],
+    ['marketing', () => { window.go('ads'); }, '#exp2-legacy-slot #ads'],
+    ['market', () => { window.go('benchmark'); }, '#exp2-legacy-slot #benchmark'],
+    ['simulator', () => { window.go('simulator'); }, '#exp2-sim-disc'],
+    ['tax', () => { window.go('tax'); }, '#exp2-legacy-slot #tax'],
+    ['reports', () => { window.go('reports'); }, '#exp2-legacy-slot #reports'],
+    ['connections', () => { window.go('connections'); }, '#exp2-legacy-slot #connections'],
+    ['personalize', () => { window.go('personalize'); }, '#exp2-legacy-slot #personalize'],
+    ['cobuild_rewards', () => { window.go('cobuild'); }, '#exp2-legacy-slot #cobuild'],
+  ];
+
+  for (const [label, navFn, sel] of featureChecks) {
+    await page.evaluate(navFn);
+    await page.waitForTimeout(250);
+    const present = await page.locator(sel).count();
+    expect(present, `Preserved feature '${label}' missing selector ${sel}`).toBeGreaterThan(0);
+  }
+
+  // 5. All 8 Screen Widths (320, 360, 390, 430, 768, 1024, 1280, 1440) across Overview, Ask OPS, Action Center, Insights, Progress
+  const matrixResults = [];
+  for (const w of WIDTHS) {
+    await page.setViewportSize({ width: w, height: w >= 1024 ? 900 : 844 });
+    for (const v of ['overview', 'ask', 'actions', 'insights', 'progress']) {
+      await page.evaluate((viewName) => {
+        if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
+        if (viewName === 'insights') window.OPS_EXP2.state.insightDomain = 'product';
+        window.OPS_EXP2.navigate(viewName);
+      }, v);
+      await page.waitForTimeout(180);
+      const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+      matrixResults.push({ width: w, view: v, horizontalOverflow: ov });
+      expect(ov, `Overflow at ${w}px on '${v}'`).toBe(false);
+    }
+    await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: path.join(EXP21_DIR, `overview_${w}.png`), animations: 'disabled', timeout: 15_000 });
+  }
+
+  // 6. Dark Theme Contrast & Visual Check via topbar #exp2-theme-toggle button
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('#exp2-theme-toggle');
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  const darkCheck = await page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    const goldCard = document.querySelector('.exp2-card-soft-gold');
+    return {
+      bodyBg: cs.backgroundColor,
+      bodyInk: cs.color,
+      goldBg: goldCard ? getComputedStyle(goldCard).backgroundColor : null,
+      goldInk: goldCard ? getComputedStyle(goldCard).color : null,
+    };
+  });
+  expect(darkCheck.bodyBg).not.toBe(darkCheck.bodyInk);
+  if (darkCheck.goldBg && darkCheck.goldInk) {
+    expect(darkCheck.goldBg).not.toBe(darkCheck.goldInk);
+  }
+  await page.screenshot({ path: path.join(EXP21_DIR, 'overview_1440_dark.png'), animations: 'disabled', timeout: 15_000 });
+
+  fs.writeFileSync(path.join(EXP21_DIR, 'exp21-matrix-report.json'), JSON.stringify({
+    generated_at: new Date().toISOString(),
+    widths_tested: WIDTHS,
+    layout_architecture: arch,
+    preserved_features_verified: featureChecks.map((f) => f[0]),
+    matrix_results: matrixResults,
+    dark_contrast: darkCheck,
+  }, null, 2));
+
+  await context.close();
+});

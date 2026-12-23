@@ -267,7 +267,11 @@
   compareLink.href = '#compare';
   trustLink.href = '#trust';
   blogLink.href = 'blog.html';
-  if (nav) {
+  const moreMenu = document.querySelector('.nav-more-menu');
+  if (moreMenu) {
+    moreMenu.append(compareLink, trustLink);
+    if (!moreMenu.querySelector('a[href="blog.html"]')) moreMenu.append(blogLink);
+  } else if (nav) {
     const pricingLink = nav.querySelector('a[href="#pricing"]');
     if (pricingLink) {
       nav.insertBefore(compareLink, pricingLink);

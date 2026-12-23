@@ -150,9 +150,11 @@
   };
 
   const nav = document.querySelector('.navlinks');
-  const anchor = document.createElement('a');
-  anchor.href = '#pricing';
-  nav?.append(anchor);
+  const anchor = nav?.querySelector('a[href="#pricing"]') || document.createElement('a');
+  if (!anchor.parentElement) {
+    anchor.href = '#pricing';
+    nav?.append(anchor);
+  }
 
   const section = document.createElement('section');
   section.id = 'pricing';
