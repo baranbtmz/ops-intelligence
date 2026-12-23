@@ -88,11 +88,17 @@ def compute_action_priority_score(
     )
 
 
+def _lang_pick(lang: str, tr: str, en: str, de: str) -> str:
+    l = (lang or "en").strip().lower()
+    return tr if l == "tr" else (de if l == "de" else en)
+
+
 def build_daily_brief(
     email: str,
     live_profit: Optional[Dict[str, Any]] = None,
     tax_summary: Optional[Dict[str, Any]] = None,
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     """Deterministic Daily Brief grounded strictly in verified signals (no fabricated improvements)."""
     lp = live_profit or {}
@@ -106,11 +112,11 @@ def build_daily_brief(
     if needs_reauth:
         items.append({
             "id": "brief-reauth",
-            "category": "Veri Güvenilirliği",
-            "title": "Shopify müşteri yetkilendirmesi yenilenmeli",
-            "what_happened": "Bağlı mağazada read_customers / Protected Customer Data erişimi eksik veya süresi dolmuş.",
-            "why_it_matters": "Tekrar satın alma oranı ve müşteri LTV değerleri doğrulanamıyor.",
-            "next_action": "Bağlantılar sekmesinden Shopify ile yeniden bağlanın.",
+            "category": _lang_pick(lang, "Veri Güvenilirliği", "Data Trust", "Datenzuverlässigkeit"),
+            "title": _lang_pick(lang, "Shopify müşteri yetkilendirmesi yenilenmeli", "Shopify customer authorization requires renewal", "Shopify-Kundenberechtigung erneuern"),
+            "what_happened": _lang_pick(lang, "Bağlı mağazada read_customers / Protected Customer Data erişimi eksik veya süresi dolmuş.", "Connected store read_customers / Protected Customer Data access is missing or expired.", "Für den Shop fehlt die Berechtigung read_customers."),
+            "why_it_matters": _lang_pick(lang, "Tekrar satın alma oranı ve müşteri LTV değerleri doğrulanamıyor.", "Repeat purchase rates and customer LTV cohorts cannot be verified until reauthorized.", "Wiederkaufraten und Kunden-LTV bleiben sonst gesperrt."),
+            "next_action": _lang_pick(lang, "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify ile yeniden bağlanın.", "Reconnect Shopify inside Settings -> Store Connections.", "Shopify unter Einstellungen -> Shop-Verbindungen neu verbinden."),
             "confidence": "High",
             "source": "live_sync",
             "target_page": "connections",
@@ -121,13 +127,29 @@ def build_daily_brief(
         net_profit = pnl.get("net_profit")
         est_skus = int(lp.get("estimated_sku_count") or 0)
         crit_stock = int(lp.get("critical_stock_skus") or 0)
+        cur = lp.get("currency", "USD")
         items.append({
             "id": "brief-profit",
-            "category": "Kârlılık",
-            "title": f"Canlı Net Kâr: {net_profit} ({lp.get('currency', 'USD')}) · Marj %{margin_pct}",
-            "what_happened": f"{int(pnl.get('orders') or 0)} canlı siparişten {pnl.get('net_sales')} net satış ve {net_profit} net kâr hesaplandı.",
-            "why_it_matters": "Birim maliyet (COGS), kargo ve ödeme kesintileri düşülmüş gerçek tablodur.",
-            "next_action": f"{est_skus} tahmini SKU için gerçek COGS değerlerini girin." if est_skus > 0 else "En kârlı SKU'larda reklam ölçeğini koruyun.",
+            "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
+            "title": _lang_pick(
+                lang,
+                f"Canlı Net Kâr: {net_profit} ({cur}) · Marj %{margin_pct}",
+                f"Live Net Profit: {net_profit} ({cur}) · {margin_pct}% Margin",
+                f"Live-Nettogewinn: {net_profit} ({cur}) · {margin_pct}% Marge",
+            ),
+            "what_happened": _lang_pick(
+                lang,
+                f"{int(pnl.get('orders') or 0)} canlı siparişten {pnl.get('net_sales')} net satış ve {net_profit} net kâr hesaplandı.",
+                f"Calculated {pnl.get('net_sales')} net sales and {net_profit} profit across {int(pnl.get('orders') or 0)} synced orders.",
+                f"{pnl.get('net_sales')} Nettoumsatz und {net_profit} Gewinn aus {int(pnl.get('orders') or 0)} Bestellungen berechnet.",
+            ),
+            "why_it_matters": _lang_pick(lang, "Birim maliyet (COGS), kargo ve ödeme kesintileri düşülmüş gerçek tablodur.", "Reflects contribution profit after COGS, shipping, discounts, refunds and fees.", "Zeigt den echten Gewinn nach COGS, Versand, Retouren und Gebühren."),
+            "next_action": _lang_pick(
+                lang,
+                f"{est_skus} tahmini SKU için gerçek COGS değerlerini girin." if est_skus > 0 else "En kârlı SKU'larda reklam ölçeğini koruyun.",
+                f"Enter exact COGS for {est_skus} estimated SKU(s) to sharpen margin precision." if est_skus > 0 else "Protect acquisition efficiency on top-margin SKUs.",
+                f"Exakte COGS für {est_skus} geschätzte SKUs eintragen." if est_skus > 0 else "Werbeeffizienz auf margienstarken SKUs sichern.",
+            ),
             "confidence": "High" if est_skus == 0 else "Medium",
             "source": "live_sync",
             "target_page": "sku-profit",
@@ -135,11 +157,11 @@ def build_daily_brief(
         if crit_stock > 0:
             items.append({
                 "id": "brief-stock",
-                "category": "Stok Riski",
-                "title": f"{crit_stock} üründe 14 gün altı stok riski",
-                "what_happened": "Güncel satış hızına göre kritik stok eşiği altında ürünler var.",
-                "why_it_matters": "Stok tükenmesi reklam ROAS'ını ve ciroyu durdurur.",
-                "next_action": "Ürünler & Net Kâr sekmesinde tedarik süresine göre sipariş planlayın.",
+                "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
+                "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} SKU(s) below 14-day stock cover", f"{crit_stock} SKU(s) unter 14 Tagen Reichweite"),
+                "what_happened": _lang_pick(lang, "Güncel satış hızına göre kritik stok eşiği altında ürünler var.", "Active sell-through places key SKUs below safe stock coverage.", "Aktuelle Verkaufsgeschwindigkeit bringt SKUs unter den Sicherheitsbestand."),
+                "why_it_matters": _lang_pick(lang, "Stok tükenmesi reklam ROAS'ını ve ciroyu durdurur.", "Stockouts halt high-converting ad campaigns and lose organic momentum.", "Fehlbestände stoppen profitable Kampagnen und kosten Umsatz."),
+                "next_action": _lang_pick(lang, "İçgörüler -> Stok Zekâsı üzerinden tedarik süresine göre sipariş planlayın.", "Review Smart Restock (ROP) inside Insights -> Inventory.", "Bestellmengen unter Erkenntnisse -> Bestand planen."),
                 "confidence": "High",
                 "source": "live_sync",
                 "target_page": "sku-profit",
@@ -147,11 +169,11 @@ def build_daily_brief(
     else:
         items.append({
             "id": "brief-unconnected",
-            "category": "Kurulum",
-            "title": "Henüz canlı mağaza verisi senkronize edilmedi",
-            "what_happened": "Şu an defterdeki manuel veya örnek veriler üzerinden özet gösteriliyor.",
-            "why_it_matters": "Gerçek net marj ve cohort oranları için canlı sipariş bağlantısı gerekir.",
-            "next_action": "Bağlantılar sekmesinden Shopify veya pazaryerinizi bağlayın.",
+            "category": _lang_pick(lang, "Kurulum", "Setup", "Einrichtung"),
+            "title": _lang_pick(lang, "Henüz canlı mağaza verisi senkronize edilmedi", "No live store data synchronized yet", "Noch keine Live-Shop-Daten synchronisiert"),
+            "what_happened": _lang_pick(lang, "Şu an defterdeki manuel kayıtlar üzerinden özet gösteriliyor.", "Overview currently relies on manual ledger inputs only.", "Die Übersicht stützt sich aktuell auf manuelle Buchungen."),
+            "why_it_matters": _lang_pick(lang, "Gerçek net marj ve cohort oranları için canlı sipariş bağlantısı gerekir.", "Live Shopify synchronization unlocks exact unit margins and cohort tracking.", "Live-Shopify-Sync schaltet exakte Margen und Kohorten frei."),
+            "next_action": _lang_pick(lang, "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.", "Connect Shopify inside Settings -> Store Connections.", "Shopify unter Einstellungen -> Shop-Verbindungen verknüpfen."),
             "confidence": "High",
             "source": "unavailable",
             "target_page": "connections",
@@ -159,13 +181,20 @@ def build_daily_brief(
 
     tx_calc = (tax_summary or {}).get("calculations") or {}
     if tx_calc.get("estimated_tax_due", 0) > 0 and tx_calc.get("reserve_gap", 0) > 0:
+        tcur = ((tax_summary or {}).get("profile") or {}).get("currency", "")
+        tsaved = ((tax_summary or {}).get("profile") or {}).get("reserve_saved", 0)
         items.append({
             "id": "brief-tax",
-            "category": "Vergi & Kasa",
-            "title": f"Vergi kasasında {tx_calc['reserve_gap']} {((tax_summary or {}).get('profile') or {}).get('currency', '')} açık",
-            "what_happened": f"Tahmini vergi hedefi {tx_calc['estimated_tax_due']}, ayrılan rezerv ise {((tax_summary or {}).get('profile') or {}).get('reserve_saved', 0)}.",
-            "why_it_matters": "Tahsil edilen cironun tamamı harcanabilir kâr değildir.",
-            "next_action": "Vergi & Kasa sekmesinden rezerv ayırın.",
+            "category": _lang_pick(lang, "Vergi & Kasa", "Tax & Cash", "Steuern & Liquidität"),
+            "title": _lang_pick(lang, f"Vergi kasasında {tx_calc['reserve_gap']} {tcur} açık", f"Tax Vault shortfall of {tx_calc['reserve_gap']} {tcur}", f"Steuerrücklage-Lücke von {tx_calc['reserve_gap']} {tcur}"),
+            "what_happened": _lang_pick(
+                lang,
+                f"Tahmini vergi hedefi {tx_calc['estimated_tax_due']}, ayrılan rezerv ise {tsaved}.",
+                f"Estimated tax target is {tx_calc['estimated_tax_due']} with {tsaved} currently reserved.",
+                f"Geschätztes Steuerziel {tx_calc['estimated_tax_due']}, aktuell reserviert {tsaved}.",
+            ),
+            "why_it_matters": _lang_pick(lang, "Tahsil edilen cironun tamamı harcanabilir kâr değildir.", "Collected revenue includes tax obligations that are not spendable profit.", "Nicht jeder vereinnahmte Umsatz ist frei verfügbarer Gewinn."),
+            "next_action": _lang_pick(lang, "İçgörüler -> Vergi & Kasa sekmesinden rezerv ayırın.", "Allocate reserve inside Insights -> Tax & Cash.", "Rücklage unter Erkenntnisse -> Steuern anpassen."),
             "confidence": "Medium",
             "source": "estimated",
             "target_page": "tax",
@@ -175,16 +204,20 @@ def build_daily_brief(
         "generated_at": _now_iso(),
         "data_freshness": freshness,
         "connected": connected,
-        "headline": "Günlük Operasyon Özeti hazır." if connected else "Canlı mağaza bağlantısı bekleniyor (Örnek / Manuel Mod).",
+        "headline": (
+            _lang_pick(lang, "Günlük Operasyon Özeti hazır.", "Your daily operations summary is ready.", "Ihr tägliches Betriebs-Briefing ist bereit.")
+            if connected
+            else _lang_pick(lang, "Canlı mağaza bağlantısı bekleniyor (Manuel Mod).", "Awaiting live store connection (Manual Mode).", "Warte auf Live-Shop-Verbindung (Manueller Modus).")
+        ),
         "items": items[:4],
     }
 
 
-def _default_actions(brief: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _default_actions(brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, Any]]:
     actions = []
     for idx, b in enumerate(brief.get("items") or []):
         impact = 90 if idx == 0 else 78
-        urgency = 85 if b["category"] in ("Veri Güvenilirliği", "Stok Riski") else 68
+        urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock") else 68
         conf = 90 if b["confidence"] == "High" else 70
         ease = 80
         actions.append({
@@ -200,7 +233,7 @@ def _default_actions(brief: Dict[str, Any]) -> List[Dict[str, Any]]:
             "ease_score": ease,
             "priority_score": compute_action_priority_score(impact, urgency, conf, ease),
             "status": "New",
-            "estimated_impact": "Veri doğrulandıktan sonra ölçülür",
+            "estimated_impact": _lang_pick(lang, "Veri doğrulandıktan sonra ölçülür", "Measured after verification", "Wird nach Verifizierung gemessen"),
             "actual_outcome": "",
             "target_page": b.get("target_page", "overview"),
             "updated_at": _now_iso(),
@@ -214,13 +247,20 @@ def get_coo_v2_state(
     live_profit: Optional[Dict[str, Any]] = None,
     tax_summary: Optional[Dict[str, Any]] = None,
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
-    brief = build_daily_brief(email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    brief = build_daily_brief(email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
 
-    # Actions
-    actions = _MEM_ACTIONS.get(email)
-    if actions is None:
-        actions = _default_actions(brief)
+    # Refresh default auto-seeded system brief actions cleanly to stay localized while preserving custom/modified actions
+    existing_actions = _MEM_ACTIONS.get(email)
+    if existing_actions is None:
+        actions = _default_actions(brief, lang=lang)
+        _MEM_ACTIONS[email] = actions
+    else:
+        custom_or_modified = [a for a in existing_actions if not str(a.get("id", "")).startswith("act-brief-") or a.get("status") != "New"]
+        modified_ids = {a.get("id") for a in custom_or_modified}
+        fresh_defaults = [a for a in _default_actions(brief, lang=lang) if a.get("id") not in modified_ids]
+        actions = custom_or_modified + fresh_defaults
         _MEM_ACTIONS[email] = actions
 
     # Business Memory
@@ -230,8 +270,8 @@ def get_coo_v2_state(
             {
                 "id": "mem-brand-core",
                 "category": "business_profile",
-                "title": "Fiyat & Konumlandırma İlkesi",
-                "value_text": "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.",
+                "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
+                "value_text": _lang_pick(lang, "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.", "Profit-first growth: discount promotions require break-even unit margin verification.", "Gewinnorientiertes Wachstum: Rabatte erfordern Break-even-Prüfung."),
                 "provenance": "merchant_provided",
                 "confidence": "high",
                 "updated_at": _now_iso(),
@@ -243,9 +283,9 @@ def get_coo_v2_state(
     goals = _MEM_GOALS.get(email)
     if goals is None:
         goals = [
-            {"id": "mom-1", "title": "Mağaza veya reklam veri akışını bağla", "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported"},
-            {"id": "mom-2", "title": "Vergi kasası hedefini gözden geçir", "status": "active", "evidence_type": "self_reported"},
-            {"id": "mom-3", "title": "Ürün birim maliyetlerini (COGS) doğrula", "status": "active", "evidence_type": "self_reported"},
+            {"id": "mom-1", "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported"},
+            {"id": "mom-2", "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported"},
+            {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported"},
         ]
         _MEM_GOALS[email] = goals
 
@@ -263,7 +303,7 @@ def get_coo_v2_state(
             "weekly_objectives_completed": len(completed),
             "progress_pct": progress_pct,
             "goals": list(goals),
-            "attribution_note": "Ölçülen ilerleme ile OPS aksiyonuna bağlı nedensel etki ayrı takip edilir.",
+            "attribution_note": _lang_pick(lang, "Ölçülen ilerleme ile OPS aksiyonuna bağlı nedensel etki ayrı takip edilir.", "Observed progress is tracked separately from causal attribution.", "Beobachteter Fortschritt wird getrennt von Kausalitätsbehauptungen geführt."),
         },
     }
 
@@ -792,7 +832,7 @@ def build_experience_2_bundle(
     lang: str = "en",
 ) -> Dict[str, Any]:
     """Unified Experience 2.0 payload powering Overview, Daily Brief, Momentum, Timeline & Onboarding."""
-    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
     prefs = get_notification_prefs(db, email)
     lp = live_profit or {}
     pnl = lp.get("pnl") or {}

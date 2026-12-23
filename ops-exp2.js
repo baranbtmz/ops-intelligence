@@ -234,8 +234,14 @@
       sp.innerHTML = '<span class="' + dotCls + '"></span><span>' + esc(lbl) + '</span>';
     }
 
-    // Notification bell
-    if (!document.getElementById('exp2-notif-btn')) {
+    // Attach notification handler to existing topbar bell cleanly without creating a second bell
+    var existingBell = topRight.querySelector('#ops-bell-btn, .ops-bell-btn, button[aria-label*="Bildirim"], button[aria-label*="Notification"]');
+    if (existingBell) {
+      existingBell.onclick = function () {
+        STATE.notifOpen = !STATE.notifOpen;
+        renderMain();
+      };
+    } else if (!document.getElementById('exp2-notif-btn')) {
       var nb = document.createElement('button');
       nb.id = 'exp2-notif-btn';
       nb.type = 'button';
@@ -303,7 +309,9 @@
   }
 
   function syncLegacyContainers() {
-    var pages = document.querySelectorAll('main > .page');
+    var mainEl = document.querySelector('main');
+    var slot = document.getElementById('exp2-legacy-slot');
+    var pages = document.querySelectorAll('main .page, main .section');
     var activeLegacyKey = STATE.view === 'insights'
       ? ('insights:' + STATE.insightDomain)
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : '');
@@ -314,13 +322,12 @@
         p.classList.remove('exp2-legacy-hidden');
         p.classList.add('exp2-legacy-mounted');
         p.classList.add('active');
-        // Move mounted legacy panel cleanly into placeholder slot if present
-        var slot = document.getElementById('exp2-legacy-slot');
         if (slot && p.parentNode !== slot) slot.appendChild(p);
       } else {
         p.classList.add('exp2-legacy-hidden');
         p.classList.remove('exp2-legacy-mounted');
         p.classList.remove('active');
+        if (mainEl && p.parentNode === slot) mainEl.appendChild(p);
       }
     });
   }
@@ -1034,6 +1041,38 @@
           '<div class="exp2-card exp2-card-compact"><div class="exp2-kpi-label">' + esc(t3('Başabaş Adedi', 'Break-even Units', 'Break-even-Menge')) + '</div><div class="exp2-kpi-val">' + esc(beUnits !== null ? beUnits : '—') + '</div></div>' +
         '</div>' +
         '<p style="margin:0;font-size:12px;color:var(--ops-muted)">' + esc(t3('Not: Sabit birim maliyet varsayar; mevsimsellik gibi karıştırıcı değişkenleri hesaba katmaz.', 'Assumes constant unit variable cost; non-causal mathematical threshold check.', 'Nimmt konstante Stückkosten an; keine kausale Elastizitätsschätzung.')) + '</p>' +
+      '</div>';
+    } else if (STATE.insightDomain === 'tax' && d && d.metrics) {
+      var tm = d.metrics || {};
+      var hc = d.how_calculated || {};
+      var tp = (tm.reserve_progress_pct !== null && tm.reserve_progress_pct !== undefined) ? Math.min(100, Math.max(0, Number(tm.reserve_progress_pct))) : null;
+      customTool = '<div class="exp2-card-obsidian">' +
+        '<div class="exp2-grid-2" style="align-items:center">' +
+          '<div>' +
+            '<div class="exp2-eyebrow">OPS TAX VAULT · ' + esc(hc.jurisdiction || 'TR') + ' (' + esc(hc.tax_year || '2026') + ')</div>' +
+            '<div style="font-family:var(--ops-font-serif);font-size:28px;margin:4px 0">' + esc(tp !== null ? ('%' + tp.toFixed(0)) : '0%') + '</div>' +
+            '<div style="height:12px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin:10px 0"><div style="height:100%;width:' + (tp || 0) + '%;background:#C9963A"></div></div>' +
+            '<div style="font-size:12px;color:#CFC7B5">' + esc(hc.limitation || '') + '</div>' +
+          '</div>' +
+          '<div class="exp2-stack-sm">' +
+            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Tahmini Vergi Hedefi', 'Estimated Reserve Target', 'Geschätztes Steuerziel')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.estimated_tax_due, tm.currency)) + '</div></div>' +
+            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Ayrılan Rezerv', 'Reserved Balance', 'Reserviert')) + '</span><div style="font-size:20px;font-weight:700;color:#C9963A" class="tabular-nums">' + esc(fmtMoney(tm.reserve_saved, tm.currency)) + '</div></div>' +
+            '<div><span style="color:#A8A090;font-size:12px">' + esc(t3('Kalan İhtiyaç', 'Remaining Gap', 'Offene Lücke')) + '</span><div style="font-size:20px;font-weight:700" class="tabular-nums">' + esc(fmtMoney(tm.reserve_gap, tm.currency)) + '</div></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    } else if ((STATE.insightDomain === 'product' || STATE.insightDomain === 'inventory') && d && d.metrics) {
+      var im = d.metrics || {};
+      var abc = (d.how_calculated && d.how_calculated.abc_pareto) || {};
+      var abcItems = abc.items || [];
+      customTool = '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(STATE.insightDomain === 'product' ? 'Product Priorities (ABC) · UX-210' : 'Inventory Protection & Smart Restock · UX-211') + '</h3>' +
+        '<span class="exp2-pill">SKUs: ' + esc(im.sku_count || 0) + ' · Critical: ' + esc(im.critical_stock_skus || 0) + '</span></div>' +
+        (abcItems.length ? '<table class="exp2-table"><thead><tr><th>SKU</th><th>ABC Tier</th><th>Revenue</th><th>Share %</th></tr></thead><tbody>' +
+          abcItems.slice(0, 10).map(function (it) {
+            return '<tr><td><b>' + esc(it.sku) + '</b></td><td><span class="exp2-pill">' + esc(it.abc_tier) + '</span></td><td class="tabular-nums">' + esc(fmtMoney(it.revenue)) + '</td><td class="tabular-nums">' + esc(it.revenue_share_pct) + '%</td></tr>';
+          }).join('') +
+        '</tbody></table>' : '<p style="margin:0;color:var(--ops-muted)">' + esc(t3('Henüz senkronize SKU satırı yok.', 'No synced SKU records yet.', 'Noch keine synchronisierten SKU-Daten.')) + '</p>') +
       '</div>';
     }
 

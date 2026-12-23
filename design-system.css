@@ -115,10 +115,14 @@ body.exp2-active > main {
 
 /* Hide legacy clutter containers unless explicitly mounted inside an Insights/Settings view */
 html body.exp2-active .page:not(.exp2-legacy-mounted),
-body.exp2-active .page.exp2-legacy-hidden {
+html body.exp2-active .section:not(.exp2-legacy-mounted),
+body.exp2-active .page.exp2-legacy-hidden,
+body.exp2-active .section.exp2-legacy-hidden,
+body.exp2-active main > [data-fx-status] {
   display: none !important;
 }
-html body.exp2-active .page.exp2-legacy-mounted {
+html body.exp2-active .page.exp2-legacy-mounted,
+html body.exp2-active .section.exp2-legacy-mounted {
   display: block !important;
   background: transparent !important;
   padding: 0 !important;
