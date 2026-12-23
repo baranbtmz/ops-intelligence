@@ -1153,9 +1153,27 @@
     else if (STATE.view === 'insights') html = renderInsights();
     else if (STATE.view === 'settings') html = renderSettings(b);
 
-    root.innerHTML = notifDrawer + html;
+    var statusBanner = (STATE.lastError || STATE.toast)
+      ? '<div class="exp2-card exp2-card-compact ' + (STATE.lastError ? 'exp2-pill critical' : 'exp2-card-soft-gold') + '" style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+          '<span>' + esc(STATE.lastError || STATE.toast) + '</span>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-msg-close">×</button>' +
+        '</div>'
+      : '';
+
+    root.innerHTML = statusBanner + notifDrawer + html;
     syncLegacyContainers();
     bindViewEvents();
+  }
+
+  async function safeRun(fn, okMsg) {
+    STATE.lastError = '';
+    try {
+      await fn();
+      if (okMsg) STATE.toast = okMsg;
+    } catch (err) {
+      STATE.lastError = (err && err.message) ? err.message : t3('İşlem tamamlanamadı.', 'Action failed.', 'Aktion fehlgeschlagen.');
+    }
+    renderMain();
   }
 
   function downloadJson(filename, obj) {
@@ -1173,6 +1191,9 @@
   function bindViewEvents() {
     var root = document.getElementById('exp2-root');
     if (!root) return;
+
+    var mc = document.getElementById('exp2-msg-close');
+    if (mc) mc.onclick = function () { STATE.toast = ''; STATE.lastError = ''; renderMain(); };
 
     var nc = document.getElementById('exp2-notif-close');
     if (nc) nc.onclick = function () { STATE.notifOpen = false; renderMain(); };
@@ -1206,15 +1227,17 @@
     });
 
     root.querySelectorAll('[data-create-action-title]').forEach(function (btn) {
-      btn.onclick = async function () {
-        await apiSend('POST', '/exp2/actions', {
-          title: btn.getAttribute('data-create-action-title'),
-          category: btn.getAttribute('data-create-action-cat') || 'Profit',
-          suggested_action: btn.getAttribute('data-create-action-sug') || '',
-          status: 'New',
-        });
-        await refreshBundle();
-        navigate('actions');
+      btn.onclick = function () {
+        safeRun(async function () {
+          await apiSend('POST', '/exp2/actions', {
+            title: btn.getAttribute('data-create-action-title'),
+            category: btn.getAttribute('data-create-action-cat') || 'Profit',
+            suggested_action: btn.getAttribute('data-create-action-sug') || '',
+            status: 'New',
+          });
+          await refreshBundle();
+          navigate('actions');
+        }, t3('Aksiyon eklendi.', 'Action added.', 'Aktion hinzugefügt.'));
       };
     });
 
@@ -1234,31 +1257,37 @@
       if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
     };
     var naSave = document.getElementById('exp2-na-save');
-    if (naSave) naSave.onclick = async function () {
+    if (naSave) naSave.onclick = function () {
       var title = (document.getElementById('exp2-na-title') || {}).value || '';
-      if (!title.trim()) return;
-      await apiSend('POST', '/exp2/actions', {
-        title: title.trim(),
-        category: (document.getElementById('exp2-na-cat') || {}).value || 'Profit',
-        due_date: (document.getElementById('exp2-na-due') || {}).value || '',
-        suggested_action: (document.getElementById('exp2-na-sug') || {}).value || '',
-      });
-      await refreshBundle();
+      if (!title.trim()) { STATE.lastError = t3('Lütfen aksiyon başlığı girin.', 'Please enter an action title.', 'Bitte Aktionstitel eingeben.'); renderMain(); return; }
+      safeRun(async function () {
+        await apiSend('POST', '/exp2/actions', {
+          title: title.trim(),
+          category: (document.getElementById('exp2-na-cat') || {}).value || 'Profit',
+          due_date: (document.getElementById('exp2-na-due') || {}).value || '',
+          suggested_action: (document.getElementById('exp2-na-sug') || {}).value || '',
+        });
+        await refreshBundle();
+      }, t3('Yeni aksiyon kaydedildi.', 'Action created.', 'Aktion gespeichert.'));
     };
 
     var actSave = document.getElementById('exp2-act-save-btn');
-    if (actSave) actSave.onclick = async function () {
+    if (actSave) actSave.onclick = function () {
       var aid = actSave.getAttribute('data-aid');
       var st = (document.getElementById('exp2-act-status') || {}).value;
       var out = (document.getElementById('exp2-act-outcome') || {}).value || '';
-      await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), { status: st, actual_outcome: out });
-      await refreshBundle();
+      safeRun(async function () {
+        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), { status: st, actual_outcome: out });
+        await refreshBundle();
+      }, t3('Aksiyon güncellendi.', 'Action updated.', 'Aktion aktualisiert.'));
     };
 
     var bf = document.getElementById('exp2-brief-freq');
-    if (bf) bf.onchange = async function () {
-      await apiSend('POST', '/exp2/preferences', { brief_frequency: bf.value });
-      await refreshBundle();
+    if (bf) bf.onchange = function () {
+      safeRun(async function () {
+        await apiSend('POST', '/exp2/preferences', { brief_frequency: bf.value });
+        await refreshBundle();
+      }, t3('Brifing sıklığı güncellendi.', 'Briefing frequency updated.', 'Häufigkeit aktualisiert.'));
     };
 
     root.querySelectorAll('[data-prog-tab]').forEach(function (el) {
@@ -1266,56 +1295,68 @@
     });
 
     var addGoalBtn = document.getElementById('exp2-add-goal-btn');
-    if (addGoalBtn) addGoalBtn.onclick = async function () {
+    if (addGoalBtn) addGoalBtn.onclick = function () {
       var gi = document.getElementById('exp2-new-goal-input');
-      if (!gi || !gi.value.trim()) return;
-      await apiSend('POST', '/v2/coo/momentum', { title: gi.value.trim(), status: 'active' });
-      gi.value = '';
-      await refreshBundle();
+      if (!gi || !gi.value.trim()) { STATE.lastError = t3('Lütfen hedef yazın.', 'Please enter an objective.', 'Bitte Ziel eingeben.'); renderMain(); return; }
+      var val = gi.value.trim();
+      safeRun(async function () {
+        await apiSend('POST', '/v2/coo/momentum', { title: val, status: 'active' });
+        await refreshBundle();
+      }, t3('Hedef eklendi.', 'Objective added.', 'Ziel hinzugefügt.'));
     };
     root.querySelectorAll('[data-toggle-goal]').forEach(function (btn) {
-      btn.onclick = async function () {
-        await apiSend('POST', '/v2/coo/momentum', {
-          goal_id: btn.getAttribute('data-toggle-goal'),
-          status: btn.getAttribute('data-next-st'),
-        });
-        await refreshBundle();
+      btn.onclick = function () {
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/momentum', {
+            goal_id: btn.getAttribute('data-toggle-goal'),
+            status: btn.getAttribute('data-next-st'),
+          });
+          await refreshBundle();
+        }, t3('Hedef durumu güncellendi.', 'Objective updated.', 'Ziel aktualisiert.'));
       };
     });
 
     var tlAdd = document.getElementById('exp2-tl-add-btn');
-    if (tlAdd) tlAdd.onclick = async function () {
+    if (tlAdd) tlAdd.onclick = function () {
       var ti = (document.getElementById('exp2-tl-title') || {}).value || '';
-      if (!ti.trim()) return;
-      await apiSend('POST', '/exp2/timeline', {
-        title: ti.trim(),
-        metric_before: (document.getElementById('exp2-tl-before') || {}).value || '',
-        metric_after: (document.getElementById('exp2-tl-after') || {}).value || '',
-      });
-      await refreshBundle();
+      if (!ti.trim()) { STATE.lastError = t3('Lütfen karar başlığı girin.', 'Please enter a decision title.', 'Bitte Titel eingeben.'); renderMain(); return; }
+      safeRun(async function () {
+        await apiSend('POST', '/exp2/timeline', {
+          title: ti.trim(),
+          metric_before: (document.getElementById('exp2-tl-before') || {}).value || '',
+          metric_after: (document.getElementById('exp2-tl-after') || {}).value || '',
+        });
+        await refreshBundle();
+      }, t3('Zaman çizelgesine eklendi.', 'Added to timeline.', 'Zur Timeline hinzugefügt.'));
     };
     root.querySelectorAll('[data-del-tl]').forEach(function (btn) {
-      btn.onclick = async function () {
-        await apiSend('DELETE', '/exp2/timeline/' + encodeURIComponent(btn.getAttribute('data-del-tl')));
-        await refreshBundle();
+      btn.onclick = function () {
+        safeRun(async function () {
+          await apiSend('DELETE', '/exp2/timeline/' + encodeURIComponent(btn.getAttribute('data-del-tl')));
+          await refreshBundle();
+        }, t3('Kayıt silindi.', 'Entry deleted.', 'Gelöscht.'));
       };
     });
     var expTl = document.getElementById('exp2-export-tl-btn');
     if (expTl) expTl.onclick = function () { downloadJson('ops-growth-timeline.json', (STATE.bundle && STATE.bundle.timeline) || []); };
 
     var memAdd = document.getElementById('exp2-mem-add-btn');
-    if (memAdd) memAdd.onclick = async function () {
+    if (memAdd) memAdd.onclick = function () {
       var title = (document.getElementById('exp2-mem-title') || {}).value || '';
       var val = (document.getElementById('exp2-mem-val') || {}).value || '';
       var cat = (document.getElementById('exp2-mem-cat') || {}).value || 'business_profile';
-      if (!title.trim() || !val.trim()) return;
-      await apiSend('POST', '/v2/coo/memory', { category: cat, title: title.trim(), value_text: val.trim() });
-      await refreshBundle();
+      if (!title.trim() || !val.trim()) { STATE.lastError = t3('Başlık ve değer gereklidir.', 'Title and value are required.', 'Titel und Wert erforderlich.'); renderMain(); return; }
+      safeRun(async function () {
+        await apiSend('POST', '/v2/coo/memory', { category: cat, title: title.trim(), value_text: val.trim() });
+        await refreshBundle();
+      }, t3('Hafızaya kaydedildi.', 'Saved to Business Memory.', 'Im Memory gespeichert.'));
     };
     root.querySelectorAll('[data-del-mem]').forEach(function (btn) {
-      btn.onclick = async function () {
-        await apiSend('DELETE', '/v2/coo/memory/' + encodeURIComponent(btn.getAttribute('data-del-mem')));
-        await refreshBundle();
+      btn.onclick = function () {
+        safeRun(async function () {
+          await apiSend('DELETE', '/v2/coo/memory/' + encodeURIComponent(btn.getAttribute('data-del-mem')));
+          await refreshBundle();
+        }, t3('Hafıza kaydı silindi.', 'Memory deleted.', 'Eintrag gelöscht.'));
       };
     });
     var memF = document.getElementById('exp2-mem-filter');
@@ -1353,17 +1394,23 @@
     });
 
     var obDone = document.getElementById('exp2-mark-onboard-done');
-    if (obDone) obDone.onclick = async function () {
-      await apiSend('POST', '/exp2/preferences', { onboarding_completed: true, onboarding_step: 6 });
-      await refreshBundle();
+    if (obDone) obDone.onclick = function () {
+      safeRun(async function () {
+        await apiSend('POST', '/exp2/preferences', { onboarding_completed: true, onboarding_step: 6 });
+        await refreshBundle();
+      }, t3('Kurulum tamamlandı.', 'Onboarding completed.', 'Onboarding abgeschlossen.'));
     };
     var expAll = document.getElementById('exp2-export-all-btn');
     if (expAll) expAll.onclick = function () { downloadJson('ops-intelligence-workspace-export.json', STATE.bundle || {}); };
   }
 
-  // Override legacy `goTo` cleanly once loaded so every module button routes into Experience 2.0
+  // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0
   function hookLegacyRouter() {
-    window.goTo = function (id) {
+    if (window._exp2RouterHooked) return;
+    var origGo = typeof window.go === 'function' ? window.go : null;
+    window._exp2RouterHooked = true;
+    window.go = window.goTo = function (id) {
+      try { if (origGo) origGo(id); } catch (_) {}
       navigate(id);
     };
   }
