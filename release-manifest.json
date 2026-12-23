@@ -1,39 +1,39 @@
 {
   "service": "ops-intelligence",
   "release_version": "2.0.0",
-  "commit_sha": "81504ab0a078b24111b0a21df1f18e4d78aba13c",
-  "short_sha": "81504ab",
+  "commit_sha": "5463484c64a3d08259d948d72db061ef5de490fb",
+  "short_sha": "5463484",
   "branch": "main",
-  "generated_at": "2026-12-23T21:40:32.774234+00:00",
+  "generated_at": "2026-12-23T21:52:26.088055+00:00",
   "rollback_target": "checkpoint-v2.0-pre-experience2",
   "assets": {
     "index.html": {
-      "sha256": "56e42a1cd4f4efcdd7245d20788533441bd08e446d4ec7e4bcd1f6a4a40b08d3",
-      "bytes": 22142
+      "sha256": "b98b90295d01ba5ee150d376b68b6b971ee1f371161f5b530716678c58991cbf",
+      "bytes": 23380
     },
     "app.html": {
-      "sha256": "8a1b682e6574fdea1e057430b4cf6b86c402772ec62d83a3385728a0a31616d7",
-      "bytes": 20386
+      "sha256": "cd93bdcc6eb26c3753c2b94c59a61496b33dc5f5d3acf0704aaff10fc15c0871",
+      "bytes": 20403
     },
     "admin.html": {
       "sha256": "a1e4e73c4b3c50a4075a8b626940719d49dc51030811a648b71e7cf198de6431",
       "bytes": 93906
     },
     "design-system.css": {
-      "sha256": "c19e5ccf6b712c566d0c8e1cc658b39b91d8d654902cd37653dc58da4866cf1e",
-      "bytes": 27233
+      "sha256": "542d449df54899f59553b9c80245687e6cb643ca447c554ceb75f3eea2edd873",
+      "bytes": 33515
     },
     "ops-exp2.js": {
-      "sha256": "d76c0b247101f656d0ea2efd7958b3ba946f9b08a5c76fff7a541009b76239bf",
-      "bytes": 106322
+      "sha256": "977def4a8f879dc0160770386518c152ab8f470425e3b338e7c272b71c16faec",
+      "bytes": 122502
     },
     "ops-trust-layer.js": {
       "sha256": "29a43dd56cf6c050a69a98f219f95ae576ef3d84cbcdd94ee1da14c35a2d86d0",
       "bytes": 6166
     },
     "sw.js": {
-      "sha256": "dab09306ecc29cb2cdf293e8c4d728f556c627d6cb91c9f64fce979457c8cbb3",
-      "bytes": 1161
+      "sha256": "9ec1712862571542acd98e84c2725afda5245808bc96adba09f27f0b8a4784d2",
+      "bytes": 1175
     },
     "main.py": {
       "sha256": "8877b6b2187f7d4fbee88a74ee740ee642939a36846ba450943dc2066d932c08",
