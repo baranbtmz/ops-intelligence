@@ -53,7 +53,9 @@ MODULE_TEST_MAP = {
     "admin.html": ["test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
     "app.html": ["test_phase_regression_restored.py", "test_app_store_compliance.py"],
     "index.html": ["test_phase_regression_restored.py"],
-    "ops-exp2.js": ["test_phase_regression_restored.py", "test_experience_2_0.py"],
+    "ops-exp2.js": ["test_phase_regression_restored.py", "test_experience_2_0.py", "test_experience_2_3_living.py"],
+    "quick-note.js": ["test_experience_2_3_living.py"],
+    "visual-3d.js": ["test_experience_2_3_living.py", "test_phase_regression_restored.py"],
     "design-system.css": ["test_phase_regression_restored.py"],
 }
 

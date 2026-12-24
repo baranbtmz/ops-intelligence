@@ -107,6 +107,13 @@
     actionFilterCategory: 'all',
     timelineRange: '1Y',
     memoryCategoryFilter: 'all',
+    journalMode: 'month',
+    journalSelectedDate: new Date().toISOString().slice(0, 10),
+    journalCursorDate: new Date().toISOString().slice(0, 10),
+    journalCategory: 'all',
+    journalSearch: '',
+    journalFrom: '',
+    journalTo: '',
     bundle: null,
     insightCache: {},
     loading: false,
@@ -184,6 +191,7 @@
     actions: { view: 'actions' },
     progress: { view: 'progress' },
     memory: { view: 'memory' },
+    journal: { view: 'journal' },
     finance: { view: 'insights', insightDomain: 'financial' },
     'sku-profit': { view: 'insights', insightDomain: 'product' },
     inventory: { view: 'insights', insightDomain: 'inventory' },
@@ -212,6 +220,7 @@
       insights: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20v-4"/>',
       progress: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
       memory: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>',
+      journal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="15" r="1.5"/>',
       settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     };
     return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || '') + '</svg>';
@@ -332,6 +341,7 @@
       { id: 'insights', icon: 'insights', label: t3('İçgörüler & Analizler', 'Insights Hub', 'Erkenntnisse') },
       { id: 'progress', icon: 'progress', label: t3('Gelişimim', 'My Progress', 'Mein Fortschritt') },
       { id: 'memory', icon: 'memory', label: t3('İşletme Hafızası', 'Business Memory', 'Business Memory') },
+      { id: 'journal', icon: 'journal', label: t3('İşletme Günlüğü', 'Business Journal', 'Business Journal') },
       { id: 'community', icon: 'community', label: t3('OPS Circle', 'OPS Circle', 'OPS Circle') },
       { id: 'divider' },
       { id: 'settings', icon: 'settings', label: t3('Ayarlar & Mağaza', 'Settings', 'Einstellungen') },
@@ -451,6 +461,7 @@
       insights: t3('İçgörüler', 'Insights', 'Erkenntnisse') + ' / ' + esc(STATE.insightDomain),
       progress: t3('Gelişimim', 'My Progress', 'Mein Fortschritt'),
       memory: t3('İşletme Hafızası', 'Business Memory', 'Business Memory'),
+      journal: t3('İşletme Günlüğü', 'Business Journal', 'Business Journal'),
       community: t3('OPS Circle', 'OPS Circle', 'OPS Circle'),
       settings: t3('Ayarlar', 'Settings', 'Einstellungen') + ' / ' + esc(STATE.settingTab),
     };
@@ -847,8 +858,21 @@
         '</div>' +
       '</div>' +
 
-      '<div class="exp2-card">' +
-        '<h3 style="margin:0 0 10px;font-size:15px">' + esc(t3('Yaklaşan Doğrulanmış Tarihler & Görevler', 'Upcoming Verified Schedule & Due Dates', 'Anstehende verifizierte Termine')) + '</h3>' +
+      '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><h3 style="margin:0;font-size:15px">' + esc(t3('Yaklaşan Doğrulanmış Tarihler & Hatırlatıcılar', 'Upcoming Verified Schedule & Reminders', 'Anstehende Termine & Erinnerungen')) + '</h3>' +
+        '<button type="button" class="exp2-btn exp2-btn-sm" data-nav="journal">' + esc(t3('İşletme Günlüğünü Aç →', 'Open Business Journal →', 'Journal öffnen →')) + '</button></div>' +
+        ((brief.due_reminders && brief.due_reminders.length)
+          ? '<div class="exp2-stack-sm">' + brief.due_reminders.map(function (r) {
+              return '<div class="exp2-action-row" style="cursor:default">' +
+                '<div style="min-width:0;flex:1">' +
+                  '<div class="exp2-eyebrow">' + esc((r.target_date || '') + (r.target_time ? (' · ' + r.target_time) : '') + (r.recurrence && r.recurrence !== 'none' ? (' · ' + r.recurrence) : '')) + '</div>' +
+                  '<div style="font-weight:600;font-size:13px">' + esc(r.title || (r.body || '').slice(0, 60)) + '</div>' +
+                  (r.linked_entity_label ? '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(r.linked_entity_label) + '</div>' : '') +
+                '</div>' +
+                '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-jrn-complete-rem="' + esc(r.id) + '">✓ ' + esc(t3('Tamamla', 'Complete', 'Erledigt')) + '</button>' +
+              '</div>';
+            }).join('') + '</div>'
+          : '') +
         (events.length
           ? '<div class="exp2-grid-4">' + events.map(function (ev) {
               return '<div style="padding:12px;border:1px solid var(--ops-border);border-radius:10px;background:var(--ops-bg)">' +
@@ -857,7 +881,9 @@
                 '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(ev.category) + '</div>' +
               '</div>';
             }).join('') + '</div>'
-          : '<p style="margin:0;color:var(--ops-muted);font-size:13px">' + esc(t3('Henüz vergi takvimi veya aksiyon bitiş tarihi yok. Vergi Profili ya da Aksiyon Merkezi üzerinden tarih eklediğinizde burada görünür.', 'No upcoming tax deadlines or action due dates yet (real schedule items only — no fabricated calendar events).', 'Keine anstehenden Steuer- oder Aktionsfristen vorhanden.')) + '</p>') +
+          : (!(brief.due_reminders && brief.due_reminders.length)
+            ? '<p style="margin:0;color:var(--ops-muted);font-size:13px">' + esc(t3('Henüz vergi takvimi, hatırlatıcı veya aksiyon bitiş tarihi yok. Hızlı Not veya Günlük üzerinden ekleyebilirsiniz.', 'No upcoming tax deadlines, reminders, or action due dates yet.', 'Keine anstehenden Termine oder Erinnerungen vorhanden.')) + '</p>'
+            : '')) +
       '</div>';
   }
 
@@ -1199,6 +1225,215 @@
     '<details id="exp2-mem-teach" class="exp2-card"><summary style="font-weight:600;cursor:pointer">' + esc(t3('OPS’a yeni bir bilgi veya hedef öğret (İsteğe Bağlı)', 'Teach OPS something new (Optional)', 'OPS etwas Neues beibringen')) + '</summary><div class="exp2-stack-sm" style="margin-top:16px"><div class="exp2-grid-3"><select id="exp2-mem-cat" class="exp2-select" aria-label="' + esc(t3('Bilgi türü','Information type','Informationstyp')) + '">' + cats.filter(function(c){return c !== 'all';}).map(function(c){return '<option value="' + c + '">' + esc(memoryLabel('category',c)) + '</option>';}).join('') + '</select><input id="exp2-mem-title" class="exp2-input" aria-label="' + esc(t3('Başlık','Title','Titel')) + '" placeholder="' + esc(t3('Örn. Minimum kâr marjım','e.g. Minimum net margin','z. B. Mindestmarge')) + '"><input id="exp2-mem-val" class="exp2-input" aria-label="' + esc(t3('Bilgi','Information','Information')) + '" placeholder="' + esc(t3('Örn. En az %25','e.g. At least 25%','z. B. Mindestens 25%')) + '"></div><div><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-mem-add-btn">' + esc(t3('Kaydet','Save','Speichern')) + '</button></div></div></details>';
   }
 
+  // ── OPS BUSINESS JOURNAL (UX-223) ──
+  function jrnParseIso(s) {
+    var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return new Date();
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  function jrnFmtIso(d) {
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+  function jrnCatLabel(c) {
+    var map = {
+      all: ['Tüm Kategoriler', 'All Categories', 'Alle Kategorien'],
+      general: ['Genel Not', 'General Note', 'Allgemeine Notiz'],
+      decision: ['Karar', 'Decision', 'Entscheidung'],
+      reminder: ['Hatırlatıcı', 'Reminder', 'Erinnerung'],
+      finance: ['Finans & Nakit', 'Finance', 'Finanzen'],
+      product: ['Ürün & Maliyet', 'Product', 'Produkt'],
+      marketing: ['Pazarlama & ROAS', 'Marketing', 'Marketing'],
+      inventory: ['Stok & Tedarik', 'Inventory', 'Bestand'],
+      tax: ['Vergi & Kasa', 'Tax Vault', 'Steuertresor'],
+    };
+    var row = map[c] || map.general;
+    return t3(row[0], row[1], row[2]);
+  }
+  function renderJournal(b) {
+    var jrn = b.journal || { notes: [], due_reminders: [], decision_comparisons: [] };
+    var allNotes = Array.isArray(jrn.notes) ? jrn.notes : [];
+    var selIso = STATE.journalSelectedDate || jrnFmtIso(new Date());
+    var selDt = jrnParseIso(selIso);
+    var curMonthIso = STATE.journalMonth || selIso.slice(0, 7);
+    var ym = curMonthIso.split('-');
+    var yr = Number(ym[0]) || selDt.getFullYear();
+    var mo = (Number(ym[1]) || (selDt.getMonth() + 1)) - 1;
+
+    var countByDate = {};
+    allNotes.forEach(function (n) {
+      var td = String(n.target_date || '').slice(0, 10);
+      if (td) countByDate[td] = (countByDate[td] || 0) + 1;
+    });
+
+    var q = String(STATE.journalSearch || '').toLowerCase().trim();
+    var catFilter = STATE.journalCategory || 'all';
+    var dFrom = String(STATE.journalDateFrom || '').trim();
+    var dTo = String(STATE.journalDateTo || '').trim();
+    var hasGlobalFilter = Boolean(q || catFilter !== 'all' || dFrom || dTo);
+
+    var filteredNotes = allNotes.filter(function (n) {
+      var td = String(n.target_date || '').slice(0, 10);
+      if (catFilter !== 'all' && n.category !== catFilter) return false;
+      if (dFrom && td < dFrom) return false;
+      if (dTo && td > dTo) return false;
+      if (q) {
+        var hay = (String(n.title || '') + ' ' + String(n.body || '') + ' ' + String(n.linked_entity_label || '')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      if (!hasGlobalFilter && td !== selIso) return false;
+      return true;
+    });
+
+    var modeTabs = '<div class="exp2-subtabs" style="margin-bottom:0">' +
+      [
+        { id: 'month', label: t3('Aylık Takvim', 'Month', 'Monat') },
+        { id: 'week', label: t3('Haftalık', 'Week', 'Woche') },
+        { id: 'day', label: t3('Günlük', 'Day', 'Tag') },
+      ].map(function (m) {
+        return '<button type="button" class="exp2-subtab' + (STATE.journalMode === m.id ? ' active' : '') + '" data-jrn-mode="' + m.id + '">' + esc(m.label) + '</button>';
+      }).join('') +
+    '</div>';
+
+    var calendarHtml = '';
+    var todayIso = jrnFmtIso(new Date());
+    if (STATE.journalMode === 'month') {
+      var firstDay = new Date(yr, mo, 1);
+      var startOffset = (firstDay.getDay() + 6) % 7; // Mon=0..Sun=6
+      var daysInMonth = new Date(yr, mo + 1, 0).getDate();
+      var weekHeaders = [t3('Pzt','Mon','Mo'), t3('Sal','Tue','Di'), t3('Çar','Wed','Mi'), t3('Per','Thu','Do'), t3('Cum','Fri','Fr'), t3('Cmt','Sat','Sa'), t3('Paz','Sun','So')];
+      var cells = '';
+      for (var blank = 0; blank < startOffset; blank++) cells += '<div style="min-height:46px"></div>';
+      for (var dnum = 1; dnum <= daysInMonth; dnum++) {
+        var cellIso = yr + '-' + String(mo + 1).padStart(2, '0') + '-' + String(dnum).padStart(2, '0');
+        var cnt = countByDate[cellIso] || 0;
+        var isSel = cellIso === selIso;
+        var isToday = cellIso === todayIso;
+        cells += '<button type="button" data-jrn-day="' + cellIso + '" style="min-height:46px;border-radius:12px;border:1px solid ' + (isSel ? 'var(--ops-gold)' : (isToday ? 'var(--ops-ink)' : 'var(--ops-border)')) + ';background:' + (isSel ? 'var(--ops-soft-gold)' : 'var(--ops-surface)') + ';color:var(--ops-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 13px/1 var(--ops-font-sans);position:relative" aria-label="' + esc(cellIso + ' (' + cnt + ' not)') + '">' +
+          '<span>' + dnum + '</span>' +
+          (cnt > 0 ? '<span class="ops-jrn-dot" style="width:6px;height:6px;border-radius:50%;background:#C9963A;display:inline-block"></span>' : '<span style="height:6px"></span>') +
+        '</button>';
+      }
+      var monthLabel = firstDay.toLocaleDateString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { month: 'long', year: 'numeric' });
+      calendarHtml = '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><strong style="font-size:15px;text-transform:capitalize">' + esc(monthLabel) + '</strong>' +
+          '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">›</button></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:11px;color:var(--ops-muted);font-weight:700">' + weekHeaders.map(function (h) { return '<div>' + esc(h) + '</div>'; }).join('') + '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">' + cells + '</div>' +
+      '</div>';
+    } else if (STATE.journalMode === 'week') {
+      var wOffset = (selDt.getDay() + 6) % 7;
+      var monDt = new Date(selDt.getFullYear(), selDt.getMonth(), selDt.getDate() - wOffset);
+      var wCells = '';
+      for (var wi = 0; wi < 7; wi++) {
+        var wd = new Date(monDt.getFullYear(), monDt.getMonth(), monDt.getDate() + wi);
+        var wIso = jrnFmtIso(wd);
+        var wCnt = countByDate[wIso] || 0;
+        var wSel = wIso === selIso;
+        wCells += '<button type="button" data-jrn-day="' + wIso + '" style="padding:12px 8px;border-radius:14px;border:1px solid ' + (wSel ? 'var(--ops-gold)' : 'var(--ops-border)') + ';background:' + (wSel ? 'var(--ops-soft-gold)' : 'var(--ops-surface)') + ';color:var(--ops-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px">' +
+          '<span style="font-size:11px;color:var(--ops-muted)">' + esc(wd.toLocaleDateString(lang() === 'en' ? 'en-US' : 'tr-TR', { weekday: 'short' })) + '</span>' +
+          '<strong style="font-size:16px">' + wd.getDate() + '</strong>' +
+          (wCnt > 0 ? '<span class="ops-jrn-dot" style="width:7px;height:7px;border-radius:50%;background:#C9963A"></span>' : '<span style="font-size:10px;color:var(--ops-muted)">—</span>') +
+        '</button>';
+      }
+      calendarHtml = '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><strong>' + esc(t3('Haftalık Görünüm', 'Weekly Schedule', 'Wochenansicht')) + '</strong>' +
+          '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">›</button></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px">' + wCells + '</div>' +
+      '</div>';
+    } else {
+      calendarHtml = '<div class="exp2-card exp2-row">' +
+        '<div><div class="exp2-eyebrow">' + esc(t3('SEÇİLİ GÜN', 'SELECTED DAY', 'GEWÄHLTER TAG')) + '</div><strong style="font-size:18px">' + esc(selIso) + '</strong></div>' +
+        '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹ ' + esc(t3('Önceki Gün', 'Prev Day', 'Vortag')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">' + esc(t3('Sonraki Gün', 'Next Day', 'Nächster Tag')) + ' ›</button></div>' +
+      '</div>';
+    }
+
+    var notesHtml = filteredNotes.length
+      ? filteredNotes.map(function (n) {
+          var isRem = Boolean(n.reminder_at) || n.category === 'reminder';
+          return '<div class="exp2-card exp2-card-compact exp2-stack-sm" data-jrn-note-id="' + esc(n.id) + '" style="border-left:3px solid ' + (n.pinned ? 'var(--ops-gold)' : 'var(--ops-border)') + '">' +
+            '<div class="exp2-row">' +
+              '<div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+                  '<span class="exp2-pill info">' + esc(jrnCatLabel(n.category)) + '</span>' +
+                  '<span style="font-size:11.5px;color:var(--ops-muted)">' + esc(n.target_date || '') + (n.target_time ? (' · ' + n.target_time) : '') + '</span>' +
+                  (n.recurrence && n.recurrence !== 'none' ? '<span class="exp2-pill warning">' + esc(n.recurrence) + '</span>' : '') +
+                  (n.pinned ? '<span class="exp2-pill verified">📌</span>' : '') +
+                  (n.allow_ai_context ? '<span class="exp2-pill verified">AI: ' + esc(t3('Açık', 'Opt-in', 'Aktiv')) + '</span>' : '<span class="exp2-pill" style="background:rgba(120,120,120,.1);color:var(--ops-muted)">🔒 ' + esc(t3('Özel Not', 'Private', 'Privat')) + '</span>') +
+                '</div>' +
+                '<div style="font-weight:700;font-size:15px;margin-top:6px">' + esc(n.title || '(Başlıksız)') + '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-edit="' + esc(n.id) + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button>' +
+                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-toggle-pin="' + esc(n.id) + '" data-next-pin="' + (n.pinned ? '0' : '1') + '">' + (n.pinned ? t3('Kaldır', 'Unpin', 'Lösen') : t3('Sabitle', 'Pin', 'Anheften')) + '</button>' +
+                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-del="' + esc(n.id) + '">×</button>' +
+              '</div>' +
+            '</div>' +
+            (n.body ? '<p style="margin:0;font-size:13px;line-height:1.55;white-space:pre-wrap">' + esc(n.body) + '</p>' : '') +
+            '<div style="font-size:11px;color:var(--ops-muted);display:flex;gap:12px;flex-wrap:wrap">' +
+              '<span>' + esc(t3('Oluşturma:', 'Created:', 'Erstellt:')) + ' ' + esc(String(n.created_at || '').slice(0, 16).replace('T', ' ')) + '</span>' +
+              (n.linked_entity_label ? '<span>🔗 ' + esc(n.linked_entity_label) + '</span>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px">' +
+              (isRem && !n.reminder_completed ? '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-jrn-complete-rem="' + esc(n.id) + '">✓ ' + esc(t3('Hatırlatıcıyı Tamamla', 'Complete Reminder', 'Erledigen')) + '</button>' : '') +
+              '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-toggle-ai="' + esc(n.id) + '" data-next-ai="' + (n.allow_ai_context ? '0' : '1') + '">' + esc(n.allow_ai_context ? t3('AI İznini Kapat', 'Revoke AI Access', 'KI-Zugriff entziehen') : t3('OPS Asistanına İzin Ver', 'Allow OPS AI Access', 'Für KI freigeben')) + '</button>' +
+              (!n.converted_action_id ? '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="action" data-note-id="' + esc(n.id) + '">→ ' + esc(t3('Aksiyon Merkezine Aktar', 'Send to Action Center', 'Ins Aktionszentrum')) + '</button>' : '<span class="exp2-pill verified">✓ Action</span>') +
+              (!n.converted_memory_id ? '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="memory" data-note-id="' + esc(n.id) + '">→ ' + esc(t3('İşletme Hafızasına Aktar', 'Save to Business Memory', 'In Business Memory')) + '</button>' : '<span class="exp2-pill verified">✓ Memory</span>') +
+            '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="exp2-card"><p style="margin:0;color:var(--ops-muted);font-size:13px">' + esc(hasGlobalFilter
+          ? t3('Arama veya tarih aralığı filtresine uyan kayıt bulunamadı.', 'No notes matched your filter.', 'Keine passenden Einträge.')
+          : t3(selIso + ' tarihi için henüz not veya hatırlatıcı yok. Sağ alttan Hızlı Not veya yukarıdaki butonla geçmiş/gelecek bir tarihe kayıt ekleyebilirsiniz.', 'No journal notes for ' + selIso + ' yet. Use Quick Note or "+ Add Note for Date" for any past or future date.', 'Noch keine Einträge für ' + selIso + '.')) + '</p></div>';
+
+    var comps = Array.isArray(jrn.decision_comparisons) ? jrn.decision_comparisons : [];
+    var compHtml = comps.length
+      ? '<div class="exp2-card exp2-stack-sm">' +
+          '<h3 style="margin:0;font-size:15.5px">' + esc(t3('Geçmiş Kararlar & Gerçekleşen Sonuç Karşılaştırması', 'Past Decisions vs. Realized Business Snapshot', 'Vergangene Entscheidungen vs. Ergebnisse')) + '</h3>' +
+          comps.slice(0, 6).map(function (c) {
+            var snap = c.realized_snapshot || {};
+            return '<div class="exp2-action-row" style="cursor:default">' +
+              '<div><div class="exp2-eyebrow">' + esc(c.decision_date + ' · ' + jrnCatLabel(c.category)) + (c.linked_entity ? (' · ' + esc(c.linked_entity)) : '') + '</div><strong>' + esc(c.decision_title) + '</strong></div>' +
+              '<div style="text-align:right;font-size:12.5px">' +
+                (snap.connected
+                  ? '<div>' + esc(t3('Güncel Gelir:', 'Current Revenue:', 'Aktueller Umsatz:')) + ' <b>' + esc(fmtMoney(snap.revenue, snap.currency)) + '</b></div>' +
+                    '<div style="color:var(--ops-muted)">' + esc(t3('Net Kâr:', 'Net Profit:', 'Nettogewinn:')) + ' ' + esc(fmtMoney(snap.net_profit, snap.currency)) + (snap.margin_pct !== null ? (' (%' + snap.margin_pct + ')') : '') + '</div>'
+                  : '<span style="color:var(--ops-muted)">' + esc(t3('Mağaza bağlı değil (finansal kıyas beklemede)', 'Connect store to compare realized metrics', 'Shop verbinden für Ergebnisvergleich')) + '</span>') +
+              '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>'
+      : '';
+
+    return '<div class="exp2-row"><div><div class="exp2-eyebrow">OPS BUSINESS JOURNAL</div>' +
+      '<h1 class="exp2-h1">' + esc(t3('İşletme Günlüğü & Hatırlatıcılar', 'Business Journal & Reminders', 'Business-Journal & Erinnerungen')) + '</h1>' +
+      '<p class="exp2-subtitle">' + esc(t3('Geçmiş kararlarınız, günlük notlarınız ve tekrarlanan hatırlatıcılarınız — varsayılan olarak size özel, izninizle OPS ile bağlantılı.', 'Past decisions, daily notes, and recurring reminders — private by default, opt-in for OPS AI context.', 'Ihre Notizen, Entscheidungen und Erinnerungen — standardmäßig privat.')) + '</p></div>' +
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + modeTabs +
+        '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-jrn-new-btn">+ ' + esc(t3('Tarihe Not Ekle', 'Add Note for Date', 'Notiz hinzufügen')) + '</button>' +
+      '</div></div>' +
+      '<div class="exp2-card exp2-card-compact exp2-grid-4">' +
+        '<input id="exp2-jrn-search" class="exp2-input" value="' + esc(STATE.journalSearch) + '" placeholder="' + esc(t3('Not veya bağlantılı ürün ara...', 'Search notes or linked entity...', 'Notizen durchsuchen...')) + '">' +
+        '<select id="exp2-jrn-cat" class="exp2-select">' +
+          ['all','general','decision','reminder','finance','product','marketing','inventory','tax'].map(function (c) {
+            return '<option value="' + c + '"' + (catFilter === c ? ' selected' : '') + '>' + esc(jrnCatLabel(c)) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<input id="exp2-jrn-from" type="date" class="exp2-input" value="' + esc(dFrom) + '" title="' + esc(t3('Başlangıç tarihi', 'From date', 'Von')) + '">' +
+        '<input id="exp2-jrn-to" type="date" class="exp2-input" value="' + esc(dTo) + '" title="' + esc(t3('Bitiş tarihi', 'To date', 'Bis')) + '">' +
+      '</div>' +
+      '<div class="exp2-grid-2">' + calendarHtml +
+        '<div class="exp2-stack-sm">' +
+          '<div class="exp2-row"><strong style="font-size:15px">' + esc(hasGlobalFilter ? t3('Filtrelenen Kayıtlar (' + filteredNotes.length + ')', 'Filtered Notes (' + filteredNotes.length + ')', 'Gefilterte Notizen') : (selIso + ' · ' + t3('Günün Kayıtları', 'Entries for Day', 'Tageseinträge'))) + '</strong></div>' +
+          notesHtml +
+        '</div>' +
+      '</div>' +
+      compHtml;
+  }
+
   // ── UX-209 .. UX-218: INSIGHTS HUB ──
   function renderInsights() {
     var tabs = [
@@ -1396,6 +1631,16 @@
         }).join('') +
         '<div><button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-mark-onboard-done">' + esc(t3('Kurulum Tamamlandı İşaretle', 'Mark Onboarding Complete', 'Setup abschließen')) + '</button></div>' +
       '</div>';
+    } else if (STATE.settingTab === 'preferences') {
+      var hcOn = window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.isHotCornerEnabled ? window.OPS_QUICK_NOTE.isHotCornerEnabled() : true;
+      extra = '<div class="exp2-card exp2-stack-sm">' +
+        '<h3 style="margin:0;font-size:17px">' + esc(t3('OPS Quick Note & Hızlı Köşe', 'OPS Quick Note & Hot Corner', 'OPS Quick Note & Aktive Ecke')) + '</h3>' +
+        '<p style="margin:0;color:var(--ops-muted);font-size:13px">' + esc(t3('Ekranın sağ alt köşesine imlecinizi götürdüğünüzde hızlı not penceresi açılır. İsteğe bağlı olarak kapatabilirsiniz (Alt+N ve buton her zaman çalışır).', 'Hover or tap the bottom-right corner to open Quick Note from any screen. Toggle off anytime (Alt+N and button remain active).', 'Fahre in die untere rechte Ecke, um Quick Note zu öffnen.')) + '</p>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+          '<button type="button" class="exp2-btn exp2-btn-sm ' + (hcOn ? 'exp2-btn-primary' : '') + '" id="exp2-qn-hc-toggle">' + esc(hcOn ? t3('Hızlı Köşe: Açık (Kapatmak için tıkla)', 'Hot Corner: On (Click to disable)', 'Aktive Ecke: Ein') : t3('Hızlı Köşe: Kapalı (Açmak için tıkla)', 'Hot Corner: Off (Click to enable)', 'Aktive Ecke: Aus')) + '</button>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-qn-open-btn">' + esc(t3('Hızlı Notu Şimdi Aç', 'Open Quick Note Now', 'Quick Note öffnen')) + '</button>' +
+        '</div>' +
+      '</div>';
     } else if (STATE.settingTab === 'privacy') {
       extra = '<div class="exp2-card exp2-stack-sm">' +
         '<h3 style="margin:0;font-size:17px">' + esc(t3('Veri Taşınabilirliği & Gizlilik', 'Data Portability & Privacy', 'Datenportabilität & Datenschutz')) + '</h3>' +
@@ -1457,6 +1702,7 @@
     else if (STATE.view === 'actions') html = renderActions(b);
     else if (STATE.view === 'progress') html = renderProgress(b);
     else if (STATE.view === 'memory') html = renderMemory(b);
+    else if (STATE.view === 'journal') html = renderJournal(b);
     else if (STATE.view === 'insights') html = renderInsights();
     else if (STATE.view === 'settings') html = renderSettings(b);
     else if (STATE.view === 'community') html = '<div><div class="exp2-eyebrow">OPS CIRCLE</div><h1 class="exp2-h1">' + esc(t3('Birlikte büyüyelim.', 'Grow together.', 'Gemeinsam wachsen.')) + '</h1><p class="exp2-subtitle">' + esc(t3('Topluluk soruları, isteğe bağlı faydalı görevler, haftalık katkı barı ve doğrulanmış analiz ödülleri.', 'Founder Q&A, optional helpful OPS Missions, weekly progress & verified analysis credits.', 'Community-Q&A, optionale OPS Missions & verifizierte Analyseguthaben.')) + '</p></div><div id="exp2-legacy-slot"></div>';
@@ -1861,6 +2107,148 @@
     };
     var expAll = document.getElementById('exp2-export-all-btn');
     if (expAll) expAll.onclick = function () { downloadJson('ops-intelligence-workspace-export.json', STATE.bundle || {}); };
+
+    // Journal & Quick Note event handlers
+    document.querySelectorAll('[data-jrn-mode]').forEach(function (el) {
+      el.onclick = function () {
+        STATE.journalMode = el.getAttribute('data-jrn-mode') || 'month';
+        renderMain();
+      };
+    });
+    document.querySelectorAll('[data-jrn-day]').forEach(function (el) {
+      el.onclick = function () {
+        var d = el.getAttribute('data-jrn-day');
+        if (d) {
+          STATE.journalSelectedDate = d;
+          STATE.journalMonth = d.slice(0, 7);
+          STATE.journalSearch = '';
+          STATE.journalCategory = 'all';
+          STATE.journalDateFrom = '';
+          STATE.journalDateTo = '';
+          renderMain();
+        }
+      };
+    });
+    document.querySelectorAll('[data-jrn-shift]').forEach(function (el) {
+      el.onclick = function () {
+        var delta = Number(el.getAttribute('data-jrn-shift') || 0);
+        var dt = jrnParseIso(STATE.journalSelectedDate || jrnFmtIso(new Date()));
+        if (STATE.journalMode === 'month') {
+          var mDt = new Date(dt.getFullYear(), dt.getMonth() + delta, 1);
+          STATE.journalMonth = jrnFmtIso(mDt).slice(0, 7);
+          STATE.journalSelectedDate = jrnFmtIso(mDt);
+        } else if (STATE.journalMode === 'week') {
+          dt.setDate(dt.getDate() + (delta * 7));
+          STATE.journalSelectedDate = jrnFmtIso(dt);
+          STATE.journalMonth = STATE.journalSelectedDate.slice(0, 7);
+        } else {
+          dt.setDate(dt.getDate() + delta);
+          STATE.journalSelectedDate = jrnFmtIso(dt);
+          STATE.journalMonth = STATE.journalSelectedDate.slice(0, 7);
+        }
+        renderMain();
+      };
+    });
+    var jrnToday = document.getElementById('exp2-jrn-today-btn');
+    if (jrnToday) jrnToday.onclick = function () {
+      var td = jrnFmtIso(new Date());
+      STATE.journalSelectedDate = td;
+      STATE.journalMonth = td.slice(0, 7);
+      renderMain();
+    };
+    var jrnSearch = document.getElementById('exp2-jrn-search');
+    if (jrnSearch) {
+      jrnSearch.oninput = function () {
+        var pos = jrnSearch.selectionStart || jrnSearch.value.length;
+        STATE.journalSearch = jrnSearch.value;
+        renderMain();
+        var next = document.getElementById('exp2-jrn-search');
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+      };
+    }
+    var jrnCat = document.getElementById('exp2-jrn-cat');
+    if (jrnCat) jrnCat.onchange = function () { STATE.journalCategory = jrnCat.value; renderMain(); };
+    var jrnFrom = document.getElementById('exp2-jrn-from');
+    if (jrnFrom) jrnFrom.onchange = function () { STATE.journalDateFrom = jrnFrom.value; renderMain(); };
+    var jrnTo = document.getElementById('exp2-jrn-to');
+    if (jrnTo) jrnTo.onchange = function () { STATE.journalDateTo = jrnTo.value; renderMain(); };
+
+    var jrnNewBtn = document.getElementById('exp2-jrn-new-btn');
+    if (jrnNewBtn) jrnNewBtn.onclick = function () {
+      if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.open) {
+        window.OPS_QUICK_NOTE.open({ targetDate: STATE.journalSelectedDate || jrnFmtIso(new Date()) });
+      }
+    };
+    document.querySelectorAll('[data-jrn-edit]').forEach(function (el) {
+      el.onclick = function () {
+        var nid = el.getAttribute('data-jrn-edit');
+        var list = (STATE.bundle && STATE.bundle.journal && STATE.bundle.journal.notes) || [];
+        var found = list.find(function (x) { return x.id === nid; });
+        if (found && window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.open) {
+          window.OPS_QUICK_NOTE.open({ editNote: found });
+        }
+      };
+    });
+    document.querySelectorAll('[data-jrn-complete-rem]').forEach(function (el) {
+      el.onclick = function () {
+        var nid = el.getAttribute('data-jrn-complete-rem');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/journal/' + encodeURIComponent(nid) + '/complete-reminder', { completed: true });
+          await refreshBundle();
+        }, t3('Hatırlatıcı güncellendi.', 'Reminder updated.', 'Erinnerung aktualisiert.'));
+      };
+    });
+    document.querySelectorAll('[data-jrn-toggle-pin]').forEach(function (el) {
+      el.onclick = function () {
+        var nid = el.getAttribute('data-jrn-toggle-pin');
+        var nextPin = el.getAttribute('data-next-pin') === '1';
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/journal', { id: nid, pinned: nextPin });
+          await refreshBundle();
+        });
+      };
+    });
+    document.querySelectorAll('[data-jrn-toggle-ai]').forEach(function (el) {
+      el.onclick = function () {
+        var nid = el.getAttribute('data-jrn-toggle-ai');
+        var nextAi = el.getAttribute('data-next-ai') === '1';
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/journal', { id: nid, allow_ai_context: nextAi });
+          await refreshBundle();
+        }, nextAi ? t3('OPS Asistanı izni açıldı.', 'OPS AI opt-in enabled.', 'KI-Zugriff aktiviert.') : t3('Not gizlendi (AI kapalı).', 'Note set private.', 'Notiz privat.'));
+      };
+    });
+    document.querySelectorAll('[data-jrn-promote]').forEach(function (el) {
+      el.onclick = function () {
+        var tgt = el.getAttribute('data-jrn-promote');
+        var nid = el.getAttribute('data-note-id');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/journal/' + encodeURIComponent(nid) + '/promote', { target: tgt });
+          await refreshBundle();
+        }, tgt === 'action' ? t3('Aksiyon Merkezine aktarıldı.', 'Sent to Action Center.', 'Ins Aktionszentrum übertragen.') : t3('İşletme Hafızasına eklendi.', 'Saved to Business Memory.', 'In Business Memory gespeichert.'));
+      };
+    });
+    document.querySelectorAll('[data-jrn-del]').forEach(function (el) {
+      el.onclick = function () {
+        var nid = el.getAttribute('data-jrn-del');
+        safeRun(async function () {
+          await apiSend('DELETE', '/v2/coo/journal/' + encodeURIComponent(nid));
+          await refreshBundle();
+        }, t3('Not silindi.', 'Note deleted.', 'Notiz gelöscht.'));
+      };
+    });
+    var hcBtn = document.getElementById('exp2-qn-hc-toggle');
+    if (hcBtn) hcBtn.onclick = function () {
+      if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.setHotCornerEnabled) {
+        var cur = window.OPS_QUICK_NOTE.isHotCornerEnabled();
+        window.OPS_QUICK_NOTE.setHotCornerEnabled(!cur);
+        renderMain();
+      }
+    };
+    var qnOpenBtn = document.getElementById('exp2-qn-open-btn');
+    if (qnOpenBtn) qnOpenBtn.onclick = function () {
+      if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.open) window.OPS_QUICK_NOTE.open();
+    };
   }
 
   // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0
@@ -1916,6 +2304,13 @@
     window.addEventListener('ops-language-change', onLangChange);
     document.addEventListener('ops-fx-change', function () { renderMain(); });
     window.addEventListener('ops-fx-change', function () { renderMain(); });
+    document.addEventListener('ops-journal-changed', function (ev) {
+      if (ev && ev.detail && ev.detail.note && ev.detail.note.target_date) {
+        STATE.journalSelectedDate = String(ev.detail.note.target_date).slice(0, 10);
+        STATE.journalMonth = STATE.journalSelectedDate.slice(0, 7);
+      }
+      refreshBundle();
+    });
     // Observe unlock of auth gate to fetch real merchant data immediately after login
     var obs = new MutationObserver(function () {
       if (!document.documentElement.classList.contains('ops-auth-locked') && token()) {

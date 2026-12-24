@@ -171,6 +171,85 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   await page.waitForSelector('.exp2-auto-loop', { timeout: 8_000 });
   await page.waitForSelector('#ops-contextual-assistant-btn', { timeout: 8_000 });
   await page.waitForSelector('#ops-3d-stage', { timeout: 8_000 }); // Visible directly on Overview!
+  // Experience 2.3 Section 9: Verify 3D floors do not overlap siblings and stay independently clickable
+  await page.locator('#ops-3d-stage').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.hover('#ops-3d-stage');
+  const taxPick = page.locator('.ops-iso-floor[data-3d-pick="2"]');
+  await taxPick.click();
+  await expect(taxPick).toHaveClass(/active/);
+  const boxes3d = await page.evaluate(() => {
+    const items = Array.from(document.querySelectorAll('.ops-iso-floor')).map((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + (r.width * 0.5);
+      const cy = r.top + (r.height * 0.5);
+      const hitEl = document.elementFromPoint(cx, cy);
+      const hitFloor = hitEl && hitEl.closest ? hitEl.closest('.ops-iso-floor') : null;
+      return {
+        pick: el.getAttribute('data-3d-pick'),
+        top: r.top,
+        midY: cy,
+        height: r.height,
+        visible: r.height >= 32,
+        selfHit: hitFloor === el,
+      };
+    });
+    items.sort((a, b) => a.midY - b.midY);
+    return items;
+  });
+  expect(boxes3d.length).toBeGreaterThanOrEqual(5);
+  for (let i = 0; i < boxes3d.length; i += 1) {
+    expect(boxes3d[i].visible, `Floor ${boxes3d[i].pick} height too small`).toBe(true);
+    expect(boxes3d[i].selfHit, `Floor ${boxes3d[i].pick} center intercepted by another element`).toBe(true);
+    if (i > 0) {
+      expect(boxes3d[i].midY - boxes3d[i - 1].midY, '3D floor midpoints collapsed vertically').toBeGreaterThanOrEqual(28);
+    }
+  }
+  await page.locator('.ops-iso-floor[data-3d-pick="4"]').click();
+  await expect(page.locator('.ops-iso-floor[data-3d-pick="4"]')).toHaveClass(/active/);
+  await page.locator('.ops-iso-floor[data-3d-pick="0"]').click();
+  await expect(page.locator('.ops-iso-floor[data-3d-pick="0"]')).toHaveClass(/active/);
+  await page.locator('#ops-3d-reset').click();
+  expect(await page.locator('.ops-iso-floor.active').count()).toBe(0);
+
+  // Experience 2.3 Section 10 & 11: Verify OPS Quick Note & Business Journal non-overlap, draft autosave & past date entry
+  const qnBtnBox = await page.locator('#ops-qn-launch').boundingBox();
+  const botBtnBox = await page.locator('.opsbot-launch').boundingBox();
+  if (qnBtnBox && botBtnBox) {
+    const noOverlap = (qnBtnBox.y + qnBtnBox.height <= botBtnBox.y + 2) || (botBtnBox.y + botBtnBox.height <= qnBtnBox.y + 2);
+    expect(noOverlap, 'Quick Note button overlaps OPS Assistant launcher').toBe(true);
+  }
+  await page.click('#ops-qn-launch');
+  await page.waitForSelector('#ops-qn-panel.open', { timeout: 5_000 });
+  await page.fill('#ops-qn-title', 'QA Draft Persist Check');
+  await page.click('#ops-qn-close');
+  await page.click('#ops-qn-launch');
+  await expect(page.locator('#ops-qn-title')).toHaveValue('QA Draft Persist Check');
+  await page.fill('#ops-qn-date', '2025-11-15');
+  await page.fill('#ops-qn-body', 'Verified past-date Business Journal note from Playwright.');
+  const [saveResp] = await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/v2/coo/journal') && res.request().method() === 'POST', { timeout: 10_000 }),
+    page.click('#ops-qn-save'),
+  ]);
+  expect(saveResp.status()).toBe(200);
+  await page.click('#ops-qn-journal-btn');
+  await page.waitForSelector('[data-jrn-mode="month"]', { timeout: 8_000 });
+  await page.evaluate(() => {
+    window.OPS_EXP2.state.journalSelectedDate = '2025-11-15';
+    window.OPS_EXP2.state.journalMonth = '2025-11';
+    window.OPS_EXP2.navigate('journal');
+  });
+  await page.waitForSelector('[data-jrn-day="2025-11-15"] .ops-jrn-dot', { timeout: 8_000 });
+  await page.click('[data-jrn-day="2025-11-15"]');
+  await expect(page.locator('#exp2-root')).toContainText('QA Draft Persist Check');
+  const firstDel = page.locator('[data-jrn-del]').first();
+  if (await firstDel.count()) {
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/v2/coo/journal/') && res.request().method() === 'DELETE', { timeout: 10_000 }),
+      firstDel.click(),
+    ]);
+  }
+  await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+
   await page.locator('[data-3d-mode="mindmap"]').click();
   await page.waitForSelector('.ops-3d-mm-svg', { timeout: 5_000 });
 
@@ -209,7 +288,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   const matrixResults = [];
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w, height: w >= 1024 ? 900 : 844 });
-    for (const v of ['overview', 'ask', 'actions', 'insights', 'progress', 'memory', 'community']) {
+    for (const v of ['overview', 'ask', 'actions', 'insights', 'progress', 'memory', 'journal', 'community']) {
       await page.evaluate((viewName) => {
         if (viewName === 'ask') window.OPS_EXP2.state.activeConvId = '__NEW__';
         if (viewName === 'insights') window.OPS_EXP2.state.insightDomain = 'product';

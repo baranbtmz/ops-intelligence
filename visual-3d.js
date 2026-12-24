@@ -146,20 +146,23 @@
       .ops-3d-mm-node:hover{filter:brightness(1.18)}
       .ops-3d-floor-grid-bg{position:absolute;inset:auto -20% -35% -20%;height:210px;background-image:linear-gradient(rgba(232,184,75,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(232,184,75,.14) 1px,transparent 1px);background-size:28px 28px;transform:rotateX(72deg);pointer-events:none;mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
 
-      /* Mode 1: Isometric Building Floors (Apartman Katları) */
-      .ops-iso-bldg{position:relative;width:210px;transform-style:preserve-3d;transform:rotateX(55deg) rotateZ(-36deg);animation:opsFloat3d 5.8s ease-in-out infinite;transition:transform .28s ease}
-      .ops-iso-floor{position:relative;width:210px;height:140px;margin-top:-102px;transform-style:preserve-3d;cursor:pointer;transition:transform .26s cubic-bezier(.22,.68,0,1.2),filter .2s}
-      .ops-iso-floor:first-child{margin-top:0}
-      .ops-iso-floor.active,.ops-iso-floor:hover{transform:translateZ(18px) translateX(8px) scale(1.03);z-index:20}
-      .ops-iso-top{position:absolute;inset:0;border-radius:14px;background:linear-gradient(135deg,#2a2419 0%,#1b1710 100%);border:1.5px solid rgba(232,184,75,.38);box-shadow:inset 0 0 22px rgba(232,184,75,.12);display:flex;flex-direction:column;justify-content:space-between;padding:12px 14px;transform:translateZ(26px);backface-visibility:hidden}
-      .ops-iso-floor.active .ops-iso-top{background:linear-gradient(135deg,#3e3117 0%,#221b0f 100%);border-color:#f3cb6c;box-shadow:inset 0 0 28px rgba(243,203,108,.34),0 0 24px rgba(232,184,75,.28)}
-      .ops-iso-front{position:absolute;left:0;right:0;bottom:-26px;height:26px;background:linear-gradient(180deg,#5b4720,#2e2412);border-left:1px solid rgba(232,184,75,.35);border-right:1px solid rgba(232,184,75,.35);transform-origin:top;transform:rotateX(-90deg);display:flex;align-items:center;gap:6px;padding:0 12px}
-      .ops-iso-side{position:absolute;top:0;bottom:0;right:-26px;width:26px;background:linear-gradient(90deg,#3d2f16,#1e170b);border-top:1px solid rgba(232,184,75,.28);transform-origin:left;transform:rotateY(90deg)}
-      .ops-iso-win{height:9px;flex:1;border-radius:2px;background:rgba(232,184,75,.22);box-shadow:0 0 8px rgba(232,184,75,.18)}
-      .ops-iso-floor.active .ops-iso-win{background:#f3cb6c;box-shadow:0 0 10px rgba(243,203,108,.8)}
-      .ops-iso-lbl{font-size:10.5px;font-weight:800;letter-spacing:.06em;color:#f3cb6c;text-transform:uppercase}
-      .ops-iso-val{font-size:15px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
-      .ops-iso-beacon{position:absolute;right:12px;top:12px;width:12px;height:12px;border-radius:50%;background:#4ade80;box-shadow:0 0 14px #4ade80;animation:opsPulse3d 2.2s infinite}
+      /* Mode 1: Non-overlapping Isometric Building Floors (Exploded 3D Rail) */
+      .ops-iso-bldg{position:relative;width:236px;display:flex;flex-direction:column;gap:12px;transform-style:preserve-3d;transform:rotateX(28deg) rotateZ(-14deg);animation:opsFloat3d 7s ease-in-out infinite;transition:transform .28s ease;pointer-events:none}
+      .ops-3d-stage:hover .ops-iso-bldg,.ops-3d-stage:focus-within .ops-iso-bldg{animation-play-state:paused}
+      .ops-iso-floor{position:relative;width:236px;height:52px;transform-style:preserve-3d;cursor:pointer;transform:translateZ(calc((var(--fl-idx,0) + 1) * 8px));transition:transform .28s cubic-bezier(.22,1,.36,1),filter .2s;pointer-events:auto;outline:none}
+      .ops-iso-floor:hover{transform:translateX(-14px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 10px)) scale(1.02)}
+      .ops-iso-floor.active{transform:translateX(-28px) translateY(-2px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 18px)) scale(1.04)}
+      .ops-iso-floor:focus-visible .ops-iso-top{outline:2px solid #fde69a;outline-offset:2px}
+      .ops-iso-top{position:relative;width:100%;height:100%;border-radius:16px;background:linear-gradient(135deg,#2a2419 0%,#1b1710 100%);border:1.5px solid rgba(232,184,75,.38);box-shadow:0 10px 22px rgba(0,0,0,.42),inset 0 0 18px rgba(232,184,75,.12);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;pointer-events:auto}
+      .ops-iso-floor.active .ops-iso-top{background:linear-gradient(135deg,#473616 0%,#241c0e 100%);border-color:#f3cb6c;box-shadow:inset 0 0 26px rgba(243,203,108,.34),0 14px 28px rgba(232,184,75,.28)}
+      .ops-iso-front,.ops-iso-side{pointer-events:none}
+      .ops-iso-front{position:absolute;left:6px;right:6px;bottom:-10px;height:10px;background:linear-gradient(180deg,#5b4720,#2e2412);border-radius:0 0 10px 10px;border:1px solid rgba(232,184,75,.28);border-top:0;display:flex;align-items:center;gap:6px;padding:0 12px;opacity:.9}
+      .ops-iso-side{display:none}
+      .ops-iso-win{height:4px;flex:1;border-radius:99px;background:rgba(232,184,75,.24)}
+      .ops-iso-floor.active .ops-iso-win{background:#f3cb6c;box-shadow:0 0 8px rgba(243,203,108,.8)}
+      .ops-iso-lbl{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#f3cb6c;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ops-iso-val{font-size:13.5px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .ops-iso-beacon{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 12px #4ade80;animation:opsPulse3d 2.2s infinite;flex-shrink:0}
 
       /* Mode 2: 3D Ascending Staircase (Merdiven) */
       .ops-3d-stairs{display:flex;align-items:flex-end;gap:8px;height:240px;padding:24px 10px 8px;transform-style:preserve-3d;transform:rotateX(12deg) rotateY(-12deg);animation:opsSway3d 6.5s ease-in-out infinite}
@@ -203,13 +206,13 @@
       .ops-3d-mini h3{margin:0 0 4px;font-size:16px;color:#fff}
       .ops-3d-mini p{margin:0;font-size:12.5px;color:#bdb2a0;line-height:1.45}
 
-      @keyframes opsFloat3d{0%,100%{transform:rotateX(55deg) rotateZ(-36deg) translateZ(0)}50%{transform:rotateX(53deg) rotateZ(-33deg) translateZ(10px)}}
-      @keyframes opsSway3d{0%,100%{transform:perspective(650px) rotateY(-10deg) rotateX(6deg)}50%{transform:perspective(650px) rotateY(8deg) rotateX(4deg)}}
+      @keyframes opsFloat3d{0%,100%{transform:rotateX(28deg) rotateZ(-14deg) translateY(0)}50%{transform:rotateX(26deg) rotateZ(-12deg) translateY(-5px)}}
+      @keyframes opsSway3d{0%,100%{transform:perspective(650px) rotateY(-8deg) rotateX(5deg)}50%{transform:perspective(650px) rotateY(6deg) rotateX(4deg)}}
       @keyframes opsBob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-5px)}}
-      @keyframes opsPulse3d{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.35)}}
+      @keyframes opsPulse3d{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.3)}}
       @media(max-width:980px){.ops-3d-grid,.ops-3d-mini{grid-template-columns:1fr}}
-      @media(max-width:600px){.ops-iso-bldg{transform:rotateX(55deg) rotateZ(-36deg) scale(.86)}}
-      @media(prefers-reduced-motion:reduce){.ops-iso-bldg,.ops-3d-stairs,.ops-vault-cube,.ops-climber,.ops-iso-beacon{animation:none!important}}
+      @media(max-width:600px){.ops-iso-bldg{width:100%;max-width:250px;transform:rotateX(14deg) rotateZ(-5deg)}.ops-iso-floor{width:100%;min-height:46px}.ops-iso-floor.active{transform:translateX(-10px) scale(1.03)}}
+      @media(prefers-reduced-motion:reduce){.ops-iso-bldg,.ops-3d-stairs,.ops-vault-cube,.ops-climber,.ops-iso-beacon{animation:none!important}.ops-iso-floor,.ops-step3d,.ops-twr,.ops-3d-mm-node,.ops-3d-tab{transition:none!important}}
     `;
     document.head.appendChild(s);
   }
@@ -299,7 +302,15 @@
     const t = words();
     const d = gatherData();
     const nodes = buildNodes(d);
-    const sel = nodes[Math.max(0, Math.min(nodes.length - 1, st.selectedIdx))];
+    const hasSel = st.selectedIdx !== null && st.selectedIdx !== undefined && st.selectedIdx >= 0 && st.selectedIdx < nodes.length;
+    const sel = hasSel ? nodes[st.selectedIdx] : {
+      short: tr3('TÜM İŞLETME · ÖZET', 'BUSINESS OVERVIEW', 'GESAMTÜBERSICHT'),
+      title: tr3('Katman Seçilmedi (Başlangıç Görünümü)', 'All Layers Visible (Neutral Stage)', 'Alle Ebenen sichtbar'),
+      value: d.fmt(d.profit),
+      pct: Math.round(d.marginPct),
+      desc: tr3('İncelemek için soldaki katmanlardan birine tıklayın, dokunun veya ok tuşlarıyla gezinin.', 'Click, tap, or use arrow keys on any layer to bring it forward without blocking neighbors.', 'Klicken oder tippen Sie auf eine Ebene für Details.'),
+      page: 'overview',
+    };
     const activeStepIdx = d.goalPct >= 85 ? 4 : d.profit > 0 && d.taxPct >= 50 ? 3 : d.profit > 0 ? 2 : d.rev > 0 ? 1 : 0;
 
     const expBundle = window.OPS_EXP2?.state?.bundle || {};
@@ -350,34 +361,39 @@
         </svg>
       `;
     } else if (st.mode === 'tower') {
-      // Stack from top (index 4) down to base (index 0) visually in 3D
+      // Exploded non-overlapping 3D floor stack from Roof (index 4) down to Lobby (index 0)
       const floors = [...nodes].map((n, i) => ({ ...n, idx: i })).reverse();
       stageHtml = `
-        <div class="ops-iso-bldg" id="ops-iso-bldg">
-          ${floors.map((f) => `
-            <div class="ops-iso-floor${f.idx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${f.idx}">
+        <div class="ops-iso-bldg" id="ops-iso-bldg" role="list">
+          ${floors.map((f) => {
+            const isAct = hasSel && f.idx === st.selectedIdx;
+            return `
+            <div class="ops-iso-floor${isAct ? ' active' : ''}" style="--fl-idx:${f.idx}" data-3d-pick="${f.idx}" role="button" tabindex="0" aria-pressed="${isAct ? 'true' : 'false'}" aria-label="${esc(f.title + ' ' + f.value)}">
               <div class="ops-iso-top">
-                <div class="ops-iso-lbl">${esc(f.short)}</div>
+                <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                  ${f.idx === 4 ? '<div class="ops-iso-beacon"></div>' : ''}
+                  <div class="ops-iso-lbl">${esc(f.short)}</div>
+                </div>
                 <div class="ops-iso-val">${esc(f.value)}</div>
-                ${f.idx === 4 ? '<div class="ops-iso-beacon"></div>' : ''}
               </div>
               <div class="ops-iso-front"><div class="ops-iso-win"></div><div class="ops-iso-win"></div><div class="ops-iso-win"></div></div>
-              <div class="ops-iso-side"></div>
-            </div>
-          `).join('')}
+            </div>`;
+          }).join('')}
         </div>
       `;
     } else if (st.mode === 'stairs') {
       const heights = [62, 92, 128, 166, 204];
       stageHtml = `
         <div class="ops-3d-stairs">
-          ${nodes.map((n, i) => `
-            <div class="ops-step3d${i === st.selectedIdx ? ' active' : ''}" data-3d-pick="${i}" style="height:${heights[i]}px">
+          ${nodes.map((n, i) => {
+            const isAct = hasSel && i === st.selectedIdx;
+            return `
+            <div class="ops-step3d${isAct ? ' active' : ''}" data-3d-pick="${i}" role="button" tabindex="0" aria-pressed="${isAct ? 'true' : 'false'}" style="height:${heights[i]}px">
               ${i === activeStepIdx ? `<div class="ops-climber">★ ${esc(t.curPos)}</div>` : ''}
               <span class="ops-step-num">${i + 1}.</span>
               <span class="ops-step-tag">${esc(n.short.replace(/^\d+\.\s*/, ''))}</span>
-            </div>
-          `).join('')}
+            </div>`;
+          }).join('')}
         </div>
       `;
     } else if (st.mode === 'vault') {
@@ -385,14 +401,14 @@
       const taxH = d.taxHasTarget ? Math.max(d.taxSaved > 0 ? 14 : 4, Math.min(96, Math.round(d.taxPct))) : 0;
       stageHtml = `
         <div class="ops-vault3d-wrap">
-          <div class="ops-vault-cube" data-3d-pick="3" style="cursor:pointer">
+          <div class="ops-vault-cube${hasSel && st.selectedIdx === 3 ? ' active' : ''}" data-3d-pick="3" role="button" tabindex="0" aria-pressed="${hasSel && st.selectedIdx === 3 ? 'true' : 'false'}" style="cursor:pointer">
             <div class="ops-vault-liquid" style="height:${liqH}%"></div>
             <div class="ops-vault-center">
               <strong>%${Math.round(d.marginPct)}</strong>
               <span>Net Marj · ${esc(t.targetWord)} %${d.goalPct}</span>
             </div>
           </div>
-          <div class="ops-vault-cube" data-3d-pick="2" style="width:124px;height:146px;cursor:pointer;border-color:rgba(74,222,128,.45)">
+          <div class="ops-vault-cube${hasSel && st.selectedIdx === 2 ? ' active' : ''}" data-3d-pick="2" role="button" tabindex="0" aria-pressed="${hasSel && st.selectedIdx === 2 ? 'true' : 'false'}" style="width:124px;height:146px;cursor:pointer;border-color:rgba(74,222,128,.45)">
             <div class="ops-vault-liquid" style="height:${taxH}%;background:linear-gradient(180deg,#4ade80 0%,#1f6a3b 100%)"></div>
             <div class="ops-vault-center">
               <strong>${d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—'}</strong>
@@ -412,7 +428,7 @@
       stageHtml = `
         <div class="ops-skyline3d">
           ${bars.map((b) => `
-            <div class="ops-twr${b.idx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${b.idx}" style="height:${b.h}px;background:${b.bg}">
+            <div class="ops-twr${hasSel && b.idx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${b.idx}" role="button" tabindex="0" aria-pressed="${hasSel && b.idx === st.selectedIdx ? 'true' : 'false'}" style="height:${b.h}px;background:${b.bg}">
               <b>${esc(b.val)}</b>
               <span>${esc(b.lbl)}</span>
             </div>
@@ -468,12 +484,16 @@
                 <div class="ops-3d-list">
                   ${nodes.slice().reverse().map((n, ri) => {
                     const origIdx = nodes.length - 1 - ri;
-                    return `<div class="ops-3d-item${origIdx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${origIdx}"><span>${esc(n.title)}</span><b>${esc(n.value)}</b></div>`;
+                    const isAct = hasSel && origIdx === st.selectedIdx;
+                    return `<div class="ops-3d-item${isAct ? ' active' : ''}" data-3d-pick="${origIdx}" role="button" tabindex="0"><span>${esc(n.title)}</span><b>${esc(n.value)}</b></div>`;
                   }).join('')}
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <small style="color:#9e9483;font-size:11.5px">${esc(t.inspectHint)}</small>
-                  ${sel.page !== 'overview' ? `<button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-jump" style="border-radius:999px">${esc(t.openSec)}</button>` : ''}
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    ${hasSel ? `<button type="button" class="ops-3d-toggle" id="ops-3d-reset" style="padding:6px 12px;font-size:11.5px">✕ ${esc(tr3('Seçimi Kapat', 'Reset Stage', 'Auswahl aufheben'))}</button>` : ''}
+                    ${sel.page !== 'overview' ? `<button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-jump" style="border-radius:999px">${esc(t.openSec)}</button>` : ''}
+                  </div>
                 </div>
               `}
             </div>
@@ -498,11 +518,23 @@
       };
     });
     host.querySelectorAll('[data-3d-pick]').forEach((pk) => {
-      pk.onclick = () => {
-        st.selectedIdx = Number(pk.getAttribute('data-3d-pick') || 0);
+      const togglePick = () => {
+        const idx = Number(pk.getAttribute('data-3d-pick') || 0);
+        st.selectedIdx = (st.selectedIdx === idx) ? null : idx;
         renderOverview3D();
       };
+      pk.onclick = togglePick;
+      pk.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePick(); }
+        else if (e.key === 'Escape') { st.selectedIdx = null; renderOverview3D(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); st.selectedIdx = st.selectedIdx === null ? 0 : Math.min(nodes.length - 1, st.selectedIdx + 1); renderOverview3D(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); st.selectedIdx = st.selectedIdx === null ? nodes.length - 1 : Math.max(0, st.selectedIdx - 1); renderOverview3D(); }
+      };
     });
+    const resetBtn = host.querySelector('#ops-3d-reset');
+    if (resetBtn) {
+      resetBtn.onclick = () => { st.selectedIdx = null; renderOverview3D(); };
+    }
     host.querySelectorAll('[data-mm-pick]').forEach((mp) => {
       mp.onclick = () => {
         st.mmIdx = Number(mp.getAttribute('data-mm-pick') || 0);

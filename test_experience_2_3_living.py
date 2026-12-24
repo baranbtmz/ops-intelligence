@@ -142,3 +142,109 @@ def test_ops_circle_missions_antabuse_block_and_hq_telemetry(monkeypatch):
     assert hq["business_mind_strategy"]["strategy_id"] == "STRAT-BM-001"
     ct = hq["circle_telemetry"]
     assert ct["missions_claimed"] >= 1 and ct["missions_submitted"] >= 1 and ct["missions_appealed"] >= 1
+
+
+def test_quick_note_journal_durability_isolation_reminders_and_ai_opt_in(monkeypatch):
+    import os
+    import pathlib
+    import tempfile
+    from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
+
+    _setup_isolated(monkeypatch)
+    ops_hq_v2._MEM_JOURNAL.clear()
+
+    with tempfile.TemporaryDirectory() as td:
+        db = SQLiteSupabaseDB(os.path.join(td, "journal_qa.sqlite"))
+        monkeypatch.setattr(main, "get_supabase", lambda: db)
+        c = TestClient(main.app)
+        tok_a = main.create_token("journal-a@example.com", "scale")
+        tok_b = main.create_token("journal-b@example.com", "scale")
+        hdr_a = {"Authorization": f"Bearer {tok_a}"}
+        hdr_b = {"Authorization": f"Bearer {tok_b}"}
+
+        # 1. Save past-date decision note (default private: allow_ai_context=False), idempotent via client_request_id
+        r1 = c.post("/v2/coo/journal", headers=hdr_a, json={
+            "title": "Meta ROAS Drop Check",
+            "body": "PRIVATE_SUPPLIER_SECRET_77 margin note on Nov 15",
+            "category": "decision",
+            "target_date": "2025-11-15",
+            "target_time": "10:30",
+            "timezone_name": "Europe/Istanbul",
+            "client_request_id": "req-past-1",
+            "linked_entity_label": "Meta Campaign Q4",
+        })
+        assert r1.status_code == 200
+        note_past = r1.json()["note"]
+        assert note_past["target_date"] == "2025-11-15"
+        assert note_past["created_at"][:10] != "2025-11-15"
+        assert note_past["allow_ai_context"] is False
+
+        r1_dup = c.post("/v2/coo/journal", headers=hdr_a, json={
+            "title": "Meta ROAS Drop Check Duplicate",
+            "body": "Should deduplicate by client_request_id",
+            "target_date": "2025-11-15",
+            "client_request_id": "req-past-1",
+        })
+        assert r1_dup.status_code == 200
+        assert r1_dup.json()["note"]["id"] == note_past["id"]
+
+        # 2. Simulate restart / cross-device reload by clearing memory cache -> persists from SQLite DB
+        ops_hq_v2._MEM_JOURNAL.clear()
+        fetched = c.get("/v2/coo/journal?date_from=2025-11-01&date_to=2025-11-30&q=ROAS", headers=hdr_a)
+        assert fetched.status_code == 200
+        notes_nov = fetched.json()["notes"]
+        assert len(notes_nov) == 1 and notes_nov[0]["id"] == note_past["id"]
+
+        # 3. Tenant isolation: User B cannot view, edit, complete, promote or delete User A's note
+        assert len(c.get("/v2/coo/journal", headers=hdr_b).json()["notes"]) == 0
+        assert c.post(f"/v2/coo/journal/{note_past['id']}/complete-reminder", headers=hdr_b, json={"completed": True}).status_code == 404
+        assert c.post(f"/v2/coo/journal/{note_past['id']}/promote", headers=hdr_b, json={"target": "action"}).status_code == 404
+        assert c.delete(f"/v2/coo/journal/{note_past['id']}", headers=hdr_b).status_code == 404
+
+        # 4. Weekly recurring reminder surfaces in Daily Brief and advances +7 days upon completion
+        rem_res = c.post("/v2/coo/journal", headers=hdr_a, json={
+            "title": "Weekly Stock Audit",
+            "category": "reminder",
+            "target_date": "2026-12-20",
+            "target_time": "09:00",
+            "recurrence": "weekly",
+            "reminder_at": "2026-12-20T09:00",
+        })
+        assert rem_res.status_code == 200
+        rem_id = rem_res.json()["note"]["id"]
+
+        bnd = c.get("/exp2/bundle", headers=hdr_a)
+        assert bnd.status_code == 200
+        brief_rems = bnd.json()["daily_brief"]["due_reminders"]
+        assert any(r["id"] == rem_id for r in brief_rems)
+
+        comp_res = c.post(f"/v2/coo/journal/{rem_id}/complete-reminder", headers=hdr_a, json={"completed": True})
+        assert comp_res.status_code == 200
+        assert comp_res.json()["note"]["target_date"] == "2026-12-27"
+        assert comp_res.json()["note"]["reminder_completed"] is False
+
+        # 5. Strict AI privacy guard: private note NOT in Ask OPS unless allow_ai_context=True
+        ask_priv = c.post("/exp2/ask", headers=hdr_a, json={"question": "What did my journal say about PRIVATE_SUPPLIER_SECRET_77?", "conversation_id": "c-priv", "lang": "en"})
+        assert ask_priv.status_code == 200
+        priv_reply = ask_priv.json()["reply"]
+        assert "PRIVATE_SUPPLIER_SECRET_77" not in priv_reply["summary"]
+        assert "Meta ROAS Drop Check" not in priv_reply["summary"]
+
+        c.post("/v2/coo/journal", headers=hdr_a, json={"id": note_past["id"], "allow_ai_context": True})
+        ask_optin = c.post("/exp2/ask", headers=hdr_a, json={"question": "Summarize my permitted journal notes on Meta ROAS", "conversation_id": "c-optin", "lang": "en"})
+        assert ask_optin.status_code == 200
+        optin_reply = ask_optin.json()["reply"]
+        assert "Meta ROAS Drop Check" in optin_reply["summary"]
+
+        # 6. Explicit promotion to Action Center and Business Memory
+        pr_act = c.post(f"/v2/coo/journal/{note_past['id']}/promote", headers=hdr_a, json={"target": "action"})
+        assert pr_act.status_code == 200 and pr_act.json()["action"]["id"]
+        pr_mem = c.post(f"/v2/coo/journal/{note_past['id']}/promote", headers=hdr_a, json={"target": "memory"})
+        assert pr_mem.status_code == 200 and pr_mem.json()["memory"]["id"]
+
+        # 7. Task registry + 3D CSS regression check (no overlapping negative margin or z-index stacking bug)
+        task_ids = {t["task_id"] for t in ops_hq_v2.DEFAULT_HQ_TASKS}
+        assert {"EXP23-3D", "EXP23-QN", "EXP23-BJ"}.issubset(task_ids)
+        v3d = pathlib.Path("visual-3d.js").read_text(encoding="utf-8")
+        assert "margin-top:-102px" not in v3d
+        assert "z-index:20" not in v3d

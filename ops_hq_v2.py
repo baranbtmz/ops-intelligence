@@ -5,7 +5,7 @@ Preserve existing architecture: Enhance, do not replace.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import secrets
@@ -34,6 +34,7 @@ _MEM_CIRCLE_EVENTS: List[Dict[str, Any]] = []
 _MEM_MISSION_CLAIMS: Dict[str, Dict[str, Any]] = {}
 _MEM_MISSION_APPEALS: List[Dict[str, Any]] = []
 _MEM_BLOCKED_AUTHORS: Dict[str, set] = {}
+_MEM_JOURNAL: Dict[str, List[Dict[str, Any]]] = {}
 
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -913,6 +914,10 @@ DEFAULT_HQ_TASKS: List[Dict[str, Any]] = [
     {"task_id": "BM-005", "strategy_track": "OPS Business Mind", "phase": "Phase 5", "priority": "P1", "requirement": "Continuous Forecast-vs-Actual Calibration loop feeding accuracy telemetry back into Business Memory and OPS HQ", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
     {"task_id": "BM-006", "strategy_track": "OPS Business Mind", "phase": "Phase 5", "priority": "P1", "requirement": "Full-Context AI Decision Partner (Ask OPS, Daily Brief, Action Center, .opsbot) + core product messaging (Your business. Your decisions. Your future. All in sight.)", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
     {"task_id": "BM-007", "strategy_track": "OPS Business Mind", "phase": "Cross-Phase", "priority": "P0", "requirement": "Non-regression, legacy preservation, tenant isolation & no-fabricated-forecast acceptance test suite for all Business Mind phases", "implementation_status": "Planned", "review_status": "Planned", "founder_approval_status": "Pending", "modified_files": []},
+    # ── Experience 2.3 Extended Capabilities (3D Fix, OPS Quick Note, OPS Business Journal) ──
+    {"task_id": "EXP23-3D", "strategy_track": "Experience 2.3", "phase": "Bölüm 9", "priority": "P0", "requirement": "3D Business Stage Z-index/transform/pointer-events overlap fix, keyboard/touch/reduced-motion & close/reset controls across all 5 visual modes", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["visual-3d.js"]},
+    {"task_id": "EXP23-QN", "strategy_track": "Experience 2.3", "phase": "Bölüm 10", "priority": "P1", "requirement": "OPS Quick Note hot-corner & mobile drawer with draft autosave, target_date separation (past/future), reminders, pinning, search & non-overlap with OPS Assistant", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["quick-note.js", "design-system.css", "ops-exp2.js", "main.py", "ops_hq_v2.py"]},
+    {"task_id": "EXP23-BJ", "strategy_track": "Experience 2.3", "phase": "Bölüm 11-12", "priority": "P0", "requirement": "OPS Business Journal (daily/weekly/monthly calendar with gold note dots, recurring reminders in Daily Brief, decision-vs-outcome comparison, opt-in AI context & durable tenant-isolated Postgres/SQLite storage)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["migrations/005_ops_journal_and_quick_notes.sql", "quick-note.js", "ops-exp2.js", "ops_hq_v2.py", "main.py"]},
 ]
 
 OPS_BUSINESS_MIND_STRATEGY: Dict[str, Any] = {
@@ -1457,6 +1462,25 @@ def run_ask_ops_turn(
             follow_ups.append(pick("Meta/Google reklam harcaması ekleyerek gerçek ROAS başabaş noktamı hesaplar mısın?", "How does tracking ad spend sharpen my true break-even ROAS?", "Wie verbessert Werbeausgaben-Tracking meinen Break-even-ROAS?"))
     if needs_reauth:
         follow_ups.append(pick("read_customers izni yenilendiğinde hangi müşteri analizleri açılır?", "What customer retention insights unlock after renewing read_customers?", "Welche Kundenanalysen werden nach Erneuerung von read_customers aktiv?"))
+
+    # Opt-in Journal Context ONLY (private allow_ai_context=False notes NEVER enter AI context)
+    permitted_notes: List[Dict[str, Any]] = []
+    try:
+        all_j = list_journal_notes(db, email, limit=100)
+        permitted_notes = [n for n in all_j if bool(n.get("allow_ai_context"))]
+    except Exception:
+        permitted_notes = []
+    if permitted_notes and any(k in q_lower for k in ("not", "günlük", "journal", "karar", "hatırlat", "note", "decision", "reminder", "notiz")):
+        summary += " " + pick(
+            f"İzin verilen {len(permitted_notes)} günlük kaydı bağlama eklendi; en güncel kayıt: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}' ({permitted_notes[0].get('target_date')}).",
+            f"Included {len(permitted_notes)} AI-permitted Business Journal note(s); latest: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}' ({permitted_notes[0].get('target_date')}).",
+            f"{len(permitted_notes)} freigegebene Journal-Einträge einbezogen; aktuellster: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}'.",
+        )
+    sources.append({
+        "name": "Business Journal (Opt-In)",
+        "status": f"{len(permitted_notes)} permitted" if permitted_notes else "0 permitted (Private by default)",
+        "detail": pick("Yalnızca kullanıcının izin verdiği notlar", "Only notes explicitly enabled for AI context", "Nur explizit freigegebene Notizen"),
+    })
     if len(follow_ups) < 3:
         follow_ups.append(pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"))
     follow_ups = follow_ups[:3]
@@ -1626,6 +1650,38 @@ def build_experience_2_bundle(
 
     timeline = list_growth_timeline(db, email, live_profit=live_profit)
     convs = list_conversations(db, email)
+    journal_notes = list_journal_notes(db, email, limit=250)
+    due_reminders = get_journal_due_reminders(journal_notes)
+    decision_comparisons = compare_journal_decisions_with_outcomes(journal_notes, live_profit=live_profit, tax_summary=tax_summary)
+    for rem in due_reminders[:4]:
+        upcoming_events.append({
+            "date": rem.get("reminder_at") or rem.get("target_date") or "",
+            "title": rem.get("title") or (rem.get("body") or "")[:64] or "Reminder",
+            "category": f"Journal Reminder ({rem.get('recurrence') or 'none'})",
+            "note_id": rem.get("id"),
+            "verified": True,
+        })
+    brief_block = dict(base["daily_brief"])
+    brief_block["due_reminders"] = due_reminders[:6]
+    if due_reminders:
+        top_rem = due_reminders[0]
+        brief_items = list(brief_block.get("items") or [])
+        brief_items.insert(0, {
+            "domain": "journal",
+            "severity": "medium",
+            "title": _lang_pick(
+                lang,
+                f"Hatırlatıcı ({top_rem.get('target_date')}): {top_rem.get('title') or (top_rem.get('body') or '')[:48]}",
+                f"Reminder ({top_rem.get('target_date')}): {top_rem.get('title') or (top_rem.get('body') or '')[:48]}",
+                f"Erinnerung ({top_rem.get('target_date')}): {top_rem.get('title') or (top_rem.get('body') or '')[:48]}",
+            ),
+            "metric_value": top_rem.get("target_time") or top_rem.get("target_date") or "",
+            "next_action": _lang_pick(lang, "İşletme Günlüğünden tamamla veya aksiyona dönüştür.", "Complete or promote inside Business Journal.", "Im Business Journal abschließen."),
+            "note_id": top_rem.get("id"),
+            "source": "journal_reminder",
+        })
+        brief_block["items"] = brief_items[:5]
+
     bm_bundle: Dict[str, Any] = {}
     try:
         import analytics_ie_engine as ie
@@ -1655,11 +1711,17 @@ def build_experience_2_bundle(
             "source": "live" if connected else ("manual" if ledger else "unavailable"),
             "period_comparison_available": False,
         },
-        "daily_brief": base["daily_brief"],
+        "daily_brief": brief_block,
         "actions": base["actions"],
         "memory": base["memory"],
         "living_memory": base.get("living_memory"),
         "business_mind": bm_bundle,
+        "journal": {
+            "notes": journal_notes,
+            "due_reminders": due_reminders,
+            "decision_comparisons": decision_comparisons,
+            "count": len(journal_notes),
+        },
         "momentum": base["momentum"],
         "timeline": timeline,
         "conversations": convs,
@@ -1784,5 +1846,268 @@ def update_qa_defect_status(db: Any, defect_id: str, new_status: str) -> Dict[st
                     pass
             return d
     raise KeyError("Defect not found")
+
+
+# ─────────────────────────────────────────────
+# OPS QUICK NOTE & OPS BUSINESS JOURNAL
+# ─────────────────────────────────────────────
+
+JOURNAL_CATEGORIES = {"general", "decision", "finance", "product", "marketing", "inventory", "tax", "reminder"}
+JOURNAL_RECURRENCES = {"none", "daily", "weekly", "monthly"}
+_DATE_YYYY_MM_DD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _today_yyyy_mm_dd() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _normalize_target_date(raw: Optional[str]) -> str:
+    s = str(raw or "").strip()[:10]
+    if s and _DATE_YYYY_MM_DD.match(s):
+        return s
+    return _today_yyyy_mm_dd()
+
+
+def list_journal_notes(
+    db: Any,
+    email: str,
+    *,
+    date_from: str = "",
+    date_to: str = "",
+    category: str = "",
+    q: str = "",
+    limit: int = 250,
+    strict: bool = False,
+) -> List[Dict[str, Any]]:
+    clean_email = (email or "").lower().strip()
+    if db is not None:
+        rows = _safe_db_select(db, "ops_journal_notes", clean_email, strict=strict)
+        items = list(rows) if rows is not None else []
+        if rows is not None:
+            _MEM_JOURNAL[clean_email] = list(items)
+    else:
+        items = list(_MEM_JOURNAL.get(clean_email, []))
+
+    df = (date_from or "").strip()[:10]
+    dt = (date_to or "").strip()[:10]
+    cat = (category or "").strip().lower()
+    kw = (q or "").strip().lower()
+    out: List[Dict[str, Any]] = []
+    for n in items:
+        if (n.get("user_email") or clean_email).lower().strip() != clean_email:
+            continue
+        td = str(n.get("target_date") or "")[:10]
+        if df and td < df:
+            continue
+        if dt and td > dt:
+            continue
+        if cat and cat != "all" and str(n.get("category") or "").lower() != cat:
+            continue
+        if kw:
+            hay = " ".join([
+                str(n.get("title") or ""),
+                str(n.get("body") or ""),
+                str(n.get("linked_entity_label") or ""),
+                str(n.get("category") or ""),
+            ]).lower()
+            if kw not in hay:
+                continue
+        out.append(n)
+    out.sort(key=lambda x: (1 if x.get("pinned") else 0, str(x.get("target_date") or ""), str(x.get("created_at") or "")), reverse=True)
+    return out[: max(1, min(int(limit or 250), 500))]
+
+
+def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    note_id = str(payload.get("id") or "").strip()[:64]
+    cid = str(payload.get("client_request_id") or "").strip()[:80]
+    if not note_id and cid:
+        for ex in rows:
+            if ex.get("client_request_id") == cid:
+                return ex
+
+    existing = None
+    if note_id:
+        existing = next((r for r in rows if r.get("id") == note_id and r.get("user_email", clean_email) == clean_email), None)
+        if existing is None:
+            raise KeyError("Journal note not found")
+
+    title = str(payload.get("title") if payload.get("title") is not None else (existing.get("title") if existing else "")).strip()[:160]
+    body = str(payload.get("body") if payload.get("body") is not None else (existing.get("body") if existing else "")).strip()[:4000]
+    if not title and not body:
+        raise ValueError("Not başlığı veya içeriği gereklidir.")
+
+    cat = str(payload.get("category") if payload.get("category") is not None else (existing.get("category") if existing else "general")).strip().lower()
+    if cat not in JOURNAL_CATEGORIES:
+        cat = "general"
+    rec = str(payload.get("recurrence") if payload.get("recurrence") is not None else (existing.get("recurrence") if existing else "none")).strip().lower()
+    if rec not in JOURNAL_RECURRENCES:
+        rec = "none"
+
+    target_date = _normalize_target_date(payload.get("target_date") if payload.get("target_date") is not None else (existing.get("target_date") if existing else None))
+    target_time = str(payload.get("target_time") if payload.get("target_time") is not None else (existing.get("target_time") if existing else "")).strip()[:16]
+    tz_name = str(payload.get("timezone_name") if payload.get("timezone_name") is not None else (existing.get("timezone_name") if existing else "Europe/Istanbul")).strip()[:64] or "Europe/Istanbul"
+    reminder_at = str(payload.get("reminder_at") if payload.get("reminder_at") is not None else (existing.get("reminder_at") if existing else "")).strip()[:32]
+    if cat == "reminder" and not reminder_at:
+        reminder_at = f"{target_date}T{target_time or '09:00'}"
+
+    now_iso = _now_iso()
+    item = {
+        "id": existing["id"] if existing else f"jrn-{secrets.token_hex(6)}",
+        "user_email": clean_email,
+        "title": title or body.splitlines()[0][:60],
+        "body": body,
+        "category": cat,
+        "target_date": target_date,
+        "target_time": target_time,
+        "timezone_name": tz_name,
+        "reminder_at": reminder_at,
+        "recurrence": rec,
+        "reminder_completed": bool(payload.get("reminder_completed")) if "reminder_completed" in payload else bool(existing.get("reminder_completed") if existing else False),
+        "pinned": bool(payload.get("pinned")) if "pinned" in payload else bool(existing.get("pinned") if existing else False),
+        "allow_ai_context": bool(payload.get("allow_ai_context")) if "allow_ai_context" in payload else bool(existing.get("allow_ai_context") if existing else False),
+        "linked_entity_type": str(payload.get("linked_entity_type") if payload.get("linked_entity_type") is not None else (existing.get("linked_entity_type") if existing else "")).strip()[:32],
+        "linked_entity_id": str(payload.get("linked_entity_id") if payload.get("linked_entity_id") is not None else (existing.get("linked_entity_id") if existing else "")).strip()[:80],
+        "linked_entity_label": str(payload.get("linked_entity_label") if payload.get("linked_entity_label") is not None else (existing.get("linked_entity_label") if existing else "")).strip()[:120],
+        "converted_action_id": str(existing.get("converted_action_id") or "") if existing else "",
+        "converted_memory_id": str(existing.get("converted_memory_id") or "") if existing else "",
+        "client_request_id": cid or (str(existing.get("client_request_id") or "") if existing else ""),
+        "created_at": str(existing.get("created_at") or now_iso) if existing else now_iso,
+        "updated_at": now_iso,
+    }
+    if db is not None:
+        _safe_db_upsert(db, "ops_journal_notes", item, strict=True)
+    mem_rows = _MEM_JOURNAL.setdefault(clean_email, [])
+    mem_rows[:] = [r for r in mem_rows if r.get("id") != item["id"]]
+    mem_rows.insert(0, item)
+    return item
+
+
+def delete_journal_note(db: Any, email: str, note_id: str) -> None:
+    clean_email = (email or "").lower().strip()
+    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    if not any(r.get("id") == note_id for r in rows):
+        raise KeyError("Journal note not found")
+    if db is not None:
+        _safe_db_delete(db, "ops_journal_notes", clean_email, note_id, strict=True)
+    if clean_email in _MEM_JOURNAL:
+        _MEM_JOURNAL[clean_email] = [n for n in _MEM_JOURNAL[clean_email] if n.get("id") != note_id]
+
+
+def complete_journal_reminder(db: Any, email: str, note_id: str, completed: bool = True) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    target = next((r for r in rows if r.get("id") == note_id), None)
+    if not target:
+        raise KeyError("Journal note not found")
+    rec = str(target.get("recurrence") or "none").lower()
+    next_occ = ""
+    patch: Dict[str, Any] = {"id": note_id, "reminder_completed": bool(completed)}
+    if completed and rec in ("daily", "weekly", "monthly"):
+        delta_days = 1 if rec == "daily" else (7 if rec == "weekly" else 30)
+        try:
+            cur_dt = datetime.strptime(_normalize_target_date(target.get("target_date")), "%Y-%m-%d")
+        except Exception:
+            cur_dt = datetime.now(timezone.utc)
+        nxt = (cur_dt + timedelta(days=delta_days)).strftime("%Y-%m-%d")
+        next_occ = nxt
+        patch["target_date"] = nxt
+        patch["reminder_at"] = f"{nxt}T{target.get('target_time') or '09:00'}"
+        patch["reminder_completed"] = False
+    updated = upsert_journal_note(db, clean_email, patch)
+    if next_occ:
+        updated = {**updated, "next_occurrence_date": next_occ}
+    return updated
+
+
+def promote_journal_note(db: Any, email: str, note_id: str, target: str = "action") -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    tgt = (target or "action").strip().lower()
+    if tgt not in ("action", "memory"):
+        raise ValueError("Promote target must be 'action' or 'memory'.")
+    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    note = next((r for r in rows if r.get("id") == note_id), None)
+    if not note:
+        raise KeyError("Journal note not found")
+
+    if tgt == "action":
+        act = upsert_action_item_extended(
+            db,
+            clean_email,
+            {
+                "title": note.get("title") or (note.get("body") or "")[:90],
+                "category": "Profit" if note.get("category") in ("finance", "product", "decision") else "Risk",
+                "description": (note.get("body") or "")[:500],
+                "suggested_action": f"Journal note ({note.get('target_date')}): {note.get('title')}",
+                "due_date": note.get("target_date") or "",
+                "target_page": "insights",
+            },
+        )
+        note["converted_action_id"] = act["id"]
+        note["updated_at"] = _now_iso()
+        if db is not None:
+            _safe_db_upsert(db, "ops_journal_notes", note, strict=True)
+        return {"note": note, "action": act}
+
+    # Explicit user conversion into Living Memory (requires non-PII check inside upsert_coo_memory)
+    mem = upsert_coo_memory(
+        clean_email,
+        "decision_history" if note.get("category") == "decision" else "business_profile",
+        note.get("title") or "Journal Entry",
+        (note.get("body") or note.get("title") or "")[:900],
+        provenance="merchant_provided",
+        db=db,
+    )
+    note["converted_memory_id"] = mem["id"]
+    note["allow_ai_context"] = True
+    note["updated_at"] = _now_iso()
+    if db is not None:
+        _safe_db_upsert(db, "ops_journal_notes", note, strict=True)
+    return {"note": note, "memory": mem}
+
+
+def get_journal_due_reminders(notes: List[Dict[str, Any]], *, ref_date: str = "") -> List[Dict[str, Any]]:
+    rems = [
+        n
+        for n in (notes or [])
+        if not n.get("reminder_completed") and (bool(n.get("reminder_at")) or n.get("category") == "reminder")
+    ]
+    rems.sort(key=lambda x: (str(x.get("target_date") or "9999-99-99"), str(x.get("target_time") or "23:59")))
+    return rems
+
+
+def compare_journal_decisions_with_outcomes(
+    notes: List[Dict[str, Any]],
+    *,
+    live_profit: Optional[Dict[str, Any]] = None,
+    tax_summary: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    today = _today_yyyy_mm_dd()
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    cur = str(lp.get("currency") or "TRY")
+    out: List[Dict[str, Any]] = []
+    for n in (notes or []):
+        if n.get("category") not in ("decision", "finance", "marketing", "product"):
+            continue
+        td = str(n.get("target_date") or "")[:10]
+        if td and td <= today:
+            out.append({
+                "note_id": n.get("id"),
+                "decision_title": n.get("title"),
+                "decision_date": td,
+                "category": n.get("category"),
+                "linked_entity": n.get("linked_entity_label") or "",
+                "realized_snapshot": {
+                    "connected": bool(lp.get("connected")),
+                    "currency": cur,
+                    "revenue": pnl.get("net_sales") if lp.get("connected") else None,
+                    "net_profit": pnl.get("net_profit") if lp.get("connected") else None,
+                    "margin_pct": pnl.get("net_margin_pct") if lp.get("connected") else None,
+                },
+            })
+    return out[:15]
+
 
 

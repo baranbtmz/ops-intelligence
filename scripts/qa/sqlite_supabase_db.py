@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 
 _JSON_COLS = {"messages", "related_metrics", "tags", "metadata", "summary", "defects", "screenshots", "stores"}
-_BOOL_COLS = {"onboarding_completed", "is_admin"}
+_BOOL_COLS = {"onboarding_completed", "is_admin", "reminder_completed", "pinned", "allow_ai_context"}
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -161,6 +161,29 @@ CREATE TABLE IF NOT EXISTS ops_notification_prefs (
   motivation_tone TEXT NOT NULL DEFAULT 'analytical_supportive',
   onboarding_step INTEGER NOT NULL DEFAULT 1,
   onboarding_completed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ops_journal_notes (
+  id TEXT PRIMARY KEY,
+  user_email TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'general',
+  target_date TEXT NOT NULL,
+  target_time TEXT NOT NULL DEFAULT '',
+  timezone_name TEXT NOT NULL DEFAULT 'Europe/Istanbul',
+  reminder_at TEXT NOT NULL DEFAULT '',
+  recurrence TEXT NOT NULL DEFAULT 'none',
+  reminder_completed INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  allow_ai_context INTEGER NOT NULL DEFAULT 0,
+  linked_entity_type TEXT NOT NULL DEFAULT '',
+  linked_entity_id TEXT NOT NULL DEFAULT '',
+  linked_entity_label TEXT NOT NULL DEFAULT '',
+  converted_action_id TEXT NOT NULL DEFAULT '',
+  converted_memory_id TEXT NOT NULL DEFAULT '',
+  client_request_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT ''
 );
 """

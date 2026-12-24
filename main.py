@@ -9699,6 +9699,130 @@ def _read_release_manifest() -> Dict[str, Any]:
     }
 
 
+class V2JournalNoteRequest(BaseModel):
+    id: Optional[str] = None
+    title: Optional[str] = None
+    body: Optional[str] = None
+    category: Optional[str] = None
+    target_date: Optional[str] = None
+    target_time: Optional[str] = None
+    timezone_name: Optional[str] = None
+    reminder_at: Optional[str] = None
+    recurrence: Optional[str] = None
+    reminder_completed: Optional[bool] = None
+    pinned: Optional[bool] = None
+    allow_ai_context: Optional[bool] = None
+    linked_entity_type: Optional[str] = None
+    linked_entity_id: Optional[str] = None
+    linked_entity_label: Optional[str] = None
+    client_request_id: Optional[str] = None
+
+
+class V2JournalCompleteRequest(BaseModel):
+    completed: bool = True
+
+
+class V2JournalPromoteRequest(BaseModel):
+    target: str = "action"
+
+
+@app.get("/v2/coo/journal")
+async def get_v2_coo_journal_endpoint(
+    date_from: str = "",
+    date_to: str = "",
+    category: str = "",
+    q: str = "",
+    payload: dict = Depends(verify_token),
+):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, strict=False)
+        rems = ops_hq_v2.get_journal_due_reminders(notes)
+        live_profit: Dict[str, Any] = {}
+        if db is not None:
+            try:
+                live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+            except Exception:
+                live_profit = {}
+        comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
+        return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/journal")
+def upsert_v2_coo_journal_endpoint(req: V2JournalNoteRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        raw = req.model_dump(exclude_unset=True, exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_unset=True, exclude_none=True)
+        item = ops_hq_v2.upsert_journal_note(db, email, raw)
+        return make_json_safe({"success": True, "note": item})
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Journal note not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.delete("/v2/coo/journal/{note_id}")
+def delete_v2_coo_journal_endpoint(note_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        ops_hq_v2.delete_journal_note(db, email, note_id)
+        return {"success": True, "deleted": note_id}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Journal note not found")
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/journal/{note_id}/complete-reminder")
+def complete_v2_coo_journal_reminder_endpoint(note_id: str, req: V2JournalCompleteRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        item = ops_hq_v2.complete_journal_reminder(db, email, note_id, completed=req.completed)
+        return make_json_safe({"success": True, "note": item})
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Journal note not found")
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/coo/journal/{note_id}/promote")
+def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        db = get_supabase()
+    except Exception:
+        db = None
+    try:
+        res = ops_hq_v2.promote_journal_note(db, email, note_id, target=req.target)
+        return make_json_safe({"success": True, **res})
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Journal note not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
 @app.get("/version")
 def version():
     m = _read_release_manifest()
