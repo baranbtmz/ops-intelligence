@@ -1,51 +1,51 @@
 {
   "service": "ops-intelligence",
   "release_version": "2.0.0",
-  "commit_sha": "1616ba9ee948bfffc47b54cb3dccf5dd552670ac",
-  "short_sha": "1616ba9",
+  "commit_sha": "2b098079b11fb92e4fd3983133af3abcda120db0",
+  "short_sha": "2b09807",
   "branch": "main",
-  "generated_at": "2026-12-24T13:46:11.724687+00:00",
+  "generated_at": "2026-12-25T09:32:18.436331+00:00",
   "rollback_target": "checkpoint-v2.0-pre-experience2",
   "assets": {
     "index.html": {
-      "sha256": "f0e5b137ffe8e4b2f260e7e6cf0613511400526dad80a9e64d73df2f53c0ae59",
-      "bytes": 23755
+      "sha256": "947210eb0fd9b18b97fcf8d3dc6c863167138e12e638a8bf3bd21a00ddf1981f",
+      "bytes": 23938
     },
     "app.html": {
-      "sha256": "55462fcdb429c0c243e211c187596d0d6e11f913bd371d6c4a4a607b87a56154",
-      "bytes": 20465
+      "sha256": "0d4386e318f9f2f72e646d4db318a28ca86c52fa632fbce92d4140872408db41",
+      "bytes": 20733
     },
     "admin.html": {
       "sha256": "6d71c3ea4be53a9e5a2055684e960b20983649d5de057f41ea364b4517c17c1f",
       "bytes": 99509
     },
     "design-system.css": {
-      "sha256": "3596396d257a19b03c12aa8a4e571879b91d5f574388591bc867ea38bf941bc3",
-      "bytes": 37342
+      "sha256": "c288f8149a578e9942e3667fd38aca4daa9cb2aeca415336915cc391d87e51b7",
+      "bytes": 42748
     },
     "ops-exp2.js": {
-      "sha256": "87c3ede365d118ec73c0a926780b43c09809481c8f0cff008eb02961ea6450df",
-      "bytes": 160767
+      "sha256": "c6759e674f5be6e83bd6c1843bc3c991d278caf6ad72635adf04128e9627e84e",
+      "bytes": 202604
     },
     "ops-trust-layer.js": {
       "sha256": "29a43dd56cf6c050a69a98f219f95ae576ef3d84cbcdd94ee1da14c35a2d86d0",
       "bytes": 6166
     },
     "sw.js": {
-      "sha256": "9ec1712862571542acd98e84c2725afda5245808bc96adba09f27f0b8a4784d2",
-      "bytes": 1175
+      "sha256": "d6c87ba3c04c4636159b802513e7c52a787f057ece087c93738a79784b1b80cd",
+      "bytes": 1790
     },
     "main.py": {
-      "sha256": "dda0ff5558b9324087dc4797339de6ab70a493e724770cc231c18f2116e0f872",
-      "bytes": 461737
+      "sha256": "1bc65ecd9d2ffc6645c3722f62bd5168a1d41e581f2d2d967d15392002624d8d",
+      "bytes": 471563
     },
     "ops_hq_v2.py": {
-      "sha256": "4d8571fa4c36414f02006ee0cb1d2d71b5dd08af1d8c412ede335e691db5a4ae",
-      "bytes": 119980
+      "sha256": "21bc15175a4c8b27e4822f2e380db4fa74ecce2d621686009878579d0c1d6643",
+      "bytes": 144830
     },
     "analytics_ie_engine.py": {
-      "sha256": "9667d3d34518c242df406d721ed5c24232eac1d92ce33776dcab7b5f48f74d51",
-      "bytes": 51441
+      "sha256": "a1b46ea2ba5a5802fe6f2a1e50d87522de69ff050f946c46cf27ec02bce08466",
+      "bytes": 51442
     },
     "commerce_model.py": {
       "sha256": "d4916ea4aba5c7b8a270aab58061a2088ff68d0368ff539be90105b1d6f89958",
