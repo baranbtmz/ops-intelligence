@@ -1,6 +1,6 @@
 (()=>{
-  const api='https://ops-intelligence-production.up.railway.app';
-  const sessionKey='ops_account_session',localKey='ops_token',savedKey='ops_saved_accounts';
+  const api=(()=>{try{return (localStorage.getItem('ops_api_base')||'https://ops-intelligence-production.up.railway.app').replace(/\/+$/,'');}catch{return 'https://ops-intelligence-production.up.railway.app';}})();
+  const sessionKey='ops_account_session',localKey='ops_token',savedKey='ops_saved_accounts',realBackupKey='ops_real_backup_session';
   const words={
     tr:{
       back:'← Ana sayfa',eyebrow:'OPS Hesabı',title:'Panele devam etmek için oturum açın',
@@ -150,7 +150,7 @@
     }catch{return null;}
   }
   function saveCurrentAccount(user,tok){
-    if(!user||!user.email||!tok)return;
+    if(!user||!user.email||!tok||String(user.email).endsWith('@ops-demo.local'))return;
     const storeDomain=Array.isArray(user.stores)&&user.stores.length?(user.stores.find(s=>s.status==='connected')?.domain||user.stores[0].domain||''):'';
     const nextEntry={
       email:user.email,
@@ -339,6 +339,10 @@
           <button type="submit" class="ops-auth-submit" data-auth-t="resetBtn"></button>
           <div class="ops-auth-inline" style="justify-content:center;margin-top:12px"><button type="button" class="ops-auth-link" id="ops-back-login" data-auth-t="backToLogin"></button></div>
         </form>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--ops-border,#E5E0D6);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--ops-muted,#716E66)">12 aylık sentetik mağaza ile keşfet:</span>
+          <button type="button" class="ops-auth-link" id="ops-auth-demo-btn" style="font-weight:700;color:var(--ops-gold,#C9963A)">Canlı Demoyu Keşfet →</button>
+        </div>
         <p class="ops-auth-legal" id="ops-auth-legal"></p>
       </div>
     </div>
@@ -358,6 +362,8 @@
   async function switchToAccount(email){
     sessionCheckSeq++;
     popoverOpen=false;
+    safeRemove(localStorage,'ops_qn_draft_v1');
+    try{navigator.serviceWorker&&navigator.serviceWorker.controller&&navigator.serviceWorker.controller.postMessage('CLEAR_USER_CACHE');}catch{}
     const saved=loadSavedAccounts().find(x=>x.email===email);
     if(!saved)return;
     token=saved.token;
@@ -436,6 +442,14 @@
       addBtn.textContent=w.addAccountBtn;
       addBtn.onclick=openAddAccountModal;
       acts.append(addBtn);
+
+      const inDemo=Boolean(currentUser&&String(currentUser.email||'').endsWith('@ops-demo.local'));
+      const demoActBtn=document.createElement('button');
+      demoActBtn.type='button';
+      demoActBtn.className='ops-pop-btn';
+      demoActBtn.textContent=inDemo?'← Gerçek Çalışma Alanına Dön':'✦ Canlı Demoyu Aç (12 Ay Veri)';
+      demoActBtn.onclick=()=>{popoverOpen=false;if(inDemo)exitDemoMode();else enterDemoMode();};
+      acts.append(demoActBtn);
 
       if(isAdmin){
         const adm=document.createElement('a');
@@ -637,6 +651,7 @@
       };
       if(!jump())setTimeout(jump,120);
     }else if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
+    window.OPS_AUTH_EMAIL=(currentUser&&currentUser.email)||'';
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
     if(token&&(!currentUser||typeof currentUser.is_admin!=='boolean')){
       fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
@@ -667,13 +682,78 @@
       persistSavedAccounts(loadSavedAccounts().filter(x=>x.email!==currentUser.email));
     }
     token='';currentUser=null;
+    window.OPS_AUTH_EMAIL='';
     safeRemove(sessionStorage,sessionKey);
     safeRemove(localStorage,localKey);
+    safeRemove(localStorage,realBackupKey);
+    safeRemove(localStorage,'ops_qn_draft_v1');
+    try{navigator.serviceWorker&&navigator.serviceWorker.controller&&navigator.serviceWorker.controller.postMessage('CLEAR_USER_CACHE');}catch{}
     document.getElementById('ops-auth-session').hidden=true;
     setTab('login');
     lockDashboard();
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token:'',user:null}}));
   }
+
+  async function enterDemoMode(){
+    sessionCheckSeq++;
+    if(token&&currentUser&&currentUser.email&&!String(currentUser.email).endsWith('@ops-demo.local')){
+      safeSet(localStorage,realBackupKey,JSON.stringify({token,user:currentUser}));
+    }
+    const existingDemo=safeGet(localStorage,'ops_demo_email');
+    const urlPath=existingDemo?('/demo/session?existing_email='+encodeURIComponent(existingDemo)):'/demo/session';
+    try{
+      const r=await fetch(api+urlPath,{method:'POST',headers:{'Content-Type':'application/json'}});
+      const d=await r.json();
+      if(r.ok&&d&&d.token){
+        token=d.token;
+        safeSet(sessionStorage,sessionKey,token);
+        safeSet(localStorage,localKey,token);
+        safeSet(localStorage,'ops_demo_email',d.user.email);
+        if(url.searchParams.get('demo')==='1'){history.replaceState(null,'',url.pathname);}
+        unlockDashboard({...d.user,is_demo:true});
+        return true;
+      }
+    }catch{}
+    return false;
+  }
+
+  async function exitDemoMode(){
+    sessionCheckSeq++;
+    safeRemove(localStorage,'ops_qn_draft_v1');
+    try{
+      const raw=safeGet(localStorage,realBackupKey);
+      if(raw){
+        const parsed=JSON.parse(raw);
+        safeRemove(localStorage,realBackupKey);
+        if(parsed&&parsed.token){
+          token=parsed.token;
+          safeSet(sessionStorage,sessionKey,token);
+          safeSet(localStorage,localKey,token);
+          await verifySession(false);
+          return;
+        }
+      }
+    }catch{}
+    signOut(false);
+  }
+
+  async function resetDemoMode(){
+    if(!token||!String(currentUser&&currentUser.email||'').endsWith('@ops-demo.local'))return false;
+    try{
+      const r=await fetch(api+'/demo/reset',{method:'POST',headers:{Authorization:'Bearer '+token}});
+      if(r.ok){
+        safeRemove(localStorage,'ops_qn_draft_v1');
+        window.OPS_AUTH_EMAIL=(currentUser&&currentUser.email)||'';
+    document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
+        return true;
+      }
+    }catch{}
+    return false;
+  }
+
+  window.opsEnterDemo=enterDemoMode;
+  window.opsExitDemo=exitDemoMode;
+  window.opsResetDemo=resetDemoMode;
 
   async function apiPost(path,body){
     const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
@@ -956,7 +1036,14 @@
     return false;
   }
 
-  if(requestedAuth==='reset'){
+  const demoBtn=document.getElementById('ops-auth-demo-btn');
+  if(demoBtn)demoBtn.onclick=()=>enterDemoMode();
+
+  if(url.searchParams.get('demo')==='1'){
+    const authCard=gate.querySelector('.ops-auth-card');
+    if(authCard)authCard.classList.add('is-checking');
+    enterDemoMode().then(ok=>{if(!ok)lockDashboard();});
+  }else if(requestedAuth==='reset'){
     lockDashboard();
   }else if(requestedAuth==='login'||requestedAuth==='register'||requestedAuth==='forgot'){
     lockDashboard();

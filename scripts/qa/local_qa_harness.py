@@ -15,6 +15,7 @@ os.environ.setdefault("JWT_SECRET", "ops-qa-isolated-local-secret-minimum-32-byt
 sys.path.insert(0, REPO_DIR)
 
 import main
+import ops_demo
 import ops_hq_v2
 import tempfile
 import uvicorn
@@ -62,21 +63,31 @@ SYNTH_LIVE_PROFIT = {
     "demand_forecast": {"daily_actuals": [{"date": f"2026-12-{d:02d}", "revenue": 5000 + d * 180} for d in range(1, 21)]},
 }
 
-main._collect_exp2_context_sync = lambda email: {
-    "db": QA_DB,
-    "user_name": "Reviewer",
-    "shopify_stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False, "connection_health_pct": 100}],
-    "live_profit": SYNTH_LIVE_PROFIT,
-    "tax_summary": {"profile": {"country": "TR", "currency": "TRY", "reserve_saved": 14000}, "calculations": {"estimated_tax_due": 22500, "reserve_gap": 8500}},
-    "upcoming_dates": [{"title": "KDV-1 Beyannamesi", "kind": "vat", "due_date": "2026-12-28", "days_left": 5}],
-    "ads_summary": {"total_spend": 31200, "roas": 3.4, "channels": [{"channel": "meta", "spend": 21000}, {"channel": "google", "spend": 10200}]},
-    "ledger_items": [
-        {"id": "qa-l1", "description": "QA Shipping Expense", "type": "expense", "amount": 9400, "currency": "TRY", "date": "2026-12-18"},
-    ],
-}
+_ORIG_COLLECT_EXP2 = main._collect_exp2_context_sync
+
+
+def _qa_collect_exp2_context_sync(email: str):
+    if ops_demo.is_demo_email(email):
+        return _ORIG_COLLECT_EXP2(email)
+    return {
+        "db": QA_DB,
+        "user_name": "Reviewer",
+        "shopify_stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False, "connection_health_pct": 100}],
+        "live_profit": SYNTH_LIVE_PROFIT,
+        "tax_summary": {"profile": {"country": "TR", "currency": "TRY", "reserve_saved": 14000}, "calculations": {"estimated_tax_due": 22500, "reserve_gap": 8500}},
+        "upcoming_dates": [{"title": "KDV-1 Beyannamesi", "kind": "vat", "due_date": "2026-12-28", "days_left": 5}],
+        "ads_summary": {"total_spend": 31200, "roas": 3.4, "channels": [{"channel": "meta", "spend": 21000}, {"channel": "google", "spend": 10200}]},
+        "ledger_items": [
+            {"id": "qa-l1", "description": "QA Shipping Expense", "type": "expense", "amount": 9400, "currency": "TRY", "date": "2026-12-18"},
+        ],
+    }
+
+
+main._collect_exp2_context_sync = _qa_collect_exp2_context_sync
 
 main.get_supabase = lambda: QA_DB
-main._compute_user_live_profit_sync = lambda *a, **kw: SYNTH_LIVE_PROFIT
+_ORIG_COMPUTE_LIVE_PROFIT = main._compute_user_live_profit_sync
+main._compute_user_live_profit_sync = lambda db, email, *a, **kw: _ORIG_COMPUTE_LIVE_PROFIT(db, email, *a, **kw) if ops_demo.is_demo_email(email) else SYNTH_LIVE_PROFIT
 
 
 @main.app.get("/api/fx")

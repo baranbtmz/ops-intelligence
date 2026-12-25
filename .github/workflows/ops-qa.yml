@@ -62,8 +62,10 @@ jobs:
           python3 scripts/generate_release_manifest.py || true
 
       - name: Execute Mandatory Security, Auth, Billing & Analytics Python Gates
+        env:
+          JWT_SECRET: 'ci-only-ephemeral-test-signing-key-minimum-32-bytes'
         run: |
-          pytest test_release_traceability.py test_shopify_review_billing.py test_audit_002_durability.py test_audit_002_action_goal_evidence.py test_v2_ops_trust_and_enhancements.py test_experience_2_0.py test_audit_002_ask_and_analytics.py test_ops_qa_integration.py test_phase_regression_restored.py test_auth_config.py test_payment_safety.py test_cancellation.py test_admin_controls.py test_app_store_compliance.py
+          pytest test_release_traceability.py test_shopify_review_billing.py test_audit_002_durability.py test_audit_002_action_goal_evidence.py test_v2_ops_trust_and_enhancements.py test_experience_2_0.py test_experience_2_3_living.py test_experience_2_4.py test_audit_002_ask_and_analytics.py test_ops_qa_integration.py test_phase_regression_restored.py test_auth_config.py test_payment_safety.py test_cancellation.py test_admin_controls.py test_app_store_compliance.py
 
       - name: Execute Tiered OPS Playwright QA Suite (Fast Targeted vs Nightly Full Visual)
         id: qa_run

@@ -107,6 +107,12 @@
     actionFilterCategory: 'all',
     timelineRange: '1Y',
     memoryCategoryFilter: 'all',
+    insightGroup: 'finance',
+    circleTab: 'feed',
+    circleSectorFilter: 'all',
+    circleBundle: null,
+    hqPreviewOpen: false,
+    hqPreviewData: null,
     journalMode: 'month',
     journalSelectedDate: new Date().toISOString().slice(0, 10),
     journalCursorDate: new Date().toISOString().slice(0, 10),
@@ -130,24 +136,57 @@
     simTouched: false,
   };
 
-  var DEFAULT_PINS = ['stage3d', 'financial', 'tax', 'ads'];
+  var PIN_CANON = { ads: 'marketing', 'sku-profit': 'product', customers: 'customer', finance: 'financial', insights: 'forecasting' };
+  var DEFAULT_PINS = ['stage3d', 'financial', 'tax', 'marketing'];
+  function canonPinId(id) {
+    var s = String(id || '').trim();
+    return PIN_CANON[s] || s;
+  }
+  function dedupePins(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (raw) {
+      var c = canonPinId(raw);
+      if (c && out.indexOf(c) < 0) out.push(c);
+    });
+    return out;
+  }
+  function pinStorageKey() {
+    var em = '';
+    try { em = String(window.OPS_AUTH_EMAIL || localStorage.getItem('ops_user_email') || '').toLowerCase().trim(); } catch (_) {}
+    return em ? ('ops_exp2_pins:' + em) : 'ops_exp2_pins';
+  }
   function getPins() {
     try {
-      var raw = JSON.parse(localStorage.getItem('ops_exp2_pins') || 'null');
-      if (Array.isArray(raw) && raw.length) return raw;
+      var srv = STATE.bundle && STATE.bundle.preferences && STATE.bundle.preferences.pinned_modules_json;
+      if (Array.isArray(srv) && srv.length) return dedupePins(srv).slice(0, 6);
+      var raw = JSON.parse(localStorage.getItem(pinStorageKey()) || localStorage.getItem('ops_exp2_pins') || 'null');
+      if (Array.isArray(raw) && raw.length) return dedupePins(raw).slice(0, 6);
     } catch (_) {}
     return DEFAULT_PINS.slice();
   }
-  function savePins(list) {
-    try { localStorage.setItem('ops_exp2_pins', JSON.stringify(list)); } catch (_) {}
+  function savePins(list, syncServer) {
+    var clean = dedupePins(list).slice(0, 6);
+    if (!clean.length) clean = ['stage3d'];
+    try {
+      localStorage.setItem(pinStorageKey(), JSON.stringify(clean));
+      localStorage.setItem('ops_exp2_pins', JSON.stringify(clean));
+    } catch (_) {}
+    if (STATE.bundle) {
+      STATE.bundle.preferences = Object.assign({}, STATE.bundle.preferences || {}, { pinned_modules_json: clean });
+    }
+    if (syncServer !== false && token()) {
+      apiSend('POST', '/exp2/preferences', { pinned_modules_json: clean }).catch(function () {});
+    }
   }
   function togglePin(id) {
+    var cid = canonPinId(id);
+    if (!cid) return;
     var list = getPins();
-    var idx = list.indexOf(id);
+    var idx = list.indexOf(cid);
     if (idx >= 0) list.splice(idx, 1);
-    else list.unshift(id);
+    else list.unshift(cid);
     if (!list.length) list = ['stage3d'];
-    savePins(list.slice(0, 6));
+    savePins(list, true);
     renderSidebar();
     renderMain();
   }
@@ -162,6 +201,7 @@
       tax: { title: t3('Banka Tipi Vergi Kasası', 'Bank-Grade Tax Vault', 'Steuer-Tresor'), desc: t3('Tahmini vergi rezervi, kalan açık ve ödeme takvimi.', 'Liquid reserve fill chamber, gap & tax calendar.', 'Liquide Steuerrücklage, Lücke & Fälligkeiten.'), nav: { view: 'insights', insightDomain: 'tax' } },
       simulator: { title: t3('What-if Simülatör', 'What-if Simulator', 'What-if-Simulator'), desc: t3('İndirim ve fiyat değişiminin başabaş etkisini ölçün.', 'Model discount margins & break-even unit targets.', 'Rabattmargen & Break-even simulieren.'), nav: { view: 'insights', insightDomain: 'simulator' } },
       forecasting: { title: t3('Satış Görünümü', 'Sales Forecasting', 'Umsatzprognose'), desc: t3('WAPE/MAE doğrulamalı 30 günlük talep tahmini.', '30-day demand outlook with error telemetry.', '30-Tage-Prognose mit WAPE/MAE-Metriken.'), nav: { view: 'insights', insightDomain: 'forecasting' } },
+      market: { title: t3('Pazar & Rekabet', 'Market Intelligence', 'Markt & Wettbewerb'), desc: t3('Sektör kıyaslamaları, fiyat konumlandırması ve fırsatlar.', 'Sector benchmarks, pricing position & market signals.', 'Branchenbenchmarks & Marktchancen.'), nav: { view: 'insights', insightDomain: 'market' } },
       reports: { title: t3('Raporlar & Dışa Aktarım', 'Reports & Exports', 'Berichte & Export'), desc: t3('Tek tıkla yönetici PDF, Excel ve JSON veri paketi.', 'Executive PDF, Excel & structured JSON exports.', 'PDF-, Excel- & JSON-Exporte.'), nav: { view: 'insights', insightDomain: 'reports' } },
     };
     return map[id] || map.financial;
@@ -206,8 +246,8 @@
     onboarding: { view: 'settings', settingTab: 'onboarding' },
     plans: { view: 'settings', settingTab: 'billing' },
     personalize: { view: 'settings', settingTab: 'preferences' },
-    cobuild: { view: 'community' },
-    community: { view: 'community' },
+    cobuild: { view: 'community', circleTab: 'missions' },
+    community: { view: 'community', circleTab: 'feed' },
     settings: { view: 'settings', settingTab: 'connections' },
   };
 
@@ -278,12 +318,15 @@
     var sp = document.getElementById('exp2-store-pill');
     if (sp) {
       var b = STATE.bundle;
+      var isDemo = !!(b && b.is_demo);
       var connected = !!(b && b.connected);
       var reauth = !!(b && b.needs_reauth);
-      var dotCls = connected ? (reauth ? 'exp2-dot warn' : 'exp2-dot') : 'exp2-dot off';
-      var lbl = connected
-        ? (reauth ? t3('Shopify • Yenileme Gerekli', 'Shopify • Reauth Required', 'Shopify • Neu autorisieren') : t3('Shopify • Canlı', 'Shopify • Live', 'Shopify • Live'))
-        : t3('Mağaza Bağlı Değil', 'No Live Store', 'Kein Live-Shop');
+      var dotCls = isDemo ? 'exp2-dot' : (connected ? (reauth ? 'exp2-dot warn' : 'exp2-dot') : 'exp2-dot off');
+      var lbl = isDemo
+        ? t3('Örnek Demo • 12 Ay', 'Demo Sample • 12 Mo', 'Demo-Daten • 12 Mon.')
+        : connected
+          ? (reauth ? t3('Shopify • Yenileme Gerekli', 'Shopify • Reauth Required', 'Shopify • Neu autorisieren') : t3('Shopify • Canlı', 'Shopify • Live', 'Shopify • Live'))
+          : t3('Mağaza Bağlı Değil', 'No Live Store', 'Kein Live-Shop');
       sp.innerHTML = '<span class="' + dotCls + '"></span><span>' + esc(lbl) + '</span>';
     }
 
@@ -318,7 +361,7 @@
       tb.setAttribute('aria-label', t3('Temayı değiştir (Açık / Koyu)', 'Toggle theme (Light / Dark)', 'Design wechseln (Hell / Dunkel)'));
       tb.onclick = function () {
         var now = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        applyTheme(now);
+        applyTheme(now, true);
         tb.textContent = now === 'dark' ? '☀' : '☾';
       };
       topRight.appendChild(tb);
@@ -424,7 +467,7 @@
     var pages = document.querySelectorAll('main .page, main .section');
     var activeLegacyKey = STATE.view === 'insights'
       ? ('insights:' + STATE.insightDomain)
-      : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' ? 'community' : ''));
+      : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'missions' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
 
     pages.forEach(function (p) {
@@ -474,6 +517,7 @@
     STATE.view = mapped.view || 'overview';
     if (opts.insightDomain || mapped.insightDomain) STATE.insightDomain = opts.insightDomain || mapped.insightDomain;
     if (opts.settingTab || mapped.settingTab) STATE.settingTab = opts.settingTab || mapped.settingTab;
+    if (opts.circleTab || mapped.circleTab) STATE.circleTab = opts.circleTab || mapped.circleTab;
     if (STATE.view === 'settings' && STATE.settingTab === 'goals') STATE.view = 'community';
     if (opts.actionId !== undefined) STATE.selectedActionId = opts.actionId;
     renderSidebar();
@@ -494,6 +538,22 @@
       var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
+      try {
+        var prefs = (data && data.preferences) || {};
+        if (Array.isArray(prefs.pinned_modules_json) && prefs.pinned_modules_json.length) {
+          savePins(prefs.pinned_modules_json, false);
+        }
+        if (prefs.preferred_theme && (prefs.preferred_theme === 'light' || prefs.preferred_theme === 'dark')) {
+          var curTh = document.documentElement.getAttribute('data-theme') || 'light';
+          if (curTh !== prefs.preferred_theme && !window.__opsLocalThemeLocked) {
+            applyTheme(prefs.preferred_theme, false);
+          }
+        }
+        if (typeof prefs.hot_corner_enabled === 'boolean') {
+          localStorage.setItem('ops_qn_hot_corner', prefs.hot_corner_enabled ? '1' : '0');
+        }
+        document.dispatchEvent(new CustomEvent('ops-bundle-updated', { detail: data }));
+      } catch (_) {}
       if (!STATE.activeConvId && data.conversations && data.conversations.length) {
         STATE.activeConvId = data.conversations[0].id;
       }
@@ -573,11 +633,14 @@
   function sourceBadge(src) {
     var labels = {
       live: ['Canlı', 'Live', 'Live'],
+      demo: ['Örnek Demo', 'Demo Sample', 'Demo-Daten'],
+      sample: ['Örnek Demo', 'Demo Sample', 'Demo-Daten'],
       manual: ['Manuel Defter', 'Manual Ledger', 'Manuell'],
       estimated: ['Tahmini', 'Estimated', 'Geschätzt'],
-      verified: ['Doğrulanmış', 'Verified', 'Verifiziert'],
+      verified: ['Doğrululanmış', 'Verified', 'Verifiziert'],
       unavailable: ['Veri Yok', 'No Data', 'Keine Daten'],
     };
+    if (src === 'verified') labels.verified = ['Doğrulanmış', 'Verified', 'Verifiziert'];
     var row = labels[src] || labels.unavailable;
     var text = row[lang() === 'en' ? 1 : (lang() === 'de' ? 2 : 0)];
     return '<span class="exp2-pill ' + esc(src || 'unavailable') + '">' + esc(text) + '</span>';
@@ -587,6 +650,7 @@
   function renderOverview(b) {
     var name = (b.user && b.user.name) || t3('Kurucu', 'Founder', 'Gründer');
     var k = b.kpis || {};
+    var isDemo = Boolean(b.is_demo || k.source === 'demo');
     var ob = b.onboarding || { completed_count: 0, total_steps: 6, all_done: false, steps: [] };
     var brief = b.daily_brief || { items: [] };
     var actions = (b.actions || []).filter(function (a) { return a.status !== 'Dismissed'; }).slice(0, 3);
@@ -599,6 +663,31 @@
       t3('%20 indirim yapabilir miyim?', 'Can I run a 20% discount?', 'Kann ich 20% Rabatt geben?'),
     ];
 
+    var demoBannerHtml = isDemo
+      ? '<div class="exp2-demo-banner">' +
+          '<div style="min-width:0">' +
+            '<div class="exp2-eyebrow" style="margin-bottom:2px">' + esc(t3('ÖRNEK DEMO ÇALIŞMA ALANI · 12 AYLIK SENTETİK VERİ', 'LIVE DEMO WORKSPACE · 12-MONTH SYNTHETIC STORE', 'LIVE-DEMO · 12 MONATE SYNTHETISCHE DATEN')) + '</div>' +
+            '<div style="font-size:13px;font-weight:600">' + esc(t3('Mağaza: Aurellia Nordic Atelier (Örnek). Tüm filtreler, analizler ve AI önerileri interaktif çalışır; gerçek veriye dokunmaz.', 'Store: Aurellia Nordic Atelier (Sample). All math engines, filters, and OPS AI are live without affecting real accounts.', 'Beispiel-Shop: Aurellia Nordic Atelier. Alle Analysen sind interaktiv und isoliert.')) + '</div>' +
+          '</div>' +
+          '<div class="exp2-demo-actions">' +
+            '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-hq-btn">' + esc(t3('HQ Demo Önizlemesi', 'HQ Demo Preview', 'HQ-Demo-Vorschau')) + '</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-reset-btn">' + esc(t3('Demoyu Sıfırla', 'Reset Demo', 'Demo zurücksetzen')) + '</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-demo-exit-btn">' + esc(t3('Gerçek Çalışma Alanına Dön', 'Exit Demo Mode', 'Zurück zum echten Konto')) + '</button>' +
+          '</div>' +
+        '</div>' +
+        (STATE.hqPreviewOpen && STATE.hqPreviewData
+          ? '<div class="exp2-card exp2-card-compact exp2-stack-sm">' +
+              '<div class="exp2-row"><strong>' + esc(t3('OPS HQ Demo Önizlemesi (Sentetik Veri — Gerçek Müşteri Verisi Yok)', 'OPS HQ Demo Preview (Synthetic Data — Zero Live Customer Records)', 'OPS HQ Demo-Vorschau (Synthetisch)')) + '</strong><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-hq-close">×</button></div>' +
+              '<div class="exp2-grid-4">' +
+                '<div><div class="exp2-eyebrow">HQ Modules</div><strong>' + esc(((STATE.hqPreviewData.ops_hq || {}).modules || []).length) + '</strong></div>' +
+                '<div><div class="exp2-eyebrow">Tracked Tasks</div><strong>' + esc(((STATE.hqPreviewData.ops_hq || {}).tasks || []).length) + '</strong></div>' +
+                '<div><div class="exp2-eyebrow">Open QA Defects</div><strong>' + esc((((STATE.hqPreviewData.ops_hq || {}).qa_summary || {}).open_defects) || 0) + '</strong></div>' +
+                '<div><div class="exp2-eyebrow">Demo Isolation</div><strong>' + esc(t3('Aktif (Korumalı)', 'Isolated (Safe)', 'Isoliert')) + '</strong></div>' +
+              '</div>' +
+            '</div>'
+          : '')
+      : '';
+
     var onboardHtml = (!ob.all_done)
       ? '<div class="exp2-card exp2-card-compact exp2-card-soft-gold">' +
           '<div class="exp2-row">' +
@@ -606,25 +695,43 @@
               '<div class="exp2-eyebrow">ONBOARDING · ' + esc(ob.completed_count) + '/' + esc(ob.total_steps) + '</div>' +
               '<strong style="font-size:14px">' + esc(t3('İlk doğrulanmış OPS içgörünüz için kurulumu tamamlayın', 'Complete guided setup to unlock verified insights', 'Schließen Sie das Setup für verifizierte Erkenntnisse ab')) + '</strong>' +
             '</div>' +
-            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" data-nav="onboarding">' + esc(t3('Kuruluma Git →', 'Continue Setup →', 'Zum Setup →')) + '</button>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              (!isDemo && !b.connected ? '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-enter-demo-btn">' + esc(t3('12 Aylık Canlı Demoyu Dene →', 'Try 12-Month Live Demo →', '12-Monate-Demo testen →')) + '</button>' : '') +
+              '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" data-nav="onboarding">' + esc(t3('Kuruluma Git →', 'Continue Setup →', 'Zum Setup →')) + '</button>' +
+            '</div>' +
           '</div>' +
         '</div>'
-      : '';
+      : (!isDemo && !b.connected
+        ? '<div class="exp2-demo-banner">' +
+            '<div><strong>' + esc(t3('Mağaza bağlamadan tam deneyimi test edin', 'Explore full analytics before connecting Shopify', 'Alle Analysen ohne Shop-Verbindung testen')) + '</strong></div>' +
+            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-enter-demo-btn">' + esc(t3('12 Aylık Canlı Demoyu Başlat →', 'Launch 12-Month Live Demo →', '12-Monate-Demo starten →')) + '</button>' +
+          '</div>'
+        : '');
 
     var ringDeg = pct !== null && pct !== undefined ? Math.min(100, Math.max(0, Number(pct))) : 0;
     var ringText = (pct !== null && pct !== undefined) ? ('%' + pct) : t3('Hedef yok', 'No goals', 'Keine Ziele');
 
     var pins = getPins();
     var flowSteps = [
-      { n: '1', label: t3('Veri Al', 'Sync Data', 'Daten'), val: b.connected ? t3('Canlı Akış', 'Live Sync', 'Live') : t3('Örnek/Manuel', 'Sample/Manual', 'Muster'), state: b.connected ? 'done' : 'active' },
-      { n: '2', label: t3('Analiz Et', 'Analyze', 'Analysieren'), val: t3('Deterministik', 'Deterministic', 'Deterministisch'), state: 'done' },
+      { n: '1', label: t3('Veri Al', 'Sync Data', 'Daten'), val: isDemo ? t3('12 Aylık Demo', '12-Mo Demo', '12M-Demo') : (b.connected ? t3('Canlı Akış', 'Live Sync', 'Live') : t3('Manuel', 'Manual', 'Manuell')), state: (b.connected || isDemo) ? 'done' : 'active' },
+      { n: '2', label: t3('Analiz Et', 'Analyze', 'Analysieren'), val: t3('Net Kâr & Stok', 'Profit & Stock', 'Gewinn & Bestand'), state: 'done' },
       { n: '3', label: t3('Açıkla', 'Explain', 'Erklären'), val: (brief.items && brief.items.length) ? (brief.items.length + ' ' + t3('bulgu', 'findings', 'Befunde')) : t3('Hazır', 'Ready', 'Bereit'), state: 'done' },
       { n: '4', label: t3('Öneri Üret', 'Recommend', 'Empfehlen'), val: actions.length + ' ' + t3('öncelik', 'priorities', 'Prioritäten'), state: actions.length ? 'active' : 'done' },
       { n: '5', label: t3('Aksiyon Al', 'Act', 'Handeln'), val: t3('Tek Tıkla Başlat', '1-Click Queue', '1-Klick-Start'), state: 'active' },
       { n: '6', label: t3('Sonucu İzle', 'Track Impact', 'Messen'), val: (mom.verified_count || 0) + ' ' + t3('doğrulandı', 'verified', 'verifiziert'), state: (mom.verified_count || 0) > 0 ? 'done' : '' },
     ];
 
-    return onboardHtml +
+    var revDeltaText = k.period_comparison_available && k.revenue_delta_pct !== null && k.revenue_delta_pct !== undefined
+      ? ((k.revenue_delta_pct >= 0 ? '↗ +%' : '↘ %') + k.revenue_delta_pct + ' ' + t3('önceki döneme göre', 'vs prior period', 'vs. Vorperiode'))
+      : t3('Dönem karşılaştırması veri birikince açılır', 'Prior-period delta unlocks with history', 'Vorperiodenvergleich folgt mit Verlauf');
+    var profDeltaText = k.period_comparison_available && k.profit_delta_pct !== null && k.profit_delta_pct !== undefined
+      ? ((k.profit_delta_pct >= 0 ? '↗ +%' : '↘ %') + k.profit_delta_pct + ' ' + t3('önceki döneme göre', 'vs prior period', 'vs. Vorperiode'))
+      : t3('Bilinen COGS ve giderler düşüldü', 'After known COGS & expenses', 'Nach bekannten COGS & Kosten');
+    var marDeltaText = k.period_comparison_available && k.margin_delta_pp !== null && k.margin_delta_pp !== undefined
+      ? ((k.margin_delta_pp >= 0 ? '↗ +' : '↘ ') + k.margin_delta_pp + ' pp ' + t3('marj farkı', 'margin delta', 'Margenänderung'))
+      : t3('Eksik değerler sıfır sayılmaz', 'Missing inputs never treated as zero', 'Fehlende Werte nie als Null gewertet');
+
+    return demoBannerHtml + onboardHtml +
       '<div class="exp2-row">' +
         '<div>' +
           '<h1 class="exp2-h1">Understand. Act. Grow.</h1>' +
@@ -667,24 +774,24 @@
       // 4 Essential Metric Cards
       '<div class="exp2-grid-4">' +
         '<div class="exp2-card exp2-card-compact">' +
-          '<div class="exp2-kpi-label"><span>' + esc(t3('Gelir', 'Revenue', 'Umsatz')) + '</span>' + sourceBadge(k.source) + '</div>' +
+          '<div class="exp2-kpi-label"><span>' + esc(t3('Gelir', 'Revenue', 'Umsatz')) + '</span>' + sourceBadge(isDemo ? 'demo' : k.source) + '</div>' +
           '<div class="exp2-kpi-val">' + esc(fmtMoney(k.revenue)) + '</div>' +
-          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(k.period_comparison_available ? 'vs prior period' : t3('Dönem karşılaştırması veri birikince açılır', 'Prior-period delta unlocks with history', 'Vorperiodenvergleich folgt mit Verlauf')) + '</span>' + sparkSvg('#287A46') + '</div>' +
+          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(revDeltaText) + '</span>' + sparkSvg('#287A46') + '</div>' +
         '</div>' +
         '<div class="exp2-card exp2-card-compact">' +
-          '<div class="exp2-kpi-label"><span>' + esc(t3('Net / Katkı Kârı', 'Net Profit', 'Nettogewinn')) + '</span>' + sourceBadge(k.source) + '</div>' +
+          '<div class="exp2-kpi-label"><span>' + esc(t3('Net / Katkı Kârı', 'Net Profit', 'Nettogewinn')) + '</span>' + sourceBadge(isDemo ? 'demo' : k.source) + '</div>' +
           '<div class="exp2-kpi-val">' + esc(fmtMoney(k.net_profit)) + '</div>' +
-          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Bilinen COGS ve giderler düşüldü', 'After known COGS & expenses', 'Nach bekannten COGS & Kosten')) + '</span>' + sparkSvg('#287A46') + '</div>' +
+          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(profDeltaText) + '</span>' + sparkSvg('#287A46') + '</div>' +
         '</div>' +
         '<div class="exp2-card exp2-card-compact">' +
-          '<div class="exp2-kpi-label"><span>' + esc(t3('Kâr Marjı', 'Profit Margin', 'Gewinnmarge')) + '</span>' + sourceBadge(k.margin_pct !== null && k.margin_pct !== undefined ? k.source : 'unavailable') + '</div>' +
+          '<div class="exp2-kpi-label"><span>' + esc(t3('Kâr Marjı', 'Profit Margin', 'Gewinnmarge')) + '</span>' + sourceBadge(k.margin_pct !== null && k.margin_pct !== undefined ? (isDemo ? 'demo' : k.source) : 'unavailable') + '</div>' +
           '<div class="exp2-kpi-val">' + esc(k.margin_pct !== null && k.margin_pct !== undefined ? ('%' + k.margin_pct) : t3('Veri yok', 'Unavailable', 'Nicht verfügbar')) + '</div>' +
-          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Eksik değerler sıfır sayılmaz', 'Missing inputs never treated as zero', 'Fehlende Werte nie als Null gewertet')) + '</span></div>' +
+          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(marDeltaText) + '</span></div>' +
         '</div>' +
         '<div class="exp2-card exp2-card-compact">' +
-          '<div class="exp2-kpi-label"><span>' + esc(t3('Siparişler', 'Orders', 'Bestellungen')) + '</span>' + sourceBadge(k.orders !== null && k.orders !== undefined ? 'live' : 'unavailable') + '</div>' +
+          '<div class="exp2-kpi-label"><span>' + esc(t3('Siparişler', 'Orders', 'Bestellungen')) + '</span>' + sourceBadge(k.orders !== null && k.orders !== undefined ? (isDemo ? 'demo' : 'live') : 'unavailable') + '</div>' +
           '<div class="exp2-kpi-val">' + esc(k.orders !== null && k.orders !== undefined ? k.orders : t3('Senkron yok', 'Not synced', 'Nicht synchron')) + '</div>' +
-          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Canlı mağaza sipariş akışı', 'Synced store order flow', 'Synchronisierte Bestellungen')) + '</span>' + sparkSvg('#C9963A') + '</div>' +
+          '<div class="exp2-row"><span style="font-size:12px;color:var(--ops-muted)">' + esc(isDemo ? t3('12 aylık örnek sipariş akışı', '12-month sample order flow', '12M-Beispielbestellungen') : t3('Canlı mağaza sipariş akışı', 'Synced store order flow', 'Synchronisierte Bestellungen')) + '</span>' + sparkSvg('#C9963A') + '</div>' +
         '</div>' +
       '</div>' +
 
@@ -758,14 +865,14 @@
         '</div>' +
       '</div>' +
 
-      // Pinned Quick Access Modules with 1-line explanations
+      // Direct Quick Access Modules (synchronized with sidebar Pinned list, zero duplication)
       '<div class="exp2-card">' +
         '<div class="exp2-row" style="margin-bottom:12px">' +
           '<div>' +
-            '<h3 style="margin:0;font-size:16px">' + esc(t3('Sabitlenen Modüller & Doğrudan Erişim', 'Pinned Modules & Direct Intelligence Access', 'Angeheftete Module & Direktzugriff')) + '</h3>' +
-            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Kritik modüllere gizli menüler olmadan tek tıkla geçin; İçgörüler ekranından sabitleme listesini düzenleyin.', 'Direct access with plain-language descriptions. Customize pins from any Insights tab.', 'Direktzugriff mit klaren Beschreibungen.')) + '</div>' +
+            '<h3 style="margin:0;font-size:16px">' + esc(t3('Hızlı Modül Erişimi', 'Direct Module Access', 'Direktzugriff')) + '</h3>' +
+            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(t3('Yıldızla işaretlediğin modüller sol menüdeki Sabitlenenler listesiyle senkronize kalır.', 'Starred modules sync automatically with your sidebar Pinned section.', 'Markierte Module werden mit der Seitenleiste synchronisiert.')) + '</div>' +
           '</div>' +
-          '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-nav="insights">' + esc(t3('Tüm Analizler →', 'All Insights →', 'Alle Erkenntnisse →')) + '</button>' +
+          '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-nav="insights">' + esc(t3('Kategori Gezginini Aç →', 'Open Category Explorer →', 'Kategorien öffnen →')) + '</button>' +
         '</div>' +
         '<div class="exp2-grid-4">' +
           ['financial', 'product', 'customer', 'marketing', 'tax', 'simulator', 'forecasting', 'reports'].map(function (mid) {
@@ -921,13 +1028,14 @@
         }).join('');
 
         var gr = m.grounding || {};
-        var modeBadge = m.analysis_mode ? '<span class="exp2-pill' + (gr.used_fallback ? ' exp2-pill-warn' : ' exp2-pill-ok') + '">' + esc((gr.fallback_label || m.analysis_mode) + ' · ' + m.analysis_mode) + '</span>' : '';
+        var badgeLabel = gr.advisor_badge || gr.fallback_label || (b && b.is_demo ? t3('Demo Veri Analizi', 'Demo Analysis', 'Demo-Analyse') : t3('Akıllı İş Analizi', 'Smart Business Analysis', 'Smarte Analyse'));
+        var modeBadge = '<span class="exp2-pill ' + (gr.used_fallback ? 'warning' : 'verified') + '">' + esc(badgeLabel) + '</span>';
         return '<div class="exp2-card exp2-stack-sm">' +
           '<div class="exp2-row"><div style="font-weight:700;font-size:16px">' + esc(m.headline) + '</div>' + modeBadge + '</div>' +
           '<p style="margin:0;color:var(--ops-muted)">' + esc(m.summary) + '</p>' +
           '<div class="exp2-grid-4">' + metricsHtml + '</div>' +
           (m.findings && m.findings.length ? '<div><strong>' + esc(t3('Detaylı Bulgular', 'Detailed Findings', 'Detaillierte Befunde')) + '</strong><ul style="margin:6px 0 0;padding-left:18px">' + m.findings.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul></div>' : '') +
-          '<div class="exp2-card-soft-gold" style="padding:14px 16px"><div class="exp2-eyebrow">OPS RECOMMENDATION</div>' + recHtml + '</div>' +
+          '<div class="exp2-card-soft-gold" style="padding:14px 16px"><div class="exp2-eyebrow">' + esc(t3('OPS ÖNERİSİ', 'OPS RECOMMENDATION', 'OPS EMPFEHLUNG')) + '</div>' + recHtml + '</div>' +
           '<div><div style="font-size:12px;color:var(--ops-muted);margin-bottom:6px">' + esc(t3('Kaynaklar & Veri', 'Sources & Data', 'Quellen & Daten')) + '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + srcHtml + '</div></div>' +
           '<div class="exp2-chip-row">' + fuHtml + '</div>' +
         '</div>';
@@ -945,8 +1053,8 @@
     }
 
     return '<div>' +
-        '<div class="exp2-eyebrow">OPS AI ASSISTANT</div>' +
-        '<h1 class="exp2-h1">Ask OPS. Get clarity. Take action.</h1>' +
+        '<div class="exp2-eyebrow">' + esc(t3('OPS YAPAY ZEKÂ ASİSTANI', 'OPS AI ASSISTANT', 'OPS KI-ASSISTENT')) + '</div>' +
+        '<h1 class="exp2-h1">' + esc(t3('OPS’a Sor. Netleş. Harekete Geç.', 'Ask OPS. Get clarity. Take action.', 'OPS fragen. Klarheit gewinnen. Handeln.')) + '</h1>' +
         '<p class="exp2-subtitle">' + esc(t3('Finans, stok, müşteri ve büyüme için yapay zekâ operasyon direktörün.', 'Your AI Chief Operating Officer for finance, marketing, products, customers and growth.', 'Ihr KI-COO für Finanzen, Produkte, Kunden und Wachstum.')) + '</p>' +
       '</div>' +
       '<div class="exp2-ask-layout">' +
@@ -971,6 +1079,22 @@
   }
 
   // ── UX-204 & UX-205: ACTION CENTER & ACTION DETAIL ──
+  function actionStatusLabel(st) {
+    var m = {
+      all: ['Tümü', 'All', 'Alle'],
+      New: ['Yeni', 'New', 'Neu'],
+      Reviewing: ['İnceleniyor', 'Reviewing', 'Prüfung'],
+      Accepted: ['Planlandı', 'Accepted', 'Akzeptiert'],
+      'In Progress': ['Devam Ediyor', 'In Progress', 'In Arbeit'],
+      Completed: ['Tamamlandı', 'Completed', 'Erledigt'],
+      Measuring: ['Ölçümde', 'Measuring', 'In Messung'],
+      Verified: ['Doğrulandı', 'Verified', 'Verifiziert'],
+      Snoozed: ['Ertelendi', 'Snoozed', 'Verschoben'],
+      Dismissed: ['Reddedildi', 'Dismissed', 'Verworfen'],
+    };
+    var row = m[st];
+    return row ? t3(row[0], row[1], row[2]) : st;
+  }
   function renderActions(b) {
     var actions = b.actions || [];
     var filtered = actions.filter(function (a) {
@@ -981,19 +1105,34 @@
     var selected = actions.find(function (a) { return a.id === STATE.selectedActionId; }) || filtered[0] || null;
     var statuses = ['New', 'Reviewing', 'Accepted', 'In Progress', 'Completed', 'Measuring', 'Verified', 'Snoozed', 'Dismissed'];
 
+    var workflowButtonsHtml = '';
+    if (selected) {
+      var sst = selected.status;
+      workflowButtonsHtml = '<div class="exp2-step-actions">';
+      if (sst === 'New' || sst === 'Reviewing' || sst === 'Accepted' || sst === 'Snoozed') {
+        workflowButtonsHtml += '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-quick-act-id="' + esc(selected.id) + '" data-quick-act-st="In Progress">▶ ' + esc(t3('Başla', 'Start Action', 'Starten')) + '</button>';
+        workflowButtonsHtml += '<button type="button" class="exp2-btn exp2-btn-sm" data-quick-act-id="' + esc(selected.id) + '" data-quick-act-st="Snoozed">⏰ ' + esc(t3('Ertele', 'Snooze', 'Verschieben')) + '</button>';
+        workflowButtonsHtml += '<button type="button" class="exp2-btn exp2-btn-sm" data-quick-act-id="' + esc(selected.id) + '" data-quick-act-st="Dismissed">✕ ' + esc(t3('Reddet', 'Dismiss', 'Ablehnen')) + '</button>';
+      } else if (sst === 'In Progress') {
+        workflowButtonsHtml += '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-quick-act-id="' + esc(selected.id) + '" data-quick-act-st="Completed">✓ ' + esc(t3('Tamamladım', 'Mark Completed', 'Erledigt')) + '</button>';
+        workflowButtonsHtml += '<button type="button" class="exp2-btn exp2-btn-sm" data-quick-act-id="' + esc(selected.id) + '" data-quick-act-st="Snoozed">⏰ ' + esc(t3('Ertele', 'Snooze', 'Verschieben')) + '</button>';
+      }
+      workflowButtonsHtml += '</div>';
+    }
+
     return '<div class="exp2-row">' +
         '<div>' +
-          '<div class="exp2-eyebrow">ACTION CENTER</div>' +
-          '<h1 class="exp2-h1">Turn insights into results.</h1>' +
-          '<p class="exp2-subtitle">' + esc(t3('Öncelik Skoru = 0.35×Etki + 0.25×Aciliyet + 0.25×Güven + 0.15×Kolaylık. Tamamlanan aksiyonlar sonuç ölçülmeden Doğrulandı sayılmaz.', 'Priority = 0.35×Impact + 0.25×Urgency + 0.25×Confidence + 0.15×Ease. Completed actions require outcome measurement before verification.', 'Prioritätsformel + strikte Trennung von Erledigt vs. Verifiziert.')) + '</p>' +
+          '<div class="exp2-eyebrow">' + esc(t3('AKSİYON MERKEZİ', 'ACTION CENTER', 'AKTIONSZENTRUM')) + '</div>' +
+          '<h1 class="exp2-h1">' + esc(t3('İçgörüleri somut sonuca dönüştür.', 'Turn insights into results.', 'Erkenntnisse in Ergebnisse umsetzen.')) + '</h1>' +
+          '<p class="exp2-subtitle">' + esc(t3('Önce aksiyonu başlatın ve tamamlayın; ardından gerçek sonucu ölçerek Doğrulandı durumuna taşıyın.', 'Start and complete actions first, then record measured outcomes before marking Verified.', 'Aktion starten, abschließen und mit echtem Ergebnis verifizieren.')) + '</p>' +
         '</div>' +
       '</div>' +
 
       '<div class="exp2-card exp2-card-compact">' +
         '<div class="exp2-row">' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            ['all', 'New', 'Accepted', 'In Progress', 'Completed', 'Verified'].map(function (st) {
-              return '<button type="button" class="exp2-subtab' + (STATE.actionFilterStatus === st ? ' active' : '') + '" data-act-filter-st="' + st + '">' + esc(st === 'all' ? t3('Tümü', 'All', 'Alle') : st) + '</button>';
+            ['all', 'New', 'In Progress', 'Completed', 'Verified'].map(function (st) {
+              return '<button type="button" class="exp2-subtab' + (STATE.actionFilterStatus === st ? ' active' : '') + '" data-act-filter-st="' + st + '">' + esc(actionStatusLabel(st)) + '</button>';
             }).join('') +
           '</div>' +
           '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-add-action-toggle">+ ' + esc(t3('Yeni Aksiyon', 'New Action', 'Neue Aktion')) + '</button>' +
@@ -1024,9 +1163,9 @@
               '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
                 '<span class="exp2-num-badge">' + (i + 1) + '</span>' +
                 '<div style="min-width:0"><div style="font-weight:600;font-size:13.5px">' + esc(a.title) + '</div>' +
-                '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(t3('Öncelik Puanı', 'Priority', 'Priorität')) + ' ' + esc(a.priority_score) + ' · ' + esc(a.category) + '</div></div>' +
+                '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(t3('Öncelik', 'Priority', 'Priorität')) + ' ' + esc(a.priority_score) + ' · ' + esc(a.category) + '</div></div>' +
               '</div>' +
-              '<span class="exp2-pill ' + (a.status === 'Verified' ? 'verified' : (a.status === 'Dismissed' ? 'critical' : '')) + '">' + esc(a.status) + '</span>' +
+              '<span class="exp2-pill ' + (a.status === 'Verified' ? 'verified' : (a.status === 'Dismissed' ? 'critical' : (a.status === 'In Progress' || a.status === 'Completed' ? 'info' : ''))) + '">' + esc(actionStatusLabel(a.status)) + '</span>' +
             '</div>';
           }).join('') : '<p style="color:var(--ops-muted)">' + esc(t3('Bu filtrede aksiyon bulunamadı.', 'No actions in this filter.', 'Keine Aktionen in diesem Filter.')) + '</p>') +
         '</div>' +
@@ -1034,7 +1173,7 @@
         // Action Detail
         '<div class="exp2-card">' +
           (selected ? '<div class="exp2-stack-sm">' +
-            '<div class="exp2-row"><span class="exp2-eyebrow">' + esc(t3('AKSİYON DETAYI', 'ACTION DETAIL', 'AKTIONSDETAIL')) + '</span><span class="exp2-pill">' + esc(t3('Öncelik', 'Priority', 'Priorität')) + ' ' + esc(selected.priority_score) + '</span></div>' +
+            '<div class="exp2-row"><span class="exp2-pill ' + (selected.status === 'Verified' ? 'verified' : 'info') + '">' + esc(actionStatusLabel(selected.status)) + '</span><span class="exp2-pill">' + esc(t3('Öncelik', 'Priority', 'Priorität')) + ' ' + esc(selected.priority_score) + '</span></div>' +
             '<h3 style="margin:0;font-size:18px">' + esc(selected.title) + '</h3>' +
             '<p style="margin:0;font-size:13px;color:var(--ops-muted)">' + esc(selected.description) + '</p>' +
             '<div style="padding:12px;border-radius:14px;background:var(--ops-bg);border:1px solid var(--ops-border)">' +
@@ -1043,22 +1182,33 @@
             '</div>' +
             '<div class="exp2-grid-2" style="gap:10px">' +
               '<div><div style="font-size:11px;color:var(--ops-muted)">' + esc(t3('Tahmini Etki', 'Estimated Impact', 'Geschätzter Effekt')) + '</div><div style="font-size:12.5px;font-weight:600">' + esc(selected.estimated_impact || '—') + '</div></div>' +
-              '<div><div style="font-size:11px;color:var(--ops-muted)">' + esc(t3('Ölçüm Planı', 'Measurement Plan', 'Messplan')) + '</div><div style="font-size:12.5px;font-weight:600">' + esc(selected.measurement_plan || '14 günlük karşılaştırma') + '</div></div>' +
+              '<div><div style="font-size:11px;color:var(--ops-muted)">' + esc(t3('Ölçüm Planı', 'Measurement Plan', 'Messplan')) + '</div><div style="font-size:12.5px;font-weight:600">' + esc(selected.measurement_plan || t3('14 günlük karşılaştırma', '14-day comparison', '14-Tage-Vergleich')) + '</div></div>' +
             '</div>' +
-            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Durum Güncelle', 'Lifecycle Status', 'Status ändern')) + '</label>' +
-              '<select id="exp2-act-status" class="exp2-select">' + statuses.map(function (s) {
-                return '<option value="' + s + '"' + (selected.status === s ? ' selected' : '') + '>' + s + '</option>';
-              }).join('') + '</select></div>' +
-            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçüm Kaynağı', 'Measurement Source', 'Messquelle')) + '</label>' +
-              '<select id="exp2-act-source" class="exp2-select">' +
-                [['self_reported', t3('Kendi Beyanım', 'Self-reported', 'Selbstbericht')], ['live_sync', t3('Canlı Mağaza Senkronizasyonu', 'Live Store Sync', 'Live-Shop-Sync')], ['ledger_audit', t3('Gelir-Gider Defteri Doğrulaması', 'Ledger Verification', 'Kontobuch-Prüfung')], ['verified_telemetry', t3('Doğrulanmış Sistem Ölçümü', 'Verified Telemetry', 'Verifizierte Messung')]].map(function (opt) {
-                  return '<option value="' + opt[0] + '"' + ((selected.measurement_source || 'self_reported') === opt[0] ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
-                }).join('') + '</select></div>' +
-            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçülen Gerçek Sonuç / Ret Nedeni', 'Measured Actual Outcome / Dismissal Reason', 'Gemessenes Ergebnis / Grund')) + '</label>' +
-              '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.verified_measurement || selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
-            '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Erteleme Tarihi (Snoozed ise)', 'Snooze Until (if Snoozed)', 'Erinnerung am')) + '</label>' +
-              '<input id="exp2-act-snooze" type="date" class="exp2-input" value="' + esc((selected.snoozed_until || '').slice(0, 10)) + '" /></div>' +
-            '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-act-save-btn" data-aid="' + esc(selected.id) + '">' + esc(t3('Durumu ve Sonucu Kaydet', 'Save Status & Outcome', 'Speichern')) + '</button>' +
+            workflowButtonsHtml +
+            '<div class="exp2-evidence-box">' +
+              '<strong style="font-size:12.5px">' + esc(t3('Sonuç Ölçümü & Doğrulama', 'Outcome Measurement & Verification', 'Ergebnismessung & Verifizierung')) + '</strong>' +
+              '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçüm Kaynağı', 'Measurement Source', 'Messquelle')) + '</label>' +
+                '<select id="exp2-act-source" class="exp2-select">' +
+                  [['self_reported', t3('Kendi Beyanım', 'Self-reported', 'Selbstbericht')], ['live_sync', t3('Canlı Mağaza Senkronizasyonu', 'Live Store Sync', 'Live-Shop-Sync')], ['ledger_audit', t3('Gelir-Gider Defteri Doğrulaması', 'Ledger Verification', 'Kontobuch-Prüfung')], ['verified_telemetry', t3('Doğrulanmış Sistem Ölçümü', 'Verified Telemetry', 'Verifizierte Messung')]].map(function (opt) {
+                    return '<option value="' + opt[0] + '"' + ((selected.measurement_source || 'self_reported') === opt[0] ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
+                  }).join('') + '</select></div>' +
+              '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Ölçülen Gerçek Sonuç / Ret Nedeni', 'Measured Actual Outcome / Reason', 'Gemessenes Ergebnis / Grund')) + '</label>' +
+                '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.verified_measurement || selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örn: Birim marj +%4.2 iyileşti', 'e.g. Verified +4.2pp margin gain', 'z.B. +4,2 Pp Marge verifiziert')) + '" /></div>' +
+              '<div class="exp2-step-actions">' +
+                '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-act-verify-btn" data-aid="' + esc(selected.id) + '">✓ ' + esc(t3('Sonucu İncele & Doğrula', 'Verify with Evidence', 'Mit Beleg verifizieren')) + '</button>' +
+                '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-act-save-btn" data-aid="' + esc(selected.id) + '">' + esc(t3('Sonucu Kaydet', 'Save Outcome', 'Speichern')) + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<details style="font-size:12px;color:var(--ops-muted)"><summary style="cursor:pointer;font-weight:600">' + esc(t3('Gelişmiş Durum & Erteleme Seçenekleri', 'Advanced Status & Snooze Controls', 'Erweiterte Statusoptionen')) + '</summary>' +
+              '<div class="exp2-stack-sm" style="margin-top:10px">' +
+                '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Durum Seç', 'Status', 'Status')) + '</label>' +
+                  '<select id="exp2-act-status" class="exp2-select">' + statuses.map(function (s) {
+                    return '<option value="' + s + '"' + (selected.status === s ? ' selected' : '') + '>' + esc(actionStatusLabel(s)) + '</option>';
+                  }).join('') + '</select></div>' +
+                '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">' + esc(t3('Erteleme Tarihi', 'Snooze Until', 'Erinnerung am')) + '</label>' +
+                  '<input id="exp2-act-snooze" type="date" class="exp2-input" value="' + esc((selected.snoozed_until || '').slice(0, 10)) + '" /></div>' +
+              '</div>' +
+            '</details>' +
           '</div>' : '<p style="color:var(--ops-muted)">' + esc(t3('Detay görmek için bir aksiyon seçin.', 'Select an action to inspect evidence and outcome tracking.', 'Wählen Sie eine Aktion zur Detailansicht.')) + '</p>') +
         '</div>' +
       '</div>';
@@ -1118,58 +1268,95 @@
         '</div>';
     }
 
-    // OPS Momentum
+    // OPS Momentum — Automatic Weekly & Monthly Progress Digest
+    var series = Array.isArray(b.monthly_series) ? b.monthly_series : [];
+    var maxRev = series.reduce(function (mx, row) { return Math.max(mx, Number(row.revenue || 0)); }, 1);
+    var completedActs = (b.actions || []).filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring'; });
+    var verifiedActs = (b.actions || []).filter(function (a) { return a.status === 'Verified'; });
+
+    var barsHtml = series.length
+      ? '<div class="exp2-card exp2-stack-sm">' +
+          '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('12 Aylık Gelir & Net Kâr Trendi', '12-Month Revenue & Profit Trend', '12-Monats-Umsatz- & Gewinntrend')) + '</h3>' +
+            '<span class="exp2-pill ' + (b.is_demo ? 'demo' : 'live') + '">' + esc(b.is_demo ? t3('Demo 12 Ay', 'Demo 12-Mo', 'Demo 12M') : t3('Gerçek Tarihçe', 'Observed History', 'Beobachtet')) + '</span></div>' +
+          '<div class="exp2-progress-bars">' +
+            series.map(function (row) {
+              var hPct = Math.max(8, Math.round((Number(row.revenue || 0) / maxRev) * 100));
+              return '<div class="exp2-bar-col" title="' + esc(row.month + ': ' + fmtMoney(row.revenue) + ' / Net: ' + fmtMoney(row.net_profit)) + '">' +
+                '<div class="exp2-bar-track"><div class="exp2-bar-fill" style="height:' + hPct + '%"></div></div>' +
+                '<span class="exp2-bar-lbl">' + esc(String(row.month || '').slice(5)) + '</span>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+        '</div>'
+      : '';
+
     return '<div class="exp2-row"><div><div class="exp2-eyebrow">OPS MOMENTUM</div>' +
-      '<h1 class="exp2-h1">' + esc(t3('Her adımda daha güçlü bir işletme.', 'A stronger business at every step.', 'Mit jedem Schritt ein stärkeres Unternehmen.')) + '</h1>' +
-      '<p class="exp2-subtitle">' + esc(t3('Hedeflerine düzenli ilerle, somut sonuçları gör — manipülatif rozet veya sahte seri yok.', 'Steady operational execution backed by real verification — zero artificial streaks or confetti.', 'Verifizierter Fortschritt ohne künstliche Gamification.')) + '</p>' +
+      '<h1 class="exp2-h1">' + esc(t3('Otomatik Haftalık & Aylık Gelişim Özeti.', 'Automatic Weekly & Monthly Business Digest.', 'Automatischer Wochen- & Monatsbericht.')) + '</h1>' +
+      '<p class="exp2-subtitle">' + esc(t3('Gerçekleşen mağaza performansı, tamamlanan aksiyonlar ve kanıtlanmış etkiler otomatik özetlenir.', 'Observed store performance, completed actions, and evidence-backed outcomes separated cleanly.', 'Beobachtete Leistung, erledigte Aktionen und nachgewiesene Effekte.')) + '</p>' +
       '</div></div>' + subnav +
-      '<div class="exp2-grid-2">' +
+      '<div class="exp2-grid-3">' +
         '<div class="exp2-card-obsidian">' +
-          '<div class="exp2-eyebrow">' + esc(t3('BU HAFTAKİ İLERLEMEN', 'THIS WEEK’S PROGRESS', 'FORTSCHRITT DIESE WOCHE')) + '</div>' +
-          '<div style="font-size:48px;font-weight:700;margin:8px 0" class="tabular-nums">' + esc(pct !== null && pct !== undefined ? ('%' + pct) : '—') + '</div>' +
-          '<div style="color:#D6CEBD;font-size:13.5px">' + esc((mom.weekly_objectives_completed || 0) + ' / ' + (mom.weekly_objectives_total || 0)) + ' ' + esc(t3('uygun hedef tamamlandı', 'eligible objectives completed', 'Ziele abgeschlossen')) + '</div>' +
+          '<div class="exp2-eyebrow">' + esc(t3('BU HAFTAKİ İLERLEMEN', 'THIS WEEK’S EXECUTION', 'WOCHENFORTSCHRITT')) + '</div>' +
+          '<div style="font-size:44px;font-weight:700;margin:6px 0" class="tabular-nums">' + esc(pct !== null && pct !== undefined ? ('%' + pct) : '—') + '</div>' +
+          '<div style="color:#D6CEBD;font-size:13px">' + esc((mom.weekly_objectives_completed || 0) + ' / ' + (mom.weekly_objectives_total || 0)) + ' ' + esc(t3('hedef tamamlandı', 'objectives completed', 'Ziele abgeschlossen')) + '</div>' +
         '</div>' +
         '<div class="exp2-card exp2-stack-sm">' +
-          '<h3 style="margin:0;font-size:16px">' + esc(t3('Doğrulanan Hedefler', 'Weekly Objectives & Milestones', 'Wochenziele & Meilensteine')) + '</h3>' +
-          '<div style="display:flex;gap:8px">' +
-            '<input id="exp2-new-goal-input" class="exp2-input" placeholder="' + esc(t3('Yeni haftalık hedef ekle...', 'Add new weekly objective...', 'Neues Wochenziel...')) + '" />' +
-            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-add-goal-btn">+</button>' +
+          '<div class="exp2-eyebrow">' + esc(t3('DÖNEMSEL PERFORMANS', 'PERIOD PERFORMANCE', 'PERIODENLEISTUNG')) + '</div>' +
+          '<strong style="font-size:20px" class="tabular-nums">' + esc(k.period_comparison_available ? ((k.revenue_delta_pct >= 0 ? '+%' : '%') + k.revenue_delta_pct + ' ' + t3('Gelir', 'Revenue', 'Umsatz')) : t3('Önceki dönem birikimi bekleniyor', 'Awaiting prior period', 'Vorperiode ausstehend')) + '</strong>' +
+          '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(k.period_comparison_available ? (t3('Net Kâr değişimi: ', 'Net Profit change: ', 'Nettogewinn: ') + (k.profit_delta_pct >= 0 ? '+%' : '%') + k.profit_delta_pct + ' · Marj: ' + (k.margin_delta_pp >= 0 ? '+' : '') + k.margin_delta_pp + ' pp') : t3('En az iki aylık veya mağaza verisi biriktiğinde kıyas otomatik görünür.', 'Unlocks automatically once two periods exist.', 'Automatisch ab zwei Perioden verfügbar.')) + '</div>' +
+        '</div>' +
+        '<div class="exp2-card exp2-stack-sm">' +
+          '<div class="exp2-eyebrow">' + esc(t3('KANITLANMIŞ ETKİ AYRIMI', 'VERIFIED VS. COMPLETED', 'NACHGEWIESENE EFFEKTE')) + '</div>' +
+          '<div style="font-size:13px;line-height:1.5">' +
+            '<div>• <b>' + verifiedActs.length + '</b> ' + esc(t3('Doğrulanmış Etki (ölçüldü)', 'Verified Impact (measured)', 'Verifizierte Effekte')) + '</div>' +
+            '<div>• <b>' + completedActs.length + '</b> ' + esc(t3('Tamamlandı (ölçüm bekleniyor)', 'Completed (awaiting measurement)', 'Erledigt (Messung offen)')) + '</div>' +
+            '<div style="color:var(--ops-muted);font-size:12px;margin-top:4px">' + esc(t3('Ölçülmemiş finansal artış uydurulmaz.', 'Unmeasured financial uplift is never fabricated.', 'Ungemessene Zuwächse werden nie erfunden.')) + '</div>' +
           '</div>' +
-          (mom.goals || []).map(function (g) {
-            var done = g.status === 'completed';
-            return '<div class="exp2-action-row" style="cursor:default">' +
-              '<div><div style="font-weight:600;font-size:13px">' + esc(g.title) + '</div><div style="font-size:11.5px;color:var(--ops-muted)">' + esc(g.evidence_type) + '</div></div>' +
-              '<button type="button" class="exp2-btn exp2-btn-sm" data-toggle-goal="' + esc(g.id) + '" data-next-st="' + (done ? 'active' : 'completed') + '">' + esc(done ? t3('Tamamlandı ✓', 'Completed ✓', 'Erledigt ✓') : t3('Tamamla', 'Complete', 'Abschließen')) + '</button>' +
-            '</div>';
-          }).join('') +
+        '</div>' +
+      '</div>' +
+      barsHtml +
+      '<div class="exp2-card exp2-stack-sm">' +
+        '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Haftalık Öncelikler & Kişisel Hedefler', 'Weekly Objectives & Milestones', 'Wochenziele & Meilensteine')) + '</h3></div>' +
+        '<div style="display:flex;gap:8px">' +
+          '<input id="exp2-new-goal-input" class="exp2-input" placeholder="' + esc(t3('İsteğe bağlı kişisel hedef ekle...', 'Optional personal objective...', 'Optionales persönliches Ziel...')) + '" />' +
+          '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-add-goal-btn">+</button>' +
+        '</div>' +
+        '<div class="exp2-stack-sm">' +
+        (mom.goals || []).map(function (g) {
+          var done = g.status === 'completed';
+          return '<div class="exp2-action-row" style="cursor:default">' +
+            '<div><div style="font-weight:600;font-size:13px">' + esc(g.title) + '</div><div style="font-size:11.5px;color:var(--ops-muted)">' + esc(g.evidence_type === 'system_verified' ? t3('Sistem Verisinden Doğrulandı', 'System Verified', 'Systemverifiziert') : t3('Kendi Takibiniz', 'Self Tracked', 'Eigene Verfolgung')) + '</div></div>' +
+            '<button type="button" class="exp2-btn exp2-btn-sm" data-toggle-goal="' + esc(g.id) + '" data-next-st="' + (done ? 'active' : 'completed') + '">' + esc(done ? t3('Tamamlandı ✓', 'Completed ✓', 'Erledigt ✓') : t3('Tamamla', 'Complete', 'Abschließen')) + '</button>' +
+          '</div>';
+        }).join('') +
         '</div>' +
       '</div>';
   }
 
-  // Business Memory: friendly labels, evidence and privacy controls; raw IDs remain in exports.
+  // Business Memory: 3-question Living Memory UX; zero technical tokens on merchant UI.
   function memoryLabel(kind, value) {
     var labels = {
       all: ['Tüm bilgiler','All records','Alle Einträge'],
-      business_profile: ['İşletmeni tanıyorum','Business profile','Unternehmensprofil'],
+      business_profile: ['İşletme Profili','Business profile','Unternehmensprofil'],
       business_goals: ['Hedeflerin','Your goals','Deine Ziele'],
-      communication_preferences: ['Tercihlerin','Your preferences','Deine Präferenzen'],
-      operational_constraints: ['Çalışma kuralların','Operating rules','Betriebsregeln'],
-      supplier_lead_times: ['Tedarik süreleri','Supplier lead times','Lieferzeiten'],
-      financial_targets: ['Finansal hedeflerin','Financial goals','Finanzziele'],
-      campaign_history: ['Kampanyaların','Campaign history','Kampagnenverlauf'],
-      seasonal_patterns: ['Mevsimsel değişimler','Seasonal patterns','Saisonmuster'],
-      decision_history: ['Kararların','Decisions','Entscheidungen'],
-      action_history: ['Geçmiş aksiyonların','Past actions','Frühere Aktionen'],
-      verified_outcomes: ['Doğrulanan sonuçlar','Verified outcomes','Bestätigte Ergebnisse'],
-      model_performance: ['Tahmin performansı','Forecast performance','Prognoseleistung'],
-      merchant_provided: ['Senin paylaştığın','Shared by you','Von dir geteilt'],
-      observed: ['Verilerden gözlenen','Observed in data','In Daten beobachtet'],
-      inferred: ['OPS önerisi','OPS suggestion','OPS-Vorschlag'],
-      high: ['Yüksek güven','High confidence','Hohe Sicherheit'],
-      medium: ['Orta güven','Medium confidence','Mittlere Sicherheit'],
-      low: ['Sınırlı güven','Limited confidence','Begrenzte Sicherheit']
+      communication_preferences: ['İletişim Tercihlerin','Communication preferences','Präferenzen'],
+      operational_constraints: ['Operasyonel Kuralların','Operating rules','Betriebsregeln'],
+      supplier_lead_times: ['Tedarik Süreleri','Supplier lead times','Lieferzeiten'],
+      financial_targets: ['Finansal Hedeflerin','Financial goals','Finanzziele'],
+      campaign_history: ['Kampanya Geçmişi','Campaign history','Kampagnenverlauf'],
+      seasonal_patterns: ['Mevsimsel Eğilimler','Seasonal patterns','Saisonmuster'],
+      decision_history: ['Geçmiş Kararların','Decisions','Entscheidungen'],
+      action_history: ['Aksiyon Geçmişi','Past actions','Frühere Aktionen'],
+      verified_outcomes: ['Doğrulanmış Sonuçlar','Verified outcomes','Bestätigte Ergebnisse'],
+      model_performance: ['Tahmin Doğruluğu','Forecast accuracy','Prognoseleistung'],
+      merchant_provided: ['Doğrudan Paylaştığın','Shared by you','Von dir geteilt'],
+      observed: ['Mağaza Verisinden Öğrenildi','Observed in store data','Aus Shop-Daten gelernt'],
+      inferred: ['OPS Gözlem Önerisi','OPS suggestion','OPS-Vorschlag'],
+      high: ['Veri Desteği: Yüksek','Evidence: Strong','Beleg: Stark'],
+      medium: ['Veri Desteği: Orta','Evidence: Moderate','Beleg: Mittel'],
+      low: ['Veri Desteği: Sınırlı','Evidence: Limited','Beleg: Begrenzt']
     };
-    var label = labels[value] || (kind === 'confidence' ? ['Güven düzeyi belirsiz','Confidence unknown','Sicherheit unbekannt'] : ['Diğer bilgi','Other information','Sonstige Information']);
+    var label = labels[value] || (kind === 'confidence' ? ['Veri Desteği: Değerlendiriliyor','Evidence: Evaluating','Beleg: Offen'] : ['Diğer Bilgi','Other note','Sonstiges']);
     return t3(label[0], label[1], label[2]);
   }
   function renderMemory(b) {
@@ -1178,15 +1365,16 @@
     var pending = lm.pending_suggestions || mem.filter(function (m) { return m.approval_status === 'pending_review'; });
     var approvedFacts = mem.filter(function (m) { return m.approval_status !== 'pending_review'; });
     var recentChanges = lm.recent_changes || [];
+    var impactChanges = lm.impact_changes || [];
     var autoOn = lm.auto_learn_enabled !== false;
     var cats = ['all','business_profile','business_goals','communication_preferences','operational_constraints','supplier_lead_times','financial_targets','campaign_history','seasonal_patterns','decision_history','action_history','verified_outcomes','model_performance'];
     var filtered = approvedFacts.filter(function (m) { return STATE.memoryCategoryFilter === 'all' || m.category === STATE.memoryCategoryFilter; });
 
     return '<div class="exp2-row">' +
       '<div>' +
-        '<div class="exp2-eyebrow">OPS LIVING MEMORY</div>' +
-        '<h1 class="exp2-h1">' + esc(t3('İşletmeni birlikte tanıyalım.', 'Let’s get to know your business.', 'Lernen wir dein Unternehmen kennen.')) + '</h1>' +
-        '<p class="exp2-subtitle">' + esc(t3('OPS mağaza verilerinden, aksiyonlardan ve senin hedeflerinden otomatik öğrenir; her kural senin onayına tabidir ve kişisel müşteri verisi tutulmaz.', 'OPS safely learns from store data, verified actions & your goals. You stay in complete control.', 'OPS lernt sicher aus deinen Daten & Zielen. Du behältst die volle Kontrolle.')) + '</p>' +
+        '<div class="exp2-eyebrow">' + esc(t3('YAŞAYAN İŞLETME HAFIZASI', 'OPS LIVING MEMORY', 'LEBENDIGES GEDÄCHTNIS')) + '</div>' +
+        '<h1 class="exp2-h1">' + esc(t3('OPS işletmeni nasıl tanıyor?', 'How OPS knows your business.', 'Wie OPS Ihr Geschäft kennt.')) + '</h1>' +
+        '<p class="exp2-subtitle">' + esc(t3('Burada hiçbir manuel form doldurmak zorunda değilsin. OPS mağaza verilerinden öğrendiklerini, sana ne fayda sağladığını ve bir sonraki önerisini şeffafça gösterir.', 'OPS learns automatically from store data, campaigns & approved outcomes — showing what it learned, how it helps you, and what changes next.', 'OPS lernt automatisch aus Ihren Daten und zeigt klar den Nutzen.')) + '</p>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<button type="button" class="exp2-btn exp2-btn-sm ' + (autoOn ? 'exp2-btn-primary' : '') + '" id="exp2-autolearn-toggle">' + esc(autoOn ? t3('Otomatik Öğrenme: Açık', 'Auto-Learn: On', 'Auto-Lernen: Ein') : t3('Otomatik Öğrenme: Kapalı', 'Auto-Learn: Off', 'Auto-Lernen: Aus')) + '</button>' +
@@ -1195,19 +1383,38 @@
       '</div>' +
     '</div>' +
 
-    '<div class="exp2-grid-3">' +
-      '<div class="exp2-card ops-memory-summary"><div class="ops-memory-number">' + approvedFacts.filter(function (m) { return m.provenance !== 'merchant_provided'; }).length + '</div><strong>' + esc(t3('Mağaza ve Sistemden Öğrenilen', 'Learned from Store Data', 'Aus Daten gelernt')) + '</strong></div>' +
-      '<div class="exp2-card ops-memory-summary"><div class="ops-memory-number">' + approvedFacts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length + '</div><strong>' + esc(t3('Senin Paylaştığın Kurallar', 'Shared by You', 'Von dir geteilt')) + '</strong></div>' +
-      '<div class="exp2-card ops-memory-summary" style="border-color:var(--ops-gold)"><div class="ops-memory-number">' + pending.length + '</div><strong>' + esc(t3('Onayını Bekleyen Öneriler', 'Waiting for Your Approval', 'Warten auf Freigabe')) + '</strong></div>' +
+    // Core 3 Questions (#18)
+    '<div class="exp2-mem-q-grid">' +
+      '<div class="exp2-mem-q-card">' +
+        '<div class="exp2-eyebrow">1 / ' + esc(t3('NE ÖĞRENDİM?', 'WHAT I LEARNED', 'WAS ICH GELERNT HABE')) + '</div>' +
+        '<div class="ops-memory-number">' + approvedFacts.length + '</div>' +
+        '<strong>' + esc(t3('OPS işletmem hakkında ne öğrendi?', 'What has OPS learned about my business?', 'Was hat OPS gelernt?')) + '</strong>' +
+        '<p style="margin:0;font-size:12.5px;color:var(--ops-muted)">' + esc(t3(approvedFacts.filter(function (m) { return m.provenance !== 'merchant_provided'; }).length + ' kural mağaza verisinden otomatik çıkarıldı; ' + approvedFacts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length + ' kural sizin tarafınızdan eklendi.', approvedFacts.filter(function (m) { return m.provenance !== 'merchant_provided'; }).length + ' learned automatically; ' + approvedFacts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length + ' added by you.', 'Automatische und eigene Regeln kombiniert.')) + '</p>' +
+      '</div>' +
+      '<div class="exp2-mem-q-card">' +
+        '<div class="exp2-eyebrow">2 / ' + esc(t3('FAYDASI NEDİR?', 'HOW IT HELPS', 'WIE ES HILFT')) + '</div>' +
+        '<strong>' + esc(t3('Bu bilgi bana nasıl fayda sağlıyor?', 'How does this memory benefit me?', 'Welchen Nutzen bringt das?')) + '</strong>' +
+        '<p style="margin:0;font-size:12.5px;color:var(--ops-muted)">' + esc(approvedFacts.length ? (approvedFacts[0].benefit_summary || t3('Sipariş, reklam bütçesi ve kâr uyarılarını şirketinizin gerçek marj ve tedarik sınırlarına göre uyarlar.', 'Tailors restock, ad budget and profit advice to your exact margin & lead-time constraints.', 'Passt Empfehlungen exakt an Ihre Margen und Lieferzeiten an.')) : t3('İlk öğrenim onaylandığında tüm öneriler işletmenize özel kalibre edilir.', 'Once approved, recommendations calibrate directly to your store rules.', 'Nach Freigabe werden alle Tipps kalibriert.')) + '</p>' +
+      '</div>' +
+      '<div class="exp2-mem-q-card" style="border-color:var(--ops-gold)">' +
+        '<div class="exp2-eyebrow">3 / ' + esc(t3('NELERİ DEĞİŞTİRECEK?', 'NEXT ADAPTATION', 'NÄCHSTE ANPASSUNG')) + '</div>' +
+        '<strong>' + esc(t3('OPS bundan sonra hangi önerilerini değiştirecek?', 'What will OPS adjust next?', 'Was passt OPS als Nächstes an?')) + '</strong>' +
+        '<div style="font-size:12.5px;color:var(--ops-muted);display:grid;gap:5px">' +
+          (impactChanges.length
+            ? impactChanges.slice(0, 3).map(function (ic) { return '<div>→ <b>' + esc(ic.rule) + ':</b> ' + esc(ic.next_adjustment) + '</div>'; }).join('')
+            : esc(t3('Onaylanan kurallar Daily Brief, Stok Koruması ve OPS Asistan yanıtlarına anında yansır.', 'Approved rules shape Daily Brief, Inventory Alerts & Ask OPS advice immediately.', 'Freigegebene Regeln fließen direkt in Briefings ein.'))) +
+        '</div>' +
+      '</div>' +
     '</div>' +
 
     (pending.length ? '<div class="exp2-card-soft-gold exp2-stack-sm">' +
-      '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Onayını Bekleyen Öğrenimler (' + pending.length + ')', 'Pending OPS Suggestions (' + pending.length + ')', 'Offene Vorschläge (' + pending.length + ')')) + '</h3><span class="exp2-pill warning">' + esc(t3('Kullanıcı Onayı Gerekli', 'Needs Review', 'Prüfung nötig')) + '</span></div>' +
+      '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Onayını Bekleyen Öğrenimler (' + pending.length + ')', 'Pending OPS Suggestions (' + pending.length + ')', 'Offene Vorschläge (' + pending.length + ')')) + '</h3><span class="exp2-pill warning">' + esc(t3('Kararın Bekleniyor', 'Needs Review', 'Prüfung nötig')) + '</span></div>' +
       pending.map(function (m) {
         return '<div class="exp2-action-row" style="cursor:default;background:var(--ops-surface)">' +
-          '<div style="min-width:0;flex:1"><small style="color:var(--ops-gold);font-weight:700">' + esc(memoryLabel('source', m.provenance)) + ' · ' + esc(memoryLabel('category', m.category)) + '</small>' +
+          '<div style="min-width:0;flex:1"><small style="color:var(--ops-gold);font-weight:700">' + esc(m.source_friendly || memoryLabel('source', m.provenance)) + ' · ' + esc(memoryLabel('category', m.category)) + '</small>' +
             '<div style="font-weight:600;margin-top:2px">' + esc(m.title) + '</div>' +
             '<div style="font-size:13px;color:var(--ops-muted)">' + esc(m.value_text) + '</div>' +
+            (m.benefit_summary ? '<div style="font-size:12px;color:var(--ops-positive);margin-top:4px">✓ ' + esc(m.benefit_summary) + '</div>' : '') +
           '</div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
             '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-mem-dec="approve" data-mem-id="' + esc(m.id) + '">' + esc(t3('Onayla', 'Approve', 'Freigeben')) + '</button>' +
@@ -1217,8 +1424,20 @@
       }).join('') +
     '</div>' : '') +
 
-    '<div class="exp2-card"><div class="exp2-row" style="margin-bottom:16px"><h3 style="margin:0">' + esc(t3('OPS’un Senin Hakkında Bildikleri', 'What OPS Knows About Your Business', 'Was OPS weiß')) + ' (' + filtered.length + ')</h3><select aria-label="' + esc(t3('Bilgi kategorisi','Information category','Informationskategorie')) + '" id="exp2-mem-filter" class="exp2-select" style="width:auto">' + cats.map(function (c) { return '<option value="' + c + '"' + (STATE.memoryCategoryFilter === c ? ' selected' : '') + '>' + esc(memoryLabel('category',c)) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="exp2-stack-sm">' + (filtered.length ? filtered.map(function (m) { return '<div class="exp2-action-row" style="cursor:default"><div><small style="color:var(--ops-muted)">' + esc(memoryLabel('category',m.category)) + '</small><div style="font-weight:600">' + esc(m.title) + '</div><div style="font-size:13px;color:var(--ops-muted)">' + esc(m.value_text) + '</div><details style="margin-top:8px;font-size:12px;color:var(--ops-muted)"><summary>' + esc(memoryLabel('source',m.provenance)) + '</summary>' + esc(memoryLabel('confidence',m.confidence)) + '</details></div><div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-mem-edit="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '" data-mem-val="' + esc(m.value_text) + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-del-mem="' + esc(m.id) + '">' + esc(t3('Unut', 'Forget', 'Vergessen')) + '</button></div></div>'; }).join('') : '<p style="color:var(--ops-muted)">' + esc(t3('Henüz bu kategoride bilgi yok. Mağazanı bağladığında OPS ilk verilerini öğrenecek veya aşağıdan bir hedef paylaşabilirsin.', 'No records in this category yet. Connect a store so OPS can learn safely, or add a goal below.', 'Noch keine Einträge in dieser Kategorie.')) + '</p>') + '</div></div>' +
+    '<div class="exp2-card"><div class="exp2-row" style="margin-bottom:16px"><h3 style="margin:0">' + esc(t3('Onaylı İşletme Bilgileri', 'Approved Business Knowledge', 'Bestätigtes Geschäftswissen')) + ' (' + filtered.length + ')</h3><select aria-label="' + esc(t3('Bilgi kategorisi','Information category','Informationskategorie')) + '" id="exp2-mem-filter" class="exp2-select" style="width:auto">' + cats.map(function (c) { return '<option value="' + c + '"' + (STATE.memoryCategoryFilter === c ? ' selected' : '') + '>' + esc(memoryLabel('category',c)) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="exp2-stack-sm">' + (filtered.length ? filtered.map(function (m) {
+      var aff = Array.isArray(m.affects_recommendations) ? m.affects_recommendations : [];
+      return '<div class="exp2-action-row" style="cursor:default">' +
+        '<div style="min-width:0;flex:1">' +
+          '<small style="color:var(--ops-muted)">' + esc(memoryLabel('category', m.category)) + ' · ' + esc(m.source_friendly || memoryLabel('source', m.provenance)) + '</small>' +
+          '<div style="font-weight:600">' + esc(m.title) + '</div>' +
+          '<div style="font-size:13px;color:var(--ops-muted)">' + esc(m.value_text) + '</div>' +
+          (m.benefit_summary ? '<div style="font-size:12px;color:var(--ops-gold);margin-top:4px">' + esc(m.benefit_summary) + '</div>' : '') +
+          (aff.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + aff.map(function (a) { return '<span class="exp2-pill info">' + esc(a) + '</span>'; }).join('') + '</div>' : '') +
+        '</div>' +
+        '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-mem-edit="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '" data-mem-val="' + esc(m.value_text) + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-del-mem="' + esc(m.id) + '">' + esc(t3('Unut', 'Forget', 'Vergessen')) + '</button></div>' +
+      '</div>';
+    }).join('') : '<p style="color:var(--ops-muted)">' + esc(t3('Henüz bu kategoride bilgi yok. Mağazanı bağladığında OPS ilk verilerini öğrenecek veya aşağıdan bir hedef paylaşabilirsin.', 'No records in this category yet. Connect a store so OPS can learn safely, or add a goal below.', 'Noch keine Einträge in dieser Kategorie.')) + '</p>') + '</div></div>' +
 
     (recentChanges.length ? '<details class="exp2-card"><summary style="font-weight:600;cursor:pointer">' + esc(t3('Son Değişen Bilgiler (' + recentChanges.length + ')', 'Recent Memory Changes (' + recentChanges.length + ')', 'Letzte Änderungen (' + recentChanges.length + ')')) + '</summary><div class="exp2-stack-sm" style="margin-top:12px">' + recentChanges.slice(0, 6).map(function (ch) { return '<div style="font-size:12.5px;color:var(--ops-muted)"><b>' + esc(ch.title || ch.action) + '</b> — ' + esc(String(ch.at || '').slice(0, 16).replace('T', ' ')) + '</div>'; }).join('') + '</div></details>' : '') +
 
@@ -1435,34 +1654,89 @@
   }
 
   // ── UX-209 .. UX-218: INSIGHTS HUB ──
+  // ── UX-209 .. UX-218: INSIGHTS HUB (4-Group Category Explorer + Preserved All 11 Modules) ──
+  var INSIGHT_GROUPS = [
+    {
+      id: 'finance',
+      icon: '◈',
+      title: function () { return t3('Finans', 'Finance', 'Finanzen'); },
+      desc: function () { return t3('Net kâr, vergi rezervi ve yönetici raporları.', 'Net profit, Tax Vault & executive exports.', 'Nettogewinn, Steuer-Tresor & Berichte.'); },
+      tabs: ['financial', 'tax', 'reports'],
+    },
+    {
+      id: 'growth',
+      icon: '↗',
+      title: function () { return t3('Büyüme', 'Growth', 'Wachstum'); },
+      desc: function () { return t3('Reklam ROAS, müşteri ağı ve pazar konumlaması.', 'Ad ROAS, customer network & benchmarks.', 'ROAS, Kundennetzwerk & Wettbewerb.'); },
+      tabs: ['marketing', 'customer', 'market'],
+    },
+    {
+      id: 'ops',
+      icon: '⊞',
+      title: function () { return t3('Operasyon', 'Operations', 'Betrieb'); },
+      desc: function () { return t3('Ürün kârlılığı, ABC önceliği ve akıllı stok.', 'SKU unit economics, ABC tiers & restock.', 'SKU-Margen, ABC-Analyse & Bestand.'); },
+      tabs: ['product', 'inventory'],
+    },
+    {
+      id: 'decision',
+      icon: '✦',
+      title: function () { return t3('Karar Merkezi', 'Decision Hub', 'Entscheidungszentrum'); },
+      desc: function () { return t3('Satış tahmini, indirim simülatörü ve 3D sahne.', 'Forecasting, pricing simulator & 3D stage.', 'Prognose, Rabatt-Simulator & 3D-Bühne.'); },
+      tabs: ['forecasting', 'simulator', 'stage3d'],
+    },
+  ];
+  function groupForDomain(dom) {
+    for (var i = 0; i < INSIGHT_GROUPS.length; i++) {
+      if (INSIGHT_GROUPS[i].tabs.indexOf(dom) >= 0) return INSIGHT_GROUPS[i].id;
+    }
+    return 'finance';
+  }
   function renderInsights() {
-    var tabs = [
-      { id: 'financial', label: t3('Finansal Zekâ', 'Financial', 'Finanzen') },
-      { id: 'product', label: t3('Ürün Kârlılığı', 'Products', 'Produkte') },
-      { id: 'inventory', label: t3('Stok Zekâsı', 'Inventory', 'Bestand') },
-      { id: 'customer', label: t3('Müşteri Sadakati', 'Customers', 'Kunden') },
-      { id: 'marketing', label: t3('Pazarlama', 'Marketing', 'Marketing') },
-      { id: 'market', label: t3('Pazar & Rekabet', 'Market', 'Markt') },
-      { id: 'forecasting', label: t3('Satış Görünümü', 'Forecasting', 'Prognose') },
-      { id: 'simulator', label: t3('What-if Simülatör', 'Simulator', 'Simulator') },
-      { id: 'tax', label: t3('Vergi & Kasa', 'Tax & Cash', 'Steuern') },
-      { id: 'reports', label: t3('Raporlar', 'Reports', 'Berichte') },
-      { id: 'stage3d', label: t3('3D İşletme Sahnesi', '3D Stage', '3D-Bühne') },
-    ];
+    var activeGroupId = groupForDomain(STATE.insightDomain || 'financial');
+    STATE.insightGroup = activeGroupId;
+    var activeGroup = INSIGHT_GROUPS.find(function (g) { return g.id === activeGroupId; }) || INSIGHT_GROUPS[0];
+    var allTabs = {
+      financial: t3('Finansal Zekâ', 'Financial', 'Finanzen'),
+      product: t3('Ürün Kârlılığı', 'Products', 'Produkte'),
+      inventory: t3('Stok Zekâsı', 'Inventory', 'Bestand'),
+      customer: t3('Müşteri Sadakati', 'Customers', 'Kunden'),
+      marketing: t3('Pazarlama & ROAS', 'Marketing', 'Marketing'),
+      market: t3('Pazar & Rekabet', 'Market', 'Markt'),
+      forecasting: t3('Satış Görünümü', 'Forecasting', 'Prognose'),
+      simulator: t3('What-if Simülatör', 'Simulator', 'Simulator'),
+      tax: t3('Vergi & Kasa', 'Tax & Cash', 'Steuern'),
+      reports: t3('Raporlar', 'Reports', 'Berichte'),
+      stage3d: t3('3D İşletme Sahnesi', '3D Stage', '3D-Bühne'),
+    };
+    var bKpis = (STATE.bundle && STATE.bundle.kpis) || {};
+    var groupKpiSummary = {
+      finance: bKpis.net_profit !== null && bKpis.net_profit !== undefined ? fmtMoney(bKpis.net_profit) : t3('Kâr & Kasa', 'Profit & Vault', 'Gewinn'),
+      growth: (STATE.bundle && STATE.bundle.connected) || (STATE.bundle && STATE.bundle.is_demo) ? t3('ROAS & Sadakat', 'ROAS & Cohort', 'ROAS & Kunden') : t3('Kanal Analizi', 'Channels', 'Kanäle'),
+      ops: t3('SKU & Stok', 'SKU & Restock', 'SKU & Bestand'),
+      decision: t3('30G Tahmin & 3D', 'Forecast & 3D', 'Prognose & 3D'),
+    };
+
     var d = STATE.insightCache[STATE.insightDomain];
     if (STATE.insightDomain === 'stage3d') {
       d = {
-        screen_id: 'UX-201B',
-        data_state: (STATE.bundle && STATE.bundle.connected) ? 'live' : 'sample',
+        data_state: (STATE.bundle && STATE.bundle.is_demo) ? 'demo' : ((STATE.bundle && STATE.bundle.connected) ? 'live' : 'sample'),
         what_happened: t3('3D İşletme Sahnesi: Gelir, Net Kâr, Vergi Kasası ve Kanal Kuleleri interaktif görünümde hazır.', '3D Business Stage: Revenue, Net Profit, Tax Vault and Channel Towers active.', '3D-Geschäftsbühne: Umsatz, Gewinn, Steuer-Tresor und Kanaltürme interaktiv.'),
         why_it_matters: t3('Katları ve kuleleri tıklayarak rakamların ardındaki yapısal kâr dağılımını görebilirsiniz.', 'Click any floor or tower to inspect structural profit allocation.', 'Klicken Sie auf Ebenen oder Türme zur Detailansicht.'),
         recommended_action: t3('Düşük marjlı katmanları belirleyip Aksiyon Merkezi üzerinden görev oluşturun.', 'Identify thin-margin layers and queue a task in Action Center.', 'Identifizieren Sie schwache Margenschichten im Aktionszentrum.'),
-        reliability: 'Deterministic',
         how_calculated: { source: 'live_profit + tax_summary + ads_summary', interactive_modes: ['Apartment Floors', 'Growth Ladder', '3D Vault', 'Channel Towers'] },
       };
     }
-    var tabsHtml = '<div class="exp2-subtabs">' + tabs.map(function (tb) {
-      return '<button type="button" class="exp2-subtab' + (STATE.insightDomain === tb.id ? ' active' : '') + '" data-ins-tab="' + tb.id + '">' + esc(tb.label) + '</button>';
+
+    var explorerHtml = '<div class="exp2-cat-explorer">' + INSIGHT_GROUPS.map(function (grp) {
+      var isAct = grp.id === activeGroupId;
+      return '<button type="button" class="exp2-cat-group' + (isAct ? ' active' : '') + '" data-ins-group="' + grp.id + '">' +
+        '<div class="exp2-cat-group-top"><span>' + grp.icon + ' ' + esc(grp.title()) + '</span><span class="exp2-cat-group-kpi">' + esc(groupKpiSummary[grp.id] || '') + '</span></div>' +
+        '<div class="exp2-cat-group-desc">' + esc(grp.desc()) + '</div>' +
+      '</button>';
+    }).join('') + '</div>';
+
+    var tabsHtml = '<div class="exp2-subtabs" style="margin-top:4px">' + activeGroup.tabs.map(function (tid) {
+      return '<button type="button" class="exp2-subtab' + (STATE.insightDomain === tid ? ' active' : '') + '" data-ins-tab="' + tid + '">' + esc(allTabs[tid] || tid) + '</button>';
     }).join('') + '</div>';
 
     var curMeta = getModuleMeta(STATE.insightDomain);
@@ -1476,15 +1750,15 @@
 
     var interpCard = d
       ? '<div class="exp2-card-soft-gold exp2-stack-sm">' +
-          '<div class="exp2-row"><span class="exp2-eyebrow">' + esc(t3('OPS ANALİZ ÖZETİ', 'OPS ANALYSIS SUMMARY', 'OPS-ANALYSE')) + '</span>' + sourceBadge(d.data_state) + '</div>' +
+          '<div class="exp2-row"><span class="exp2-eyebrow">' + esc(t3('SONUÇ & OPS ÖNERİSİ', 'RESULT & NEXT STEP', 'ERGEBNIS & EMPFEHLUNG')) + '</span>' + sourceBadge((STATE.bundle && STATE.bundle.is_demo) ? 'demo' : d.data_state) + '</div>' +
           '<div style="font-weight:700;font-size:15.5px">' + esc(d.what_happened) + '</div>' +
           '<div style="font-size:13px;color:var(--ops-muted)">' + esc(d.why_it_matters) + '</div>' +
           '<div style="font-size:13px;font-weight:600;color:var(--ops-ink)">→ ' + esc(d.recommended_action) + '</div>' +
-          '<details><summary style="cursor:pointer;font-size:12px;color:var(--ops-gold);font-weight:600">' + esc(t3('Hesaplama yöntemi ve teknik ayrıntılar (İsteğe bağlı)', 'Methodology & technical details (Optional)', 'Berechnungsmethode & Details')) + '</summary>' +
+          '<details><summary style="cursor:pointer;font-size:12px;color:var(--ops-gold);font-weight:600">' + esc(t3('Hesaplama yöntemi ve kanıt ayrıntıları (İsteğe bağlı)', 'Methodology & supporting numbers (Optional)', 'Berechnungsmethode & Details')) + '</summary>' +
             '<pre style="white-space:pre-wrap;font-size:11.5px;background:var(--ops-surface);color:var(--ops-ink);padding:10px;border-radius:12px;border:1px solid var(--ops-border);margin-top:8px">' + esc(JSON.stringify(d.how_calculated, null, 2)) + '</pre>' +
           '</details>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-ask-q="' + esc((d.title || STATE.insightDomain) + ': ' + d.what_happened) + '">Ask OPS →</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-ask-q="' + esc((curMeta.title || STATE.insightDomain) + ': ' + d.what_happened) + '">' + esc(t3('OPS Asistanına Sor →', 'Ask OPS →', 'OPS fragen →')) + '</button>' +
             '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" data-create-action-title="' + esc(curMeta.title + ': ' + String(d.recommended_action || '').slice(0, 60)) + '" data-create-action-cat="' + esc(STATE.insightDomain === 'tax' ? 'Risk' : 'Profit') + '" data-create-action-sug="' + esc(d.recommended_action || '') + '">+ ' + esc(t3('Tek Tıkla Aksiyon Al', 'Queue 1-Click Action', '1-Klick-Aktion')) + '</button>' +
           '</div>' +
         '</div>'
@@ -1600,9 +1874,140 @@
     } else if (STATE.insightDomain === 'stage3d') {
       customTool = '<div id="exp2-3d-slot"></div>';
     }
-    return '<div><div class="exp2-eyebrow">INTELLIGENCE SUITE</div>' +
-      '<h1 class="exp2-h1">' + esc(t3('İş Zekâsı & Deterministik Analizler', 'Operational & Financial Intelligence', 'Betriebliche & finanzielle Intelligenz')) + '</h1></div>' +
-      tabsHtml + headerStrip + interpCard + customTool + '<div id="exp2-legacy-slot"></div>';
+    return '<div><div class="exp2-eyebrow">' + esc(t3('ANALİZ & KARAR MERKEZİ', 'INTELLIGENCE SUITE', 'ANALYSE-SUITE')) + '</div>' +
+      '<h1 class="exp2-h1">' + esc(t3('İş Zekâsı & Operasyonel Analizler', 'Operational & Financial Intelligence', 'Betriebliche & finanzielle Intelligenz')) + '</h1></div>' +
+      explorerHtml + tabsHtml + headerStrip + interpCard + customTool + '<div id="exp2-legacy-slot"></div>';
+  }
+
+  // ── OPS CIRCLE 2.0: SOCIAL FOUNDERS COMMUNITY + OPT-IN CHALLENGES ──
+  async function loadCircleBundle() {
+    if (!token()) return;
+    try {
+      var tab = STATE.circleTab === 'missions' ? 'feed' : (STATE.circleTab || 'feed');
+      var sec = STATE.circleSectorFilter || 'all';
+      var res = await apiGet('/v2/circle?tab=' + encodeURIComponent(tab) + '&sector=' + encodeURIComponent(sec));
+      STATE.circleBundle = res;
+      if (STATE.view === 'community') renderMain();
+    } catch (_) {}
+  }
+
+  function renderCommunity(b) {
+    var cb = STATE.circleBundle;
+    if (!cb && token()) setTimeout(loadCircleBundle, 20);
+    var cData = cb || { is_demo: Boolean(b && b.is_demo), posts: [], challenges: [], sectors: ['Genel E-Ticaret', 'Moda & Giyim', 'Kozmetik & Bakım', 'Ev & Yaşam', 'Gıda & Kahve', 'Elektronik'], profile: { handle: 'founder', hide_financials: true }, notifications: [], following_handles: [] };
+    var tab = STATE.circleTab || 'feed';
+    var posts = Array.isArray(cData.posts) ? cData.posts : [];
+    var challenges = Array.isArray(cData.challenges) ? cData.challenges : [];
+    var sectors = Array.isArray(cData.sectors) ? cData.sectors : [];
+    var prof = cData.profile || {};
+    var following = Array.isArray(cData.following_handles) ? cData.following_handles : [];
+
+    var navHtml = '<div class="exp2-subtabs">' +
+      [
+        { id: 'feed', label: t3('Akış', 'Feed', 'Feed') },
+        { id: 'following', label: t3('Takip Edilenler', 'Following', 'Folge ich') },
+        { id: 'explore', label: t3('Keşfet & Sektörler', 'Explore', 'Entdecken') },
+        { id: 'saved', label: t3('Kaydedilenler', 'Saved', 'Gespeichert') },
+        { id: 'missions', label: t3('OPS Missions (+Kredi)', 'OPS Missions', 'OPS Missions') },
+      ].map(function (t) {
+        return '<button type="button" class="exp2-subtab' + (tab === t.id ? ' active' : '') + '" data-circle-tab="' + t.id + '">' + esc(t.label) + '</button>';
+      }).join('') +
+    '</div>';
+
+    var demoNotice = cData.is_demo
+      ? '<div class="exp2-demo-banner"><div><strong>' + esc(t3('Örnek Demo Topluluk Ortamı', 'Sample Demo Community', 'Demo-Community')) + '</strong> · <span style="font-size:12.5px">' + esc(t3('Demo modundaki paylaşımlar ve meydan okumalar örnek veridir; gerçek mağaza sahiplerinin verisiyle karışmaz.', 'Posts and challenges in demo mode are illustrative samples and stay isolated from live founders.', 'Beiträge im Demo-Modus sind isoliert.')) + '</span></div></div>'
+      : '';
+
+    if (tab === 'missions') {
+      return '<div class="ops-circle2-shell">' +
+        '<div><div class="exp2-eyebrow">OPS CIRCLE · MISSIONS</div>' +
+        '<h1 class="exp2-h1">' + esc(t3('Birlikte büyüyelim & Görevlerle kredi kazan.', 'Grow together & earn credits.', 'Gemeinsam wachsen & Guthaben verdienen.')) + '</h1>' +
+        '<p class="exp2-subtitle">' + esc(t3('Topluluk soruları, isteğe bağlı faydalı OPS Missions görevleri ve doğrulanmış analiz kredileri.', 'Founder Q&A, optional helpful OPS Missions & verified analysis credits.', 'Community-Q&A und optionale OPS Missions.')) + '</p></div>' +
+        demoNotice + navHtml + '<div id="exp2-legacy-slot"></div>' +
+      '</div>';
+    }
+
+    var composerHtml = '<div class="exp2-card exp2-stack-sm">' +
+      '<div class="exp2-row"><strong>' + esc(t3('Kurucu Paylaşımı Oluştur', 'Share a Founder Playbook or Question', 'Beitrag teilen')) + '</strong><span class="exp2-pill info">' + esc(t3('Kişisel Veri Korunur', 'PII Protected', 'Datenschutz aktiv')) + '</span></div>' +
+      '<input id="exp2-c-title" class="exp2-input" placeholder="' + esc(t3('Kısa başlık (ör. İade oranını %2.4 düşürdüğümüz yöntem)', 'Headline (e.g. How we trimmed return rate by 2.4%)', 'Titel')) + '" />' +
+      '<textarea id="exp2-c-body" class="exp2-input" rows="3" placeholder="' + esc(t3('Deneyimini veya sorunu paylaş… (Varsayılan olarak ciro/finansal tutarlar gizli kalır)', 'Share lessons learned or ask other Shopify founders…', 'Erfahrung oder Frage teilen…')) + '"></textarea>' +
+      '<div class="exp2-grid-3">' +
+        '<select id="exp2-c-sector" class="exp2-select">' + sectors.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('') + '</select>' +
+        '<select id="exp2-c-tag" class="exp2-select"><option value="Ders">' + esc(t3('Deneyim / Ders', 'Lesson Learned', 'Erfahrung')) + '</option><option value="Soru">' + esc(t3('Topluluk Sorusu', 'Question', 'Frage')) + '</option><option value="İpucu">' + esc(t3('ROAS & Marj İpucu', 'ROAS & Margin Tip', 'Tipp')) + '</option></select>' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer"><input id="exp2-c-hide-fin" type="checkbox" checked /> ' + esc(t3('Finansal rakamları gizle', 'Hide financials (Recommended)', 'Finanzen verbergen')) + '</label>' +
+      '</div>' +
+      '<div><button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-c-publish-btn">' + esc(t3('OPS Circle’da Paylaş', 'Publish to OPS Circle', 'Veröffentlichen')) + '</button></div>' +
+    '</div>';
+
+    var postsHtml = posts.length
+      ? posts.map(function (p) {
+          var isFollowing = p.author_handle && following.indexOf(p.author_handle) >= 0;
+          var initials = String(p.author_name || 'OP').slice(0, 2).toUpperCase();
+          var comms = Array.isArray(p.comments) ? p.comments : [];
+          return '<div class="ops-circle2-post" data-circle-post="' + esc(p.id) + '">' +
+            '<div class="ops-circle2-head">' +
+              '<div class="ops-circle2-author">' +
+                '<div class="ops-circle2-avatar">' + esc(initials) + '</div>' +
+                '<div style="min-width:0">' +
+                  '<div style="font-weight:700;font-size:14px">' + esc(p.author_name || p.author_handle) + ' <span style="font-weight:400;color:var(--ops-muted);font-size:12px">@' + esc(p.author_handle) + '</span></div>' +
+                  '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(p.sector || 'E-Commerce') + ' · ' + esc(String(p.created_at || '').slice(0, 10)) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;align-items:center">' +
+                '<span class="exp2-pill info">' + esc(p.tag || 'Playbook') + '</span>' +
+                (p.author_handle && p.author_handle !== prof.handle
+                  ? '<button type="button" class="exp2-btn exp2-btn-sm ' + (isFollowing ? 'exp2-btn-primary' : '') + '" data-circle-follow="' + esc(p.author_handle) + '">' + esc(isFollowing ? t3('Takip Ediliyor', 'Following', 'Folge ich') : t3('Takip Et', 'Follow', 'Folgen')) + '</button>'
+                  : '') +
+              '</div>' +
+            '</div>' +
+            (p.title ? '<div style="font-weight:700;font-size:15.5px">' + esc(p.title) + '</div>' : '') +
+            '<p style="margin:0;font-size:13.5px;line-height:1.55">' + esc(p.body) + '</p>' +
+            (p.metric_snippet ? '<div class="exp2-pill verified">' + esc(p.metric_snippet) + '</div>' : '') +
+            '<div class="ops-circle2-actions">' +
+              '<button type="button" class="exp2-btn exp2-btn-sm ' + (p.liked_by_me ? 'exp2-btn-primary' : '') + '" data-circle-react="like" data-post-id="' + esc(p.id) + '">♥ ' + esc(p.likes_count || 0) + '</button>' +
+              '<button type="button" class="exp2-btn exp2-btn-sm ' + (p.saved_by_me ? 'exp2-btn-primary' : '') + '" data-circle-react="save" data-post-id="' + esc(p.id) + '">🔖 ' + esc(p.saves_count || 0) + '</button>' +
+              '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-react="report" data-post-id="' + esc(p.id) + '">' + esc(t3('Bildir', 'Report', 'Melden')) + '</button>' +
+            '</div>' +
+            (comms.length ? '<div class="exp2-stack-sm">' + comms.map(function (cm) {
+              return '<div class="ops-circle2-comment"><b>@' + esc(cm.author_handle) + ':</b> ' + esc(cm.body) + '</div>';
+            }).join('') + '</div>' : '') +
+            '<div style="display:flex;gap:8px">' +
+              '<input id="exp2-cc-' + esc(p.id) + '" class="exp2-input" placeholder="' + esc(t3('Yorum ekle…', 'Add a comment…', 'Kommentar…')) + '" />' +
+              '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-comment-send="' + esc(p.id) + '">' + esc(t3('Gönder', 'Reply', 'Senden')) + '</button>' +
+            '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="exp2-card"><p style="margin:0;color:var(--ops-muted)">' + esc(t3('Bu görünümde henüz paylaşım yok. İlk deneyimi sen paylaşabilir veya Demo modunda örnek topluluğu inceleyebilirsin.', 'No posts in this view yet. Share the first founder lesson above or try Demo mode.', 'Noch keine Beiträge.')) + '</p></div>';
+
+    var sideHtml = '<div class="exp2-stack-sm">' +
+      '<div class="exp2-card exp2-stack-sm">' +
+        '<strong>' + esc(t3('Profilin & Gizlilik', 'Your Circle Profile', 'Dein Profil')) + '</strong>' +
+        '<div style="font-size:12.5px;color:var(--ops-muted)">@' + esc(prof.handle || 'founder') + ' · ' + esc(prof.sector || 'E-Commerce') + '</div>' +
+        '<select id="exp2-c-sector-filter" class="exp2-select">' +
+          '<option value="all">' + esc(t3('Tüm Sektörler', 'All Sectors', 'Alle Branchen')) + '</option>' +
+          sectors.map(function (s) { return '<option value="' + esc(s) + '"' + (STATE.circleSectorFilter === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
+        '</select>' +
+      '</div>' +
+      '<div class="exp2-card exp2-stack-sm">' +
+        '<strong>' + esc(t3('İsteğe Bağlı Haftalık Mücadeleler', 'Opt-in Weekly Challenges', 'Optionale Challenges')) + '</strong>' +
+        challenges.map(function (ch) {
+          var joined = Array.isArray(prof.joined_challenges) && prof.joined_challenges.indexOf(ch.id) >= 0;
+          return '<div class="ops-circle2-challenge">' +
+            '<div style="font-weight:700;font-size:13.5px">' + esc(ch.title) + '</div>' +
+            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(ch.description) + '</div>' +
+            '<button type="button" class="exp2-btn exp2-btn-sm ' + (joined ? 'exp2-btn-primary' : '') + '" data-circle-join-ch="' + esc(ch.id) + '">' + esc(joined ? t3('Katıldın ✓', 'Joined ✓', 'Dabei ✓') : t3('İsteğe Bağlı Katıl', 'Join Challenge', 'Teilnehmen')) + '</button>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+    '</div>';
+
+    return '<div class="ops-circle2-shell">' +
+      '<div><div class="exp2-eyebrow">OPS CIRCLE 2.0</div>' +
+      '<h1 class="exp2-h1">' + esc(t3('Shopify kurucularıyla güvenli büyüme ağı.', 'Independent founder social space.', 'Unabhängiges Gründer-Netzwerk.')) + '</h1>' +
+      '<p class="exp2-subtitle">' + esc(t3('Sektör bazlı deneyimler, takip ettiğin kurucular ve gizlilik korumalı haftalık gelişim mücadeleleri.', 'Follow founders by sector, share operational playbooks cleanly, and join optional privacy-first challenges.', 'Folgen Sie Gründern, teilen Sie Playbooks und wachsen Sie gemeinsam.')) + '</p></div>' +
+      demoNotice + navHtml + composerHtml +
+      '<div class="ops-circle2-grid"><div class="exp2-stack-sm">' + postsHtml + '</div>' + sideHtml + '</div>' +
+    '</div>';
   }
 
   // ── UX-219 & UX-220: SETTINGS HUB ──
@@ -1705,7 +2110,7 @@
     else if (STATE.view === 'journal') html = renderJournal(b);
     else if (STATE.view === 'insights') html = renderInsights();
     else if (STATE.view === 'settings') html = renderSettings(b);
-    else if (STATE.view === 'community') html = '<div><div class="exp2-eyebrow">OPS CIRCLE</div><h1 class="exp2-h1">' + esc(t3('Birlikte büyüyelim.', 'Grow together.', 'Gemeinsam wachsen.')) + '</h1><p class="exp2-subtitle">' + esc(t3('Topluluk soruları, isteğe bağlı faydalı görevler, haftalık katkı barı ve doğrulanmış analiz ödülleri.', 'Founder Q&A, optional helpful OPS Missions, weekly progress & verified analysis credits.', 'Community-Q&A, optionale OPS Missions & verifizierte Analyseguthaben.')) + '</p></div><div id="exp2-legacy-slot"></div>';
+    else if (STATE.view === 'community') html = renderCommunity(b);
 
     var statusBanner = (STATE.lastError || STATE.toast)
       ? '<div class="exp2-card exp2-card-compact ' + (STATE.lastError ? 'exp2-pill critical' : 'exp2-card-soft-gold') + '" style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
@@ -2241,7 +2646,9 @@
     if (hcBtn) hcBtn.onclick = function () {
       if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.setHotCornerEnabled) {
         var cur = window.OPS_QUICK_NOTE.isHotCornerEnabled();
-        window.OPS_QUICK_NOTE.setHotCornerEnabled(!cur);
+        var nextHc = !cur;
+        window.OPS_QUICK_NOTE.setHotCornerEnabled(nextHc);
+        if (token()) apiSend('POST', '/exp2/preferences', { hot_corner_enabled: nextHc }).catch(function () {});
         renderMain();
       }
     };
@@ -2249,6 +2656,159 @@
     if (qnOpenBtn) qnOpenBtn.onclick = function () {
       if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.open) window.OPS_QUICK_NOTE.open();
     };
+
+    // Experience 2.4 Demo, Category Explorer, Workflow Buttons, and OPS Circle 2.0 Events
+    var entDemo = document.getElementById('exp2-enter-demo-btn');
+    if (entDemo) entDemo.onclick = function () {
+      if (typeof window.opsEnterDemo === 'function') window.opsEnterDemo();
+    };
+    var rstDemo = document.getElementById('exp2-demo-reset-btn');
+    if (rstDemo) rstDemo.onclick = function () {
+      if (typeof window.opsResetDemo === 'function') window.opsResetDemo();
+    };
+    var extDemo = document.getElementById('exp2-demo-exit-btn');
+    if (extDemo) extDemo.onclick = function () {
+      if (typeof window.opsExitDemo === 'function') window.opsExitDemo();
+    };
+    var hqDemoBtn = document.getElementById('exp2-demo-hq-btn');
+    if (hqDemoBtn) hqDemoBtn.onclick = function () {
+      safeRun(async function () {
+        if (!STATE.hqPreviewData) STATE.hqPreviewData = await apiGet('/demo/hq-preview');
+        STATE.hqPreviewOpen = !STATE.hqPreviewOpen;
+        renderMain();
+      });
+    };
+    var hqDemoClose = document.getElementById('exp2-demo-hq-close');
+    if (hqDemoClose) hqDemoClose.onclick = function () {
+      STATE.hqPreviewOpen = false;
+      renderMain();
+    };
+
+    root.querySelectorAll('[data-ins-group]').forEach(function (grpBtn) {
+      grpBtn.onclick = function () {
+        var gid = grpBtn.getAttribute('data-ins-group');
+        var grp = INSIGHT_GROUPS.find(function (g) { return g.id === gid; });
+        if (grp && grp.tabs.length) {
+          STATE.insightGroup = gid;
+          if (grp.tabs.indexOf(STATE.insightDomain) < 0) {
+            STATE.insightDomain = grp.tabs[0];
+          }
+          updateCrumb();
+          renderMain();
+          if (STATE.insightDomain !== 'stage3d' && !STATE.insightCache[STATE.insightDomain]) {
+            loadInsightDomain(STATE.insightDomain);
+          }
+        }
+      };
+    });
+
+    root.querySelectorAll('[data-quick-act-id]').forEach(function (qbtn) {
+      qbtn.onclick = function () {
+        var aid = qbtn.getAttribute('data-quick-act-id');
+        var st = qbtn.getAttribute('data-quick-act-st');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), { status: st });
+          await refreshBundle();
+        }, t3('Aksiyon adımı güncellendi.', 'Action step updated.', 'Schritt aktualisiert.'));
+      };
+    });
+    var actVerifyBtn = document.getElementById('exp2-act-verify-btn');
+    if (actVerifyBtn) actVerifyBtn.onclick = function () {
+      var aid = actVerifyBtn.getAttribute('data-aid');
+      var out = ((document.getElementById('exp2-act-outcome') || {}).value || '').trim();
+      var src = (document.getElementById('exp2-act-source') || {}).value || 'self_reported';
+      if (!out) {
+        STATE.lastError = t3('Doğrulandı işaretlemek için önce ölçülen sonucu girin (ör. Marj +%4.2 iyileşti).', 'Enter the measured outcome before verifying (e.g. Verified +4.2pp margin lift).', 'Bitte gemessenes Ergebnis vor Verifizierung eingeben.');
+        renderMain();
+        return;
+      }
+      safeRun(async function () {
+        await apiSend('POST', '/v2/coo/actions/' + encodeURIComponent(aid), {
+          status: 'Verified',
+          actual_outcome: out,
+          verified_measurement: out,
+          measurement_source: src,
+        });
+        await refreshBundle();
+      }, t3('Aksiyon sonucu kanıtla doğrulandı.', 'Action outcome verified with evidence.', 'Ergebnis verifiziert.'));
+    };
+
+    // Circle 2.0 handlers
+    root.querySelectorAll('[data-circle-tab]').forEach(function (ctab) {
+      ctab.onclick = function () {
+        STATE.circleTab = ctab.getAttribute('data-circle-tab') || 'feed';
+        if (STATE.circleTab === 'missions') {
+          renderMain();
+          document.dispatchEvent(new CustomEvent('ops-community-open'));
+        } else {
+          loadCircleBundle();
+          renderMain();
+        }
+      };
+    });
+    var cSecFilter = document.getElementById('exp2-c-sector-filter');
+    if (cSecFilter) cSecFilter.onchange = function () {
+      STATE.circleSectorFilter = cSecFilter.value || 'all';
+      loadCircleBundle();
+    };
+    var cPubBtn = document.getElementById('exp2-c-publish-btn');
+    if (cPubBtn) cPubBtn.onclick = function () {
+      var title = ((document.getElementById('exp2-c-title') || {}).value || '').trim();
+      var body = ((document.getElementById('exp2-c-body') || {}).value || '').trim();
+      var sector = (document.getElementById('exp2-c-sector') || {}).value || 'Genel E-Ticaret';
+      var tag = (document.getElementById('exp2-c-tag') || {}).value || 'Ders';
+      var hideFinEl = document.getElementById('exp2-c-hide-fin');
+      var hideFin = hideFinEl ? hideFinEl.checked : true;
+      if (!body || body.length < 4) {
+        STATE.lastError = t3('Paylaşmak için kısa bir metin yazın.', 'Write a short lesson or question before publishing.', 'Bitte Text eingeben.');
+        renderMain();
+        return;
+      }
+      safeRun(async function () {
+        await apiSend('POST', '/v2/circle/posts', { title: title, body: body, sector: sector, tag: tag, hide_financials: hideFin });
+        await loadCircleBundle();
+      }, t3('OPS Circle’da paylaşıldı.', 'Published to OPS Circle.', 'Veröffentlicht.'));
+    };
+    root.querySelectorAll('[data-circle-follow]').forEach(function (fbtn) {
+      fbtn.onclick = function () {
+        var h = fbtn.getAttribute('data-circle-follow');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/circle/profile', { toggle_follow_handle: h });
+          await loadCircleBundle();
+        });
+      };
+    });
+    root.querySelectorAll('[data-circle-react]').forEach(function (rbtn) {
+      rbtn.onclick = function () {
+        var act = rbtn.getAttribute('data-circle-react');
+        var pid = rbtn.getAttribute('data-post-id');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/circle/posts/' + encodeURIComponent(pid) + '/react', { action: act });
+          await loadCircleBundle();
+        }, act === 'report' ? t3('İçerik incelemeye alındı.', 'Post reported.', 'Beitrag gemeldet.') : null);
+      };
+    });
+    root.querySelectorAll('[data-circle-comment-send]').forEach(function (cbtn) {
+      cbtn.onclick = function () {
+        var pid = cbtn.getAttribute('data-circle-comment-send');
+        var inp = document.getElementById('exp2-cc-' + pid);
+        var txt = (inp && inp.value || '').trim();
+        if (!txt) return;
+        safeRun(async function () {
+          await apiSend('POST', '/v2/circle/posts/' + encodeURIComponent(pid) + '/comment', { body: txt });
+          await loadCircleBundle();
+        });
+      };
+    });
+    root.querySelectorAll('[data-circle-join-ch]').forEach(function (jbtn) {
+      jbtn.onclick = function () {
+        var cid = jbtn.getAttribute('data-circle-join-ch');
+        safeRun(async function () {
+          await apiSend('POST', '/v2/circle/profile', { toggle_challenge_id: cid });
+          await loadCircleBundle();
+        }, t3('Mücadele tercihiniz güncellendi.', 'Challenge preference updated.', 'Challenge-Status aktualisiert.'));
+      };
+    });
   }
 
   // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0
@@ -2262,12 +2822,18 @@
     };
   }
 
-  function applyTheme(mode) {
+  function applyTheme(mode, syncServer) {
     try {
       var m = String(mode || localStorage.getItem('ops-theme') || 'system').toLowerCase();
       if (m === 'dark' || m === 'light') {
         document.documentElement.setAttribute('data-theme', m);
         localStorage.setItem('ops-theme', m);
+        if (syncServer && token()) {
+          window.__opsLocalThemeLocked = true;
+          apiSend('POST', '/exp2/preferences', { preferred_theme: m }).catch(function () {}).finally(function () {
+            setTimeout(function () { window.__opsLocalThemeLocked = false; }, 1200);
+          });
+        }
       } else {
         document.documentElement.removeAttribute('data-theme');
         localStorage.removeItem('ops-theme');
@@ -2293,6 +2859,9 @@
     function onLangChange(ev) {
       if (ev && ev.detail && ev.detail.language) _explicitLang = String(ev.detail.language).toLowerCase();
       else _explicitLang = null;
+      if (token() && _explicitLang) {
+        apiSend('POST', '/exp2/preferences', { preferred_language: _explicitLang }).catch(function () {});
+      }
       STATE.insightCache = {};
       renderSidebar();
       syncHeaderUtilities();
@@ -2311,6 +2880,35 @@
       }
       refreshBundle();
     });
+    // Cross-device sync on resume / tab focus / reconnect (throttled >= 15s)
+    var lastSyncAt = Date.now();
+    function maybeSyncWorkspace() {
+      var now = Date.now();
+      if (now - lastSyncAt < 15000) return;
+      if (document.visibilityState === 'hidden') return;
+      if (!token() || document.documentElement.classList.contains('ops-auth-locked')) return;
+      lastSyncAt = now;
+      refreshBundle();
+      if (STATE.view === 'community' && STATE.circleTab !== 'missions') loadCircleBundle();
+    }
+    window.addEventListener('focus', maybeSyncWorkspace);
+    window.addEventListener('online', maybeSyncWorkspace);
+    document.addEventListener('visibilitychange', maybeSyncWorkspace);
+    // Re-sync workspace immediately whenever auth token/user changes (e.g. Demo enter/exit/reset or account switch)
+    function onAuthChanged(ev) {
+      var u = ev && ev.detail && ev.detail.user;
+      if (u && u.email) window.OPS_AUTH_EMAIL = u.email;
+      STATE.insightCache = {};
+      STATE.circleBundle = null;
+      if (token()) {
+        refreshBundle();
+        if (STATE.view === 'community' && STATE.circleTab !== 'missions') loadCircleBundle();
+      } else {
+        renderMain();
+      }
+    }
+    document.addEventListener('ops-auth-changed', onAuthChanged);
+    window.addEventListener('ops-auth-changed', onAuthChanged);
     // Observe unlock of auth gate to fetch real merchant data immediately after login
     var obs = new MutationObserver(function () {
       if (!document.documentElement.classList.contains('ops-auth-locked') && token()) {

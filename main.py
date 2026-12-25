@@ -52,7 +52,18 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import ops_demo
 import analytics_ie_engine
+
+
+def _effective_db(email: str):
+    """Return None when inside an isolated @ops-demo.local session so real Supabase is never mutated."""
+    if ops_demo.is_demo_email(email):
+        return None
+    try:
+        return get_supabase()
+    except Exception:
+        return None
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -2119,6 +2130,32 @@ def reset_password(req: ResetPasswordRequest):
 
 @app.get("/auth/me")
 def me(payload: dict = Depends(verify_read_or_owner_token)):
+    email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        ws = ops_demo.get_demo_workspace(email)
+        return {
+            "user": {
+                "email": email,
+                "name": ws["user_name"],
+                "plan": "demo",
+                "stores": ws["shopify_stores"],
+                "is_admin": False,
+                "is_demo": True,
+                "bonus_analyses": 0,
+                "referral_code": "DEMO",
+            },
+            "plan": {**PLANS.get("scale", PLANS["free"]), "name": "Live Demo"},
+            "analysis_limit": 9999,
+            "billing": {"plan": "demo", "active": True, "is_demo": True},
+            "team_access": {
+                "is_team_member": False,
+                "role": "demo_explorer",
+                "access_mode": "editor",
+                "permissions": VALID_TEAM_MODULES,
+                "member_email": "",
+                "owner_email": email,
+            },
+        }
     db = get_supabase()
     try:
         result = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq(
@@ -3216,6 +3253,8 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
 
 @app.post("/shopify/connect/start")
 def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depends(verify_token)):
+    if ops_demo.is_demo_email(payload.get("sub")):
+        raise HTTPException(status_code=403, detail="Demo çalışma alanında canlı Shopify mağazası bağlanamaz.")
     if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
         raise HTTPException(
             status_code=500,
@@ -5346,6 +5385,18 @@ TASK_REWARDS = {
 @app.get("/feedback/summary")
 def feedback_summary(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        demo_tasks = [
+            k.split(":", 1)[1]
+            for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
+            if k.startswith(f"{email}:") and v.get("status") == "submitted"
+        ]
+        demo_bonus = sum(
+            int(v.get("credits") or 0)
+            for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
+            if k.startswith(f"{email}:")
+        )
+        return {"completed_tasks": sorted(set(demo_tasks)), "votes": {"ai_cfo_voice": 12, "tiktok_ads_v2": 9}, "my_votes": [], "bonus_analyses": demo_bonus, "is_demo": True}
     db = get_supabase()
     completed_tasks: List[str] = []
     votes: Dict[str, int] = {}
@@ -5386,6 +5437,18 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
         raise HTTPException(status_code=400, detail="Lütfen en az 5 karakterlik bir açıklama yazın.")
     if ops_hq_v2.contains_pii_or_secret(title) or ops_hq_v2.contains_pii_or_secret(message):
         raise HTTPException(status_code=400, detail="Görev veya geri bildirim metninde e-posta, telefon veya gizli anahtar paylaşılamaz.")
+
+    if ops_demo.is_demo_email(email):
+        demo_awarded = TASK_REWARDS.get(task_id, 0) if kind == "task" and f"{email}:{task_id}" not in ops_hq_v2._MEM_MISSION_CLAIMS else 0
+        if kind == "task" and task_id in TASK_REWARDS:
+            ops_hq_v2._MEM_MISSION_CLAIMS[f"{email}:{task_id}"] = {
+                "status": "submitted",
+                "rewarded": demo_awarded > 0,
+                "credits": demo_awarded,
+                "at": datetime.utcnow().isoformat() + "Z",
+                "is_demo": True,
+            }
+        return {"success": True, "bonus_awarded": demo_awarded, "bonus_analyses": demo_awarded, "already_claimed": demo_awarded == 0 and kind == "task", "is_demo": True}
 
     db = get_supabase()
     user_name = ""
@@ -6648,6 +6711,8 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 @app.get("/ads/overview")
 def get_ads_overview(payload: dict = Depends(verify_module_access("ads", write=False))):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return make_json_safe(ops_demo.get_demo_workspace(email)["ads_summary"])
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
     try:
@@ -7313,6 +7378,8 @@ def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
 @app.get("/tax/overview")
 def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return make_json_safe(ops_demo.get_demo_workspace(email)["tax_summary"])
     db = get_supabase()
     profile: Dict[str, Any] = {}
     try:
@@ -7596,6 +7663,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
 @app.get("/profit/overview")
 async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_module_access("profit", write=False))):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return make_json_safe(ops_demo.get_demo_workspace(email)["live_profit"])
     db = get_supabase()
     res = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop, bool(refresh))
     return make_json_safe(res)
@@ -8357,6 +8426,8 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "", s
 @app.post("/digest/send-now")
 async def send_digest_now(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        raise HTTPException(status_code=403, detail="Demo çalışma alanında harici e-posta / mesaj gönderilemez.")
     db = get_supabase()
     settings_row = {}
     try:
@@ -8884,6 +8955,8 @@ class LedgerEntryRequest(BaseModel):
 @app.get("/ledger/items")
 def get_ledger_items(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return {"success": True, "items": ops_demo.get_demo_workspace(email)["ledger_items"], "persistence": "demo_isolated", "data_source": "demo"}
     try:
         db = get_supabase()
         rows = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(250).execute().data or []
@@ -8916,6 +8989,9 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
     amt = float(req.amount or 0)
     if amt <= 0:
         raise HTTPException(status_code=400, detail="amount must be positive")
+    if ops_demo.is_demo_email(email):
+        demo_row = ops_demo.add_demo_ledger_item(email, {"description": desc, "type": etype, "amount": amt, "currency": req.currency, "date": req.date})
+        return {"success": True, "item": demo_row, "persistence": "demo_isolated"}
     cur = str(req.currency or "TRY").upper()[:6]
     entry_date = str(req.date or "").strip()[:24] or datetime.utcnow().strftime("%d.%m.%Y")
     now_iso = datetime.utcnow().isoformat() + "Z"
@@ -8959,6 +9035,9 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
 @app.delete("/ledger/items/{item_id}")
 def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        ops_demo.delete_demo_ledger_item(email, item_id)
+        return {"success": True, "deleted": item_id, "persistence": "demo_isolated"}
     try:
         db = get_supabase()
     except Exception:
@@ -9034,6 +9113,10 @@ class V2HQTaskRequest(BaseModel):
 @app.get("/v2/coo/state")
 async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        ws = ops_demo.get_demo_workspace(email)
+        state = ops_hq_v2.get_coo_v2_state(None, email, live_profit=ws["live_profit"], tax_summary=ws["tax_summary"], shopify_stores=ws["shopify_stores"])
+        return make_json_safe({"success": True, **state})
     live_profit: Dict[str, Any] = {}
     shopify_stores: List[Dict[str, Any]] = []
     tax_summary: Dict[str, Any] = {}
@@ -9066,10 +9149,7 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
 @app.post("/v2/coo/actions/{action_id}")
 def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         act = ops_hq_v2.update_coo_action(
             email,
@@ -9094,10 +9174,7 @@ def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, pa
 @app.post("/v2/coo/memory")
 def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         item = ops_hq_v2.upsert_coo_memory(email, req.category, req.title, req.value_text, req.provenance, db=db)
         return {"success": True, "item": item}
@@ -9110,10 +9187,7 @@ def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(
 @app.post("/v2/coo/memory/{memory_id}/decision")
 def decide_v2_coo_memory_endpoint(memory_id: str, req: V2MemoryDecisionRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         item = ops_hq_v2.decide_coo_memory(
             email, memory_id, req.decision, title=req.title or "", value_text=req.value_text or "", db=db
@@ -9130,10 +9204,7 @@ def decide_v2_coo_memory_endpoint(memory_id: str, req: V2MemoryDecisionRequest, 
 @app.post("/v2/coo/memory/auto-learn")
 def toggle_v2_coo_memory_autolearn_endpoint(req: V2MemoryAutoLearnRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
         return {"success": True, **res}
@@ -9144,6 +9215,10 @@ def toggle_v2_coo_memory_autolearn_endpoint(req: V2MemoryAutoLearnRequest, paylo
 @app.post("/v2/coo/memory/sync")
 def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        ws = ops_demo.get_demo_workspace(email)
+        state = ops_hq_v2.get_coo_v2_state(None, email, live_profit=ws["live_profit"], tax_summary=ws["tax_summary"])
+        return {"success": True, "living_memory": state.get("living_memory")}
     try:
         db = get_supabase()
     except Exception:
@@ -9186,10 +9261,7 @@ def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = 
 @app.delete("/v2/coo/memory/{memory_id}")
 def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
         return {"success": True, "deleted": memory_id}
@@ -9200,10 +9272,7 @@ def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify
 @app.post("/v2/coo/momentum")
 def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         goal = ops_hq_v2.update_momentum_goal(
             email,
@@ -9468,9 +9537,25 @@ class Exp2PrefsRequest(BaseModel):
     motivation_tone: Optional[str] = None
     onboarding_step: Optional[int] = None
     onboarding_completed: Optional[bool] = None
+    pinned_modules_json: Optional[List[str]] = None
+    preferred_language: Optional[str] = None
+    preferred_theme: Optional[str] = None
+    hot_corner_enabled: Optional[bool] = None
 
 
 def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
+    if ops_demo.is_demo_email(email):
+        ws = ops_demo.get_demo_workspace(email)
+        return {
+            "db": None,
+            "user_name": ws["user_name"],
+            "shopify_stores": ws["shopify_stores"],
+            "live_profit": ws["live_profit"],
+            "tax_summary": ws["tax_summary"],
+            "upcoming_dates": ws["upcoming_dates"],
+            "ads_summary": ws["ads_summary"],
+            "ledger_items": ws["ledger_items"],
+        }
     db = None
     try:
         db = get_supabase()
@@ -9598,10 +9683,7 @@ async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depend
 @app.post("/exp2/actions")
 def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         item = ops_hq_v2.upsert_action_item_extended(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
         return make_json_safe({"success": True, "action": item})
@@ -9622,10 +9704,7 @@ async def get_exp2_timeline(payload: dict = Depends(verify_token)):
 @app.post("/exp2/timeline")
 def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
         return make_json_safe({"success": True, "entry": entry})
@@ -9636,10 +9715,7 @@ def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_
 @app.delete("/exp2/timeline/{entry_id}")
 def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
         return {"success": True, "deleted": entry_id}
@@ -9650,10 +9726,7 @@ def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
 @app.post("/exp2/preferences")
 def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
         return make_json_safe({"success": True, "preferences": prefs})
@@ -9735,15 +9808,14 @@ async def get_v2_coo_journal_endpoint(
     payload: dict = Depends(verify_token),
 ):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, strict=False)
         rems = ops_hq_v2.get_journal_due_reminders(notes)
         live_profit: Dict[str, Any] = {}
-        if db is not None:
+        if ops_demo.is_demo_email(email):
+            live_profit = ops_demo.get_demo_workspace(email)["live_profit"]
+        elif db is not None:
             try:
                 live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
             except Exception:
@@ -9757,10 +9829,7 @@ async def get_v2_coo_journal_endpoint(
 @app.post("/v2/coo/journal")
 def upsert_v2_coo_journal_endpoint(req: V2JournalNoteRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         raw = req.model_dump(exclude_unset=True, exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_unset=True, exclude_none=True)
         item = ops_hq_v2.upsert_journal_note(db, email, raw)
@@ -9776,10 +9845,7 @@ def upsert_v2_coo_journal_endpoint(req: V2JournalNoteRequest, payload: dict = De
 @app.delete("/v2/coo/journal/{note_id}")
 def delete_v2_coo_journal_endpoint(note_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         ops_hq_v2.delete_journal_note(db, email, note_id)
         return {"success": True, "deleted": note_id}
@@ -9792,10 +9858,7 @@ def delete_v2_coo_journal_endpoint(note_id: str, payload: dict = Depends(verify_
 @app.post("/v2/coo/journal/{note_id}/complete-reminder")
 def complete_v2_coo_journal_reminder_endpoint(note_id: str, req: V2JournalCompleteRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         item = ops_hq_v2.complete_journal_reminder(db, email, note_id, completed=req.completed)
         return make_json_safe({"success": True, "note": item})
@@ -9808,10 +9871,7 @@ def complete_v2_coo_journal_reminder_endpoint(note_id: str, req: V2JournalComple
 @app.post("/v2/coo/journal/{note_id}/promote")
 def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     try:
         res = ops_hq_v2.promote_journal_note(db, email, note_id, target=req.target)
         return make_json_safe({"success": True, **res})
@@ -9821,6 +9881,140 @@ def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, 
         raise HTTPException(status_code=400, detail=str(e))
     except ops_hq_v2.DurablePersistenceError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/demo/session")
+def create_demo_session_endpoint(existing_email: Optional[str] = None):
+    ws = ops_demo.seed_demo_workspace(existing_email)
+    demo_email = ws["demo_email"]
+    tok = create_token(demo_email, "scale")
+    return make_json_safe({
+        "success": True,
+        "demo": True,
+        "token": tok,
+        "user": {
+            "email": demo_email,
+            "name": ws["user_name"],
+            "plan": "demo",
+            "is_demo": True,
+            "is_admin": False,
+        },
+    })
+
+
+@app.post("/demo/reset")
+def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    if not ops_demo.is_demo_email(email):
+        raise HTTPException(status_code=403, detail="Reset is available only inside the isolated Demo workspace.")
+    ws = ops_demo.seed_demo_workspace(email, reset=True)
+    return make_json_safe({"success": True, "demo": True, "reset": True, "demo_email": ws["demo_email"]})
+
+
+@app.get("/demo/hq-preview")
+def get_demo_hq_preview_endpoint(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    is_admin = email in get_admin_emails()
+    if not ops_demo.is_demo_email(email) and not is_admin:
+        raise HTTPException(status_code=403, detail="HQ Demo preview is available in Demo or Admin sessions only.")
+    snap = ops_hq_v2.build_ops_hq_v2_snapshot({
+        "real_merchants_count": 1,
+        "connected_stores_count": 1,
+        "demo_workspace_isolated": True,
+        "circle_active_contributors": 2,
+        "circle_opt_in_count": 1,
+    })
+    return make_json_safe({"success": True, "is_demo": True, "notice": "Synthetic Demo HQ Preview — real merchant rows and secrets excluded.", "ops_hq": snap})
+
+
+class CirclePostCreateRequest(BaseModel):
+    title: str = ""
+    body: str = ""
+    sector: str = "Genel E-Ticaret"
+    tag: str = "Paylaşım"
+    challenge_id: str = ""
+    metric_badge: str = ""
+    hide_financials: bool = True
+
+
+class CirclePostReactRequest(BaseModel):
+    action: str = "like"
+
+
+class CirclePostCommentRequest(BaseModel):
+    body: str
+
+
+class CircleProfileUpdateRequest(BaseModel):
+    display_name: Optional[str] = None
+    sector: Optional[str] = None
+    bio: Optional[str] = None
+    hide_financials: Optional[bool] = None
+    challenge_opt_in: Optional[bool] = None
+    toggle_follow: Optional[str] = None
+    toggle_sector: Optional[str] = None
+
+
+@app.get("/v2/circle")
+def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    is_demo = ops_demo.is_demo_email(email)
+    db = _effective_db(email)
+    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo)
+    return make_json_safe({"success": True, **bundle})
+
+
+@app.post("/v2/circle/posts")
+def create_v2_circle_post_endpoint(req: CirclePostCreateRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    is_demo = ops_demo.is_demo_email(email)
+    db = _effective_db(email)
+    try:
+        post = ops_hq_v2.create_circle_post(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict(), is_demo=is_demo)
+        return make_json_safe({"success": True, "post": post})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ops_hq_v2.DurablePersistenceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/v2/circle/posts/{post_id}/react")
+def react_v2_circle_post_endpoint(post_id: str, req: CirclePostReactRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    is_demo = ops_demo.is_demo_email(email)
+    db = _effective_db(email)
+    try:
+        post = ops_hq_v2.react_circle_post(db, email, post_id, action=req.action, is_demo=is_demo)
+        return make_json_safe({"success": True, "post": post})
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/v2/circle/posts/{post_id}/comment")
+def comment_v2_circle_post_endpoint(post_id: str, req: CirclePostCommentRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    is_demo = ops_demo.is_demo_email(email)
+    db = _effective_db(email)
+    try:
+        post = ops_hq_v2.comment_circle_post(db, email, post_id, req.body, is_demo=is_demo)
+        return make_json_safe({"success": True, "post": post})
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/v2/circle/profile")
+def update_v2_circle_profile_endpoint(req: CircleProfileUpdateRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    db = _effective_db(email)
+    try:
+        prof = ops_hq_v2.update_circle_profile(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
+        return make_json_safe({"success": True, "profile": prof})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/version")

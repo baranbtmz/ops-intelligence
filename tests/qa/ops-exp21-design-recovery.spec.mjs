@@ -170,6 +170,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   // 4. Verify 17+ Preserved Features & Experience 2.2 Living Interface visuals
   await page.waitForSelector('.exp2-auto-loop', { timeout: 8_000 });
   await page.waitForSelector('#ops-contextual-assistant-btn', { timeout: 8_000 });
+  await page.waitForFunction(() => Boolean(window.OPS_EXP2 && window.OPS_EXP2.state && window.OPS_EXP2.state.bundle), null, { timeout: 15_000 });
   await page.waitForSelector('#ops-3d-stage', { timeout: 8_000 }); // Visible directly on Overview!
   // Experience 2.3 Section 9: Verify 3D floors do not overlap siblings and stay independently clickable
   await page.locator('#ops-3d-stage').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -177,6 +178,8 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   const taxPick = page.locator('.ops-iso-floor[data-3d-pick="2"]');
   await taxPick.click();
   await expect(taxPick).toHaveClass(/active/);
+  await page.locator('#ops-3d-stage').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await nextFrame(page);
   const boxes3d = await page.evaluate(() => {
     const items = Array.from(document.querySelectorAll('.ops-iso-floor')).map((el) => {
       const r = el.getBoundingClientRect();
@@ -220,12 +223,15 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   }
   await page.click('#ops-qn-launch');
   await page.waitForSelector('#ops-qn-panel.open', { timeout: 5_000 });
+  await page.fill('#ops-qn-body', 'Verified past-date Business Journal note from Playwright.');
+  await page.click('#ops-qn-more-btn');
+  await page.waitForSelector('#ops-qn-title', { state: 'visible', timeout: 5_000 });
   await page.fill('#ops-qn-title', 'QA Draft Persist Check');
   await page.click('#ops-qn-close');
   await page.click('#ops-qn-launch');
+  await page.click('#ops-qn-more-btn');
   await expect(page.locator('#ops-qn-title')).toHaveValue('QA Draft Persist Check');
   await page.fill('#ops-qn-date', '2025-11-15');
-  await page.fill('#ops-qn-body', 'Verified past-date Business Journal note from Playwright.');
   const [saveResp] = await Promise.all([
     page.waitForResponse((res) => res.url().includes('/v2/coo/journal') && res.request().method() === 'POST', { timeout: 10_000 }),
     page.click('#ops-qn-save'),
@@ -253,13 +259,32 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   await page.locator('[data-3d-mode="mindmap"]').click();
   await page.waitForSelector('.ops-3d-mm-svg', { timeout: 5_000 });
 
-  // Zero raw developer UX-2xx codes in merchant headings/actions/memory/community
+  // Zero raw developer UX-2xx or leaked internal tokens in merchant views
   for (const cleanView of ['actions', 'memory', 'community']) {
     await page.evaluate((vn) => window.OPS_EXP2.navigate(vn), cleanView);
     await nextFrame(page);
     const vTxt = await page.locator('#exp2-root').innerText();
     expect(vTxt, `Raw UX-2xx code leaked in ${cleanView}`).not.toMatch(/UX-2\d\d/);
+    expect(vTxt, `Raw internal token leaked in ${cleanView}`).not.toMatch(/deterministic_only|merchant_provided|business_profile/);
   }
+  await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+
+  // Experience 2.4: 4-group Insights explorer switching & Living Memory 3-question grid
+  await page.evaluate(() => window.OPS_EXP2.navigate('insights', { insightDomain: 'financial' }));
+  await page.waitForSelector('.exp2-cat-explorer', { timeout: 6_000 });
+  await page.click('[data-ins-group="ops"]');
+  await page.waitForSelector('[data-ins-tab="product"]', { timeout: 5_000 });
+  await page.evaluate(() => window.OPS_EXP2.navigate('memory'));
+  await page.waitForSelector('.exp2-mem-q-grid', { timeout: 6_000 });
+  await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+
+  // Experience 2.4: Interactive Live Demo (12-month store via ?demo=1 / opsEnterDemo)
+  await page.evaluate(() => window.opsEnterDemo && window.opsEnterDemo());
+  await page.waitForSelector('.exp2-demo-banner', { timeout: 10_000 });
+  await page.evaluate(() => window.OPS_EXP2.navigate('progress'));
+  await page.waitForSelector('.exp2-progress-bars', { timeout: 6_000 });
+  await page.evaluate(() => window.opsExitDemo && window.opsExitDemo());
+  await page.waitForFunction(() => window.OPS_EXP2 && window.OPS_EXP2.state && window.OPS_EXP2.state.bundle && !window.OPS_EXP2.state.bundle.is_demo, null, { timeout: 10_000 });
   await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
 
   const featureChecks = [
@@ -327,6 +352,10 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
   if (!SKIP_SHOTS) {
     await page.screenshot({ path: path.join(EXP21_DIR, 'overview_1440_dark.png'), animations: 'disabled', timeout: 15_000 });
   }
+  // Restore clean Light theme preference so parallel/subsequent QA suites start in deterministic state
+  await page.click('#exp2-theme-toggle');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light', null, { timeout: 5_000 });
+  await page.waitForTimeout(250);
 
   fs.writeFileSync(path.join(EXP21_DIR, 'exp21-matrix-report.json'), JSON.stringify({
     generated_at: new Date().toISOString(),

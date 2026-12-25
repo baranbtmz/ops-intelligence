@@ -73,9 +73,11 @@
     const st = exp2.state;
     const b = st.bundle || {};
     const memCount = (b.memory || []).length;
-    const dataLabel = b.connected
-      ? (lang() === 'en' ? 'Live Store + Deterministic Math' : lang() === 'de' ? 'Live-Shop + Deterministik' : 'Canlı Mağaza + Deterministik')
-      : (lang() === 'en' ? 'Sample / Manual + Deterministic' : lang() === 'de' ? 'Muster / Manuell' : 'Örnek / Manuel + Deterministik');
+    const dataLabel = b.is_demo
+      ? (lang() === 'en' ? 'Demo Sample · 12-Mo Data' : lang() === 'de' ? 'Demo-Daten · 12 Monate' : 'Örnek Demo · 12 Aylık Veri')
+      : b.connected
+        ? (lang() === 'en' ? 'Live Store · Verified Sync' : lang() === 'de' ? 'Live-Shop · Verifiziert' : 'Canlı Mağaza · Doğrulanmış')
+        : (lang() === 'en' ? 'Manual Data · Awaiting Store' : lang() === 'de' ? 'Manuell · Shop ausstehend' : 'Mağaza Bekleniyor · Manuel Kayıt');
 
     const mapPrompts = {
       overview: lang() === 'en'
@@ -95,12 +97,34 @@
         : ['Reklam ROAS’ım başabaşın üstünde mi?', 'Bütçeyi hangi kanala kaydırmalıyım?'],
     };
     const key = st.view === 'insights' ? `insights:${st.insightDomain}` : st.view;
+    const screenMap = {
+      overview: lang() === 'en' ? 'Overview' : lang() === 'de' ? 'Übersicht' : 'Genel Bakış',
+      brief: lang() === 'en' ? 'Daily Brief' : lang() === 'de' ? 'Tagesbriefing' : 'Günlük Brifing',
+      ask: lang() === 'en' ? 'Ask OPS' : lang() === 'de' ? 'OPS fragen' : 'OPS Asistan',
+      actions: lang() === 'en' ? 'Action Center' : lang() === 'de' ? 'Aktionszentrum' : 'Aksiyon Merkezi',
+      progress: lang() === 'en' ? 'My Progress' : lang() === 'de' ? 'Fortschritt' : 'Gelişimim',
+      memory: lang() === 'en' ? 'Living Memory' : lang() === 'de' ? 'Wissensspeicher' : 'İşletme Hafızası',
+      journal: lang() === 'en' ? 'Business Journal' : lang() === 'de' ? 'Business-Journal' : 'İşletme Günlüğü',
+      community: 'OPS Circle',
+      'insights:financial': lang() === 'en' ? 'Financial Intelligence' : 'Finansal Zekâ',
+      'insights:product': lang() === 'en' ? 'Product Profitability' : 'Ürün Kârlılığı',
+      'insights:inventory': lang() === 'en' ? 'Inventory Intelligence' : 'Stok Zekâsı',
+      'insights:customer': lang() === 'en' ? 'Customer Retention' : 'Müşteri Sadakati',
+      'insights:marketing': lang() === 'en' ? 'Marketing & ROAS' : 'Pazarlama & ROAS',
+      'insights:market': lang() === 'en' ? 'Market Intelligence' : 'Pazar & Rekabet',
+      'insights:forecasting': lang() === 'en' ? 'Demand Forecast' : 'Satış Tahmini',
+      'insights:simulator': lang() === 'en' ? 'Profit Simulator' : 'Kâr Simülatörü',
+      'insights:tax': lang() === 'en' ? 'Tax Vault' : 'Vergi & Kasa',
+      'insights:reports': lang() === 'en' ? 'Reports' : 'Raporlar',
+      'insights:stage3d': lang() === 'en' ? '3D Business Stage' : '3D İşletme Sahnesi',
+    };
+    const memLabel = lang() === 'en' ? `Memory: ${memCount}` : lang() === 'de' ? `Speicher: ${memCount}` : `Hafıza: ${memCount}`;
     return {
       isDashboard: true,
       view: st.view,
       insightDomain: st.insightDomain,
-      screenLabel: key,
-      dataMode: `${dataLabel} · Memory:${memCount}`,
+      screenLabel: screenMap[key] || (document.title || 'OPS'),
+      dataMode: `${dataLabel} · ${memLabel}`,
       prompts: mapPrompts[key] || mapPrompts.overview,
     };
   }
@@ -218,14 +242,32 @@
     }
   }
 
+  const applyKbOffset = () => {
+    const p = q('.opsbot-panel');
+    if (!p || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (kb > 80 && p.classList.contains('open')) {
+      p.style.bottom = (kb + 8) + 'px';
+      p.style.height = Math.max(240, vv.height - 28) + 'px';
+    } else {
+      p.style.bottom = '';
+      p.style.height = '';
+    }
+  };
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', applyKbOffset);
+    window.visualViewport.addEventListener('scroll', applyKbOffset);
+  }
   q('.opsbot-launch').onclick = () => {
     syncContextBar();
     q('.opsbot-panel').classList.toggle('open');
+    applyKbOffset();
     if (q('.opsbot-panel').classList.contains('open')) q('.opsbot-input').focus();
   };
-  q('.opsbot-close').onclick = () => q('.opsbot-panel').classList.remove('open');
+  q('.opsbot-close').onclick = () => { q('.opsbot-panel').classList.remove('open'); applyKbOffset(); };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') q('.opsbot-panel').classList.remove('open');
+    if (e.key === 'Escape') { q('.opsbot-panel').classList.remove('open'); applyKbOffset(); }
   });
   q('.opsbot-form').onsubmit = (e) => {
     e.preventDefault();

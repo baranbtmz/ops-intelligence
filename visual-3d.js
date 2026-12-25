@@ -139,17 +139,20 @@
       .ops-3d-tab.active{background:linear-gradient(180deg,#f2cb68 0%,#d7a02f 100%);color:#17140d;font-weight:700;box-shadow:0 6px 18px rgba(232,184,75,.32)}
       .ops-3d-toggle{border:1px solid rgba(232,184,75,.34);background:rgba(255,255,255,.06);color:#f3cf75;padding:8px 16px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s ease}
       .ops-3d-toggle:hover{background:rgba(232,184,75,.16)}
-      .ops-3d-grid{display:grid;grid-template-columns:1.25fr .95fr;gap:22px;align-items:center;margin-top:18px;position:relative;z-index:2}
-      .ops-3d-stage{min-height:340px;border-radius:22px;background:radial-gradient(circle at 50% 42%,rgba(232,184,75,.12),rgba(255,255,255,.02) 72%);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;perspective:1150px;position:relative;overflow:hidden;padding:18px}
+      .ops-3d-grid{display:grid;grid-template-columns:1.15fr .95fr;gap:20px;align-items:stretch;margin-top:16px;position:relative;z-index:2}
+      .ops-3d-stage-col{display:flex;flex-direction:column;gap:10px;min-width:0;height:100%}
+      .ops-3d-stage{flex:1;min-height:310px;border-radius:22px;background:radial-gradient(circle at 50% 42%,rgba(232,184,75,.12),rgba(255,255,255,.02) 72%);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;perspective:1150px;position:relative;overflow:hidden;padding:16px}
+      .ops-3d-stage-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-size:11.5px;color:#cfc5b4}
+      .ops-3d-stage-bar b{color:#f3cb6c;font-variant-numeric:tabular-nums}
       .ops-3d-mm-svg{width:100%;max-width:440px;height:290px;display:block}
       .ops-3d-mm-node{cursor:pointer;transition:transform .2s cubic-bezier(.22,1,.36,1)}
       .ops-3d-mm-node:hover{filter:brightness(1.18)}
       .ops-3d-floor-grid-bg{position:absolute;inset:auto -20% -35% -20%;height:210px;background-image:linear-gradient(rgba(232,184,75,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(232,184,75,.14) 1px,transparent 1px);background-size:28px 28px;transform:rotateX(72deg);pointer-events:none;mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
 
       /* Mode 1: Non-overlapping Isometric Building Floors (Exploded 3D Rail) */
-      .ops-iso-bldg{position:relative;width:236px;display:flex;flex-direction:column;gap:12px;transform-style:preserve-3d;transform:rotateX(28deg) rotateZ(-14deg);animation:opsFloat3d 7s ease-in-out infinite;transition:transform .28s ease;pointer-events:none}
+      .ops-iso-bldg{position:relative;width:236px;display:flex;flex-direction:column;gap:10px;transform-style:preserve-3d;transform:rotateX(28deg) rotateZ(-14deg);animation:opsFloat3d 7s ease-in-out infinite;transition:transform .28s ease;pointer-events:none}
       .ops-3d-stage:hover .ops-iso-bldg,.ops-3d-stage:focus-within .ops-iso-bldg{animation-play-state:paused}
-      .ops-iso-floor{position:relative;width:236px;height:52px;transform-style:preserve-3d;cursor:pointer;transform:translateZ(calc((var(--fl-idx,0) + 1) * 8px));transition:transform .28s cubic-bezier(.22,1,.36,1),filter .2s;pointer-events:auto;outline:none}
+      .ops-iso-floor{position:relative;width:236px;height:46px;transform-style:preserve-3d;cursor:pointer;transform:translateZ(calc((var(--fl-idx,0) + 1) * 8px));transition:transform .28s cubic-bezier(.22,1,.36,1),filter .2s;pointer-events:auto;outline:none}
       .ops-iso-floor:hover{transform:translateX(-14px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 10px)) scale(1.02)}
       .ops-iso-floor.active{transform:translateX(-28px) translateY(-2px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 18px)) scale(1.04)}
       .ops-iso-floor:focus-visible .ops-iso-top{outline:2px solid #fde69a;outline-offset:2px}
@@ -191,13 +194,13 @@
       .ops-twr span{font-size:9.5px;font-weight:700;color:rgba(255,255,255,.85);text-transform:uppercase;letter-spacing:.05em}
 
       /* Right Inspector */
-      .ops-3d-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.11);border-radius:22px;padding:20px 22px;display:grid;gap:12px}
+      .ops-3d-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.11);border-radius:22px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;height:100%}
       .ops-3d-badge{display:inline-flex;align-items:center;gap:6px;width:max-content;padding:4px 12px;border-radius:999px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.34);color:#f3cb6c;font-size:11px;font-weight:700}
-      .ops-3d-info h3{margin:0;font-size:18px;color:#fff}
-      .ops-3d-big{font-size:28px;font-weight:800;color:#f3cb6c;font-variant-numeric:tabular-nums;line-height:1.1}
-      .ops-3d-desc{margin:0;font-size:13px;line-height:1.55;color:#cbc0ae}
-      .ops-3d-list{display:grid;gap:7px}
-      .ops-3d-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:12.5px;transition:all .18s ease}
+      .ops-3d-info h3{margin:0;font-size:17px;color:#fff}
+      .ops-3d-big{font-size:26px;font-weight:800;color:#f3cb6c;font-variant-numeric:tabular-nums;line-height:1.1}
+      .ops-3d-desc{margin:0;font-size:12.5px;line-height:1.45;color:#cbc0ae}
+      .ops-3d-list{display:grid;gap:6px}
+      .ops-3d-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:12px;transition:all .18s ease}
       .ops-3d-item:hover,.ops-3d-item.active{background:rgba(232,184,75,.14);border-color:rgba(232,184,75,.42)}
       .ops-3d-item b{color:#f3cb6c;font-variant-numeric:tabular-nums}
 
@@ -218,18 +221,26 @@
   }
 
   function gatherData() {
+    const expBundle = window.OPS_EXP2?.state?.bundle || null;
+    const bKpi = expBundle?.kpis || null;
     const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? (window.opsGetAdsSnapshot() || {}) : {};
     const adsSm = adsSnap.summary || {};
-    const cur = (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
+    const isDemo = Boolean(expBundle?.is_demo || live?.demo);
+    const cur = expBundle?.currency || (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
     const adsCur = (Array.isArray(adsSnap.campaigns) && adsSnap.campaigns[0]?.currency) || 'USD';
-    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || 0);
+    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || adsSm.blended_roas || 0);
     let adSpend = Number(adsSm.total_spend || 0);
     if (window.OPS_TRUST?.convertAmount && adsCur !== cur) {
       adSpend = Number(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur) ?? adSpend);
     }
-    const isLive = Boolean(live && live.connected);
-    if (isLive) {
+    const isLive = Boolean((live && live.connected) || (expBundle && expBundle.connected)) && !isDemo;
+    if (bKpi && bKpi.revenue !== null && bKpi.revenue !== undefined && (isDemo || expBundle?.connected || bKpi.source === 'manual')) {
+      rev = Number(bKpi.revenue || 0);
+      profit = Number(bKpi.net_profit ?? 0);
+      marginPct = Number(bKpi.margin_pct ?? (rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0));
+      exp = Math.max(0, rev - profit);
+    } else if (live && live.connected) {
       const pnl = live.pnl || {};
       rev = Number(pnl.net_sales || 0);
       exp = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
@@ -251,10 +262,10 @@
     const taxCalc = taxSnap.calculations || {};
     const taxProf = taxSnap.profile || {};
     const taxCur = String(taxProf.currency || cur).toUpperCase();
-    let taxSaved = Number(taxProf.reserve_saved || 0);
+    let taxSaved = bKpi && bKpi.cash_reserve !== null && bKpi.cash_reserve !== undefined ? Number(bKpi.cash_reserve) : Number(taxProf.reserve_saved || 0);
     let taxDue = (taxCalc.estimated_tax_due !== undefined && taxCalc.estimated_tax_due !== null)
       ? Number(taxCalc.estimated_tax_due)
-      : Math.round(profit * 0.2);
+      : (bKpi && bKpi.tax_gap !== null && bKpi.tax_gap !== undefined ? (taxSaved + Number(bKpi.tax_gap)) : Math.round(profit * 0.2));
     const trustTax = window.OPS_TRUST?.resolveTaxProgress
       ? window.OPS_TRUST.resolveTaxProgress(taxSaved, taxDue, taxCalc.reserve_progress_pct)
       : { pct: taxDue > 0 ? (taxSaved <= 0 ? 0 : Math.min(100, Math.round((taxSaved / taxDue) * 100))) : null, status: taxDue > 0 ? 'partial' : 'no_tax_due' };
@@ -273,17 +284,18 @@
 
     const fmt = (n) => window.opsFx?.format ? window.opsFx.format(n, cur) : `${Math.round(n).toLocaleString()} ${cur}`;
     const fmtTax = (n) => window.opsFx?.format ? window.opsFx.format(n, taxCur) : `${Math.round(n).toLocaleString()} ${taxCur}`;
-    return { isLive, cur, rev, exp, profit, marginPct, roas, adSpend, adsSnap, taxSaved, taxDue, taxPct, taxHasTarget, taxCur, goalTarget, goalPct, fmt, fmtTax };
+    return { isLive, isDemo, cur, rev, exp, profit, marginPct, roas, adSpend, adsSnap, taxSaved, taxDue, taxPct, taxHasTarget, taxCur, goalTarget, goalPct, fmt, fmtTax };
   }
 
   function buildNodes(d) {
     const t = words();
+    const srcTag = d.isDemo ? tr3('Örnek Demo', 'Sample Demo', 'Demo-Daten') : (d.isLive ? tr3('Canlı', 'Live', 'Live') : tr3('Manuel', 'Manual', 'Manuell'));
     return [
-      { key: 'rev', page: 'finance', title: t.f1Title, short: '1. Ciro', value: d.fmt(d.rev), desc: `${t.f1Sub} (${d.isLive ? 'Canlı' : 'Örnek/Manuel'})`, pct: d.rev > 0 ? 100 : 0, color: '#334155' },
+      { key: 'rev', page: 'finance', title: t.f1Title, short: tr3('1. Ciro', '1. Revenue', '1. Umsatz'), value: d.fmt(d.rev), desc: `${t.f1Sub} (${srcTag})`, pct: d.rev > 0 ? 100 : 0, color: '#334155' },
       { key: 'ads', page: 'ads', title: t.f2Title, short: '2. ROAS', value: `${d.roas.toFixed(2)}× · ${d.fmt(d.adSpend)}`, desc: t.f2Sub, pct: Math.min(100, Math.round(d.roas * 25)), color: '#2563eb' },
-      { key: 'tax', page: 'tax', title: t.f3Title, short: '3. Vergi', value: d.taxHasTarget ? `%${Math.round(d.taxPct)} (${d.fmtTax(d.taxSaved)} / ${d.fmtTax(d.taxDue)})` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), desc: t.f3Sub, pct: d.taxPct, color: '#2f6b3e' },
-      { key: 'profit', page: 'overview', title: t.f4Title, short: '4. Net Kâr', value: `${d.fmt(d.profit)} (%${d.marginPct})`, desc: `${t.f4Sub} (${d.isLive ? 'Canlı' : 'Örnek/Manuel'})`, pct: Math.min(100, Math.max(0, Math.round(d.marginPct * 2.5))), color: '#c9963a' },
-      { key: 'goal', page: 'personalize', title: t.f5Title, short: '5. Hedef', value: `%${d.goalPct} (${d.fmt(d.goalTarget)})`, desc: t.f5Sub, pct: d.goalPct, color: '#e8b84b' },
+      { key: 'tax', page: 'tax', title: t.f3Title, short: tr3('3. Vergi', '3. Tax', '3. Steuer'), value: d.taxHasTarget ? `%${Math.round(d.taxPct)} (${d.fmtTax(d.taxSaved)} / ${d.fmtTax(d.taxDue)})` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), desc: t.f3Sub, pct: d.taxPct, color: '#2f6b3e' },
+      { key: 'profit', page: 'overview', title: t.f4Title, short: tr3('4. Net Kâr', '4. Profit', '4. Gewinn'), value: `${d.fmt(d.profit)} (%${d.marginPct})`, desc: `${t.f4Sub} (${srcTag})`, pct: Math.min(100, Math.max(0, Math.round(d.marginPct * 2.5))), color: '#c9963a' },
+      { key: 'goal', page: 'personalize', title: t.f5Title, short: tr3('5. Hedef', '5. Goal', '5. Ziel'), value: `%${d.goalPct} (${d.fmt(d.goalTarget)})`, desc: t.f5Sub, pct: d.goalPct, color: '#e8b84b' },
     ];
   }
 
@@ -420,9 +432,9 @@
     } else {
       const maxBar = Math.max(1, d.rev, d.profit, d.exp, d.adSpend * 30 || 1);
       const bars = [
-        { idx: 0, lbl: 'Ciro', val: d.fmt(d.rev), h: Math.max(46, Math.min(195, Math.round((d.rev / maxBar) * 195))), bg: 'linear-gradient(180deg,#475569,#1e293b)' },
-        { idx: 3, lbl: 'Net Kâr', val: d.fmt(d.profit), h: Math.max(46, Math.min(195, Math.round((d.profit / maxBar) * 195))), bg: 'linear-gradient(180deg,#f3cb6c,#b88121)' },
-        { idx: 2, lbl: 'Vergi', val: `%${Math.round(d.taxPct)}`, h: Math.max(46, Math.min(195, Math.round((d.taxPct / 100) * 195))), bg: 'linear-gradient(180deg,#4ade80,#1f6a3b)' },
+        { idx: 0, lbl: tr3('Ciro', 'Revenue', 'Umsatz'), val: d.fmt(d.rev), h: Math.max(46, Math.min(195, Math.round((d.rev / maxBar) * 195))), bg: 'linear-gradient(180deg,#475569,#1e293b)' },
+        { idx: 3, lbl: tr3('Net Kâr', 'Net Profit', 'Gewinn'), val: d.fmt(d.profit), h: Math.max(46, Math.min(195, Math.round((d.profit / maxBar) * 195))), bg: 'linear-gradient(180deg,#f3cb6c,#b88121)' },
+        { idx: 2, lbl: tr3('Vergi', 'Tax', 'Steuer'), val: `%${Math.round(d.taxPct)}`, h: Math.max(46, Math.min(195, Math.round((d.taxPct / 100) * 195))), bg: 'linear-gradient(180deg,#4ade80,#1f6a3b)' },
         { idx: 1, lbl: 'ROAS', val: `${d.roas.toFixed(1)}×`, h: Math.max(46, Math.min(195, Math.round((Math.min(d.roas, 5) / 5) * 195))), bg: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' },
       ];
       stageHtml = `
@@ -454,9 +466,15 @@
           </div>
 
           <div class="ops-3d-grid">
-            <div class="ops-3d-stage" id="ops-3d-stage">
-              <div class="ops-3d-floor-grid-bg"></div>
-              ${stageHtml}
+            <div class="ops-3d-stage-col">
+              <div class="ops-3d-stage" id="ops-3d-stage">
+                <div class="ops-3d-floor-grid-bg"></div>
+                ${stageHtml}
+              </div>
+              <div class="ops-3d-stage-bar">
+                <span>${d.isDemo ? esc(tr3('✦ Demo Örnek İşletme Verisi', '✦ Sample Demo Data', '✦ Demo-Daten')) : (d.isLive ? esc(tr3('● Canlı Mağaza Özeti', '● Live Store Summary', '● Live-Shop')) : esc(tr3('○ Manuel Defter Özeti', '○ Manual Ledger Summary', '○ Manuelle Buchung')))}</span>
+                <span>${esc(tr3('Marj:', 'Margin:', 'Marge:'))} <b>%${Math.round(d.marginPct * 10) / 10}</b> · ROAS: <b>${d.roas.toFixed(2)}×</b> · ${esc(t.savedWord)}: <b>%${Math.round(d.taxPct)}</b></span>
+              </div>
             </div>
 
             <div class="ops-3d-info">
@@ -639,6 +657,7 @@
   document.addEventListener('ops-language-change', () => setTimeout(renderAll3D, 40));
   document.addEventListener('ops-fx-change', () => setTimeout(renderAll3D, 40));
   document.addEventListener('ops-auth-changed', () => setTimeout(renderAll3D, 250));
+  document.addEventListener('ops-bundle-updated', () => setTimeout(renderAll3D, 20));
   document.addEventListener('ops-report-data-changed', () => setTimeout(renderAll3D, 50));
   document.addEventListener('ops-tax-updated', () => setTimeout(renderAll3D, 50));
 

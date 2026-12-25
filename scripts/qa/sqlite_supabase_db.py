@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 
-_JSON_COLS = {"messages", "related_metrics", "tags", "metadata", "summary", "defects", "screenshots", "stores"}
-_BOOL_COLS = {"onboarding_completed", "is_admin", "reminder_completed", "pinned", "allow_ai_context"}
+_JSON_COLS = {"messages", "related_metrics", "tags", "metadata", "summary", "defects", "screenshots", "stores", "liked_emails_json", "saved_emails_json", "comments_json", "following_handles", "joined_sectors", "pinned_modules_json"}
+_BOOL_COLS = {"onboarding_completed", "is_admin", "reminder_completed", "pinned", "allow_ai_context", "hide_financials", "challenge_opt_in", "hot_corner_enabled"}
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -161,6 +161,41 @@ CREATE TABLE IF NOT EXISTS ops_notification_prefs (
   motivation_tone TEXT NOT NULL DEFAULT 'analytical_supportive',
   onboarding_step INTEGER NOT NULL DEFAULT 1,
   onboarding_completed INTEGER NOT NULL DEFAULT 0,
+  pinned_modules_json TEXT NOT NULL DEFAULT '["stage3d","financial","tax","marketing"]',
+  preferred_language TEXT NOT NULL DEFAULT 'tr',
+  preferred_theme TEXT NOT NULL DEFAULT 'system',
+  hot_corner_enabled INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ops_circle_posts (
+  id TEXT PRIMARY KEY,
+  user_email TEXT NOT NULL,
+  author_name TEXT NOT NULL DEFAULT 'OPS Üyesi',
+  author_handle TEXT NOT NULL DEFAULT '@member',
+  sector TEXT NOT NULL DEFAULT 'Genel E-Ticaret',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  tag TEXT NOT NULL DEFAULT 'Paylaşım',
+  challenge_id TEXT NOT NULL DEFAULT '',
+  metric_badge TEXT NOT NULL DEFAULT '',
+  hide_financials INTEGER NOT NULL DEFAULT 1,
+  likes_count INTEGER NOT NULL DEFAULT 0,
+  liked_emails_json TEXT NOT NULL DEFAULT '[]',
+  saved_emails_json TEXT NOT NULL DEFAULT '[]',
+  comments_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ops_circle_profiles (
+  user_email TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL DEFAULT 'OPS Kurucu',
+  handle TEXT NOT NULL DEFAULT '',
+  sector TEXT NOT NULL DEFAULT 'Genel E-Ticaret',
+  bio TEXT NOT NULL DEFAULT '',
+  hide_financials INTEGER NOT NULL DEFAULT 1,
+  challenge_opt_in INTEGER NOT NULL DEFAULT 0,
+  following_handles TEXT NOT NULL DEFAULT '[]',
+  joined_sectors TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS ops_journal_notes (

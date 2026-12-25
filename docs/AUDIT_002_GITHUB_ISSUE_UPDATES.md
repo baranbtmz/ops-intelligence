@@ -86,3 +86,26 @@
 - **Verification Evidence:**
   - Full Python test suite (`run_pytest_shim.py`) and full Playwright suite (`npx playwright test`) executed cleanly with zero failures after the final commit (see final check results below).
   - Screenshots & Before/After diffs preserved in `qa/reports/latest/screenshots/` & `qa/reports/latest/comparisons/` (approved baselines in `qa/baselines/approved/` untouched).
+
+---
+
+## Experience 2.4 (`#15`, `#18`, `#19`, `#20`, Mobile PWA Sync & CI Fix) — Local Progress Registry
+
+> **GitHub CLI Sync Note:** `gh auth status` reports `"You are not logged into any GitHub hosts"`. Per the Founder's Experience 2.4 Development Continuation directive, engineering was NOT blocked and progress is persisted locally here and in `ops_hq_v2.DEFAULT_HQ_TASKS`.
+
+- **#20 — 12-Month Interactive Live Demo (`EXP24-DEMO`):**
+  - Isolated `@ops-demo.local` workspace (`ops_demo.py`, `POST /demo/session`, `POST /demo/reset`, `GET /demo/hq-preview`).
+  - 12-month synthetic orders, SKUs, COGS, lead times, customer cohorts, Meta/Google/TikTok ads, Tax Vault, Journal & Circle posts powering the real calculation engines without touching live merchant DB tables, billing, email digests (`HTTP 403`), or Shopify OAuth (`HTTP 403`).
+- **#18 — Living Business Memory & Automatic Weekly Progress (`EXP24-MEM`):**
+  - Enriched memory items (`source_friendly`, `benefit_summary`, `affects_recommendations`, `impact_changes`) answering the 3 core founder questions; stripped internal enum/technical strings (`deterministic_only`, `merchant_provided`, `confidence`) from UI.
+  - Upgraded My Progress to an Automatic Weekly & Monthly Digest with 12-month revenue/profit bar chart and strict Verified-vs-Completed separation.
+- **#15 — Visual & UX Refinement (`EXP24-UI`):**
+  - Balanced 3D stage layout, slim Quick Note (`#ops-qn-more` collapsed by default, email-scoped drafts, keyboard offset), localized OPS Assistant chips, Action Center workflow buttons + evidence-gated verification, 4-group Insights Explorer (`Finans` / `Büyüme` / `Operasyon` / `Karar Merkezi`) preserving all 11 modules, and deduplicated sidebar pins.
+- **Mobile PWA Sync (`EXP24-SYNC`):**
+  - `sw.js` (`ops-pwa-v6-exp24`) bypasses all API routes cleanly, uses network-first `{ cache: 'no-store' }` on shells, and handles `CLEAR_USER_CACHE`.
+  - Cross-device sync via Supabase migration `006_ops_circle_social_and_sync.sql` (`pinned_modules_json`, `preferred_language`, `preferred_theme`, `hot_corner_enabled`) + focus/visibility/online resync.
+- **#19 — OPS Circle 2.0 (`EXP24-CIRCLE`):**
+  - Independent founder social feed, Following, Sector Explore, Saved, Opt-in Weekly Challenges, PII guard, `hide_financials=true` default, and isolated Demo sample community posts while preserving OPS Missions (`#cobuild`).
+- **CI Test Gate (`EXP24-CI`):**
+  - Added `JWT_SECRET` test env var in `.github/workflows/ops-qa.yml` without relaxing production `validate_jwt_secret()`, and registered `test_experience_2_3_living.py` + `test_experience_2_4.py`.
+

@@ -581,7 +581,7 @@ def build_domain_insight_interpretation(
                 f"{len(ledger)} manuelle Buchungen vorhanden (Einnahmen: {manual_inc:.2f}, Ausgaben: {manual_exp:.2f})." if ledger else "Noch keine Live-Shopify-Bestellungen oder manuelle Buchungen vorhanden.",
             ),
             "why_it_matters": pick(
-                "Eksik maliyet veya mağaza bağlantısı yokkenOPS sıfırları sahte kâr olarak göstermez.",
+                "Eksik maliyet veya mağaza bağlantısı yokken OPS sıfırları sahte kâr olarak göstermez.",
                 "Without connected store orders or explicit expenses, OPS keeps profit baselines separate from unverified estimates.",
                 "Ohne verbundene Shop-Daten oder explizite Kosten trennt OPS reale Werte strikt von Schätzungen.",
             ),

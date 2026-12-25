@@ -1,5 +1,26 @@
-const CACHE_NAME = 'ops-pwa-v5-exp22';
-const SHELL_ASSETS = ['/app.html', '/index.html', '/calculators.html', '/design-system.css', '/ops-exp2.js', '/widget.js', '/manifest.json', '/assets/ops-pwa-192.png'];
+const CACHE_NAME = 'ops-pwa-v6-exp24';
+const SHELL_ASSETS = [
+  '/app.html',
+  '/index.html',
+  '/calculators.html',
+  '/design-system.css',
+  '/ops-exp2.js',
+  '/quick-note.js',
+  '/visual-3d.js',
+  '/widget.js',
+  '/co-build.js',
+  '/auth-gate.js',
+  '/ops-trust-layer.js',
+  '/manifest.json',
+  '/assets/ops-pwa-192.png',
+  '/assets/ops-pwa-512.png',
+];
+
+const API_PREFIXES = [
+  '/api/', '/auth/', '/exp2/', '/v2/', '/ledger/', '/profit/', '/ads/',
+  '/tax/', '/cobuild/', '/demo/', '/shopify/', '/billing/', '/feedback',
+  '/ops-hq/', '/version', '/release-manifest', '/health',
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -8,18 +29,29 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'CLEAR_USER_CACHE') {
+    caches.delete(CACHE_NAME).catch(() => {});
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  if (
+    event.request.method !== 'GET'
+    || url.origin !== self.location.origin
+    || API_PREFIXES.some((p) => url.pathname.startsWith(p))
+  ) {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
@@ -27,6 +59,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: false }))
   );
 });

@@ -557,12 +557,38 @@ def _decorate_memory_record(row: Dict[str, Any]) -> Dict[str, Any]:
     prov = row.get("provenance") or "merchant_provided"
     default_status = "pending_review" if ("auto_learned" in tags and prov in ("observed", "inferred")) else "approved"
     approval_status = _tag_get(tags, "status", default_status)
+    cat = str(row.get("category") or "business_profile")
+    benefit_map = {
+        "financial_targets": "Kâr marjı ve indirim uyarılarını sizin hedef eşiklerinize göre kişiselleştirir.",
+        "supplier_lead_times": "Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürenize göre zamanlar.",
+        "campaign_history": "Reklam bütçesi önerilerinde geçmiş ROAS veriminizi referans alır.",
+        "seasonal_patterns": "Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.",
+        "decision_history": "Geçmiş kararlarınız ile gerçekleşen sonuçları yan yana kıyaslamanızı sağlar.",
+        "action_history": "Benzer operasyonel önerileri tekrar etmeden öncelik sıralamasını geliştirir.",
+        "verified_outcomes": "Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.",
+        "operational_constraints": "Günlük brifing ve asistan önerilerini çalışma kurallarınıza göre sınırlar.",
+        "business_goals": "Haftalık başarı özetini odaklandığınız hedeflere hizalar.",
+    }
+    affects_map = {
+        "financial_targets": ["Ask OPS", "What-if Simülatör", "Aksiyon Merkezi"],
+        "supplier_lead_times": ["Stok Zekâsı", "Günlük Brifing", "İşletme Günlüğü"],
+        "campaign_history": ["Reklam & ROAS", "Ask OPS", "Pazarlama Önerileri"],
+        "decision_history": ["İşletme Günlüğü", "Gelişimim", "Ask OPS"],
+    }
+    source_friendly = (
+        "Sizin paylaştığınız işletme kuralı"
+        if prov == "merchant_provided"
+        else ("Doğrulanmış aksiyon ve veriden gözlendi" if prov == "observed" else "İşletme deseninden OPS çıkarımı")
+    )
     return {
         **row,
         "tags": tags,
         "fact_key": _tag_get(tags, "fact_key", ""),
         "approval_status": approval_status,
         "source_label": _tag_get(tags, "source", "auto" if "auto_learned" in tags else "manual"),
+        "source_friendly": source_friendly,
+        "benefit_summary": benefit_map.get(cat, "Günlük özet ve karar önerilerini işletmenize özel hâle getirir."),
+        "affects_recommendations": affects_map.get(cat, ["Günlük Brifing", "Ask OPS", "Aksiyon Merkezi"]),
         "auto_learned": "auto_learned" in tags,
     }
 
@@ -742,11 +768,20 @@ def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto
         visible.append(dec)
     pending = [m for m in visible if m["approval_status"] == "pending_review"]
     approved = [m for m in visible if m["approval_status"] == "approved"]
+    impact_changes = [
+        {
+            "title": m.get("title"),
+            "how_it_helps": m.get("benefit_summary"),
+            "next_recommendation_shift": ", ".join(m.get("affects_recommendations") or ["Günlük Brifing"]),
+        }
+        for m in approved[:6]
+    ]
     return {
         "auto_learn_enabled": bool(auto_learn_on),
         "visible_records": visible,
         "pending_suggestions": pending,
         "learned_facts": approved,
+        "impact_changes": impact_changes,
         "approved_count": len(approved),
         "pending_count": len(pending),
         "shared_count": sum(1 for m in visible if m.get("provenance") == "merchant_provided"),
@@ -918,6 +953,13 @@ DEFAULT_HQ_TASKS: List[Dict[str, Any]] = [
     {"task_id": "EXP23-3D", "strategy_track": "Experience 2.3", "phase": "Bölüm 9", "priority": "P0", "requirement": "3D Business Stage Z-index/transform/pointer-events overlap fix, keyboard/touch/reduced-motion & close/reset controls across all 5 visual modes", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["visual-3d.js"]},
     {"task_id": "EXP23-QN", "strategy_track": "Experience 2.3", "phase": "Bölüm 10", "priority": "P1", "requirement": "OPS Quick Note hot-corner & mobile drawer with draft autosave, target_date separation (past/future), reminders, pinning, search & non-overlap with OPS Assistant", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["quick-note.js", "design-system.css", "ops-exp2.js", "main.py", "ops_hq_v2.py"]},
     {"task_id": "EXP23-BJ", "strategy_track": "Experience 2.3", "phase": "Bölüm 11-12", "priority": "P0", "requirement": "OPS Business Journal (daily/weekly/monthly calendar with gold note dots, recurring reminders in Daily Brief, decision-vs-outcome comparison, opt-in AI context & durable tenant-isolated Postgres/SQLite storage)", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["migrations/005_ops_journal_and_quick_notes.sql", "quick-note.js", "ops-exp2.js", "ops_hq_v2.py", "main.py"]},
+    # ── Experience 2.4 Intelligent Workspace (#15, #18, #19, #20, Mobile Sync, CI) ──
+    {"task_id": "EXP24-DEMO", "strategy_track": "Experience 2.4", "phase": "#20 Live Demo", "priority": "P0", "requirement": "12-month isolated synthetic Shopify demo workspace powered by real deterministic engines, switchable from homepage & workspace with reset", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops_demo.py", "main.py", "index.html", "auth-gate.js", "ops-exp2.js"]},
+    {"task_id": "EXP24-MEM", "strategy_track": "Experience 2.4", "phase": "#18 Living Memory", "priority": "P0", "requirement": "Automatic Living Business Memory answering what OPS learned, how it helps, and what changes next without jargon + Automated Weekly Progress Report", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["ops_hq_v2.py", "ops-exp2.js"]},
+    {"task_id": "EXP24-UI", "strategy_track": "Experience 2.4", "phase": "#15 Visual UX", "priority": "P1", "requirement": "3D alignment & height balance, slim Quick Note, natural OPS Assistant phrasing, Action Center button workflow, 4-group Insights explorer & deduplicated pins", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["visual-3d.js", "quick-note.js", "widget.js", "ops-exp2.js", "design-system.css"]},
+    {"task_id": "EXP24-SYNC", "strategy_track": "Experience 2.4", "phase": "Mobile PWA Sync", "priority": "P0", "requirement": "SW cache alignment (ops-pwa-v6-exp24), cross-device preference/pins/journal sync, session-isolated cache cleanup & visualViewport keyboard handling", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["sw.js", "app.html", "ops_hq_v2.py", "main.py", "ops-exp2.js", "quick-note.js"]},
+    {"task_id": "EXP24-CIRCLE", "strategy_track": "Experience 2.4", "phase": "#19 Circle 2.0", "priority": "P1", "requirement": "Independent founder community with Feed/Following/Explore/Sectors/Profiles/Weekly Challenges, opt-in competition, default hidden financials & demo-only samples", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": ["migrations/006_ops_circle_social_and_sync.sql", "ops_hq_v2.py", "main.py", "co-build.js", "ops-exp2.js"]},
+    {"task_id": "EXP24-CI", "strategy_track": "Experience 2.4", "phase": "CI & Auth", "priority": "P0", "requirement": "Include all test suites and CI test-only JWT_SECRET without relaxing production JWT validation", "implementation_status": "Implemented", "review_status": "Pending Independent Review", "founder_approval_status": "Pending", "modified_files": [".github/workflows/ops-qa.yml", "test_experience_2_4.py"]},
 ]
 
 OPS_BUSINESS_MIND_STRATEGY: Dict[str, Any] = {
@@ -1153,31 +1195,51 @@ def export_hq_review_markdown(snapshot: Dict[str, Any]) -> str:
 
 def get_notification_prefs(db: Any, email: str) -> Dict[str, Any]:
     rows = _safe_db_select(db, "ops_notification_prefs", email)
-    if rows:
-        return rows[0]
-    return _MEM_PREFS.setdefault(email, {
+    base = dict(rows[0]) if rows else dict(_MEM_PREFS.setdefault(email, {
         "user_email": email,
         "brief_frequency": "daily",
         "timezone_name": "Europe/Istanbul",
         "motivation_tone": "analytical_supportive",
         "onboarding_step": 1,
         "onboarding_completed": False,
+        "pinned_modules_json": ["stage3d", "financial", "tax", "marketing"],
+        "preferred_language": "tr",
+        "preferred_theme": "system",
+        "hot_corner_enabled": True,
         "updated_at": _now_iso(),
-    })
+    }))
+    if not isinstance(base.get("pinned_modules_json"), list) or not base.get("pinned_modules_json"):
+        base["pinned_modules_json"] = ["stage3d", "financial", "tax", "marketing"]
+    base.setdefault("preferred_language", "tr")
+    base.setdefault("preferred_theme", "system")
+    if "hot_corner_enabled" not in base:
+        base["hot_corner_enabled"] = True
+    return base
 
 
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     cur = dict(get_notification_prefs(db, email))
-    for k in ("brief_frequency", "timezone_name", "motivation_tone"):
+    for k in ("brief_frequency", "timezone_name", "motivation_tone", "preferred_language", "preferred_theme"):
         if k in updates and isinstance(updates[k], str) and updates[k].strip():
             cur[k] = updates[k].strip()[:64]
-    if "onboarding_step" in updates:
+    if "onboarding_step" in updates and updates["onboarding_step"] is not None:
         try:
             cur["onboarding_step"] = max(1, min(6, int(updates["onboarding_step"])))
         except Exception:
             pass
-    if "onboarding_completed" in updates:
+    if "onboarding_completed" in updates and updates["onboarding_completed"] is not None:
         cur["onboarding_completed"] = bool(updates["onboarding_completed"])
+    if "hot_corner_enabled" in updates and updates["hot_corner_enabled"] is not None:
+        cur["hot_corner_enabled"] = bool(updates["hot_corner_enabled"])
+    if "pinned_modules_json" in updates and isinstance(updates["pinned_modules_json"], list):
+        deduped: List[str] = []
+        canon_map = {"ads": "marketing", "sku-profit": "product"}
+        for raw in updates["pinned_modules_json"]:
+            cid = canon_map.get(str(raw).strip(), str(raw).strip())
+            if cid and cid not in deduped:
+                deduped.append(cid)
+        if deduped:
+            cur["pinned_modules_json"] = deduped[:8]
     cur["user_email"] = email
     cur["updated_at"] = _now_iso()
     _MEM_PREFS[email] = cur
@@ -1291,7 +1353,7 @@ def run_ask_ops_turn(
     pnl = lp.get("pnl") or {}
     raw_source = str(lp.get("data_source") or "").strip().lower()
     connected = bool(lp.get("connected"))
-    is_demo_or_sample = raw_source in ("demo", "sample", "synthetic")
+    is_demo_or_sample = bool(lp.get("demo")) or raw_source in ("demo", "sample", "synthetic")
     is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live"))
     metric_source = "live" if is_live_sync else ("demo" if is_demo_or_sample else ("manual" if (ledger_items or []) else "unavailable"))
     ledger = ledger_items or []
@@ -1385,9 +1447,9 @@ def run_ask_ops_turn(
 
     if needs_reauth:
         findings.append(pick(
-            "Shopify Protected Customer Data (read_customers) izni yenilenmeli — müşteri bazlı analizler güvenli şekilde gizlendi.",
-            "Shopify read_customers authorization needs renewal — customer cohort breakdowns are cleanly withheld.",
-            "Shopify read_customers-Berechtigung muss erneuert werden — Kundendaten bleiben sicher verborgen.",
+            "Müşteri koruma izni yenilenmeli — müşteri segment analizleri güvenli biçimde gizlendi.",
+            "Shopify customer data authorization needs renewal — customer cohort breakdowns are cleanly withheld.",
+            "Die Kunden-Berechtigung muss erneuert werden — Kundensegmente bleiben sicher verborgen.",
         ))
 
     if "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
@@ -1397,7 +1459,7 @@ def run_ask_ops_turn(
             "Prüfen Sie die Break-even-Absatzsteigerung vor jedem Rabatt.",
         )
         summary = pick(
-            "Örneğin %40 katkı marjlı bir üründe %20 indirim yaparsanız, aynı toplam kârı korumak için satış adedinizin %100 artması gerekir. Insights -> What-if Simülatörü ile kendi SKU rakamlarınızı doğrulayabilirsiniz.",
+            "Örneğin %40 katkı marjlı bir üründe %20 indirim yaparsanız, aynı toplam kârı korumak için satış adedinizin %100 artması gerekir. İçgörüler -> What-if Simülatörü ile kendi SKU rakamlarınızı doğrulayabilirsiniz.",
             "On a 40% contribution margin SKU, a 20% price cut halves unit contribution and requires +100% unit volume just to keep total contribution flat. Verify your exact SKU threshold inside Insights -> What-if Simulator.",
             "Bei 40% Deckungsbeitrag halbiert ein 20%-Rabatt den Stückbeitrag und erfordert +100% Absatzmenge für gleichen Gesamtgewinn.",
         )
@@ -1408,33 +1470,44 @@ def run_ask_ops_turn(
             "Nachbestellungen basieren auf Smart Restock (Meldebestand) und Sicherheitsbestand.",
         )
         summary = pick(
-            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if connected else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Settings -> Store Connections üzerinden Shopify'ı bağlayın.",
-            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if connected else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings -> Store Connections first.",
-            f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if connected else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
+            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar -> Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.",
+            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings -> Store Connections first.",
+            f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if (is_live_sync or is_demo_or_sample) else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
+        )
+    elif not is_live_sync and not is_demo_or_sample and not ledger:
+        headline = pick(
+            "Henüz doğrulanmış mağaza veya defter verisi bağlı değil",
+            "No live store or financial ledger connected yet",
+            "Noch kein Live-Shop oder Kontobuch verbunden",
+        )
+        summary = pick(
+            "Size gerçek bir yönetici özeti sunabilmem için Shopify mağazanızı bağlamanız veya ilk gelir/gider kaydınızı girmeniz gerekir. Eksik verileri tahmini sayılarla doldurmuyorum.",
+            "Connect your Shopify store or add your first ledger entry so OPS can analyze real figures. OPS never fabricates metrics when store data is absent.",
+            "Verbinden Sie Ihren Shop oder erfassen Sie einen Eintrag, damit OPS echte Zahlen auswerten kann.",
         )
     else:
         headline = pick(
-            "Mevcut operasyon tablosu doğrulandı.",
-            "Verified operational snapshot analyzed.",
-            "Verifizierter Betriebsstatus ausgewertet.",
+            "Örnek Demo İşletmesi Analizi Hazır" if is_demo_or_sample else ("Güncel İşletme Özeti Hazır" if is_live_sync else "Manuel Defter Özeti Hazır"),
+            "Sample Demo Store Snapshot Analyzed" if is_demo_or_sample else ("Live Business Summary Ready" if is_live_sync else "Manual Ledger Summary Ready"),
+            "Demo-Shop-Analyse bereit" if is_demo_or_sample else ("Live-Geschäftsübersicht bereit" if is_live_sync else "Manuelle Buchungsübersicht bereit"),
         )
         summary = pick(
-            "Hesaplamalar deterministik finans/envanter motoru ve Business Memory kuralları üzerinden yapıldı; eksik veriler sıfır ya da tahmini kazanç olarak şişirilmedi.",
-            "Every figure below uses OPS deterministic accounting & IE calculations alongside your Business Memory — missing inputs are never backfilled as fake numbers.",
-            "Alle Werte basieren auf deterministischen Berechnungen und Ihrem Business Memory — fehlende Daten werden niemals geschönt.",
+            "Tüm değerlendirmeler gerçek hesaplama motorumuz ve izin verdiğiniz İşletme Hafızası kurallarıyla üretildi; eksik maliyetler asla sıfır veya uydurma kazanç gibi gösterilmez.",
+            "Every figure below uses OPS deterministic accounting & IE calculations alongside your approved Business Memory — missing inputs are never backfilled as fake numbers.",
+            "Alle Werte basieren auf berechneten Kennzahlen und Ihrem freigegebenen Business Memory — fehlende Daten werden niemals geschönt.",
         )
 
     rec_actions = [
         {
-            "title": pick("Yüksek öncelikli COGS veya marj kontrolünü doğrula", "Audit SKU unit COGS and margin protection", "SKU-Stückkosten und Margenschutz prüfen"),
+            "title": pick("Yüksek öncelikli birim maliyet (COGS) veya marj kontrolünü incele", "Audit unit COGS and margin protection", "Stückkosten (COGS) und Margenschutz prüfen"),
             "category": "Profit",
-            "suggested_action": pick("Insights -> Product Profitability sekmesinde eksik maliyetleri tamamlayın.", "Complete missing unit costs in Insights -> Product Profitability.", "Fehlende COGS unter Insights -> Produktrentabilität ergänzen."),
+            "suggested_action": pick("İçgörüler -> Ürün Kârlılığı sekmesinde eksik maliyetleri tamamlayın.", "Complete missing unit costs in Insights -> Product Profitability.", "Fehlende COGS unter Erkenntnisse -> Produktrentabilität ergänzen."),
             "target_page": "insights:product",
         },
         {
             "title": pick("Vergi kasası rezerv hedefini gözden geçir", "Verify Tax Vault reserve gap", "Tax-Vault-Steuerrücklage prüfen"),
             "category": "Risk",
-            "suggested_action": pick("Insights -> Tax & Cash Planning altından güncel vergi diliminizi kaydedin.", "Confirm active tax jurisdiction and reserve rate in Insights -> Tax Planning.", "Steuergebiet und Rücklage unter Insights -> Steuern aktualisieren."),
+            "suggested_action": pick("İçgörüler -> Vergi & Kasa altından güncel vergi diliminizi kaydedin.", "Confirm active tax jurisdiction and reserve rate in Insights -> Tax Planning.", "Steuergebiet und Rücklage unter Erkenntnisse -> Steuern aktualisieren."),
             "target_page": "insights:tax",
         },
     ]
@@ -1442,26 +1515,26 @@ def run_ask_ops_turn(
     sources = [
         {
             "name": "Shopify",
-            "status": "Live" if is_live_sync else ("Demo / Sandbox" if is_demo_or_sample else "Not connected (Fallback)"),
-            "detail": pick("Sipariş ve SKU akışı", "Orders & SKU catalog", "Bestellungen & SKUs"),
+            "status": pick("Canlı Bağlı", "Live", "Live") if is_live_sync else (pick("Örnek Demo Verisi", "Sample Demo", "Demo-Daten") if is_demo_or_sample else pick("Bağlı Değil", "Not connected", "Nicht verbunden")),
+            "detail": pick("Sipariş ve ürün akışı", "Orders & product catalog", "Bestellungen & Produkte"),
         },
-        {"name": "Ledger & Tax", "status": f"{len(ledger)} items" if ledger else "Empty", "detail": pick("Doğrulanmış defter kayıtları", "Account-persisted entries", "Gespeicherte Buchungen")},
-        {"name": "Business Memory", "status": f"{len(memory_items)} rules", "detail": pick("Kurucu bağlamı", "Founder constraints & goals", "Unternehmenskontext")},
+        {"name": pick("Gelir-Gider & Vergi", "Ledger & Tax", "Buchung & Steuer"), "status": pick(f"{len(ledger)} kayıt", f"{len(ledger)} entries", f"{len(ledger)} Einträge") if ledger else pick("Boş", "Empty", "Leer"), "detail": pick("Kayıtlı finans hareketleri", "Account-persisted entries", "Gespeicherte Buchungen")},
+        {"name": pick("İşletme Hafızası", "Business Memory", "Business Memory"), "status": pick(f"{len(memory_items)} kural", f"{len(memory_items)} rules", f"{len(memory_items)} Regeln"), "detail": pick("Kurucu bağlamı", "Founder constraints & goals", "Unternehmenskontext")},
     ]
 
     follow_ups: List[str] = []
-    if not is_live_sync:
+    if not is_live_sync and not is_demo_or_sample:
         follow_ups.append(pick("Shopify mağazamı bağlayınca hangi metrikler açılır?", "Which metrics unlock once I connect my Shopify store?", "Welche Kennzahlen werden nach der Shopify-Verbindung sichtbar?"))
         follow_ups.append(pick("Mevcut gelir-gider defterime göre vergi kasası açığım nedir?", "Based on my manual ledger, what is my Tax Vault gap?", "Wie hoch ist meine Steuerlücke laut Buchhaltung?"))
     else:
         if crit_skus > 0:
             follow_ups.append(pick(f"Kritik stoktaki {crit_skus} ürün için Smart Restock önerin nedir?", f"Which of my {crit_skus} low-stock SKU(s) should I reorder first?", f"Welche der {crit_skus} kritischen SKUs sollte ich zuerst nachbestellen?"))
         if est_skus > 0:
-            follow_ups.append(pick(f"Tahmini maliyetli {est_skus} SKU kâr marjımı nasıl etkiliyor?", f"How do the {est_skus} estimated-COGS SKU(s) affect net margin confidence?", f"Wie beeinflussen {est_skus} geschätzte COGS meine Marge?"))
+            follow_ups.append(pick(f"Tahmini maliyetli {est_skus} ürün kâr marjımı nasıl etkiliyor?", f"How do the {est_skus} estimated-cost product(s) affect net margin confidence?", f"Wie beeinflussen {est_skus} geschätzte Produktkosten meine Marge?"))
         if ad_spend <= 0:
             follow_ups.append(pick("Meta/Google reklam harcaması ekleyerek gerçek ROAS başabaş noktamı hesaplar mısın?", "How does tracking ad spend sharpen my true break-even ROAS?", "Wie verbessert Werbeausgaben-Tracking meinen Break-even-ROAS?"))
     if needs_reauth:
-        follow_ups.append(pick("read_customers izni yenilendiğinde hangi müşteri analizleri açılır?", "What customer retention insights unlock after renewing read_customers?", "Welche Kundenanalysen werden nach Erneuerung von read_customers aktiv?"))
+        follow_ups.append(pick("Müşteri verisi izni yenilendiğinde hangi müşteri analizleri açılır?", "What customer retention insights unlock after renewing customer permissions?", "Welche Kundenanalysen werden nach Erneuerung der Berechtigung aktiv?"))
 
     # Opt-in Journal Context ONLY (private allow_ai_context=False notes NEVER enter AI context)
     permitted_notes: List[Dict[str, Any]] = []
@@ -1472,32 +1545,38 @@ def run_ask_ops_turn(
         permitted_notes = []
     if permitted_notes and any(k in q_lower for k in ("not", "günlük", "journal", "karar", "hatırlat", "note", "decision", "reminder", "notiz")):
         summary += " " + pick(
-            f"İzin verilen {len(permitted_notes)} günlük kaydı bağlama eklendi; en güncel kayıt: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}' ({permitted_notes[0].get('target_date')}).",
+            f"İzin verdiğiniz {len(permitted_notes)} günlük kaydı bağlama eklendi; en güncel kayıt: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}' ({permitted_notes[0].get('target_date')}).",
             f"Included {len(permitted_notes)} AI-permitted Business Journal note(s); latest: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}' ({permitted_notes[0].get('target_date')}).",
             f"{len(permitted_notes)} freigegebene Journal-Einträge einbezogen; aktuellster: '{permitted_notes[0].get('title') or permitted_notes[0].get('target_date')}'.",
         )
     sources.append({
-        "name": "Business Journal (Opt-In)",
-        "status": f"{len(permitted_notes)} permitted" if permitted_notes else "0 permitted (Private by default)",
-        "detail": pick("Yalnızca kullanıcının izin verdiği notlar", "Only notes explicitly enabled for AI context", "Nur explizit freigegebene Notizen"),
+        "name": pick("İşletme Günlüğü (İzinli)", "Business Journal (Opt-In)", "Business Journal (Opt-In)"),
+        "status": pick(f"{len(permitted_notes)} izinli", f"{len(permitted_notes)} permitted", f"{len(permitted_notes)} erlaubt") if permitted_notes else pick("Özel (Varsayılan kapalı)", "Private by default", "Standardmäßig privat"),
+        "detail": pick("Yalnızca sizin izin verdiğiniz notlar", "Only notes explicitly enabled for AI context", "Nur explizit freigegebene Notizen"),
     })
     if len(follow_ups) < 3:
         follow_ups.append(pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"))
     follow_ups = follow_ups[:3]
 
     fallback_label = (
-        pick("Canlı Doğrulanmış Veri", "Live Verified Grounding", "Live-Datenbasis")
+        pick("Canlı Mağaza Verisi", "Live Store Data", "Live-Shop-Daten")
         if is_live_sync
         else (
-            pick("Örnek Veri — Canlı Değil", "Sample / Sandbox — Not Live", "Beispieldaten — Nicht Live")
+            pick("Örnek Demo Verisi — Canlı Değil", "Sample Demo Data — Not Live", "Demo-Daten — Nicht Live")
             if is_demo_or_sample
-            else pick("Deterministik Yedek Mod (Canlı Mağaza Bağlı Değil)", "Deterministic Fallback (No Live Store Connected)", "Deterministischer Fallback (Kein Live-Shop)")
+            else (
+                pick("Manuel Defter Verisi", "Manual Ledger Data", "Manuelle Buchungen")
+                if ledger
+                else pick("Mağaza Bağlı Değil — Rehber", "No Store Connected — Guide", "Kein Shop — Leitfaden")
+            )
         )
     )
     grounding = {
         "analysis_mode": "deterministic_only",
+        "advisor_badge": fallback_label,
         "data_mode": "live_grounded" if is_live_sync else ("sample_non_live" if is_demo_or_sample else ("manual_fallback" if ledger else "unavailable_fallback")),
         "live_connected": is_live_sync,
+        "is_demo": is_demo_or_sample,
         "used_fallback": not is_live_sync,
         "fallback_label": fallback_label,
         "missing_inputs": missing_inputs,
@@ -1694,22 +1773,38 @@ def build_experience_2_bundle(
     except Exception:
         bm_bundle = {}
 
+    is_demo = bool(lp.get("demo"))
+    prev = lp.get("previous_pnl") or {}
+    rev_cur = pnl.get("net_sales") if connected else (manual_inc if ledger else None)
+    prof_cur = pnl.get("net_profit") if connected else (round(manual_inc - manual_exp, 2) if ledger else None)
+    has_prev = bool(connected and prev and prev.get("net_sales"))
+    rev_delta = round(((float(rev_cur or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cur is not None else None
+    prof_delta = round(((float(prof_cur or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cur is not None else None
+    margin_delta = round(float(pnl.get("net_margin_pct") or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and pnl.get("net_margin_pct") is not None and prev.get("net_margin_pct") is not None else None
+    monthly_series = list((lp.get("demand_forecast") or {}).get("monthly_series") or [])
+
     return {
         "philosophy": "Understand. Act. Grow.",
         "tagline": "Your business. Your decisions. Your future. All in sight.",
-        "user": {"name": display_name, "email": email},
+        "user": {"name": display_name, "email": email, "is_demo": is_demo},
+        "is_demo": is_demo,
+        "monthly_series": monthly_series,
         "currency": cur,
         "connected": connected,
         "needs_reauth": needs_reauth,
         "kpis": {
-            "revenue": pnl.get("net_sales") if connected else (manual_inc if ledger else None),
-            "net_profit": pnl.get("net_profit") if connected else (round(manual_inc - manual_exp, 2) if ledger else None),
+            "revenue": rev_cur,
+            "net_profit": prof_cur,
             "margin_pct": pnl.get("net_margin_pct") if connected else (round(((manual_inc - manual_exp) / manual_inc) * 100, 1) if manual_inc > 0 else None),
             "orders": pnl.get("orders") if connected else None,
             "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
-            "source": "live" if connected else ("manual" if ledger else "unavailable"),
-            "period_comparison_available": False,
+            "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
+            "period_comparison_available": has_prev,
+            "revenue_delta_pct": rev_delta,
+            "profit_delta_pct": prof_delta,
+            "margin_delta_pp": margin_delta,
+            "monthly_series": monthly_series,
         },
         "daily_brief": brief_block,
         "actions": base["actions"],
@@ -2111,3 +2206,351 @@ def compare_journal_decisions_with_outcomes(
 
 
 
+
+# ─────────────────────────────────────────────
+# OPS CIRCLE 2.0 (INDEPENDENT SOCIAL COMMUNITY — ISSUE #19)
+# ─────────────────────────────────────────────
+
+_MEM_CIRCLE_POSTS: List[Dict[str, Any]] = []
+_MEM_CIRCLE_PROFILES: Dict[str, Dict[str, Any]] = {}
+_MEM_CIRCLE_NOTIFS: Dict[str, List[Dict[str, Any]]] = {}
+
+CIRCLE_SECTORS = [
+    "Kozmetik & Bakım",
+    "Moda & Tekstil",
+    "Ev & Yaşam",
+    "Teknoloji & Aksesuar",
+    "Gıda & Takviye",
+    "Genel E-Ticaret",
+]
+
+CIRCLE_CHALLENGES = [
+    {"id": "chl-margin-lift", "title": "Haftalık Katkı Marjı Koruma", "desc": "İndirim veya kargo revizyonuyla birim katkı kârını koruyan paylaşımlar", "period": "Bu Hafta"},
+    {"id": "chl-stock-turns", "title": "Stok Devir & Nakit Serbestleştirme", "desc": "Atıl stoğu eritip ana SKU güvenliğini artıran stratejiler", "period": "Bu Hafta"},
+    {"id": "chl-repeat-cohort", "title": "2. Sipariş Sadakat Akışı", "desc": "İlk kez alan müşteriyi tekrar alıcıya dönüştüren kampanyalar", "period": "Aylık"},
+]
+
+
+def _default_circle_handle(email: str) -> str:
+    local = re.sub(r"[^a-z0-9]", "", (email or "member").split("@")[0].lower())[:16] or "founder"
+    return f"@{local}"
+
+
+def get_circle_profile(db: Any, email: str) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    if db is not None:
+        try:
+            res = db.table("ops_circle_profiles").select("*").eq("user_email", clean_email).limit(1).execute()
+            if res.data:
+                p = dict(res.data[0])
+                p.setdefault("hide_financials", True)
+                p.setdefault("challenge_opt_in", False)
+                p.setdefault("following_handles", [])
+                p.setdefault("joined_sectors", [])
+                _MEM_CIRCLE_PROFILES[clean_email] = p
+                return p
+        except Exception:
+            pass
+    return dict(_MEM_CIRCLE_PROFILES.setdefault(clean_email, {
+        "user_email": clean_email,
+        "display_name": clean_email.split("@")[0].replace(".", " ").title()[:40] or "OPS Kurucu",
+        "handle": _default_circle_handle(clean_email),
+        "sector": "Genel E-Ticaret",
+        "bio": "",
+        "hide_financials": True,
+        "challenge_opt_in": False,
+        "following_handles": [],
+        "joined_sectors": ["Genel E-Ticaret"],
+        "updated_at": _now_iso(),
+    }))
+
+
+def update_circle_profile(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    cur = get_circle_profile(db, clean_email)
+    if payload.get("display_name") is not None:
+        dn = str(payload["display_name"]).strip()[:60]
+        if contains_pii_or_secret(dn):
+            raise ValueError("Profil adında gizli bilgi bulunamaz.")
+        if dn:
+            cur["display_name"] = dn
+    if payload.get("sector") is not None:
+        sec = str(payload["sector"]).strip()[:48]
+        if sec in CIRCLE_SECTORS:
+            cur["sector"] = sec
+    if payload.get("bio") is not None:
+        bio = str(payload["bio"]).strip()[:240]
+        if contains_pii_or_secret(bio):
+            raise ValueError("Biyografide e-posta, telefon veya gizli anahtar paylaşılamaz.")
+        cur["bio"] = bio
+    if "hide_financials" in payload and payload["hide_financials"] is not None:
+        cur["hide_financials"] = bool(payload["hide_financials"])
+    if "challenge_opt_in" in payload and payload["challenge_opt_in"] is not None:
+        cur["challenge_opt_in"] = bool(payload["challenge_opt_in"])
+
+    following = list(cur.get("following_handles") or [])
+    if payload.get("toggle_follow"):
+        h = str(payload["toggle_follow"]).strip()[:40]
+        if h and h != cur.get("handle"):
+            if h in following:
+                following.remove(h)
+            else:
+                following.append(h)
+    cur["following_handles"] = following[:100]
+
+    joined = list(cur.get("joined_sectors") or [])
+    if payload.get("toggle_sector"):
+        sec_t = str(payload["toggle_sector"]).strip()[:48]
+        if sec_t in CIRCLE_SECTORS:
+            if sec_t in joined:
+                joined.remove(sec_t)
+            else:
+                joined.append(sec_t)
+    cur["joined_sectors"] = joined[:12]
+    cur["updated_at"] = _now_iso()
+    _MEM_CIRCLE_PROFILES[clean_email] = cur
+    if db is not None:
+        _safe_db_upsert(db, "ops_circle_profiles", cur, strict=True)
+    return cur
+
+
+def _public_circle_post(row: Dict[str, Any], viewer_email: str) -> Dict[str, Any]:
+    liked_list = list(row.get("liked_emails_json") or [])
+    saved_list = list(row.get("saved_emails_json") or [])
+    comments = list(row.get("comments_json") or [])
+    return {
+        "id": row.get("id"),
+        "author_name": row.get("author_name") or "OPS Üyesi",
+        "author_handle": row.get("author_handle") or "@member",
+        "sector": row.get("sector") or "Genel E-Ticaret",
+        "title": row.get("title") or "",
+        "body": row.get("body") or "",
+        "tag": row.get("tag") or "Paylaşım",
+        "challenge_id": row.get("challenge_id") or "",
+        "metric_badge": "" if bool(row.get("hide_financials", True)) else (row.get("metric_badge") or ""),
+        "hide_financials": bool(row.get("hide_financials", True)),
+        "likes_count": int(row.get("likes_count") if row.get("likes_count") is not None else len(liked_list)),
+        "liked_by_me": viewer_email in liked_list,
+        "saved_by_me": viewer_email in saved_list,
+        "is_mine": (row.get("user_email") or "").lower().strip() == viewer_email,
+        "is_demo": bool(row.get("is_demo")),
+        "comments": comments[-15:],
+        "comments_count": len(comments),
+        "created_at": str(row.get("created_at") or ""),
+    }
+
+
+def get_circle_bundle(
+    db: Any,
+    email: str,
+    *,
+    tab: str = "feed",
+    sector: str = "",
+    is_demo: bool = False,
+) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    profile = get_circle_profile(db, clean_email)
+    blocked = set(get_blocked_authors(clean_email))
+
+    raw_posts: List[Dict[str, Any]] = []
+    if is_demo:
+        import ops_demo
+        ws = ops_demo.get_demo_workspace(clean_email)
+        raw_posts = list(ws.get("demo_circle_posts") or [])
+    else:
+        if db is not None:
+            try:
+                res = db.table("ops_circle_posts").select("*").order("created_at", desc=True).limit(80).execute()
+                raw_posts = list(res.data or [])
+            except Exception:
+                raw_posts = list(_MEM_CIRCLE_POSTS)
+        else:
+            raw_posts = [p for p in _MEM_CIRCLE_POSTS if not p.get("is_demo")]
+
+    visible: List[Dict[str, Any]] = []
+    following = set(profile.get("following_handles") or [])
+    joined = set(profile.get("joined_sectors") or [])
+    for p in raw_posts:
+        handle = str(p.get("author_handle") or "")
+        if handle and handle in blocked:
+            continue
+        if sector and sector != "all" and p.get("sector") != sector:
+            continue
+        pub = _public_circle_post(p, clean_email)
+        if tab == "following":
+            if handle not in following and not pub["is_mine"]:
+                continue
+        elif tab == "saved":
+            if not pub["saved_by_me"]:
+                continue
+        elif tab == "challenges":
+            if not pub.get("challenge_id") and p.get("tag") != "Haftalık Mücadele":
+                continue
+        visible.append(pub)
+
+    # Challenge opt-in entries strictly from real/demo opt-in posts — never synthetic rankings on real tenant!
+    challenge_rows = []
+    for ch in CIRCLE_CHALLENGES:
+        cid = ch["id"]
+        entries = [x for x in raw_posts if x.get("challenge_id") == cid]
+        challenge_rows.append({
+            **ch,
+            "entries_count": len(entries),
+            "joined": bool(profile.get("challenge_opt_in")),
+        })
+
+    return {
+        "is_demo": is_demo,
+        "profile": profile,
+        "posts": visible[:60],
+        "sectors": [{"name": s, "joined": s in joined} for s in CIRCLE_SECTORS],
+        "challenges": challenge_rows,
+        "notifications": list(_MEM_CIRCLE_NOTIFS.get(clean_email, []))[:20],
+    }
+
+
+def create_circle_post(db: Any, email: str, payload: Dict[str, Any], *, is_demo: bool = False) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    title = str(payload.get("title") or "").strip()[:140]
+    body = str(payload.get("body") or "").strip()[:1500]
+    if len(title) < 3 and len(body) < 5:
+        raise ValueError("Paylaşım başlığı veya açıklaması çok kısa.")
+    if contains_pii_or_secret(title) or contains_pii_or_secret(body):
+        raise ValueError("Paylaşımda e-posta, telefon veya gizli anahtar bulunamaz.")
+
+    prof = get_circle_profile(db, clean_email)
+    hide_fin = bool(payload.get("hide_financials")) if "hide_financials" in payload else bool(prof.get("hide_financials", True))
+    sector = str(payload.get("sector") or prof.get("sector") or "Genel E-Ticaret").strip()[:48]
+    if sector not in CIRCLE_SECTORS:
+        sector = "Genel E-Ticaret"
+    now_iso = _now_iso()
+    post = {
+        "id": f"cp-{secrets.token_hex(6)}",
+        "user_email": clean_email,
+        "author_name": prof.get("display_name") or "OPS Kurucu",
+        "author_handle": prof.get("handle") or _default_circle_handle(clean_email),
+        "sector": sector,
+        "title": title or body[:60],
+        "body": body,
+        "tag": str(payload.get("tag") or "Paylaşım")[:40],
+        "challenge_id": str(payload.get("challenge_id") or "")[:48] if prof.get("challenge_opt_in") else "",
+        "metric_badge": "" if hide_fin else str(payload.get("metric_badge") or "")[:64],
+        "hide_financials": 1 if hide_fin else 0,
+        "likes_count": 0,
+        "liked_emails_json": [],
+        "saved_emails_json": [],
+        "comments_json": [],
+        "is_demo": is_demo,
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+    if is_demo:
+        import ops_demo
+        ws = ops_demo.get_demo_workspace(clean_email)
+        with ops_demo._LOCK:
+            ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"].insert(0, post)
+    else:
+        if db is not None:
+            db_row = {k: v for k, v in post.items() if k != "is_demo"}
+            _safe_db_upsert(db, "ops_circle_posts", db_row, strict=True)
+        _MEM_CIRCLE_POSTS.insert(0, post)
+    return _public_circle_post(post, clean_email)
+
+
+def react_circle_post(db: Any, email: str, post_id: str, action: str = "like", *, is_demo: bool = False) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    act = (action or "like").strip().lower()
+    if act not in ("like", "save"):
+        raise ValueError("Unsupported reaction.")
+
+    target = None
+    if is_demo:
+        import ops_demo
+        ops_demo.get_demo_workspace(clean_email)
+        with ops_demo._LOCK:
+            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
+            target = next((p for p in posts if p.get("id") == post_id), None)
+    else:
+        if db is not None:
+            res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
+            if res.data:
+                target = dict(res.data[0])
+        if target is None:
+            target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
+    if not target:
+        raise KeyError("Post not found")
+
+    key = "liked_emails_json" if act == "like" else "saved_emails_json"
+    arr = list(target.get(key) or [])
+    if clean_email in arr:
+        arr.remove(clean_email)
+    else:
+        arr.append(clean_email)
+    target[key] = arr
+    if act == "like":
+        target["likes_count"] = len(arr)
+    target["updated_at"] = _now_iso()
+
+    if not is_demo:
+        if db is not None:
+            db_row = {k: v for k, v in target.items() if k != "is_demo"}
+            _safe_db_upsert(db, "ops_circle_posts", db_row, strict=True)
+        _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
+        owner = (target.get("user_email") or "").lower().strip()
+        if act == "like" and owner and owner != clean_email:
+            notifs = _MEM_CIRCLE_NOTIFS.setdefault(owner, [])
+            notifs.insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{_default_circle_handle(clean_email)} paylaşımını beğendi.", "at": _now_iso()})
+    return _public_circle_post(target, clean_email)
+
+
+def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo: bool = False) -> Dict[str, Any]:
+    clean_email = (email or "").lower().strip()
+    text = (body or "").strip()[:500]
+    if len(text) < 2:
+        raise ValueError("Yorum en az 2 karakter olmalıdır.")
+    if contains_pii_or_secret(text):
+        raise ValueError("Yorumda e-posta, telefon veya gizli anahtar bulunamaz.")
+
+    prof = get_circle_profile(db, clean_email)
+    cmt = {
+        "id": f"cc-{secrets.token_hex(4)}",
+        "author_name": prof.get("display_name") or "OPS Kurucu",
+        "author_handle": prof.get("handle") or _default_circle_handle(clean_email),
+        "body": text,
+        "created_at": _now_iso(),
+    }
+
+    target = None
+    if is_demo:
+        import ops_demo
+        ops_demo.get_demo_workspace(clean_email)
+        with ops_demo._LOCK:
+            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
+            target = next((p for p in posts if p.get("id") == post_id), None)
+            if not target:
+                raise KeyError("Post not found")
+            cmts = list(target.get("comments_json") or target.get("comments") or [])
+            cmts.append(cmt)
+            target["comments_json"] = cmts
+            target["comments"] = cmts
+            return _public_circle_post(target, clean_email)
+
+    if db is not None:
+        res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
+        if res.data:
+            target = dict(res.data[0])
+    if target is None:
+        target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
+    if not target:
+        raise KeyError("Post not found")
+    cmts = list(target.get("comments_json") or [])
+    cmts.append(cmt)
+    target["comments_json"] = cmts[-50:]
+    target["updated_at"] = _now_iso()
+    if db is not None:
+        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in target.items() if k != "is_demo"}, strict=True)
+    _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
+    owner = (target.get("user_email") or "").lower().strip()
+    if owner and owner != clean_email:
+        _MEM_CIRCLE_NOTIFS.setdefault(owner, []).insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{cmt['author_handle']} gönderine yorum yaptı.", "at": _now_iso()})
+    return _public_circle_post(target, clean_email)
