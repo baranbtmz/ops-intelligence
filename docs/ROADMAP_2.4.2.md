@@ -8,8 +8,8 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 |---|---|---|---|---|
 | 1 | 06A Müşteri verisi koruma (PCD) | Yayında, dış onay | PR 48, `f24af86` | `shopify app deploy`; yedek, iki adımlı giriş ve personel erişimi kanıtı Baran'da; formun gönderimi |
 | 2 | 05A Günlük özet ve stok güveni | Yayında | PR 50 `a83002b`, `test_stock_and_shares.py` | 14 ve 30 gün hâlâ OPS varsayımı; öneriyi tedarik süresine bağlamak 05B2'de |
-| 3 | 06B Shopify veri mutabakatı | Kısmi: test mağazasıyla karşılaştırıldı | PR 50 `a83002b`, PR 51 `9acc846`, PR 52, `test_shopify_reconciliation.py` | Vergi, indirim, iade, iptal ve hediye kartı için test siparişi; `read_customers` yeniden yetki; `read_all_orders` onayı gelmedi |
-| 4 | 06C Yayın, listeleme, başvuru | Başlamadı | Listeleme taslağı `claude/project-thread-t70v7w` | 06B kanıtı, sonra `shopify app deploy` (Baran'ın onayı ve hesabı), tarih ve portal kontrolü |
+| 3 | 06B Shopify veri mutabakatı | Kısmi: test mağazasıyla karşılaştırıldı | PR 50 `a83002b`, PR 51 `9acc846`, PR 52 `3f6f1f2`, `test_shopify_reconciliation.py` | Vergi, indirim, iade, iptal ve hediye kartı için test siparişi; `read_customers` yeniden yetki; `read_all_orders` onayı gelmedi |
+| 4 | 06C Yayın, listeleme, başvuru | Kısmi: hazırlık yapıldı, başvuru yok | PR 54: güncel uygunluk tablosu, inceleyici yönergesi, örnek mağaza seçilen dilde; listeleme taslağı `claude/project-thread-t70v7w` | 06B kanıtı, sonra `shopify app deploy` (Baran'ın onayı ve hesabı), tarih ve portal kontrolü |
 | 5 | 01 Durum bildirimi, hesap ayrımı, sol panel | Yayında | PR 41, `57c2a02` | Gerçek Safari ve telefon denenmedi |
 | 6 | 02 Ayarlar, mağaza merkezi, demo | Yayında | PR 42, `d301d64` | Demoda giriş, ödeme ve kampanya adımı denenemez |
 | 7 | 03 Ana sayfa sahnesi | Yayında | PR 42, `d301d64` | Gerçek Safari ve telefon denenmedi |
@@ -24,7 +24,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 
-**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleriyle tamamlanması, ardından 06C hazırlığı.
+**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleri ile `read_customers` izni (Baran). Beklerken 07 ve 04'ün açık kalanları.
 
 Yayın kuralı: güvenli ve doğrulanmış web yayını için onay beklenmez. `shopify app deploy`, App Store başvurusu, üretim veritabanı değişikliği ve Shopify izin değişikliği ayrı onay ister.
 
@@ -202,7 +202,7 @@ Mevcut analytics_ie_engine.py tahmin/ROP/safety stock/EOQ ve profit_digest.py he
 ### B. Tasarım oturduktan sonra — mağaza listeleme ve inceleyici deneyimi
 - [ ] SR-06 — Shopify App Store listeleme görselleri: güncel arayüzü, gerçek özellikleri ve okunabilir mobil/masaüstü deneyimini göster.
 - [ ] SR-07 — Tanıtım videosu: mağaza bağlantısı, günlük özet, 3D işletme, analiz ve aksiyon akışını göster; doğrulanabilir değer önerisi.
-- [ ] SR-08 — Shopify inceleyici test hesabı ve adım adım erişim yönergesi: yetkileri sınırlı, sentetik veriyle çalışır; gerçek müşteri verisi veya üretim anahtarı yok.
+- [ ] SR-08 — (yönerge taslağı hazır: `SHOPIFY_REVIEWER_INSTRUCTIONS.md`; test mağazası ve gerçek Admin'de deneme açık) Shopify inceleyici test hesabı ve adım adım erişim yönergesi: yetkileri sınırlı, sentetik veriyle çalışır; gerçek müşteri verisi veya üretim anahtarı yok.
 
 ### Son başvuru kontrolü
 - [ ] Güncel Shopify resmi review, veri koruma ve dağıtım gereksinimlerine göre mevcut SHOPIFY_COMPLIANCE_MATRIX'i doğrula; açık zorunlu maddeleri kapat ve test kanıtlarını topla.
