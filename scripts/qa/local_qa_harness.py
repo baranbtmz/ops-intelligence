@@ -187,4 +187,5 @@ if __name__ == "__main__":
     write_release_manifest()
     t = threading.Thread(target=start_static, daemon=True)
     t.start()
-    uvicorn.run(main.app, host="127.0.0.1", port=API_PORT, log_level="warning")
+    # The default closes an idle connection after 5 s, sometimes just as a test reuses it (ECONNRESET).
+    uvicorn.run(main.app, host="127.0.0.1", port=API_PORT, log_level="warning", timeout_keep_alive=75)
