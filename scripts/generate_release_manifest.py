@@ -24,6 +24,9 @@ TRACKED_FILES = [
     "sw.js",
     "main.py",
     "ops_hq_v2.py",
+    "ops_hq_founder.py",
+    "ops-hq.css",
+    "ops-hq.js",
     "analytics_ie_engine.py",
     "commerce_model.py",
 ]

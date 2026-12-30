@@ -3,6 +3,7 @@ Isolated QA local test server for work-independent Playwright verification.
 Supports realistic UI login (#ops-form-login) with an ephemeral non-production
 reviewer account and synthetic commerce telemetry — zero real customer PII.
 """
+import asyncio
 import http.server
 import os
 import secrets
@@ -22,6 +23,7 @@ import ops_demo
 import ops_hq_v2
 import tempfile
 import uvicorn
+from scripts.qa import hq_seed
 from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
@@ -42,6 +44,11 @@ if os.path.exists(_QA_DB_FILE):
         pass
 QA_DB = SQLiteSupabaseDB(_QA_DB_FILE)
 main._real_supabase = lambda: QA_DB
+
+# Founder panel: what the server answers for a company with no customers and no Stripe key, taken before anything is seeded.
+QA_FOUNDER_EMAIL = "qa-founder@ops-verify.local"
+os.environ["ADMIN_EMAILS"] = QA_FOUNDER_EMAIL
+HQ_EMPTY = asyncio.run(main.admin_list_customers({"sub": QA_FOUNDER_EMAIL}))
 
 # The reviewer owns a connected store whose orders are generated. Everything after the Shopify download is
 # the production code path: figures, field names and rounding are the product's own, not a hand-written fixture.
@@ -64,6 +71,14 @@ for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EM
             QA_DB.table(_table).insert(_row).execute()
 
 
+main._fetch_stripe_subscriptions_by_email = hq_seed.seed(QA_DB, QA_FOUNDER_EMAIL)
+
+
+@main.app.get("/qa/hq-empty")
+def qa_hq_empty():
+    return HQ_EMPTY
+
+
 @main.app.get("/api/fx")
 def qa_fx_rates():
     return {"base": "TRY", "rates": {"TRY": 1.0, "USD": 0.0285, "EUR": 0.0265}, "source": "qa_harness"}
@@ -80,7 +95,7 @@ class _LoginBody(BaseModel):
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
     em = body.email.strip().lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     tok = main.create_token(em, "growth")
