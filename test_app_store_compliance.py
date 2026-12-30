@@ -609,7 +609,7 @@ def test_admin_manage_customer_and_enriched_summary(monkeypatch):
         json={"email": "c1@example.com", "plan": "scale", "reset_analyses": True, "is_active": False},
     )
     assert ok.status_code == 200
-    assert updates_made[-1] == {"plan": "scale", "is_active": False, "analyses_this_month": 0}
+    assert updates_made[-1] == {"plan": "scale", "is_active": False, "analyses_this_month": 0, "bonus_used_this_month": 0}
 
 
 def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
@@ -1194,6 +1194,7 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
         "store_benchmarks": [],
         "analyses": [],
         "feedback_submissions": [],
+        "ops_reward_ledger": [],
         "community_questions": [
             {"id": 1, "title": "How to reduce iade / refund rate?", "status": "open", "bounty_analyses": 5, "author_name": "Peer"},
         ],
@@ -1444,7 +1445,7 @@ def test_ads_expenses_and_live_meta_graph_sync(monkeypatch):
 def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     from types import SimpleNamespace
 
-    tables = {"tax_profiles": []}
+    tables = {"tax_profiles": [], "ops_user_state": []}
 
     class _FakeTable:
         def __init__(self, name):
@@ -1459,6 +1460,11 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
         def insert(self, p):
             self._inserts = p
             return self
+
+        def upsert(self, p, on_conflict=""):
+            keys = on_conflict.split(",")
+            tables[self._name] = [r for r in tables[self._name] if any(r[k] != p[k] for k in keys)]
+            return self.insert(p)
 
         def update(self, u):
             self._updates = u
@@ -1495,7 +1501,7 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     # TR young-entrepreneur exemption: 400,000 TL in 2026 (330,000 was the 2025 figure)
     r1 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY", "tax_year": 2026, "young_founder_confirmed": True},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r1.status_code == 200
@@ -1659,7 +1665,7 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
         "users": [{"email": "profit@example.com", "name": "Baran", "plan": "growth"}],
         "profit_sku_configs": [],
         "ad_campaigns_expenses": [
-            {"id": 1, "user_email": "profit@example.com", "channel": "meta", "campaign_name": "Meta Scale", "spend": 100.0, "revenue": 450.0, "currency": "TRY", "period_date": "2026-12-12"},
+            {"id": 1, "user_email": "profit@example.com", "channel": "meta", "campaign_name": "Meta Scale", "spend": 100.0, "revenue": 450.0, "currency": "USD", "period_date": "2026-12-12"},
         ],
         "daily_digest_settings": [],
     }

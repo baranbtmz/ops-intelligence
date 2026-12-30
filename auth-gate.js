@@ -820,6 +820,22 @@
     return data;
   }
 
+  // An open page whose session has ended used to keep asking every minute and stay on "could not load".
+  // The server is asked once more before anyone is signed out; a dropped connection signs nobody out.
+  window.opsSessionRefused=async asked=>{
+    if(isEmbeddedShopify||!asked||asked!==token)return;
+    let status=0;
+    try{status=(await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+asked},cache:'no-store'})).status;}catch{}
+    if(status!==401||asked!==token)return;
+    sessionCheckSeq++;
+    token='';currentUser=null;window.OPS_AUTH_EMAIL='';
+    safeRemove(sessionStorage,sessionKey);safeRemove(localStorage,localKey);
+    document.getElementById('ops-auth-session').hidden=true;
+    setTab('login');
+    lockDashboard();
+    document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token:'',user:null}}));
+  };
+
   async function verifySession(showBannerOnly){
     const reqSeq=++sessionCheckSeq;
     const reqToken=token;

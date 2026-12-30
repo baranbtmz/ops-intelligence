@@ -11,6 +11,7 @@ import math
 import pandas as pd
 import requests as req_lib
 import ad_daily
+import fx_rates
 from commerce_model import fmt_num
 from fastapi import HTTPException
 
@@ -165,6 +166,61 @@ def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, toda
     return out
 
 
+_HOME_FEES = ("trendyol", "hepsiburada", "amazon", "etsy")
+_NOTES = {
+    "orders_converted": (
+        "{channel} siparişleri {have} cinsinden. Her sipariş kendi gününün referans kuruyla {need} olarak hesaba katıldı.",
+        "{channel} orders are in {have}. Each one is counted in {need} at the reference rate of its own day.",
+        "{channel}-Bestellungen sind in {have}. Jede zählt in {need} zum Referenzkurs ihres Tages."),
+    "orders_left_out": (
+        "{count} {channel} siparişi {have} cinsinden ve kur alınamadı. Bu siparişler aşağıdaki toplamların dışında.",
+        "{count} {channel} orders are in {have} and no exchange rate was available. They are not in the totals below.",
+        "{count} {channel}-Bestellungen sind in {have}, ein Kurs fehlte. Sie sind in den Summen unten nicht enthalten."),
+    "ads_converted": (
+        "{have} cinsinden reklam harcaması, harcandığı günün referans kuruyla {need} olarak hesaba katıldı.",
+        "Ad spend in {have} is counted in {need} at the reference rate of the day it was spent.",
+        "Werbeausgaben in {have} zählen in {need} zum Referenzkurs des jeweiligen Tages."),
+    "ads_without_rate": (
+        "Reklam harcamasının bir kısmı {have} cinsinden ve kur alınamadı. Bu yüzden reklam sonrası kâr şu an hesaplanmıyor.",
+        "Part of the ad spend is in {have} and no exchange rate was available, so profit after ads is not calculated right now.",
+        "Ein Teil der Werbeausgaben ist in {have}, ein Kurs fehlte. Der Gewinn nach Werbung wird deshalb gerade nicht berechnet."),
+    "zones_differ": (
+        "{channel} hesabı günü {ad}, mağazanız {shop} saatine göre kapatıyor. Tek günlük kârda küçük kaymalar olabilir.",
+        "Your {channel} account closes its day in {ad} time, your store in {shop} time. Profit for a single day can be slightly off.",
+        "Ihr {channel}-Konto schließt den Tag nach {ad}, Ihr Shop nach {shop}. Der Gewinn eines einzelnen Tages kann leicht abweichen."),
+    "currency_setting": (
+        "Kâr ayarlarında {have} seçili, mağazanız ise {need} ile satıyor. Tutarlar {need} olarak hesaplanır; girdiğiniz maliyetlerin de {need} olduğundan emin olun.",
+        "Your profit settings say {have}, but your store sells in {need}. Amounts are calculated in {need}; make sure the costs you entered are in {need} too.",
+        "In den Gewinneinstellungen steht {have}, Ihr Shop verkauft aber in {need}. Gerechnet wird in {need}; bitte prüfen Sie, dass auch Ihre Kosten in {need} eingetragen sind."),
+}
+
+
+def data_note(code: str, **values: Any) -> Dict[str, str]:
+    return {"code": code, **{lang: text.format(**values) for lang, text in zip(("tr", "en", "de"), _NOTES[code])}}
+
+
+def _ads_in(currency: str, rows: List[Dict[str, Any]], today: Any, fx: fx_rates.Rate, notes: List[Dict[str, str]]) -> tuple[List[Dict[str, Any]], bool]:
+    """Ad rows in the store's currency, and whether spend is missing because it has no rate."""
+    out, converted, missing = [], set(), set()
+    for r in rows:
+        have = str(r.get("currency") or currency).strip().upper()
+        spent = _safe_float(r.get("spend"), 0.0)
+        if have == currency or (spent <= 0 and _safe_float(r.get("revenue"), 0.0) <= 0):
+            out.append(r)
+            continue
+        factor = fx(have, currency, _iso_day(r.get("period_date")) or today)
+        if factor is None:
+            missing.add(have)
+            continue
+        converted.add(have)
+        out.append({**r, "currency": currency, "spend": spent * factor, "revenue": _safe_float(r.get("revenue"), 0.0) * factor})
+    if converted:
+        notes.append(data_note("ads_converted", have=", ".join(sorted(converted)), need=currency))
+    if missing:
+        notes.append(data_note("ads_without_rate", have=", ".join(sorted(missing))))
+    return out, bool(missing)
+
+
 def compute_live_profit_and_cohorts(
     orders_df: Optional[pd.DataFrame],
     products_df: Optional[pd.DataFrame],
@@ -174,12 +230,24 @@ def compute_live_profit_and_cohorts(
     raw_customers: Optional[List[Dict[str, Any]]] = None,
     customers_auth_ok: bool = True,
     ad_daily_state: Optional[Dict[str, Dict[str, Any]]] = None,
+    currency: str = "",
+    time_zone: str = "",
+    channel_currencies: Optional[Dict[str, str]] = None,
+    notes: Optional[List[Dict[str, str]]] = None,
+    fx: fx_rates.Rate = fx_rates.rate,
 ) -> Dict[str, Any]:
+    """Orders arrive in `currency`; ad spend is converted here, day by day. Days are the store's own days."""
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
     channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
     default_cogs_ratio = defaults["default_cogs_pct"] / 100.0
     ship_default = defaults["shipping_per_order"]
-    currency = defaults["currency"]
+    data_notes = list(notes or [])
+    configured = any(str(r.get("sku_key") or "") == "__STORE_DEFAULTS__" for r in sku_configs or [])
+    if currency and configured and defaults["currency"] != currency:
+        data_notes.append(data_note("currency_setting", have=defaults["currency"], need=currency))
+    currency = currency or defaults["currency"]
+    defaults["currency"] = currency
+    zone = ad_daily.zone(time_zone)
 
     # Build catalog cost / inventory / price / photo map from Shopify products_df
     catalog: Dict[str, Dict[str, Any]] = {}
@@ -206,8 +274,13 @@ def compute_live_profit_and_cohorts(
             if title:
                 catalog_by_title.setdefault(title.lower(), entry)
 
-    today_utc = datetime.now(timezone.utc).date()
-    yesterday_utc = today_utc - timedelta(days=1)
+    today = datetime.now(zone).date()
+    for ch, ch_cur in (channel_currencies or {}).items():
+        prof = channel_profiles.get(ch)
+        factor = fx(ch_cur, currency, today) if prof and not prof["customized"] and ch in _HOME_FEES else None
+        if factor:  # the standard fees of a marketplace are in its own currency
+            prof.update({k: round(prof[k] * factor, 2) for k in ("fixed_fee", "shipping_per_order")})
+    yesterday = today - timedelta(days=1)
 
     gross_rev = 0.0
     refunded_amt = 0.0
@@ -263,7 +336,7 @@ def compute_live_profit_and_cohorts(
                 # The full span of the orders summed below. Capping it (it was 90) divides a year of sales by
                 # three months and inflates every daily rate, stock-cover and forecast figure.
                 sales_window_days = max(1.0, round(span, 1))
-                first_order_day = valid_dts.min().date()
+                first_order_day = valid_dts.min().tz_convert(zone).date()
         # Sort newest first for transactions
         sorted_df = orders_df.sort_values("created_at", ascending=False) if "created_at" in orders_df.columns else orders_df
         for _, o in sorted_df.iterrows():
@@ -284,12 +357,11 @@ def compute_live_profit_and_cohorts(
                 order_dt = created_raw.to_pydatetime()
                 if order_dt.tzinfo is None:
                     order_dt = order_dt.replace(tzinfo=timezone.utc)
-                else:
-                    order_dt = order_dt.astimezone(timezone.utc)
+                order_dt = order_dt.astimezone(zone)
             else:
-                order_dt = datetime.now(timezone.utc)
+                order_dt = datetime.now(zone)
             order_date_str = order_dt.strftime("%d.%m.%Y")
-            is_yesterday = order_dt.date() == yesterday_utc
+            is_yesterday = order_dt.date() == yesterday
 
             explicit_ship = _safe_float(o.get("shipping_cost"), 0.0)
             order_ship_base = explicit_ship if explicit_ship > 0 else (_safe_float(ch_prof.get("shipping_per_order"), 0.0) or ship_default)
@@ -465,10 +537,13 @@ def compute_live_profit_and_cohorts(
     spend_rows = [r for r in ad_rows or [] if not (str(r.get("source") or "").endswith("_live") and str(r.get("channel") or "") in ad_daily_state)]
     undated = any(str(r.get("source") or "").endswith("_live") and _safe_float(r.get("spend"), 0.0) > 0 for r in spend_rows)
     period_rows = [r for r in spend_rows if _safe_float(r.get("spend"), 0.0) > 0]
-    spend_rows = spend_rows + ad_daily.rows(ad_daily_state)
+    spend_rows, ads_without_rate = _ads_in(currency, spend_rows + ad_daily.rows(ad_daily_state), today, fx, data_notes)
+    for ch, state in ad_daily_state.items():
+        if time_zone and state.get("time_zone") and datetime.now(zone).utcoffset() != datetime.now(ad_daily.zone(state["time_zone"])).utcoffset():
+            data_notes.append(data_note("zones_differ", channel=ch.title(), ad=state["time_zone"], shop=time_zone))
 
     def _ads_known(start: Any, end: Any) -> bool:
-        return not undated and all(ad_daily.covers(s, start, end) for s in ad_daily_state.values())
+        return not undated and not ads_without_rate and all(ad_daily.covers(s, start, end, yesterday) for s in ad_daily_state.values())
 
     # Match costs to sales: spend from before the first synced order belongs to revenue that is not in this P&L.
     def _ads_between(start: Any, end: Any, field: str = "spend") -> float:
@@ -482,10 +557,10 @@ def compute_live_profit_and_cohorts(
             total += _safe_float(r.get(field), 0.0)
         return round(total, 2)
 
-    ad_spend = _ads_between(first_order_day, None)
-    ad_revenue = _ads_between(first_order_day, None, "revenue")
+    ad_spend = None if ads_without_rate else _ads_between(first_order_day, None)
+    ad_revenue = None if ads_without_rate else _ads_between(first_order_day, None, "revenue")
     history = _build_history(
-        day_totals, first_order_day, today_utc, _ads_between,
+        day_totals, first_order_day, today, _ads_between,
         ads_known=_ads_known,
     )
 
@@ -520,7 +595,7 @@ def compute_live_profit_and_cohorts(
                 "type": "expense",
                 "amount": round(sp, 2),
                 "currency": str(ad.get("currency") or currency)[:6],
-                "date": (_iso_day(ad.get("period_date")) or today_utc.date()).strftime("%d.%m.%Y"),
+                "date": (_iso_day(ad.get("period_date")) or today).strftime("%d.%m.%Y"),
                 "source": "ads",
             })
 
@@ -670,7 +745,7 @@ def compute_live_profit_and_cohorts(
                 "margin_gap_pct": gap,
                 "suggested_price_hike_pct": hike_pct,
                 "advice": (
-                    f"{best['channel'].title()} net marjı (%{best['net_margin_pct']}), "
+                    f"{best['channel'].title()} katkı marjı (%{best['net_margin_pct']}), "
                     f"{worst['channel'].title()} marjından (%{worst['net_margin_pct']}) +{gap} puan yüksek."
                     + (f" {worst['channel'].title()} fiyatını %{hike_pct} artırmak birim kârı eşitler." if hike_pct >= 1.0 else "")
                 ),
@@ -857,16 +932,19 @@ def compute_live_profit_and_cohorts(
         })
 
     net_sales = round(gross_rev, 2)
-    net_profit = round(net_sales - total_cogs - total_shipping - total_gateway - ad_spend, 2)
-    net_margin_pct = round((net_profit / net_sales) * 100.0, 1) if net_sales > 0 else 0.0
-    blended_roas = round(net_sales / ad_spend, 2) if ad_spend > 0 else 0.0
-    channel_roas = round(ad_revenue / ad_spend, 2) if ad_spend > 0 else 0.0
+    profit_before_ads = round(net_sales - total_cogs - total_shipping - total_gateway, 2)
+    # A contribution profit: rent, salaries, software and tax are not in it.
+    net_profit = None if ad_spend is None else round(profit_before_ads - ad_spend, 2)
+    net_margin_pct = None if net_profit is None else (round((net_profit / net_sales) * 100.0, 1) if net_sales > 0 else 0.0)
+    # Marketing efficiency ratio: all sales over ad spend. ROAS counts only the sales the ad platform reports.
+    mer = None if ad_spend is None else (round(net_sales / ad_spend, 2) if ad_spend > 0 else 0.0)
+    channel_roas = None if ad_spend is None else (round(ad_revenue / ad_spend, 2) if ad_spend > 0 else 0.0)
 
     # A typed-in or period row does not say what was spent yesterday, so one such row makes yesterday unknown.
     y_before_ads = round(y_gross - y_cogs - y_ship - y_gw, 2)
-    y_known = not period_rows and _ads_known(yesterday_utc, yesterday_utc)
-    y_ads = _ads_between(yesterday_utc, yesterday_utc) if y_known else None
-    y_ad_revenue = _ads_between(yesterday_utc, yesterday_utc, "revenue") if y_known else 0.0
+    y_known = not period_rows and _ads_known(yesterday, yesterday)
+    y_ads = _ads_between(yesterday, yesterday) if y_known else None
+    y_ad_revenue = _ads_between(yesterday, yesterday, "revenue") if y_known else 0.0
 
     estimated_sku_count = sum(1 for s in sku_list if s["cost_source"] == "estimated")
     critical_stock_skus = sum(1 for s in sku_list if s["reorder_status"] in ("critical", "out_of_stock"))
@@ -877,7 +955,7 @@ def compute_live_profit_and_cohorts(
     peak_day_label = ""  # unknown until there are orders
     peak_day_orders = 0
     if orders_df is not None and not orders_df.empty and "created_at" in orders_df.columns:
-        valid_ts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna().sort_values()
+        valid_ts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna().sort_values().dt.tz_convert(zone)
         if len(valid_ts) >= 4:
             mid = len(valid_ts) // 2
             first_span = max(1.0, (valid_ts.iloc[mid - 1] - valid_ts.iloc[0]).total_seconds() / 86400.0)
@@ -898,12 +976,12 @@ def compute_live_profit_and_cohorts(
     damped_mult = 1.0 + (momentum_pct / 100.0) * 0.5
     daily_rev_rate = (net_sales / sales_window_days) if sales_window_days > 0 else 0.0
     daily_ord_rate = (active_orders_count / sales_window_days) if sales_window_days > 0 else 0.0
-    margin_ratio = (net_profit / net_sales) if net_sales > 0 else 0.0
+    margin_ratio = None if net_profit is None else ((net_profit / net_sales) if net_sales > 0 else 0.0)
 
     def _horizon(days: int) -> Dict[str, Any]:
         proj_rev = round(daily_rev_rate * days * damped_mult, 2)
         proj_ord = max(0, int(round(daily_ord_rate * days * damped_mult)))
-        proj_profit = round(proj_rev * margin_ratio, 2)
+        proj_profit = None if margin_ratio is None else round(proj_rev * margin_ratio, 2)
         return {
             "days": days,
             "projected_orders": proj_ord,
@@ -950,6 +1028,8 @@ def compute_live_profit_and_cohorts(
     return {
         "shop_domain": shop_domain,
         "currency": currency,
+        "time_zone": time_zone or "UTC",
+        "data_notes": data_notes,
         "sales_window_days": sales_window_days,
         "config": defaults,
         "channel_profiles": channel_profiles,
@@ -971,13 +1051,16 @@ def compute_live_profit_and_cohorts(
             "ad_revenue": ad_revenue,
             "net_profit": net_profit,
             "net_margin_pct": net_margin_pct,
-            "blended_roas": blended_roas,
+            "profit_before_ads": profit_before_ads,
+            "profit_basis": "contribution",
+            "mer": mer,
+            "blended_roas": mer,
             "channel_roas": channel_roas,
         },
         "current_period_pnl": history["current_period_pnl"],
         "previous_pnl": history["previous_pnl"],
         "yesterday_pnl": {
-            "date": yesterday_utc.isoformat(),
+            "date": yesterday.isoformat(),
             "orders": y_orders,
             "net_sales": round(y_gross, 2),
             "refunded_amount": round(y_refunds, 2),
@@ -1014,7 +1097,7 @@ def _yesterday_line(y: Dict[str, Any], cur: str) -> tuple[str, float, str]:
     """Label, amount and side note for yesterday. Without a daily ad figure the profit is named as before ads."""
     sales = f"Ciro: {fmt_num(y.get('net_sales'), 'tr')} {cur}"
     if y.get("net_profit") is not None:
-        return "Dünkü net kâr", _safe_float(y.get("net_profit"), 0.0), sales
+        return "Dünkü katkı kârı", _safe_float(y.get("net_profit"), 0.0), sales
     return "Dünkü reklam öncesi kâr", _safe_float(y.get("profit_before_ads"), 0.0), f"{sales} · Günlük reklam tutarı bilinmiyor"
 
 
@@ -1030,7 +1113,8 @@ def build_daily_digest_html(
     cur = currency or "USD"
     y_label, y_profit, y_note = _yesterday_line(yesterday_pnl, cur)
     y_color = "#1b5e20" if y_profit >= 0 else "#9e2a2b"
-    n_profit = _safe_float(pnl.get("net_profit"), 0.0)
+    known = pnl.get("net_profit") is not None  # spend in a currency without a rate leaves only the figure before ads
+    n_profit = _safe_float(pnl.get("net_profit") if known else pnl.get("profit_before_ads"), 0.0)
     n_color = "#1b5e20" if n_profit >= 0 else "#9e2a2b"
     window = f"son {int(window_days)} günlük" if window_days else "dönemlik"
 
@@ -1052,7 +1136,7 @@ def build_daily_digest_html(
     <div style="font-family:'DM Sans',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e4ddd2;border-radius:12px;overflow:hidden">
       <div style="background:#171510;padding:24px 28px;color:#ffffff">
         <div style="font-size:22px;font-weight:700;letter-spacing:-0.02em">OPS<span style="color:#c9963a">.</span> Intelligence</div>
-        <div style="font-size:12px;color:#d6c7a8;margin-top:4px">Günlük Net Kâr &amp; ROAS Özeti · {shop_lbl}</div>
+        <div style="font-size:12px;color:#d6c7a8;margin-top:4px">Günlük Katkı kârı &amp; ROAS Özeti · {shop_lbl}</div>
       </div>
       <div style="padding:26px 28px">
         <p style="margin:0 0 14px;font-size:15px;color:#171510">Merhaba {first},</p>
@@ -1064,14 +1148,14 @@ def build_daily_digest_html(
             <div style="font-size:12px;color:#62594b;margin-top:6px">{y_note}</div>
           </div>
           <div style="flex:1;min-width:220px;background:#fbf9f4;border:1px solid #e4ddd2;border-radius:10px;padding:14px">
-            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">Dönem Net Kârı (COGS + Kargo + Reklam Sonrası)</div>
+            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">Dönem katkı kârı ({'ürün, kargo, ödeme ve reklam' if known else 'ürün, kargo ve ödeme'} giderlerinden sonra)</div>
             <div style="font-size:24px;font-weight:800;color:{n_color};margin-top:4px">{fmt_num(n_profit, 'tr')} {cur}</div>
-            <div style="font-size:12px;color:#62594b;margin-top:6px">Net marj: %{fmt_num(pnl.get('net_margin_pct'), 'tr', 1)}{_roas_note(pnl)}</div>
+            <div style="font-size:12px;color:#62594b;margin-top:6px">{"Katkı marjı: %" + fmt_num(pnl.get('net_margin_pct'), 'tr', 1) + _roas_note(pnl) if known else "Reklam harcamasının kuru alınamadı"} · Kira, maaş ve vergi hariç</div>
           </div>
         </div>
         <h3 style="margin:0 0 8px;font-size:14px;color:#171510">Öne Çıkan SKU Kârlılığı</h3>
         <table style="width:100%;border-collapse:collapse;font-size:12.5px">
-          <thead><tr style="background:#f5efe2;text-align:left"><th style="padding:8px">Ürün / SKU</th><th style="padding:8px">Adet</th><th style="padding:8px">Net Kâr</th></tr></thead>
+          <thead><tr style="background:#f5efe2;text-align:left"><th style="padding:8px">Ürün / SKU</th><th style="padding:8px">Adet</th><th style="padding:8px">Katkı kârı</th></tr></thead>
           <tbody>{sku_rows}</tbody>
         </table>
         <div style="margin-top:24px;text-align:center">
@@ -1193,13 +1277,15 @@ def build_daily_digest_text(
     cur = currency or "USD"
     shop_lbl = shop_domain or "OPS Çalışma Alanı"
     y_label, y_profit, y_note = _yesterday_line(yesterday_pnl, cur)
-    period = f"Son {int(window_days)} günün net kârı" if window_days else "Dönem net kârı"
+    known = pnl.get("net_profit") is not None
+    period = (f"Son {int(window_days)} günün katkı kârı" if window_days else "Dönem katkı kârı") + ("" if known else ", reklam öncesi")
+    margin = f" (%{fmt_num(pnl.get('net_margin_pct'), 'tr', 1)} marj){_roas_note(pnl)}" if known else ""
     lines = [
-        f"OPS Intelligence · Günlük Net Kâr & ROAS Özeti ({shop_lbl})",
+        f"OPS Intelligence · Günlük Katkı kârı & ROAS Özeti ({shop_lbl})",
         f"Tarih: {yesterday_pnl.get('date','')}",
         f"Dünkü sipariş: {yesterday_pnl.get('orders',0)} | {y_note}",
         f"{y_label}: {fmt_num(y_profit, 'tr')} {cur}",
-        f"{period}: {fmt_num(pnl.get('net_profit'), 'tr')} {cur} (%{fmt_num(pnl.get('net_margin_pct'), 'tr', 1)} marj){_roas_note(pnl)}",
+        f"{period}: {fmt_num(pnl.get('net_profit') if known else pnl.get('profit_before_ads'), 'tr')} {cur}{margin}",
     ]
     crit = [s for s in (top_skus or []) if s.get("reorder_status") in ("critical", "out_of_stock")][:3]
     if crit:

@@ -24,6 +24,10 @@ def customer(i, plan="free", evidence=False, status="free", days=10, **extra):
 @pytest.fixture
 def db(tmp_path):
     ops_hq_v2._MEM_STATE.clear()
+    hq._SEEN_TODAY.clear()
+    main._FUNNEL_CALLS.clear()
+    for sessions in ops_hq_v2._MEM_FUNNEL_SESSIONS.values():
+        sessions.clear()
     return SQLiteSupabaseDB(str(tmp_path / "hq.sqlite3"))
 
 
@@ -161,3 +165,112 @@ def test_founder_inputs_are_private_validated_and_durable(client):
     assert client.post("/ops-hq/inputs", json=body, headers=founder).json()["durable"] is True
     p = client.get("/admin/customers", headers=founder).json()["founder_pulse"]
     assert p["inputs"]["cash_usd"] == 900 and p["unit_economics"]["monthly_costs_usd"] == 150
+
+
+def founder_headers():
+    return {"Authorization": f"Bearer {main.create_token(FOUNDER, 'scale')}"}
+
+
+def test_site_visits_survive_a_restart_and_count_each_session_once(client, tmp_path, monkeypatch):
+    for sid in ("a", "a", "b"):
+        assert client.post("/telemetry/funnel", json={"event": "homepage_visit", "session_id": sid}).json()["stored"] is True
+    # A new process: empty memory, a new connection to the same database.
+    for sessions in ops_hq_v2._MEM_FUNNEL_SESSIONS.values():
+        sessions.clear()
+    monkeypatch.setattr(main, "_real_supabase", lambda: SQLiteSupabaseDB(str(tmp_path / "hq.sqlite3")))
+    f = client.get("/ops-hq/funnel?days=7", headers=founder_headers()).json()["conversion_funnel"]
+    assert f["durable"] is True and f["counts"]["homepage_visit"] == 2 and f["days"] == 7
+    assert client.get("/ops-hq/funnel?days=8", headers=founder_headers()).status_code == 400
+
+
+def test_site_visits_respect_the_period(db):
+    hq.record_funnel(db, "homepage_visit", "old", NOW - timedelta(days=40))
+    hq.record_funnel(db, "homepage_visit", "new", NOW)
+    assert [hq.read_funnel(db, d, NOW)["counts"]["homepage_visit"] for d in (7, 30, 90)] == [1, 1, 2]
+
+
+def test_without_the_table_the_counter_says_it_is_temporary():
+    class Missing:
+        def table(self, name):
+            raise RuntimeError("relation hq_funnel_events does not exist")
+    assert hq.record_funnel(Missing(), "homepage_visit", "x")["stored"] is False
+    assert hq.read_funnel(Missing())["durable"] is False
+
+
+def test_the_visit_counter_has_a_ceiling(client):
+    answers = [client.post("/telemetry/funnel", json={"event": "homepage_visit", "session_id": f"s{i}"}).json()["recorded"] for i in range(301)]
+    assert answers.count(True) == 300 and answers[-1] is False
+
+
+def test_the_visit_table_is_closed_to_the_public_keys():
+    sql = open("migrations/010_hq_funnel_events.sql", encoding="utf-8").read()
+    assert "ENABLE ROW LEVEL SECURITY" in sql and "REVOKE ALL" in sql and "CREATE POLICY" not in sql
+
+
+def test_a_day_of_use_is_kept_per_account_and_other_accounts_cannot_read_it(client, db):
+    hq.touch_activity(db, "a@brand.com", NOW)
+    hq.touch_activity(db, "a@brand.com", NOW)
+    hq.touch_activity(db, "b@brand.com", NOW + timedelta(days=1))
+    assert hq.read_activity(db) == {"a@brand.com": ["2026-12-30"], "b@brand.com": ["2026-12-31"]}
+    merchant = {"Authorization": f"Bearer {main.create_token('b@brand.com', 'scale')}"}
+    for path in ("/ops-hq/funnel", "/ops-hq/circle/signals", "/admin/customers"):
+        assert client.get(path, headers=merchant).status_code == 403
+
+
+def test_demo_visits_are_not_recorded_as_use(monkeypatch, db):
+    monkeypatch.setattr(main, "get_supabase", lambda: db)
+    main._touch_activity("demo-1@ops-demo.local")
+    main._touch_activity("real@brand.com")
+    assert list(hq.read_activity(db)) == ["real@brand.com"]
+
+
+def test_returning_customers_need_a_full_window_and_enough_accounts(db):
+    days = lambda *ago: [(NOW - timedelta(days=d)).strftime("%Y-%m-%d") for d in ago]
+    rows = [customer(i, days=20) for i in range(6)] + [customer(9, days=10)]
+    activity = {f"c{i}@brand.com": days(20, 12) for i in range(3)} | {"c9@brand.com": days(10, 1)} | {"c8@brand.com": days(60)}
+    r = hq.build_retention(rows, activity, {"paying": 9}, 1, NOW)
+    assert r["d7"] == {"eligible": 6, "returned": 3, "rate_pct": 50.0, "first_possible": r["d7"]["first_possible"]}  # c9 has not finished its week
+    assert r["d30"]["rate_pct"] is None and r["churn_pct"] == 10.0
+    none = hq.build_retention(rows, None, {"paying": 0}, None, NOW)
+    assert none["d7"]["rate_pct"] is None and none["measured_since"] is None and none["churn_pct"] is None
+
+
+def test_customer_value_is_given_only_when_it_can_be_calculated():
+    rev = {"mrr_usd": 540, "paying": 10, "arpa_usd": 54, "complete": True}
+    ok = hq.build_lifetime(rev, 10, 27, 40)
+    assert ok["contribution_usd"] == 50 and ok["ltv_usd"] == 500 and ok["ltv_cac"] == 18.5 and ok["payback_months"] == 0.5
+    for churn in (None, 0):
+        missing = hq.build_lifetime(rev, churn, 27, 40)
+        assert missing["ltv_usd"] is None and missing["ltv_cac"] is None and missing["reason"]
+
+
+def test_only_real_customers_who_stopped_paying_count_as_left():
+    recent = (NOW - timedelta(days=3)).isoformat()
+    shop = {"billing_provider": "shopify", "billing_plan": "growth", "billing_status": "cancelled", "billing_updated_at": recent}
+    rows = [customer(1, canceled_at=recent), customer(2, stores=[shop]), customer(3, "growth", True, "active", canceled_at=recent),
+            customer(4, canceled_at=recent, account_segment="test"), customer(5, canceled_at=(NOW - timedelta(days=45)).isoformat())]
+    assert hq.count_canceled(rows, NOW) == 2
+
+
+def test_reward_patterns_carry_their_rows_and_no_address(db):
+    def reward(i, who, other, status="applied"):
+        db.table("ops_reward_ledger").insert({"id": f"r{i}", "user_email": who, "amount": 2, "reason": "review", "counterpart": other, "status": status, "created_at": (NOW - timedelta(days=i)).isoformat()}).execute()
+    reward(1, "a@x.com", "b@x.com"); reward(2, "b@x.com", "a@x.com"); reward(3, "c@x.com", "d@x.com"); reward(4, "d@x.com", "c@x.com", "reversed")
+    for who in ("a@x.com", "c@x.com"):
+        db.table("feedback_submissions").insert({"user_email": who, "kind": "task", "title": "t", "message": "Her sabah önce siparişlere bakıyorum!", "created_at": NOW.isoformat()}).execute()
+    got = hq.build_reward_signals(db, [], NOW)
+    assert [s["kind"] for s in got["signals"]] == ["same_answer", "mutual"] and "@x.com" not in str(got)
+    assert {r["id"] for r in got["signals"][1]["rewards"]} == {"r1", "r2"}
+
+
+def test_the_win_back_group_holds_only_quiet_real_customers(client, db, monkeypatch):
+    now, sent = datetime.now(timezone.utc), []
+    for email, born, last in (("quiet@brand.com", 60, 40), ("never@brand.com", 60, None), ("busy@brand.com", 60, 2), ("new@brand.com", 5, None), ("deneme@example.com", 60, None), (FOUNDER, 60, None)):
+        db.table("users").insert({"email": email, "name": "x", "plan": "free", "created_at": (now - timedelta(days=born)).isoformat(), "last_analysis": last and (now - timedelta(days=last)).isoformat()}).execute()
+
+    async def send(to, *_):
+        sent.append(to)
+        return True
+    monkeypatch.setattr(main, "send_email", send)
+    r = client.post("/admin/customers/notify", json={"segment": "inactive", "subject": "Merhaba", "message": "Bir süredir yoksunuz"}, headers=founder_headers())
+    assert r.status_code == 200 and sorted(sent) == ["never@brand.com", "quiet@brand.com"]

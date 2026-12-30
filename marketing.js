@@ -307,7 +307,7 @@
   }
   $$('[data-focus]').forEach((b) => b.addEventListener('click', () => {
     focus = focus === b.dataset.focus ? null : b.dataset.focus;
-    stage.toggleAttribute('data-close', ['ads', 'tax', 'customers'].includes(focus)); played(); renderDock(); scene?.setFocus(focus);
+    played(); renderDock(); scene?.setFocus(focus);
   }));
 
   /* ── Story figures ── */
@@ -352,10 +352,26 @@
 
   /* ── 3D scene ── */
   const story = $('.story'), stage = $('.stage'), chapters = $$('.chapter');
+  const note = $('.sample');
   let scene = null, tagBoxes = [], chapterNow = -1, mids = [];
-  function measure() { const top = story.getBoundingClientRect().top; mids = chapters.map((c) => { const r = c.getBoundingClientRect(); return r.top - top + r.height / 2; }); }
+  const words = $('.hero-copy'), dock = $('.dock');
+  let line = 0, below = null, beside = null; // line: the height on the screen at which the visitor is reading
+  function measure() {
+    const top = story.getBoundingClientRect().top, W = stage.clientWidth, HH = stage.clientHeight;
+    const stacked = getComputedStyle(stage).order === '1'; // phones and tablets: the scene is its own strip and text never shares it
+    if (stacked) {
+      const pad = Math.min(14, HH * 0.04);
+      below = beside = { x: 6, y: pad, w: W - 12, h: HH - pad * 2 }; line = (72 + HH + innerHeight) / 2;
+    } else {
+      const col = chapters[1].offsetWidth + 24, from = words.offsetHeight + 6, to = HH - dock.offsetHeight - 34;
+      below = { x: 24, y: from, w: W - 48, h: Math.max(120, to - from) };
+      beside = { x: col, y: 84, w: W - col - 24, h: HH - 84 - 84 }; line = innerHeight / 2;
+      story.style.setProperty('--copy-h', words.offsetHeight + 'px');
+    }
+    mids = chapters.map((c, i) => { const r = c.getBoundingClientRect(); return i ? r.top - top + r.height / 2 : line; });
+  }
   function progress() {
-    const y = -story.getBoundingClientRect().top + innerHeight / 2;
+    const y = -story.getBoundingClientRect().top + line;
     if (y <= mids[0]) return 0;
     for (let i = 0; i < mids.length - 1; i++) if (y < mids[i + 1]) return i + (y - mids[i]) / (mids[i + 1] - mids[i]);
     return mids.length - 1;
@@ -378,7 +394,14 @@
     });
   }
   function placeTags() {
-    tagBoxes.forEach((t) => { const p = scene.project(t.dataset.tag), half = t.offsetWidth / 2 + 10, x = Math.min(stage.clientWidth - half, Math.max(half, p.x)); t.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`; });
+    const R = scene.free(), o = stage.getBoundingClientRect(), n = note.getBoundingClientRect();
+    const S = { r: n.right - o.left + 8, l: n.left - o.left - 8, t: n.top - o.top - 6, b: n.bottom - o.top + 6 };
+    tagBoxes.forEach((t) => {
+      const p = scene.project(t.dataset.tag), half = t.offsetWidth / 2 + 6, tall = t.offsetHeight + 6;
+      const x = Math.min(R.x + R.w - half, Math.max(R.x + half, p.x)); let y = Math.min(R.y + R.h, Math.max(R.y + tall, p.y));
+      if (x - half < S.r && x + half > S.l && y > S.t && y - tall < S.b) y = S.b + tall; // never on top of the "sample data" note
+      t.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    });
   }
   function webgl() { try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2')); } catch { return false; } }
   const SLOW_KEY = 'ops-home-3d-slow'; // this visit only: do not start the 3D scene again on a machine that could not draw it
@@ -388,16 +411,17 @@
   async function startScene() {
     if (navigator.connection?.saveData || wasSlow() || !webgl()) { story.classList.add('is-flat'); return; }
     try {
-      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-2'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
+      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-3'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
       const canvas = $('#stage-canvas');
       const s = mod.createScene({ canvas, still: calm, onFrame: () => { if (scene) placeTags(); }, onTooSlow: tooSlow });
       canvas.addEventListener('webglcontextlost', goFlat);
-      s.resize(stage.clientWidth, stage.clientHeight);
+      measure(); s.resize(stage.clientWidth, stage.clientHeight, below, beside);
       tagBoxes = $$('[data-tag]');
       scene = s; pushScene(); onScroll();
-      new ResizeObserver(() => { scene?.resize(stage.clientWidth, stage.clientHeight); measure(); onScroll(); }).observe(stage);
-      new IntersectionObserver((e) => scene?.setActive(e[e.length - 1].isIntersecting)).observe(story);
-      document.addEventListener('visibilitychange', () => scene?.setActive(!document.hidden && story.getBoundingClientRect().bottom > 0));
+      const fit = new ResizeObserver(() => { measure(); scene?.resize(stage.clientWidth, stage.clientHeight, below, beside); onScroll(); });
+      [stage, words, dock].forEach((el) => fit.observe(el));
+      new IntersectionObserver((e) => scene?.setActive(e[e.length - 1].isIntersecting)).observe(stage);
+      document.addEventListener('visibilitychange', () => scene?.setActive(!document.hidden && stage.getBoundingClientRect().bottom > 0));
       if (matchMedia('(hover: hover)').matches) story.addEventListener('pointermove', (e) => scene?.setSway((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
       requestAnimationFrame(() => requestAnimationFrame(() => { if (scene) story.classList.add('is-live'); }));
       if (!calm) setTimeout(() => scene?.pulse(), 1500);

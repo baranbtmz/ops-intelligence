@@ -15,6 +15,8 @@ import re
 import secrets
 from typing import Any, Dict, List, Optional
 
+import ops_circle
+import ops_credit
 import ops_hq_v2
 
 logger = logging.getLogger(__name__)
@@ -23,6 +25,8 @@ PLAN_PRICES = {"starter": 19, "growth": 49, "scale": 99}
 MIN_SAMPLE = 5  # below this many customers a rate says more about chance than about the business
 MRR_HISTORY_KEY = "hq_mrr_history"
 INPUTS_KEY = "hq_founder_inputs"
+ACTIVITY_KEY = "activity_days"
+_SEEN_TODAY: Dict[str, str] = {}
 INPUT_FIELDS = ("monthly_marketing_usd", "monthly_fixed_cost_usd", "cash_usd")
 
 # Read from the vendors' public pages on the date given. Prices change: re-check before quoting them.
@@ -136,7 +140,6 @@ def build_acquisition(real: List[Dict[str, Any]], now: datetime) -> Dict[str, An
             row["paying"] += payment_state(c) in ("active", "canceling")
     last30 = sum(1 for a in ages if a < 30)
     prev30 = sum(1 for a in ages if 30 <= a < 60)
-    connected = sum(1 for c in real if _is_connected(c))
     return {
         "months": months,
         "new_last_7d": sum(1 for a in ages if a < 7),
@@ -145,13 +148,225 @@ def build_acquisition(real: List[Dict[str, Any]], now: datetime) -> Dict[str, An
         "change_pct": round((last30 - prev30) / prev30 * 100.0, 1) if prev30 >= MIN_SAMPLE else None,
         "undated": undated,
         "referred": sum(1 for c in real if str(c.get("referred_by") or "").strip()),
-        "steps": {
-            "accounts": len(real),
-            "connected": connected,
-            "analysed": sum(1 for c in real if c.get("last_analysis") or int(c.get("analyses_this_month") or 0) > 0),
-            "paying": sum(1 for c in real if payment_state(c) in ("active", "canceling")),
-        },
+        "steps": _steps(real),
     }
+
+
+ACCOUNT_GROUPS = {
+    "all": ("Tüm kaynaklar", lambda c: True),
+    "shopify": ("Shopify mağazası olanlar", lambda c: any(s.get("platform") == "shopify" and s.get("status") == "connected" for s in c.get("stores") or [])),
+    "marketplace": ("Pazaryeri bağlayanlar", lambda c: bool(c.get("marketplaces"))),
+    "referred": ("Davetle gelenler", lambda c: bool(str(c.get("referred_by") or "").strip())),
+}
+PERIODS = (30, 90, 365, 0)  # 0: everyone
+
+
+def _steps(rows: List[Dict[str, Any]]) -> Dict[str, int]:
+    return {
+        "accounts": len(rows),
+        "connected": sum(1 for c in rows if _is_connected(c)),
+        "analysed": sum(1 for c in rows if c.get("last_analysis") or int(c.get("analyses_this_month") or 0) > 0),
+        "paying": sum(1 for c in rows if payment_state(c) in ("active", "canceling")),
+    }
+
+
+def build_activation(real: List[Dict[str, Any]], now: datetime) -> Dict[str, Any]:
+    """The same four steps for every sign-up period and source, so the panel can filter without asking again."""
+    aged = [(_days_ago(c.get("created_at"), now), c) for c in real]
+    views = []
+    for days in PERIODS:
+        inside = [c for age, c in aged if not days or (age is not None and age < days)]
+        for key, (label, test) in ACCOUNT_GROUPS.items():
+            steps = _steps([c for c in inside if test(c)])
+            views.append({"days": days, "group": key, "label": label, "steps": steps, "rates_pct": {k: _rate(steps[k], steps["accounts"], MIN_SAMPLE) for k in ("connected", "analysed", "paying")}})
+    return {"views": views, "min_sample": MIN_SAMPLE}
+
+
+# ── Retention ──
+
+def touch_activity(db: Any, email: str, now: Optional[datetime] = None) -> None:
+    """Remember that this account was used today. One write per account and day; a failure never reaches the user."""
+    day, clean = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d"), (email or "").lower().strip()
+    if db is None or not clean or _SEEN_TODAY.get(clean) == day:
+        return
+    try:
+        days = [d for d in ops_hq_v2.state_get(db, clean, ACTIVITY_KEY, []) if isinstance(d, str)]
+        if day not in days:
+            ops_hq_v2.state_put(db, clean, ACTIVITY_KEY, sorted(days + [day])[-400:])
+        if len(_SEEN_TODAY) > 20_000:
+            _SEEN_TODAY.clear()
+        _SEEN_TODAY[clean] = day
+    except Exception as exc:
+        logger.warning("Activity day not stored: %s", type(exc).__name__)
+
+
+def read_activity(db: Any) -> Optional[Dict[str, List[str]]]:
+    out: Dict[str, List[str]] = {}
+    try:
+        while True:
+            page = db.table("ops_user_state").select("user_email,value_json").eq("state_key", ACTIVITY_KEY).order("user_email").range(len(out), len(out) + 999).execute().data or []
+            out.update({r["user_email"]: [d for d in r["value_json"] or [] if isinstance(d, str)] for r in page})
+            if len(page) < 1000:
+                return out
+    except Exception as exc:
+        logger.info("Activity unavailable: %s", type(exc).__name__)
+        return None
+
+
+def count_canceled(customers: List[Dict[str, Any]], now: datetime) -> int:
+    """Real customers whose paid subscription ended in the last 30 days, on Stripe or on Shopify, and who pay for nothing now."""
+    def ended(c: Dict[str, Any]) -> bool:
+        dates = [c.get("canceled_at")] + [s.get("billing_updated_at") for s in c.get("stores") or []
+                                          if s.get("billing_provider") == "shopify" and s.get("billing_plan") in PLAN_PRICES and str(s.get("billing_status") or "").lower() in ("cancelled", "canceled", "expired", "frozen")]
+        ages = [_days_ago(d, now) for d in dates]
+        return any(a is not None and a < 30 for a in ages)
+    return sum(1 for c in customers if c.get("account_segment") == "real" and not c.get("payment_evidence") and ended(c))
+
+
+def went_quiet(c: Dict[str, Any], now: datetime) -> bool:
+    """Signed up at least 30 days ago and ran no analysis in the last 30."""
+    last = _days_ago(c.get("last_analysis"), now)
+    return (_days_ago(c.get("created_at"), now) or 0) >= 30 and (last is None or last >= 30)
+
+
+def build_retention(real: List[Dict[str, Any]], activity: Optional[Dict[str, List[str]]], revenue: Dict[str, Any], canceled_last_30d: Optional[int], now: datetime) -> Dict[str, Any]:
+    cohorts = []
+    y, m = now.year, now.month
+    for _ in range(6):
+        month = f"{y:04d}-{m:02d}"
+        rows = [c for c in real if (_parse(c.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m") == month] if real else []
+        recent = sum(1 for c in rows if (lambda a: a is not None and a < 30)(_days_ago(c.get("last_analysis"), now)))
+        paying = sum(1 for c in rows if payment_state(c) in ("active", "canceling"))
+        cohorts.insert(0, {"month": month, "accounts": len(rows), "active": recent, "paying": paying, "active_pct": _rate(recent, len(rows), MIN_SAMPLE), "paying_pct": _rate(paying, len(rows), MIN_SAMPLE)})
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+
+    older = [c for c in real if (_days_ago(c.get("created_at"), now) or 0) >= 30]
+    still = sum(1 for c in older if not went_quiet(c, now))
+    all_days = [d for days in (activity or {}).values() for d in days]
+    since = min(all_days) if all_days else None
+    returns = {}
+    for start in (7, 30):
+        # Someone counts as returned when they opened OPS at least once in the week that starts on that day.
+        eligible = returned = 0
+        for c in real:
+            made = _parse(c.get("created_at"))
+            if not made or not since or made.strftime("%Y-%m-%d") < since or (now - made).days < start + 7:
+                continue
+            window = {(made + timedelta(days=start + i)).strftime("%Y-%m-%d") for i in range(7)}
+            eligible += 1
+            returned += bool(window & set((activity or {}).get(str(c.get("email") or "").lower().strip(), [])))
+        ready_on = (datetime.fromisoformat(since) + timedelta(days=start + 7)).strftime("%Y-%m-%d") if since else None
+        returns[f"d{start}"] = {"eligible": eligible, "returned": returned, "rate_pct": _rate(returned, eligible, MIN_SAMPLE), "first_possible": ready_on}
+    base = revenue["paying"] + canceled_last_30d if canceled_last_30d is not None else None
+    week = {(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)}
+    emails = {str(c.get("email") or "").lower().strip() for c in real}
+    return {
+        "cohorts": cohorts, "older_accounts": len(older), "still_active": still, "still_active_pct": _rate(still, len(older), MIN_SAMPLE),
+        "measured_since": since, "used_last_7d": sum(1 for e, days in activity.items() if e in emails and week & set(days)) if since else None,
+        **returns, "canceled_last_30d": canceled_last_30d, "churn_base": base, "churn_pct": _rate(canceled_last_30d, base, MIN_SAMPLE) if base is not None else None, "min_sample": MIN_SAMPLE,
+    }
+
+
+# ── Website funnel ──
+
+def record_funnel(db: Any, event: str, session_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """One row per session and step. Without the table (migration 010) the process memory counts, as before."""
+    result = ops_hq_v2.record_funnel_event(event, session_id)
+    stored = False
+    if db is not None:
+        sid = re.sub(r"[^a-zA-Z0-9_-]", "", str(session_id or "anon"))[:48] or "anon"
+        try:
+            db.table("hq_funnel_events").insert({"session_id": sid, "event": result["event"], "day": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d")}).execute()
+            stored = True
+        except Exception as exc:
+            text = f"{getattr(exc, 'code', '')} {exc}".lower()
+            stored = "23505" in text or "unique constraint" in text or "duplicate key" in text
+            if not stored:
+                logger.warning("Funnel step not stored: %s", type(exc).__name__)
+    return {"recorded": True, "event": result["event"], "stored": stored}
+
+
+def read_funnel(db: Any, days: int = 30, now: Optional[datetime] = None) -> Dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    if db is None:
+        return {"durable": False, "days": None, "since": None}
+    start = (now - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    try:
+        counts = {ev: int(db.table("hq_funnel_events").select("session_id", count="exact", head=True).eq("event", ev).gte("day", start).execute().count or 0) for ev in sorted(ops_hq_v2.ALLOWED_FUNNEL_EVENTS)}
+        first = db.table("hq_funnel_events").select("day").order("day").limit(1).execute().data
+    except Exception as exc:
+        logger.info("Funnel table unavailable: %s", type(exc).__name__)
+        return {"durable": False, "days": None, "since": None}
+    return {"durable": True, "days": days, "since": first[0]["day"] if first else None, "counts": counts}
+
+
+# ── Mission and reward misuse ──
+
+def build_reward_signals(db: Any, customers: List[Dict[str, Any]], now: datetime) -> Dict[str, Any]:
+    """Patterns worth a look, each with the rows behind it. A pattern is not proof and nothing is taken back automatically."""
+    since = (now - timedelta(days=90)).isoformat()
+
+    def pages(table: str, build) -> List[Dict[str, Any]]:
+        rows: List[Dict[str, Any]] = []
+        while True:
+            page = build(db.table(table).select("*")).gte("created_at", since).order("id").range(len(rows), len(rows) + 999).execute().data or []
+            rows += page
+            if len(page) < 1000:
+                return rows
+    ledger = pages("ops_reward_ledger", lambda q: q)
+    answers = pages("feedback_submissions", lambda q: q.eq("kind", "task"))
+
+    clean = lambda v: str(v or "").lower().strip()
+    handle = lambda email: ops_circle._default_circle_handle(email)
+    row = lambda r: {"id": r["id"], "member": handle(clean(r["user_email"])), "amount": r["amount"], "kind": r["reason"], "status": r["status"], "note": r.get("note") or "", "at": r["created_at"]}
+    created = {clean(c.get("email")): _parse(c.get("created_at")) for c in customers}
+    by_member: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in ledger:
+        by_member[clean(r["user_email"])].append(r)
+    signals: List[Dict[str, Any]] = []
+    add = lambda kind, members, rows, **facts: signals.append({"kind": kind, "members": [handle(m) for m in members], "facts": facts, "rewards": [row(r) for r in sorted(rows, key=lambda r: str(r["created_at"]), reverse=True)[:20]]})
+
+    given: Dict[tuple, List[Dict[str, Any]]] = defaultdict(list)
+    for r in ledger:
+        if clean(r.get("counterpart")) and r["status"] != "reversed":
+            given[(clean(r["user_email"]), clean(r["counterpart"]))].append(r)
+    for (a, b), rows in given.items():
+        if a < b and (b, a) in given:
+            both = rows + given[(b, a)]
+            add("mutual", [a, b], both, count=len(both))
+    for member, rows in by_member.items():
+        live = [r for r in rows if r["status"] != "reversed"]
+        sourced = [r for r in live if clean(r.get("counterpart"))]
+        top = max(((sum(1 for r in sourced if clean(r["counterpart"]) == o), o) for o in {clean(r["counterpart"]) for r in sourced}), default=(0, ""))
+        if top[0] >= 3 and top[0] / len(sourced) >= 0.6 and not ((member, top[1]) in given and (top[1], member) in given):
+            add("one_source", [member, top[1]], [r for r in sourced if clean(r["counterpart"]) == top[1]], count=top[0], of=len(sourced))
+        per_day: Dict[str, int] = defaultdict(int)
+        for r in live:
+            if r["status"] == "applied":
+                per_day[str(r["created_at"])[:10]] += int(r["amount"])
+        full = [d for d, total in per_day.items() if total >= ops_credit.MAX_DAILY_CREDITS]
+        if len(full) >= 3:
+            add("daily_limit", [member], [r for r in live if str(r["created_at"])[:10] in full], days=len(full), limit=ops_credit.MAX_DAILY_CREDITS)
+        born = created.get(member)
+        early = [r for r in live if born and (_parse(r["created_at"]) or now) - born < timedelta(days=7)]
+        earned = sum(int(r["amount"]) for r in early)
+        if earned >= ops_credit.MAX_DAILY_CREDITS and (now - born).days < 30:
+            add("new_account", [member], early, amount=earned)
+        undone = [r for r in rows if r["status"] == "reversed"]
+        if len(undone) >= 2:
+            add("reversed_before", [member], rows, count=len(undone))
+    same: Dict[str, Dict[str, Any]] = defaultdict(dict)
+    for r in answers:
+        text = re.sub(r"\W+", " ", str(r.get("message") or "").casefold()).strip()
+        if len(text) >= 20:
+            same[text].setdefault(clean(r["user_email"]), r)
+    for text, who in same.items():
+        if len(who) >= 2:
+            members = sorted(who)
+            add("same_answer", members, [r for m in members for r in by_member.get(m, []) if r["reason"] in ("mission", "mission_peer")], count=len(members), text=str(next(iter(who.values())).get("message") or "")[:200])
+    order = ["same_answer", "mutual", "one_source", "new_account", "daily_limit", "reversed_before"]
+    signals.sort(key=lambda s: order.index(s["kind"]))
+    return {"signals": signals[:50], "checked_rewards": len(ledger), "checked_answers": len(answers), "days": 90}
 
 
 def _is_connected(c: Dict[str, Any]) -> bool:
@@ -242,6 +457,26 @@ def build_levers(real: List[Dict[str, Any]], revenue: Dict[str, Any]) -> List[Di
          "action_segment": "paid", "action_subject": "Arkadaşınıza %20 indirim, size 15 ek analiz",
          "action_message": "Merhaba,\n\nOPS Intelligence'tan memnunsanız panelinizdeki davet kodunu başka e-ticaret kurucularıyla paylaşabilirsiniz.\n\nDavet ettiğiniz kişi ilk ayında %20 indirim kazanır, sizin hesabınıza da 15 ek analiz hakkı tanımlanır."},
     ]
+
+
+def build_lifetime(revenue: Dict[str, Any], churn_pct: Optional[float], cac: Optional[float], ai_cost_30d: Optional[float]) -> Dict[str, Any]:
+    """Lifetime value = monthly contribution of a customer / monthly loss. Only the AI bill is taken off, because it is the only cost per customer that is measured."""
+    arpa, mrr = revenue["arpa_usd"], revenue["mrr_usd"]
+    out: Dict[str, Any] = {"ltv_usd": None, "ltv_cac": None, "payback_months": None, "contribution_usd": None, "reason": ""}
+    if arpa is None:
+        return {**out, "reason": "Müşteri başına gelir bilinmiyor"}
+    contribution = arpa - (ai_cost_30d or 0) / revenue["paying"] if mrr else arpa
+    out["contribution_usd"] = round(contribution, 2)
+    if cac is not None and contribution > 0:
+        out["payback_months"] = round(cac / contribution, 1)
+    if churn_pct is None:
+        return {**out, "reason": f"Aylık kaybı ölçmek için en az {MIN_SAMPLE} ödeyen müşteri gerekiyor"}
+    if churn_pct == 0:
+        return {**out, "reason": "Son 30 günde kayıp olmadı, bu yüzden bir müşterinin ne kadar kalacağı henüz hesaplanamaz"}
+    out["ltv_usd"] = round(contribution / (churn_pct / 100), 2)
+    if cac:
+        out["ltv_cac"] = round(out["ltv_usd"] / cac, 1)
+    return out
 
 
 def build_unit_economics(inputs: Dict[str, Any], revenue: Dict[str, Any], new_paying_30d: Optional[int], ai_cost_30d: Optional[float]) -> Dict[str, Any]:
@@ -360,28 +595,38 @@ def build_ai_cost(db: Any, now: datetime) -> Dict[str, Any]:
     }
 
 
-def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_readable: bool, canceled_last_30d: Optional[int], now: Optional[datetime] = None) -> Dict[str, Any]:
+def load_reads(db: Any, now: datetime) -> Dict[str, Any]:
+    """What the pulse needs from the database besides the customers; none of it depends on the payment records."""
+    return {"ai_cost": build_ai_cost(db, now), "inputs": _state(db, INPUTS_KEY), "activity": read_activity(db)}
+
+
+def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_readable: bool, canceled_last_30d: Optional[int], now: Optional[datetime] = None, reads: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     now = now or datetime.now(timezone.utc)
+    reads = reads or load_reads(db, now)
     real = [c for c in customers if c.get("account_segment") == "real"]
     revenue = build_revenue(real, payments_readable)
     acquisition = build_acquisition(real, now)
-    ai_cost = build_ai_cost(db, now)
-    inputs = _state(db, INPUTS_KEY)
+    ai_cost, inputs = reads["ai_cost"], reads["inputs"]
+    retention = build_retention(real, reads["activity"], revenue, canceled_last_30d, now)
     new_paying = None
     if payments_readable:
         new_paying = sum(1 for c in real if payment_state(c) in ("active", "canceling") and (_days_ago(c.get("purchased_at"), now) or 0) < 30 and c.get("purchased_at"))
+    unit = build_unit_economics(inputs or {}, revenue, new_paying, ai_cost["cost_usd"])
     return {
         "generated_at": now.isoformat(),
         "accounts": {kind: sum(1 for c in customers if c.get("account_segment") == kind) for kind in ("real", "test", "demo", "internal")},
         "revenue": revenue,
         "mrr_history": record_mrr_point(db, revenue, len(real), now),
         "acquisition": acquisition,
+        "activation": build_activation(real, now),
+        "retention": retention,
         "ideal_customer": build_ideal_customer(real),
         "forecast": build_forecast(revenue, acquisition, canceled_last_30d),
         "levers": build_levers(real, revenue),
         "ai_cost": ai_cost,
         "inputs": inputs,
-        "unit_economics": build_unit_economics(inputs or {}, revenue, new_paying, ai_cost["cost_usd"]),
+        "unit_economics": unit,
+        "lifetime": build_lifetime(revenue, retention["churn_pct"], unit["cac_usd"], ai_cost["cost_usd"]),
         "competitors": COMPETITORS,
         "plan_prices": PLAN_PRICES,
     }

@@ -6,17 +6,24 @@ Preserve existing architecture: Enhance, do not replace.
 from __future__ import annotations
 
 import calendar
+from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import re
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 from zoneinfo import ZoneInfo
 
 import analytics_ie_engine
 import ask_ops_answers
+import read_pool
 from commerce_model import fmt_num
+
+logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -101,11 +108,36 @@ def _from_db_row(table: str, row: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+# Rows already on their way for this request, per (table, email). Each is used once; later reads go to the database.
+_read_ahead: ContextVar[Dict[tuple, Future]] = ContextVar("ops_read_ahead", default={})
+STATE_TABLES = ("ops_actions", "ops_business_memory", "ops_momentum_goals")
+BUNDLE_TABLES = STATE_TABLES + ("ops_notification_prefs", "ops_growth_timeline", "ops_conversations", "ops_journal_notes")
+
+
+@contextmanager
+def read_ahead(db: Any, email: str, tables: Iterable[str]) -> Iterator[None]:
+    """Start the reads a screen needs together instead of one after another. Only for work that reads each table
+    before it writes to it: the rows are the ones stored when the request arrived."""
+    ahead = {} if db is None or not email else {(t, email): read_pool.submit(_select_rows, db, t, email) for t in tables}
+    token = _read_ahead.set(ahead)
+    try:
+        yield
+    finally:
+        _read_ahead.reset(token)
+
+
 def _safe_db_select(db: Any, table: str, email: str) -> Optional[List[Dict[str, Any]]]:
     """None means "no database configured". A configured database that fails raises: showing stale or
     default rows as if they were saved data would be a lie the merchant cannot detect."""
     if db is None or not email:
         return None
+    ahead = _read_ahead.get().pop((table, email), None)
+    if ahead is not None:
+        return ahead.result()
+    return _select_rows(db, table, email)
+
+
+def _select_rows(db: Any, table: str, email: str) -> List[Dict[str, Any]]:
     try:
         res = db.table(table).select("*").eq("user_email", email).execute()
     except Exception as exc:
@@ -278,13 +310,13 @@ def build_daily_brief(
             "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
             "title": _lang_pick(
                 lang,
-                f"Net Kâr: {profit_txt} {cur} · Marj %{margin_txt}",
-                f"Net Profit: {profit_txt} {cur} · {margin_txt}% Margin",
-                f"Nettogewinn: {profit_txt} {cur} · {margin_txt}% Marge",
+                f"Katkı kârı: {profit_txt} {cur} · Marj %{margin_txt}",
+                f"Contribution profit: {profit_txt} {cur} · {margin_txt}% Margin",
+                f"Deckungsbeitrag: {profit_txt} {cur} · {margin_txt}% Marge",
             ),
             "what_happened": _lang_pick(
                 lang,
-                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} net kâr hesaplandı.",
+                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
                 f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
                 f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
             ),
@@ -295,7 +327,7 @@ def build_daily_brief(
                 f"Enter the real cost of {est_skus} {'product' if est_skus == 1 else 'products'}" if est_skus > 0 else "Protect ads on your best earners",
                 f"Echte Kosten für {est_skus} {'Produkt' if est_skus == 1 else 'Produkte'} eintragen" if est_skus > 0 else "Werbung für die besten Produkte halten",
             ),
-            "impact_text": _lang_pick(lang, "Net kâr hesabı tahminden gerçeğe döner", "Net profit moves from an estimate to a real figure", "Der Nettogewinn wird von der Schätzung zum echten Wert") if est_skus > 0 else "",
+            "impact_text": _lang_pick(lang, "Kâr hesabı tahminden gerçeğe döner", "Your profit moves from an estimate to a real figure", "Der Gewinn wird von der Schätzung zum echten Wert") if est_skus > 0 else "",
             "next_action": _lang_pick(
                 lang,
                 f"{est_skus} ürünün maliyeti tahmini. Gerçek maliyeti Analizler › Ürün Kârlılığı ekranına gir." if est_skus > 0 else "En kârlı ürünlerinde reklam bütçesini koru.",
@@ -336,7 +368,7 @@ def build_daily_brief(
         })
 
     tx_calc = (tax_summary or {}).get("calculations") or {}
-    if tx_calc.get("estimated_tax_due", 0) > 0 and tx_calc.get("reserve_gap", 0) > 0:
+    if (tx_calc.get("estimated_tax_due") or 0) > 0 and (tx_calc.get("reserve_gap") or 0) > 0:
         tcur = ((tax_summary or {}).get("profile") or {}).get("currency", "")
         tsaved = fmt_num(((tax_summary or {}).get("profile") or {}).get("reserve_saved", 0), lang)
         tgap, tdue = fmt_num(tx_calc["reserve_gap"], lang), fmt_num(tx_calc["estimated_tax_due"], lang)
@@ -468,7 +500,7 @@ def get_coo_v2_state(
             lang=lang,
         )
 
-    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on, lang)
+    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on, lang, db=db)
     memory = living_mem_bundle["visible_records"]
 
     # OPS Momentum Goals (read durably from DB first when configured)
@@ -623,7 +655,7 @@ def _capture_baseline(row: Dict[str, Any], context: Optional[Dict[str, Any]]) ->
 
 def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: str) -> str:
     names = {
-        "net_profit": ("Net kâr", "Net profit", "Nettogewinn"),
+        "net_profit": ("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
         "net_margin_pct": ("Marj", "Margin", "Marge"),
         "net_sales": ("Net satış", "Net sales", "Nettoumsatz"),
         "orders": ("Sipariş", "Orders", "Bestellungen"),
@@ -802,17 +834,81 @@ def _tag_set(tags: List[str], prefix: str, val: str) -> List[str]:
     return out
 
 
-def _record_memory_change(email: str, action: str, item: Dict[str, Any]) -> None:
-    hist = _MEM_MEMORY_HISTORY.setdefault(email, [])
-    hist.insert(0, {
+def _record_memory_change(db: Any, email: str, action: str, item: Dict[str, Any]) -> None:
+    entry = {
         "action": action,
-        "memory_id": item.get("id"),
-        "title": item.get("title"),
-        "value_text": item.get("value_text"),
+        "memory_id": str(item.get("id") or ""),
+        "title": str(item.get("title") or ""),
+        "value_text": str(item.get("value_text") or ""),
         "at": _now_iso(),
-    })
-    if len(hist) > 40:
-        del hist[40:]
+    }
+    if db is not None:
+        try:
+            if action == "deleted":  # what the merchant removed must not live on in the history
+                db.table("ops_memory_history").delete().eq("user_email", email).eq("memory_id", entry["memory_id"]).execute()
+            db.table("ops_memory_history").insert({"id": f"mh-{secrets.token_hex(8)}", "user_email": email, **entry}).execute()
+            return
+        except Exception as exc:
+            # The memory itself is already saved; a missing line in its history must not report that save as failed.
+            logger.warning("Memory history not stored: %s", type(exc).__name__)
+            if not _table_missing(exc):
+                return
+    hist = _MEM_MEMORY_HISTORY.setdefault(email, [])
+    if action == "deleted":
+        hist[:] = [h for h in hist if h["memory_id"] != entry["memory_id"]]
+    hist.insert(0, entry)
+    del hist[40:]
+
+
+def memory_history(db: Any, email: str, limit: int = 12) -> List[Dict[str, Any]]:
+    if db is not None:
+        try:
+            rows = db.table("ops_memory_history").select("*").eq("user_email", email).order("at", desc=True).limit(limit).execute().data or []
+            return [{k: r.get(k) for k in ("action", "memory_id", "title", "value_text", "at")} for r in rows]
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable read failed for ops_memory_history: {exc}") from exc
+    return list(_MEM_MEMORY_HISTORY.get(email, []))[:limit]
+
+
+_MEM_USAGE_SLOTS: Dict[str, List[float]] = {}
+
+
+def take_usage_slots(db: Any, limits: List[tuple], window_s: int = 3600) -> bool:
+    """Take one slot in every (key, cap) bucket, or none when any of them is full.
+
+    The slot is written before it is counted, so of two requests that arrive together at least one sees both:
+    a ceiling can be reached a little early, never passed."""
+    now = datetime.now(timezone.utc)
+    if db is not None:
+        since = (now - timedelta(seconds=window_s)).isoformat()
+        rows = [{"id": f"us-{secrets.token_hex(10)}", "bucket": hashlib.sha256(key.encode()).hexdigest()[:32], "used_at": now.isoformat()} for key, _ in limits]
+        try:
+            slots = db.table("ops_usage_slots")
+            for row in rows:
+                slots.insert(row).execute()
+            full = False
+            for row, (_, cap) in zip(rows, limits):
+                used = db.table("ops_usage_slots").select("id").eq("bucket", row["bucket"]).gte("used_at", since).limit(cap + 1).execute().data or []
+                full = full or len(used) > cap
+            if full:  # a refused request does not use up the ceiling
+                for row in rows:
+                    db.table("ops_usage_slots").delete().eq("id", row["id"]).execute()
+            elif secrets.randbelow(50) == 0:
+                db.table("ops_usage_slots").delete().lt("used_at", (now - timedelta(days=1)).isoformat()).execute()
+            return not full
+        except Exception as exc:  # the database is away: this process still keeps its own count
+            logger.warning("Usage slots fall back to process memory: %s", type(exc).__name__)
+    t = now.timestamp()
+    if len(_MEM_USAGE_SLOTS) > 5000:
+        for key in [k for k, v in _MEM_USAGE_SLOTS.items() if not v or t - v[-1] >= window_s]:
+            _MEM_USAGE_SLOTS.pop(key, None)
+    recent = {key: [x for x in _MEM_USAGE_SLOTS.get(key, []) if t - x < window_s] for key, _ in limits}
+    if any(len(recent[key]) >= cap for key, cap in limits):
+        return False
+    for key, _ in limits:
+        _MEM_USAGE_SLOTS[key] = recent[key] + [t]
+    return True
 
 
 _REMINDER_LABELS = {
@@ -912,7 +1008,7 @@ def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [m for m in mem_list if m.get("id") != pref_id]
     mem_list.insert(0, item)
-    _record_memory_change(email, "auto_learn_on" if enabled else "auto_learn_off", item)
+    _record_memory_change(db, email, "auto_learn_on" if enabled else "auto_learn_off", item)
     return {"auto_learn_enabled": bool(enabled), "updated_at": item["updated_at"]}
 
 
@@ -953,9 +1049,9 @@ def sync_living_memory_from_context(
                 "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
                 "value_text": _lang_pick(
                     lang,
-                    f"Bağlı mağazada net kâr marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
-                    f"Connected store net margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
-                    f"Beobachtete Nettomarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
+                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
+                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
+                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
                 ),
             })
 
@@ -1015,7 +1111,7 @@ def sync_living_memory_from_context(
             if db is not None:
                 _safe_db_upsert(db, "ops_business_memory", updated)
             rows = [updated if r.get("id") == updated["id"] else r for r in rows]
-            _record_memory_change(email, "updated_from_data", updated)
+            _record_memory_change(db, email, "updated_from_data", updated)
         else:
             new_row = {
                 "id": f"mem-auto-{secrets.token_hex(5)}",
@@ -1031,13 +1127,13 @@ def sync_living_memory_from_context(
             if db is not None:
                 _safe_db_upsert(db, "ops_business_memory", new_row)
             rows.insert(0, new_row)
-            _record_memory_change(email, "learned_suggestion", new_row)
+            _record_memory_change(db, email, "learned_suggestion", new_row)
 
     _MEM_MEMORY[email] = rows
     return rows
 
 
-def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool, lang: str = "tr") -> Dict[str, Any]:
+def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool, lang: str = "tr", *, db: Any = None) -> Dict[str, Any]:
     visible: List[Dict[str, Any]] = []
     for r in raw_mem:
         tags = _parse_tags(r.get("tags"))
@@ -1066,7 +1162,7 @@ def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto
         "pending_count": len(pending),
         "shared_count": sum(1 for m in visible if m.get("provenance") == "merchant_provided"),
         "observed_count": sum(1 for m in visible if m.get("provenance") in ("observed", "inferred")),
-        "recent_changes": list(_MEM_MEMORY_HISTORY.get(email, []))[:12],
+        "recent_changes": memory_history(db, email),
     }
 
 
@@ -1109,7 +1205,7 @@ def upsert_coo_memory(email: str, category: str, title: str, value_text: str, pr
     rows = _MEM_MEMORY.setdefault(email, [])
     rows[:] = [r for r in rows if r.get("id") != item["id"]]
     rows.insert(0, item)
-    _record_memory_change(email, "updated" if match_row else "saved", item)
+    _record_memory_change(db, email, "updated" if match_row else "saved", item)
     return _decorate_memory_record(item)
 
 
@@ -1141,7 +1237,7 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         _safe_db_upsert(db, "ops_business_memory", updated)
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [updated if r.get("id") == memory_id else r for r in mem_list]
-    _record_memory_change(email, dec, updated)
+    _record_memory_change(db, email, dec, updated)
     return _decorate_memory_record(updated)
 
 
@@ -1150,7 +1246,7 @@ def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
         _safe_db_delete(db, "ops_business_memory", email, memory_id)
     if email in _MEM_MEMORY:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
-    _record_memory_change(email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
+    _record_memory_change(db, email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
 
 
 def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, measurement_source: str = "manual", db: Any = None) -> Dict[str, Any]:
@@ -1298,12 +1394,10 @@ def _safe_rate(num: Optional[int], den: Optional[int]) -> Optional[float]:
 
 
 def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
-    hv = len(_MEM_FUNNEL_SESSIONS.get("homepage_visit", ()))
-    reg_clicks = len(_MEM_FUNNEL_SESSIONS.get("homepage_to_register_click", ()))
-    demo_int = len(_MEM_FUNNEL_SESSIONS.get("demo_interaction", ()))
-    pr_views = len(_MEM_FUNNEL_SESSIONS.get("pricing_view", ()))
-    auth_views = len(_MEM_FUNNEL_SESSIONS.get("auth_register_view", ()))
-    reg_done = len(_MEM_FUNNEL_SESSIONS.get("register_completed", ()))
+    site = real_metrics.get("site_funnel") or {}  # stored counts (ops_hq_founder.read_funnel); memory only stands in without a table
+    counts = site.get("counts") or {ev: len(_MEM_FUNNEL_SESSIONS.get(ev, ())) for ev in ALLOWED_FUNNEL_EVENTS}
+    hv, reg_clicks, demo_int = counts["homepage_visit"], counts["homepage_to_register_click"], counts["demo_interaction"]
+    pr_views, auth_views, reg_done = counts["pricing_view"], counts["auth_register_view"], counts["register_completed"]
 
     real_acct = real_metrics.get("real_accounts")
     conn_stores = real_metrics.get("connected_shopify_stores")
@@ -1311,6 +1405,9 @@ def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, A
     analysis_acct = real_metrics.get("accounts_with_analysis")
 
     return {
+        "durable": bool(site.get("durable")),
+        "days": site.get("days"),
+        "since": site.get("since"),
         "counts": {
             "homepage_visit": hv,
             "homepage_to_register_click": reg_clicks,
@@ -1680,7 +1777,7 @@ def run_ask_ops_turn(
     fig_source = "live" if is_live_sync else "demo"
     inline_metrics = [
         {
-            "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
+            "label": pick("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
             "value": f"{fmt_num(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
@@ -1704,7 +1801,7 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr ölçüldü.",
+            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
             f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {int(orders_cnt or 0)} synced orders.",
             f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
@@ -2083,7 +2180,7 @@ def build_experience_2_bundle(
     try:
         import analytics_ie_engine as ie
         bm_bundle = ie.compute_business_mind_nodes(
-            live_profit={"connected": connected, "currency": cur, "revenue": pnl.get("net_sales"), "net_profit": pnl.get("net_profit"), "profit_margin": pnl.get("net_margin_pct"), "orders_count": pnl.get("orders")},
+            live_profit={"connected": connected, "currency": cur, "revenue": pnl.get("net_sales"), "net_profit": pnl.get("net_profit"), "profit_margin": pnl.get("net_margin_pct"), "orders_count": pnl.get("orders"), "ltv_summary": lp.get("ltv_summary")},
             tax_summary=tax_summary,
             living_memory=base.get("living_memory"),
             lang=lang,
@@ -2119,6 +2216,8 @@ def build_experience_2_bundle(
             "orders": pnl.get("orders") if connected else None,
             "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
+            "tax_currency": tx_prof.get("currency") or cur,
+            "profit_basis": pnl.get("profit_basis", "contribution") if connected else "ledger",
             "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
             "period_comparison_available": has_prev,
             "revenue_delta_pct": rev_delta,

@@ -1,0 +1,22 @@
+# Progress
+
+Newest first. One short entry per package. The plan is in `ROADMAP.md`, the tests in `TEST_REGISTRY.md`.
+
+## Open problems that need attention
+| Kind | Problem | Needs |
+|---|---|---|
+| Finance | No real store, Meta, Google or TikTok account has been checked against its own dashboard | A connected account |
+| Finance | Turkish 2027 income tax tariff is not published yet; 2027 estimates use 2026 rates and say so | Official tariff, January 2027 |
+| Finance | Fixed costs are not recorded, so profit stops at contribution profit | Product decision |
+| Security | Old test accounts are still readable in the public git history | Owner decision, postponed by the owner |
+| QA | Visual baselines predate the redesign; real Safari and phones are untested | Owner decision on baselines, devices |
+
+## Packages
+| Date | Package | Files | Commit | Tests | Next |
+|---|---|---|---|---|---|
+| 2026-12-30 | Ask OPS answers with a drawing, effect and next step; Action Center opens with three decisions (#15, E241-07/09) | `ask_ops_answers.py`, `ops_hq_v2.py`, `ops-exp2.js`, `ops-design.css`, `fx.js` | PR 37 | 443 pytest; `ask_and_actions`, `readability`, `responsive_demo` | Progress, Memory and Journal screens |
+| 2026-12-30 | Joint release 2.4.1: PRs 31 (HQ), 32 (Circle credits), 33 (finance), 34 (speed), 35 (home page) with persistence and traceability | merge; `ops_hq_founder.py`, `test_audit_003_isolation.py` adjusted | see PR | 432 pytest locally, full suite in CI | Migrations 010-012, then release; rollback `55d90dd` |
+| 2026-12-30 | Release traceability: exact rollback commit, one release script, undefined-name check in CI, these records | `scripts/release_site.sh`, `scripts/generate_release_manifest.py`, `ops-qa.yml`, `CLAUDE.md`, `ROADMAP.md`, `PROGRESS.md`, `TEST_REGISTRY.md` | see PR | `test_release_traceability.py` | E241 module screens |
+| 2026-12-30 | Memory history and hourly ceilings in the database; tenant wall on every protected route (A003-06, 12) | `ops_hq_v2.py`, `main.py`, `migrations/011` | see PR | `test_audit_003_isolation.py` | Release traceability |
+| 2026-12-30 | Tax rules, one currency per total, contribution profit (A003-01 to 04) | `tax_model.py`, `fx_rates.py`, `ad_daily.py`, `profit_digest.py`, `ads-tax.js` | PR 33 | 345 pytest, 55 Playwright | Persistence |
+| 2026-12-30 | Typography, contrast and menu (A003-09) | `ops-design.css` | `55d90dd` | `readability.spec.mjs` | Module screens |

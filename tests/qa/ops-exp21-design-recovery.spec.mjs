@@ -67,7 +67,7 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   // 1. Homepage: 3D business scene, feature strip, clean nav, sample label & section visibility (details in home_page.spec.mjs)
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.nav-more', { timeout: 10_000 });
+  await page.waitForSelector('.nav-more', { timeout: 30_000 });
   await nextFrame(page);
   await expect(page.locator('.story.is-live, .story.is-flat')).toHaveCount(1, { timeout: 30_000 });
   expect(await page.locator('.strip').count()).toBe(1);

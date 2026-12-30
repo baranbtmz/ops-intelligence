@@ -18,6 +18,8 @@ export default defineConfig({
     ['json', { outputFile: 'qa/reports/latest/playwright-raw.json' }],
   ],
   use: {
+    // OPS_BROWSER=webkit runs the same specs in Safari's engine.
+    browserName: process.env.OPS_BROWSER || 'chromium',
     baseURL: process.env.OPS_BASE_URL || 'http://127.0.0.1:18441',
     headless: true,
     viewport: { width: 1440, height: 900 },

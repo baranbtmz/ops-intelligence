@@ -13,6 +13,8 @@ import json
 import random
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import datetime, timedelta
 from dateutil import parser as date_parser
 from dataclasses import dataclass, field
@@ -584,6 +586,11 @@ class ShopifyClient:
             cursor = page_info["endCursor"]
 
         return all_orders
+
+    def fetch_shop(self) -> dict:
+        """Currency and time zone of the store. Every order amount is in that currency."""
+        shop = self._graphql("query OpsShop { shop { currencyCode ianaTimezone } }", {}).get("shop") or {}
+        return {"currency": str(shop.get("currencyCode") or ""), "time_zone": str(shop.get("ianaTimezone") or "")}
 
     def fetch_customers(self, limit: int = 100, max_pages: int = 5) -> list[dict]:
         """Fetch Shopify customers via GraphQL when read_customers/PCD is approved; returns [] otherwise."""
@@ -1213,8 +1220,15 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     raw_orders = []
     raw_products = []
 
+    # Three separate reads. One after another they cost the merchant the sum of all three.
+    pages = ThreadPoolExecutor(max_workers=3, thread_name_prefix="shopify")
+    orders_read, products_read, customers_read = (
+        pages.submit(copy_context().run, fetch) for fetch in (client.fetch_orders, client.fetch_products, client.fetch_customers)
+    )
+    pages.shutdown(wait=False)
+
     try:
-        raw_orders = client.fetch_orders()
+        raw_orders = orders_read.result()
     except requests.exceptions.HTTPError as exc:
         status_code = exc.response.status_code if exc.response is not None else 0
         if not allow_partial or status_code == 401:
@@ -1226,7 +1240,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
         })
 
     try:
-        raw_products = client.fetch_products()
+        raw_products = products_read.result()
     except requests.exceptions.HTTPError as exc:
         status_code = exc.response.status_code if exc.response is not None else 0
         if not allow_partial or status_code == 401:
@@ -1245,11 +1259,16 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
 
     raw_customers: list[dict] = []
     try:
-        raw_customers = client.fetch_customers()
+        raw_customers = customers_read.result()
     except Exception as exc:
         raw_customers = []
         client.customers_auth_ok = False
         client.customers_auth_error = str(exc)
+
+    try:
+        shop = client.fetch_shop()
+    except Exception:
+        shop = {}
 
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
@@ -1257,6 +1276,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
 
     engine = MetricsEngine(orders_df, products_df)
     report = engine.full_report()
+    report["shop"] = shop
     report["orders_df"] = orders_df
     report["products_df"] = products_df
     report["raw_customers"] = raw_customers

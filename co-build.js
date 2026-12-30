@@ -89,7 +89,7 @@
       presetsSub: 'Rolünüze göre tema, yoğunluk, tipografi ve başlangıç sekmesini anında uygulayın.',
       previewLabel: 'CANLI ÖNİZLEME',
       previewDefaultTitle: 'İşinize net bir bakış.',
-      previewDefaultSub: 'Hedef net kâr ve birim ekonomi özeti',
+      previewDefaultSub: 'Hedef kâr ve birim ekonomi özeti',
       brandBadgeLbl: 'Marka / Üst Rozet (Kısa Kod)',
       brandBadgePh: 'Örn. AURELLIA HQ',
       customColorLbl: 'Özel Marka Rengi (HEX)',
@@ -102,7 +102,7 @@
       radii: { crisp: 'Keskin (6px)', soft: 'Yumuşak (14px)', pill: 'Modern Hap (20px)' },
       targetsTitle: 'Finansal Hedefler & AI Koçu Tonu',
       targetRevLbl: 'Aylık Ciro Hedefi',
-      targetProfitLbl: 'Aylık Net Kâr Hedefi',
+      targetProfitLbl: 'Aylık Kâr Hedefi',
       targetMarginLbl: 'Hedef Net Marj (%)',
       minRoasLbl: 'Minimum Kârlı ROAS Eşiği (×)',
       targetDailyOrdersLbl: 'Günlük Sipariş Hedefi',
@@ -111,13 +111,13 @@
       aiTones: { executive: 'Net & Yönetici (Executive)', growth: 'Agresif Büyüme & Ölçekleme', conservative: 'Temkinli & Nakit Korumacı' },
       navVisTitle: 'Sol Menü Sekmelerini Sadeleştir (Gizlemek istediklerini kapat)',
       goalsCardTitle: 'Kişisel Hedefler & Büyüme Kilometretaşları (OKR)',
-      goalsCardSub: 'Ciro, net kâr, ROAS veya operasyonel hedeflerinizi belirleyin; ilerlemenizi Genel Bakış kokpitinizde anlık takip edin.',
+      goalsCardSub: 'Ciro, kâr, ROAS veya operasyonel hedeflerinizi belirleyin; ilerlemenizi Genel Bakış kokpitinizde anlık takip edin.',
       msTitleLbl: 'Hedef / Kilometretaşı Başlığı',
       msTitlePh: 'Örn. Q2 sonunda aylık ₺500K ciro ve %24 net marj',
       msTargetLbl: 'Hedef Değer / Not',
       msTargetPh: 'Örn. 500.000 TRY · %24 marj',
       msCatLbl: 'Kategori',
-      msCats: { revenue: 'Ciro & Büyüme', profit: 'Net Kâr & Marj', roas: 'Reklam & ROAS', ops: 'Operasyon & Stok' },
+      msCats: { revenue: 'Ciro & Büyüme', profit: 'Kâr & Marj', roas: 'Reklam & ROAS', ops: 'Operasyon & Stok' },
       msDueLbl: 'Tarih',
       msAddBtn: '+ Kişisel Hedef Ekle',
       msEmpty: 'Henüz kişisel kilometretaşı eklenmedi. Yukarıdan ilk hedefinizi oluşturun.',
@@ -140,7 +140,7 @@
       presetsSub: 'Apply a curated theme, density, typography, and default tab for your role.',
       previewLabel: 'LIVE PREVIEW',
       previewDefaultTitle: 'A clear view of your business.',
-      previewDefaultSub: 'Net profit target & unit economics focus',
+      previewDefaultSub: 'Profit target & unit economics focus',
       brandBadgeLbl: 'Workspace Badge / Short Code',
       brandBadgePh: 'e.g. AURELLIA HQ',
       customColorLbl: 'Custom Brand Color (HEX)',
@@ -153,8 +153,8 @@
       radii: { crisp: 'Crisp (6px)', soft: 'Soft (14px)', pill: 'Pill (20px)' },
       targetsTitle: 'Personal Financial Targets & AI Tone',
       targetRevLbl: 'Monthly Revenue Goal',
-      targetProfitLbl: 'Monthly Net Profit Goal',
-      targetMarginLbl: 'Target Net Margin (%)',
+      targetProfitLbl: 'Monthly Profit Goal',
+      targetMarginLbl: 'Target Margin (%)',
       minRoasLbl: 'Minimum Profitable ROAS (×)',
       targetDailyOrdersLbl: 'Daily Order Goal',
       goalDeadlineLbl: 'Target Horizon Date',
@@ -162,13 +162,13 @@
       aiTones: { executive: 'Direct & Executive', growth: 'Growth & Scale Focus', conservative: 'Cash-Preserving & Cautious' },
       navVisTitle: 'Sidebar Declutter (Show / Hide Optional Tabs)',
       goalsCardTitle: 'Personal Goals & Growth Milestones (OKR)',
-      goalsCardSub: 'Define revenue, net profit, ROAS, or operational milestones and track live progress directly on your Overview cockpit.',
+      goalsCardSub: 'Define revenue, profit, ROAS, or operational milestones and track live progress directly on your Overview cockpit.',
       msTitleLbl: 'Goal / Milestone Title',
-      msTitlePh: 'e.g. Reach $25K monthly net profit at 24% margin',
+      msTitlePh: 'e.g. Reach $25K monthly profit at 24% margin',
       msTargetLbl: 'Target Metric / Note',
       msTargetPh: 'e.g. $25,000 net · 24% margin',
       msCatLbl: 'Category',
-      msCats: { revenue: 'Revenue & Scale', profit: 'Net Profit & Margin', roas: 'Ads & ROAS', ops: 'Ops & Inventory' },
+      msCats: { revenue: 'Revenue & Scale', profit: 'Profit & Margin', roas: 'Ads & ROAS', ops: 'Ops & Inventory' },
       msDueLbl: 'Target Date',
       msAddBtn: '+ Add Personal Goal',
       msEmpty: 'No custom milestones added yet. Create your first personal goal above.',
@@ -204,7 +204,7 @@
       radii: { crisp: 'Kantig (6px)', soft: 'Weich (14px)', pill: 'Modern (20px)' },
       targetsTitle: 'Finanzielle Ziele & KI-Ton',
       targetRevLbl: 'Monatliches Umsatzziel',
-      targetProfitLbl: 'Monatliches Nettogewinnziel',
+      targetProfitLbl: 'Monatliches Gewinnziel',
       targetMarginLbl: 'Ziel-Nettomarge (%)',
       minRoasLbl: 'Mindest-ROAS (×)',
       targetDailyOrdersLbl: 'Tägliches Bestellziel',
@@ -219,7 +219,7 @@
       msTargetLbl: 'Zielwert / Notiz',
       msTargetPh: 'z.B. 25.000 € · 24 % Marge',
       msCatLbl: 'Kategorie',
-      msCats: { revenue: 'Umsatz & Wachstum', profit: 'Nettogewinn & Marge', roas: 'Ads & ROAS', ops: 'Betrieb & Bestand' },
+      msCats: { revenue: 'Umsatz & Wachstum', profit: 'Gewinn & Marge', roas: 'Ads & ROAS', ops: 'Betrieb & Bestand' },
       msDueLbl: 'Zieldatum',
       msAddBtn: '+ Persönliches Ziel hinzufügen',
       msEmpty: 'Noch keine eigenen Meilensteine erstellt.',
@@ -258,7 +258,7 @@
       defaultPageLbl: 'Oturum Açıldığında Açılacak Varsayılan Sekme',
       pages: {
         overview: 'Genel bakış',
-        'sku-profit': 'Ürünler & Net Kâr',
+        'sku-profit': 'Ürünler & Katkı Kârı',
         finance: 'Gelir & gider',
         ads: 'Reklamlar & ROAS',
         tax: 'Vergi & Kasa',
@@ -278,7 +278,7 @@
         showCustomerSummary: 'Müşteri sekmesi özet KPI şeridi',
         showAiBlocks: 'Çalışma alanı Yapay Zekâ öneri ve koç barları',
         showQuickAdd: 'Hızlı "+ İşlem ekle" butonunu göster',
-        showProfitGoal: 'Genel bakışta Kişisel Net Kâr Hedefi çubuğunu göster',
+        showProfitGoal: 'Genel bakışta Kişisel Kâr Hedefi çubuğunu göster',
         blurSensitiveAmounts: 'Sunum / Gizlilik Modu (Üzerine gelene kadar tutarları bulanıklaştır)',
       },
       savePrefs: 'Tercihleri Kaydet ve Uygula',
@@ -333,7 +333,7 @@
       autoNameLbl: 'Kural Adı',
       autoNamePh: 'Örn. Düşük Kâr Marjı E-posta Uyarısı',
       autoMetricLbl: 'Eğer Şu Metrik',
-      autoMetrics: { profit_margin: 'Net Kâr Marjı (%)', expenses_ratio: 'Gider / Gelir Oranı (%)', customer_count: 'Müşteri Sayısı', orders_count: 'Sipariş / İşlem Sayısı', low_stock: 'Düşük Stoklu Ürün Sayısı' },
+      autoMetrics: { profit_margin: 'Katkı Kâr Marjı (%)', expenses_ratio: 'Gider / Gelir Oranı (%)', customer_count: 'Müşteri Sayısı', orders_count: 'Sipariş / İşlem Sayısı', low_stock: 'Düşük Stoklu Ürün Sayısı' },
       autoOpLbl: 'Koşul',
       autoThreshLbl: 'Eşik Değer',
       autoActLbl: 'O Halde Şunu Yap',
@@ -379,7 +379,7 @@
       ],
       roadmap: [
         { id: 'vote_trendyol', title: 'Trendyol & Hepsiburada Canlı Senkronizasyon', desc: 'Komisyon, kargo kesintisi ve iade oranlarını tek panelde birleştirin.' },
-        { id: 'vote_meta_roas', title: 'Meta Ads & Google Ads Canlı ROAS Bağlantısı', desc: 'Gerçek reklam harcamasını ürün bazlı net kârla otomatik eşleştirin.' },
+        { id: 'vote_meta_roas', title: 'Meta Ads & Google Ads Canlı ROAS Bağlantısı', desc: 'Gerçek reklam harcamasını ürün bazlı katkı kârıyla otomatik eşleştirin.' },
         { id: 'vote_auto_flows', title: 'Otomatik Müşteri E-posta & WhatsApp Akışları', desc: 'Sepet terk ve VIP geri kazanım kampanyalarını zamanlayıp otomatik gönderin.' },
         { id: 'vote_stock_alert', title: 'Akıllı Stok Tükenme & Sipariş Alarmı', desc: 'Satış hızına göre kritik eşiğe düşen SKU’lar için erken uyarı alın.' },
       ],
@@ -402,7 +402,7 @@
       defaultPageLbl: 'Default Tab After Sign-In',
       pages: {
         overview: 'Overview',
-        'sku-profit': 'Products & Net Profit',
+        'sku-profit': 'Products & Contribution Profit',
         finance: 'Revenue & expenses',
         ads: 'Ads & ROAS',
         tax: 'Tax & Vault',
@@ -477,7 +477,7 @@
       autoNameLbl: 'Rule Name',
       autoNamePh: 'e.g. Low Margin Alert',
       autoMetricLbl: 'If Metric',
-      autoMetrics: { profit_margin: 'Net Profit Margin (%)', expenses_ratio: 'Expense Ratio (%)', customer_count: 'Customer Count', orders_count: 'Order / Entry Count', low_stock: 'Low-Stock SKU Count' },
+      autoMetrics: { profit_margin: 'Contribution Margin (%)', expenses_ratio: 'Expense Ratio (%)', customer_count: 'Customer Count', orders_count: 'Order / Entry Count', low_stock: 'Low-Stock SKU Count' },
       autoOpLbl: 'Operator',
       autoThreshLbl: 'Threshold',
       autoActLbl: 'Then Trigger Action',
@@ -964,7 +964,7 @@
         let curProfit = null;
         if (isLive) {
           curRev = Number(live.pnl.net_sales || 0) * toMonth;
-          curProfit = Number(live.pnl.net_profit || 0) * toMonth;
+          curProfit = Number(live.pnl.net_profit ?? live.pnl.profit_before_ads ?? 0) * toMonth;
         } else if (typeof window.opsGetLedgerItems === 'function' && window.opsGetLedgerItems().length) {
           const its = window.opsGetLedgerItems();
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
@@ -1061,9 +1061,16 @@
     automations: [],
     questions: [],
     benchmark: null,
+    benchmarkFailed: false,
+    toolsLoaded: false,
     bmNotice: null,
     notice: null,
   };
+  const BLANK_DATA = JSON.stringify(state);
+  let dataOwner = null;
+  // Before the answer arrives the screen says so. It must not claim "not participating" or show zero points.
+  const waitingHtml = () => `<div class="card panel" role="status" aria-busy="true"><p>${esc(tr3('Verilerin getiriliyor…', 'Getting your data…', 'Ihre Daten werden geladen…'))}</p>
+    <div class="exp2-skeleton" style="width:46%"></div><div class="exp2-skeleton" style="width:72%"></div><div class="exp2-skeleton" style="width:60%"></div></div>`;
 
   const BM_I18N = {
     tr: {
@@ -1078,13 +1085,13 @@
       consentTitle: 'Açık Rıza & Anonim Katılım Onayı',
       consentStatusOn: '✓ Açık rıza onaylı · Anonim havuza dahil',
       consentStatusOff: 'Katılım kapalı · Yalnızca referans aralıkları gösteriliyor',
-      consentDisclosure: 'Paylaşılanlar: Yalnızca sektör, aylık ciro bandı ve 4 yüzdelik oran (% Net Kâr Marjı, % Tekrar Sipariş, % İade, % Reklam/Gelir). Mağaza adınız (.myshopify.com), kesin cironuz ve müşteri verileriniz ASLA paylaşılmaz ve görünmez.',
+      consentDisclosure: 'Paylaşılanlar: Yalnızca sektör, aylık ciro bandı ve 4 yüzdelik oran (% Katkı Kâr Marjı, % Tekrar Sipariş, % İade, % Reklam/Gelir). Mağaza adınız (.myshopify.com), kesin cironuz ve müşteri verileriniz ASLA paylaşılmaz ve görünmez.',
       consentCheck: 'Açık Rıza Metnini okudum; yalnızca yukarıdaki anonim yüzdelik oranlarımın topluluk kıyaslamasında kullanılmasını onaylıyorum (v1.0).',
       industryLbl: 'Sektör / Kategori',
       bandLbl: 'Aylık Ciro Bandı',
       industries: { general: 'Genel E-Ticaret', fashion: 'Moda & Giyim', beauty: 'Kozmetik & Bakım', home: 'Ev & Yaşam', electronics: 'Elektronik & Aksesuar', food: 'Gıda & Takviye', sports: 'Spor & Outdoor' },
       bands: { '0_5k': '$0 – $5.000 / ay', '5k_25k': '$5.000 – $25.000 / ay', '25k_100k': '$25.000 – $100.000 / ay', '100k_plus': '$100.000+ / ay' },
-      metrics: { profit_margin: 'Net Kâr Marjı (%)', repeat_rate: 'Tekrar Sipariş Oranı (%)', refund_rate: 'İade Oranı (%)', ad_spend_ratio: 'Reklam / Gelir Oranı (%)' },
+      metrics: { profit_margin: 'Katkı Kâr Marjı (%)', repeat_rate: 'Tekrar Sipariş Oranı (%)', refund_rate: 'İade Oranı (%)', ad_spend_ratio: 'Reklam / Gelir Oranı (%)' },
       saveBtn: 'Açık Rıza Ver & Kıyaslamaya Katıl (+5 Bonus Analiz)',
       updateBtn: 'Oranları Güncelle & Skoru Yenile',
       withdrawBtn: 'Rızayı Geri Çek & Verimi Havuzdan Sil',
@@ -1123,7 +1130,7 @@
       bandLbl: 'Monthly Revenue Band',
       industries: { general: 'General Ecommerce', fashion: 'Fashion & Apparel', beauty: 'Beauty & Skincare', home: 'Home & Living', electronics: 'Electronics', food: 'Food & Supplements', sports: 'Sports & Outdoors' },
       bands: { '0_5k': '$0 – $5k / mo', '5k_25k': '$5k – $25k / mo', '25k_100k': '$25k – $100k / mo', '100k_plus': '$100k+ / mo' },
-      metrics: { profit_margin: 'Net Profit Margin (%)', repeat_rate: 'Repeat Customer Rate (%)', refund_rate: 'Refund Rate (%)', ad_spend_ratio: 'Ad Spend Ratio (%)' },
+      metrics: { profit_margin: 'Contribution Margin (%)', repeat_rate: 'Repeat Customer Rate (%)', refund_rate: 'Refund Rate (%)', ad_spend_ratio: 'Ad Spend Ratio (%)' },
       saveBtn: 'Give Explicit Consent & Join (+5 Bonus Analyses)',
       updateBtn: 'Update Ratios & Refresh Score',
       withdrawBtn: 'Withdraw Consent & Delete Data',
@@ -1197,8 +1204,12 @@
       if (band) qs.set('revenue_band', band);
       const qStr = qs.toString() ? `?${qs.toString()}` : '';
       state.benchmark = await apiCall(`/cobuild/benchmark${qStr}`);
-      renderBenchmarkSection();
-    } catch {}
+      state.benchmarkFailed = false;
+    } catch (err) {
+      if (err && err.message === 'account_changed') return;
+      state.benchmarkFailed = !state.benchmark;
+    }
+    renderBenchmarkSection();
   }
 
   function hubNavHtml() {
@@ -1216,8 +1227,8 @@
         }
         const cbBtn = document.querySelector('.nav button[data-page="cobuild"]');
         if (cbBtn) cbBtn.classList.add('active');
-        if (dest === 'cobuild') { refreshAllCobuildData(); renderCobuildSection(); }
-        if (dest === 'benchmark') { refreshBenchmark(); renderBenchmarkSection(); }
+        if (dest === 'cobuild') renderCobuildSection();
+        if (dest === 'benchmark') renderBenchmarkSection();
         if (dest === 'personalize') renderPersonalizeSection();
       };
     });
@@ -1226,6 +1237,14 @@
   function renderBenchmarkSection() {
     const sec = document.getElementById('benchmark');
     if (!sec) return;
+    if (getToken() && !state.benchmark) {
+      sec.innerHTML = state.benchmarkFailed
+        ? `<div class="card panel" role="alert"><p>${esc(tr3('Karşılaştırma verisi alınamadı.', 'Could not load the comparison.', 'Vergleich konnte nicht geladen werden.'))}</p><button type="button" class="secondary" id="ops-bm-retry">${esc(tr3('Tekrar dene', 'Try again', 'Erneut versuchen'))}</button></div>`
+        : waitingHtml();
+      const again = sec.querySelector('#ops-bm-retry');
+      if (again) again.onclick = () => { state.benchmarkFailed = false; renderBenchmarkSection(); refreshBenchmark(); };
+      return;
+    }
     const bw = bmt();
     const bm = state.benchmark || {};
     const comp = bm.comparison || {};
@@ -1465,7 +1484,6 @@
       goQa.onclick = () => {
         state.subTab = 'qa';
         if (typeof window.go === 'function') window.go('cobuild');
-        refreshAllCobuildData();
       };
     }
 
@@ -1502,7 +1520,10 @@
       apiCall('/cobuild/qa').then((d) => { state.questions = d.questions || []; }).catch(() => {}),
       syncCloudPrefs(),
     ];
+    const asked = getToken();
     await Promise.all(jobs);
+    if (window.opsSameAccount && !window.opsSameAccount(asked, getToken())) return;
+    state.toolsLoaded = true;
     renderCobuildSection();
   }
 
@@ -1562,8 +1583,6 @@
           if (sec) sec.classList.add('active');
           btn.classList.add('active');
         }
-        if (id === 'cobuild') refreshAllCobuildData();
-        if (id === 'benchmark') refreshBenchmark();
         if (id === 'personalize') renderPersonalizeSection();
       };
     };
@@ -2082,6 +2101,7 @@
   function renderCobuildSection() {
     const sec = document.getElementById('cobuild');
     if (!sec) return;
+    if (getToken() && !state.toolsLoaded) { sec.innerHTML = waitingHtml(); return; }
     const words = t();
     const completed = Array.isArray(state.summary.completed_tasks) ? state.summary.completed_tasks : [];
     const votes = state.summary.votes || {};
@@ -2662,24 +2682,35 @@
     renderCobuildSection();
     applyPrefs(loadPrefs());
     maybeApplyDefaultLanding(false);
-    if (!document.documentElement.classList.contains('ops-auth-locked')) {
-      refreshAllCobuildData();
-      refreshBenchmark();
-    }
+    if (!document.documentElement.classList.contains('ops-auth-locked')) window.opsAfterSummary('preferences', syncCloudPrefs);
   }
 
+  // The community tools and the benchmark ask for their data each time someone opens them, not at sign-in.
+  const isOpen = (id) => Boolean(document.getElementById(id)?.classList.contains('exp2-legacy-mounted'));
+  document.addEventListener('ops-section-open', (e) => { if (e.detail && e.detail.id === 'benchmark') refreshBenchmark(); });
   document.addEventListener('ops-community-open', (e) => {
-    if (e.detail && e.detail.subTab) { state.subTab = e.detail.subTab; renderCobuildSection(); }
+    if (!e.detail || !e.detail.subTab) return; // the feed and the missions load their own data
+    state.subTab = e.detail.subTab;
+    renderCobuildSection();
     if (!document.documentElement.classList.contains('ops-auth-locked')) refreshAllCobuildData();
   });
 
   document.addEventListener('ops-auth-changed', (e) => {
-    if (!e || !e.detail || !e.detail.token) return;
+    const owner = e && e.detail && e.detail.token ? (window.opsAccountOf ? window.opsAccountOf(e.detail.token) : e.detail.token) : '';
+    if (owner !== dataOwner) {
+      // These screens no longer reload at sign-in, so the previous account's answers must go now.
+      Object.assign(state, JSON.parse(BLANK_DATA));
+      renderBenchmarkSection();
+      renderCobuildSection();
+    }
+    dataOwner = owner;
+    if (!owner) return;
     setTimeout(() => {
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
-      refreshAllCobuildData();
-      refreshBenchmark();
+      window.opsAfterSummary('preferences', syncCloudPrefs);
+      if (isOpen('cobuild')) refreshAllCobuildData();
+      if (isOpen('benchmark')) refreshBenchmark();
     }, 340);
   });
 

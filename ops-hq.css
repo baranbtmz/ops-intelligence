@@ -6,8 +6,8 @@ html body.hq { --od-accent-text: color-mix(in srgb, var(--ops-gold) 58%, #241700
 html[data-theme="dark"] body.hq { --od-accent-text: color-mix(in srgb, var(--ops-gold) 72%, #FFF6E2); }
 .hq-muted { color: var(--ops-muted); margin: 0; }
 .hq h1, .hq h2, .hq h3, .hq p { overflow-wrap: anywhere; }
-.hq h2 { font-size: 18.5px; font-weight: 600; letter-spacing: -.018em; line-height: 1.3; margin: 0 0 14px; }
-.hq h3 { font-size: 15px; font-weight: 600; margin: 26px 0 10px; }
+.hq h2 { font-size: 18.5px; font-weight: var(--od-weight-strong); letter-spacing: -.018em; line-height: 1.3; margin: 0 0 14px; }
+.hq h3 { font-size: 15px; font-weight: var(--od-weight-strong); margin: 26px 0 10px; }
 .hq a { color: inherit; text-underline-offset: 3px; }
 .hq-gap { margin-top: 36px !important; }
 
@@ -138,3 +138,13 @@ html[data-theme="dark"] body.hq { --od-accent-text: color-mix(in srgb, var(--ops
   .hq-scale { height: auto; margin: 0; display: grid; gap: 0; } .hq-scale::before { display: none; } .hq-price, .hq-price.ops { position: static; transform: none; flex-direction: row; gap: 12px; padding: 11px 0; border-top: 1px solid var(--od-line); text-align: left; } .hq-price::before, .hq-price.ops::before { margin: 0; } .hq-price::after { display: none; } .hq-price > span { flex: 1; display: flex; justify-content: space-between; } .hq-price b { order: 1; }
   .hq .exp2-table thead { display: none; } .hq .exp2-table tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--od-line); } .hq .exp2-table td { display: flex; justify-content: space-between; gap: 16px; border: 0; padding: 4px 0; text-align: right; } .hq .exp2-table td::before { content: attr(data-l); color: var(--ops-muted); text-align: left; flex: none; } .hq .exp2-table td:first-child { text-align: left; font-size: 15.5px; } .hq .exp2-table td:first-child::before { display: none; } .hq .exp2-table .act { justify-content: flex-end; } .hq .exp2-table td.num { text-align: right; }
 }
+
+/* Who stayed, by the month they signed up. The tint follows the share. */
+.hq-cohort { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.hq-cohort th { font-weight: 500; font-size: 13px; color: var(--ops-muted); text-align: left; padding: 6px 8px; } .hq-cohort tbody th { font-size: 14px; color: var(--ops-ink); }
+.hq-cohort td { height: 44px; padding: 4px 10px; border-radius: 10px; background: color-mix(in srgb, var(--f-mid) var(--heat, 0%), var(--od-well)); } .hq-cohort td b { font-weight: 600; }
+.hq-cohort td.none { color: var(--ops-muted); font-size: 13px; }
+.hq-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; margin-bottom: 8px; }
+.hq-source summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--ops-muted); font-size: 14px; } .hq-source summary::before { content: '+'; width: 20px; } .hq-source[open] summary::before { content: '−'; }
+html body.hq.exp2-active .hq-panel .exp2-subtabs { margin-bottom: 14px; } html body.hq.exp2-active .hq-pick .exp2-subtabs { margin-bottom: 6px; }
+.hq-steps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 28px; margin-top: 14px; } .hq-steps .hq-bar b { font-size: 24px; letter-spacing: -.03em; } .hq-steps .hq-bar { align-items: end; }

@@ -1,29 +1,63 @@
 """Tax planning estimates: one engine for the API, the daily brief and the tax screen.
 
-Income tax is progressive: each slice of profit is taxed at its own rate. The figures are those of TAX_YEAR and
-must be reviewed when a new year's tariff is published. Estimates for cash planning, not a filing.
+Each country has one tariff per year in TARIFFS. A year without a published tariff is calculated with the latest
+published one and says so (`tariff_status`). Estimates for cash planning, not a filing.
 
-Sources: TR GVK 332 Seri No. Tebliğ (31.12.2025) and GVK mük. 20; US Rev. Proc. 2025-32 and SSA wage base;
-UK Budget 2025 Annex A (2026/27); DE § 11 GewStG, § 19 UStG.
+Official sources, read on 2026-12-30:
+TR  GVK Genel Tebliği 332 (Resmî Gazete 31.12.2025), GVK mük. 20, KVK 32. The 2027 tariff is not published yet.
+DE  § 32a EStG (from 2026), § 35 EStG, § 23 KStG, §§ 11 and 16 GewStG, §§ 3 and 4 SolzG, § 19 UStG.
+    A 2027 reform bill (BT-Drs. 21/8235) is not enacted, so § 32a in its 2026 version stays the law.
+UK  gov.uk: income tax, self-employed National Insurance and corporation tax rates 2026 to 2027.
+US  Rev. Proc. 2025-32 (2026) and 2026-35 (2027); SSA wage base 184,500 (2026) and 192,300 (91 FR 2026-21796);
+    IRS self-employment tax and Topic 560 (additional Medicare tax).
 """
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-TAX_YEAR = 2026
 Brackets = Sequence[Tuple[Optional[float], float]]
+_US_RATES = (.10, .12, .22, .24, .32, .35, .37)
 
-TR_BRACKETS: Brackets = ((190_000, .15), (400_000, .20), (1_000_000, .27), (5_300_000, .35), (None, .40))
-TR_YOUNG_FOUNDER_EXEMPTION = 400_000.0
-US_BRACKETS: Brackets = ((12_400, .10), (50_400, .12), (105_700, .22), (201_775, .24), (256_225, .32), (640_600, .35), (None, .37))
-US_STANDARD_DEDUCTION = 16_100.0
-US_SOCIAL_SECURITY_BASE = 184_500.0
-UK_BRACKETS: Brackets = ((37_700, .20), (125_140, .40), (None, .45))
-UK_CLASS4: Brackets = ((12_570, .0), (50_270, .06), (None, .02))
-UK_ALLOWANCE = 12_570.0
+
+def _us_brackets(*limits: float) -> Brackets:
+    return tuple(zip((*limits, None), _US_RATES))
+
+
+TARIFFS: Dict[str, Dict[int, Dict[str, Any]]] = {
+    "TR": {2026: {
+        "brackets": ((190_000, .15), (400_000, .20), (1_000_000, .27), (5_300_000, .35), (None, .40)),
+        "young_founder_exemption": 400_000.0, "corporate_rate": .25,
+    }},
+    "DE": {2026: {
+        "allowance": 12_348.0, "corporate_rate": .15, "soli_rate": .055, "soli_free": 20_350.0,
+        "trade_rate": .035, "trade_allowance": 24_500.0, "vat_previous": 25_000.0, "vat_current": 100_000.0,
+    }},
+    "UK": {2026: {
+        "brackets": ((37_700, .20), (125_140, .40), (None, .45)), "class4": ((12_570, .0), (50_270, .06), (None, .02)), "allowance": 12_570.0,
+    }},
+    "US": {
+        2026: {
+            "single": _us_brackets(12_400, 50_400, 105_700, 201_775, 256_225, 640_600), "deduction_single": 16_100.0,
+            "joint": _us_brackets(24_800, 100_800, 211_400, 403_550, 512_450, 768_700), "deduction_joint": 32_200.0, "wage_base": 184_500.0,
+        },
+        2027: {
+            "single": _us_brackets(12_800, 52_025, 109_125, 208_325, 264_550, 661_375), "deduction_single": 16_600.0,
+            "joint": _us_brackets(25_600, 104_050, 218_250, 416_650, 529_100, 793_650), "deduction_joint": 33_200.0, "wage_base": 192_300.0,
+        },
+    },
+}
+# Set by law, not indexed each year.
+US_ADDITIONAL_MEDICARE_FROM = {"single": 200_000.0, "joint": 250_000.0}
+# The municipality sets the multiplier (§ 16 GewStG, at least 280%). 400% is an assumption until the merchant enters theirs.
+DE_ASSUMED_MULTIPLIER = 400.0
+DE_MIN_MULTIPLIER, DE_MAX_MULTIPLIER = 280.0, 900.0
 
 BUSINESS_TYPES = ("sole", "ltd", "ecommerce_micro", "llc_single", "llc_multi", "c_corp", "s_corp")
 _US_ONLY = ("llc_single", "llc_multi", "c_corp", "s_corp")
 _CURRENCY = {"TR": "TRY", "DE": "EUR", "UK": "GBP", "US": "USD"}
+
+
+def currency_of(country: str) -> str:
+    return _CURRENCY[country]
 
 
 def _pick(lang: str, texts: Tuple[str, str, str]) -> str:
@@ -41,17 +75,59 @@ def progressive_tax(amount: float, brackets: Brackets) -> float:
     return tax
 
 
+def tax_year_for(country: str, today: Optional[date] = None) -> int:
+    """The tax year running today. The UK year starts on 6 April."""
+    today = today or date.today()
+    return today.year - 1 if country == "UK" and today < date(today.year, 4, 6) else today.year
+
+
+def tariff(country: str, year: int) -> Tuple[int, Dict[str, Any]]:
+    """The tariff of that year, or the closest published one."""
+    years = TARIFFS[country]
+    known = [y for y in years if y <= year]
+    used = max(known) if known else min(years)
+    return used, years[used]
+
+
 def _uk_corporation_tax(profit: float) -> float:
     if profit <= 50_000:
         return profit * .19
     return profit * .25 - max(0.0, 250_000 - profit) * 3 / 200
 
 
-def _us_sole(net: float) -> Tuple[float, float]:
+def _us_sole(net: float, t: Dict[str, Any], status: str) -> Tuple[float, List[Tuple[str, float]]]:
     base = net * .9235
-    se_tax = min(base, US_SOCIAL_SECURITY_BASE) * .124 + base * .029 if base >= 400 else 0.0
-    taxable = max(0.0, net - se_tax / 2 - US_STANDARD_DEDUCTION)
-    return taxable, progressive_tax(taxable, US_BRACKETS) + se_tax
+    se_tax = min(base, t["wage_base"]) * .124 + base * .029 if base >= 400 else 0.0
+    taxable = max(0.0, net - se_tax / 2 - t[f"deduction_{status}"])
+    extra = max(0.0, base - US_ADDITIONAL_MEDICARE_FROM[status]) * .009
+    return taxable, [("income_tax", progressive_tax(taxable, t[status])), ("self_employment_tax", se_tax), ("additional_medicare", extra)]
+
+
+def german_income_tax(taxable: float) -> float:
+    """§ 32a EStG in the version that applies from 2026, in whole euros."""
+    x = float(int(taxable))
+    if x <= 12_348:
+        return 0.0
+    if x <= 17_799:
+        y = (x - 12_348) / 10_000
+        return float(int((914.51 * y + 1_400) * y))
+    if x <= 69_878:
+        z = (x - 17_799) / 10_000
+        return float(int((173.10 * z + 2_397) * z + 1_034.87))
+    return float(int(.42 * x - 11_135.63 if x <= 277_825 else .45 * x - 19_470.38))
+
+
+def _german_tax(net: float, company: bool, multiplier: float, t: Dict[str, Any]) -> List[Tuple[str, float]]:
+    trade_income = max(0.0, net // 100 * 100 - (0.0 if company else t["trade_allowance"]))
+    base_amount = trade_income * t["trade_rate"]
+    trade_tax = base_amount * multiplier / 100
+    if company:
+        corporate = net * t["corporate_rate"]
+        return [("corporate_tax", corporate), ("solidarity_surcharge", corporate * t["soli_rate"]), ("trade_tax", trade_tax)]
+    income = german_income_tax(net)
+    income -= min(income, trade_tax, base_amount * 4)  # § 35 EStG: trade tax is credited against income tax
+    soli = min(income * t["soli_rate"], max(0.0, income - t["soli_free"]) * .119)
+    return [("income_tax", income), ("solidarity_surcharge", soli), ("trade_tax", trade_tax)]
 
 
 def normalize_profile(profile: Dict[str, Any]) -> Tuple[str, str]:
@@ -73,9 +149,9 @@ _LEDGER_NOTE = (
 )
 _GUIDANCE: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {
     ("TR", "ecommerce_micro"): [_LEDGER_NOTE, (
-        "Genç Girişimci istisnası: 2026'da kazancın 400.000 TL'ye kadarı istisna, aşan kısım tarifeye göre vergilenir. Şartlarını ve KDV yükümlülüğünü müşavirinizle doğrulayın.",
-        "Young Entrepreneur exemption: in 2026 the first TRY 400,000 of profit is exempt and the rest is taxed by bracket. Check eligibility and VAT duties with your accountant.",
-        "Jungunternehmer-Befreiung: 2026 sind die ersten 400.000 TRY Gewinn steuerfrei, der Rest wird nach Tarif besteuert. Voraussetzungen und USt mit dem Steuerberater prüfen.")],
+        "Genç girişimci istisnası üç yıl sürer ve şarta bağlıdır: işe başlarken 29 yaşını doldurmamış olmak, ilk kez mükellef olmak ve işin başında fiilen bulunmak gibi. KDV yükümlülüğünü kaldırmaz.",
+        "The young entrepreneur exemption lasts three years and has conditions, such as being under 29 when you start, being registered for tax for the first time and running the business yourself. It does not remove VAT duties.",
+        "Die Jungunternehmer-Befreiung gilt drei Jahre und ist an Bedingungen geknüpft, etwa unter 29 Jahre bei Beginn, erstmalige Steuerpflicht und eigene Geschäftsführung. Die USt-Pflicht bleibt.")],
     ("TR", "ltd"): [_LEDGER_NOTE, (
         "Limited/A.Ş. şirketlerde %25 Kurumlar Vergisi + aylık KDV (%20) mahsuplaşması uygulanır.",
         "Limited and joint-stock companies pay 25% corporate tax, plus monthly VAT (20%) after input VAT.",
@@ -130,9 +206,9 @@ _GUIDANCE: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {
         "21% is a suggested cash reserve; the real rate depends on the owner's bracket.",
         "21 % sind eine empfohlene Rücklage; der echte Satz hängt von der Steuerstufe des Inhabers ab.")],
     ("US", "sole"): [(
-        "Schedule C: $16.100 standart indirim sonrası federal dilimler ve %15,3 Self-Employment vergisi hesaba katılır; eyalet vergisi dahil değildir.",
-        "Schedule C: federal brackets after the $16,100 standard deduction plus 15.3% self-employment tax. State tax is not included.",
-        "Schedule C: Bundestarif nach $16.100 Standardabzug plus 15,3 % Self-Employment Tax. State Tax ist nicht enthalten."), (
+        "Schedule C: standart indirim sonrası federal dilimler, %15,3 Self-Employment vergisi ve yüksek kazançta %0,9 ek Medicare hesaba katılır. Eyalet vergisi, QBI indirimi ve başka gelirler dahil değildir.",
+        "Schedule C: federal brackets after the standard deduction, 15.3% self-employment tax and the 0.9% additional Medicare tax on high earnings. State tax, the QBI deduction and other income are not included.",
+        "Schedule C: Bundestarif nach Standardabzug, 15,3 % Self-Employment Tax und 0,9 % Zusatz-Medicare bei hohem Gewinn. State Tax, QBI-Abzug und andere Einkünfte sind nicht enthalten."), (
         "IRS üç aylık tahmini ödeme tarihleri (15 Ocak, Nisan, Haziran, Eylül) için her tahsilattan pay ayırın.",
         "Set a share of every payment aside for the IRS quarterly dates (15 January, April, June, September).",
         "Legen Sie von jeder Einnahme einen Teil für die IRS-Termine zurück (15. Januar, April, Juni, September).")],
@@ -143,9 +219,24 @@ _DE_VAT_NOTE = (
     "Prüfen Sie Reverse-Charge (USt-IdNr.) und Vorsteuerabzug bei Meta-/Google-Rechnungen mit Ihrem Steuerberater.",
 )
 _DISCLAIMER = (
-    f"Bu hesaplamalar {TAX_YEAR} oranlarıyla nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci / CPA onayı esas alınmalıdır.",
-    f"These figures use {TAX_YEAR} rates and are planning estimates for your tax reserve; confirm filings with a certified accountant / CPA.",
-    f"Diese Werte beruhen auf den Sätzen für {TAX_YEAR} und dienen der Rücklagenplanung; maßgeblich ist die Prüfung durch Ihren Steuerberater.",
+    "Bu hesaplama {year} oranlarıyla nakit planlaması için yapılmış bir tahmindir. Beyan için mali müşavirinizin hesabı geçerlidir.",
+    "This is a planning estimate at {year} rates. Your accountant's calculation counts for filings.",
+    "Dies ist eine Planungsschätzung mit den Sätzen für {year}. Für Erklärungen gilt die Berechnung Ihrer Steuerberatung.",
+)
+_CARRIED_OVER = (
+    "{want} vergi tarifesi henüz yayımlanmadı ya da OPS'a eklenmedi. Hesap {used} oranlarıyla yapıldı.",
+    "The {want} tariff is not published yet or not yet in OPS. This estimate uses {used} rates.",
+    "Der Tarif für {want} ist noch nicht veröffentlicht oder noch nicht in OPS. Die Schätzung nutzt die Sätze für {used}.",
+)
+_CONFIRM_YOUNG_FOUNDER = (
+    "Genç girişimci istisnası hesaba katılmadı, çünkü şartları sağladığınızı henüz onaylamadınız. Onaylarsanız kazancın ilk {limit} TL'si istisna sayılır.",
+    "The young entrepreneur exemption is not applied because you have not confirmed that you meet the conditions. Once confirmed, the first TRY {limit} of profit is exempt.",
+    "Die Jungunternehmer-Befreiung ist nicht berücksichtigt, weil Sie die Voraussetzungen noch nicht bestätigt haben. Danach sind die ersten {limit} TRY Gewinn steuerfrei.",
+)
+_CURRENCY_MISMATCH = (
+    "Kayıtlı tutarlar {have} cinsinden, seçili ülkenin vergisi ise {need} ile hesaplanır. Cironuzu ve giderinizi {need} olarak yeniden girin.",
+    "Your saved amounts are in {have}, but tax for this country is calculated in {need}. Please enter sales and costs again in {need}.",
+    "Ihre gespeicherten Beträge sind in {have}, die Steuer dieses Landes wird in {need} berechnet. Bitte Umsatz und Kosten in {need} neu eingeben.",
 )
 
 _KINDS = {
@@ -223,58 +314,117 @@ def upcoming_tax_dates(country: str, business_type: str = "sole", lang: str = "t
     return sorted(out, key=lambda x: x["days_left"])
 
 
-def _guidance(country: str, btype: str, limit: float, effective_pct: float, lang: str) -> List[str]:
+def _thousands(value: float, lang: str) -> str:
+    text = f"{value:,.0f}"
+    return text if lang == "en" else text.replace(",", ".")
+
+
+def _german_notes(company: bool, vat_exempt: bool, multiplier: float, assumed: bool, t: Dict[str, Any], lang: str) -> List[str]:
+    pct, free = f"{multiplier:.0f}", _thousands(t["trade_allowance"], lang)
+    if company:
+        notes = [(
+            f"GmbH ve UG kârının tamamı üzerinden %15 kurumlar vergisi, bunun %5,5'i kadar dayanışma payı ve ticaret vergisi (Gewerbesteuer) öder. Şirketler için {free} euroluk ticaret vergisi istisnası yoktur.",
+            f"A GmbH or UG pays 15% corporate tax on all profit, a 5.5% surcharge on that tax, and trade tax. The €{free} trade-tax allowance does not apply to companies.",
+            f"GmbH und UG zahlen 15 % Körperschaftsteuer auf den gesamten Gewinn, darauf 5,5 % Solidaritätszuschlag, dazu Gewerbesteuer. Der Freibetrag von {free} € gilt nicht für Kapitalgesellschaften.")]
+    else:
+        notes = [(
+            f"Gelir vergisi § 32a tarifesiyle, bekâr ve başka geliri olmayan biri için hesaplanır. Ticaret vergisi {free} euroyu aşan kazançtan alınır ve büyük bölümü gelir vergisinden düşülür (§ 35).",
+            f"Income tax follows the § 32a tariff for a single person with no other income. Trade tax applies above €{free} of profit and is largely credited against income tax (§ 35).",
+            f"Die Einkommensteuer folgt dem Tarif des § 32a für Alleinstehende ohne weitere Einkünfte. Gewerbesteuer fällt ab {free} € an und wird großteils angerechnet (§ 35).")]
+    if assumed:
+        notes.append((
+            f"Ticaret vergisi çarpanını (Hebesatz) belediyeniz belirler. Siz girene kadar %{pct} varsayılır.",
+            f"Your municipality sets the trade-tax multiplier (Hebesatz). {pct}% is assumed until you enter yours.",
+            f"Den Hebesatz bestimmt Ihre Gemeinde. Bis zu Ihrer Eingabe werden {pct} % angenommen."))
+    if vat_exempt:
+        before, current = _thousands(t["vat_previous"], lang), _thousands(t["vat_current"], lang)
+        notes.append((
+            f"Kleinunternehmer (§ 19 UStG) yalnızca KDV istisnasıdır, gelir vergisini kaldırmaz. Geçen yılın cirosu {before} euroyu, bu yılınki {current} euroyu aşmamalıdır.",
+            f"Kleinunternehmer status (§ 19 UStG) is a VAT exemption only; income tax still applies. Sales must not exceed €{before} last year and €{current} this year.",
+            f"Die Kleinunternehmerregelung (§ 19 UStG) befreit nur von der Umsatzsteuer, nicht von der Einkommensteuer. Umsatzgrenzen: {before} € im Vorjahr, {current} € im laufenden Jahr."))
+    return [_pick(lang, n) for n in (*notes, _DE_VAT_NOTE)]
+
+
+def _guidance(country: str, btype: str, effective_pct: float, lang: str) -> List[str]:
     pct = f"{effective_pct:.0f}"
-    if country == "DE":
-        threshold = f"{limit:,.0f}" if lang == "en" else f"{limit:,.0f}".replace(",", ".")
-        return [_pick(lang, (
-            f"€{threshold} referans eşiği (Kleinunternehmer / Gewerbesteuer) izleniyor; oran sabit bir planlama varsayımıdır.",
-            f"Tracking the €{threshold} reference threshold (Kleinunternehmer / trade tax); the rate is a flat planning assumption.",
-            f"Referenzschwelle €{threshold} (Kleinunternehmer / Gewerbesteuer); der Satz ist eine pauschale Planungsannahme.")), _pick(lang, _DE_VAT_NOTE)]
     notes = [_pick(lang, t) for t in _GUIDANCE[(country, btype if (country, btype) in _GUIDANCE else "sole")]]
     if country == "TR" and effective_pct > 0:
         notes.insert(0, _pick(lang, (
-            f"Net kârın yaklaşık yüzde {pct} kadarını vergi kasasına ayırmanız nakit sıkışmasını önler.",
-            f"Setting aside about {pct}% of net profit in your tax reserve avoids a cash squeeze.",
-            f"Legen Sie rund {pct} % des Nettogewinns zurück, um Liquiditätsengpässe zu vermeiden.")))
+            f"Kârın yaklaşık yüzde {pct} kadarını vergi kasasına ayırmanız nakit sıkışmasını önler.",
+            f"Setting aside about {pct}% of profit in your tax reserve avoids a cash squeeze.",
+            f"Legen Sie rund {pct} % des Gewinns zurück, um Liquiditätsengpässe zu vermeiden.")))
     return notes
 
 
-def compute_tax_summary(profile: Dict[str, Any], lang: str = "tr") -> Dict[str, Any]:
+def _number(value: Any) -> float:
+    try:
+        return max(0.0, float(value or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def compute_tax_summary(profile: Dict[str, Any], lang: str = "tr", today: Optional[date] = None) -> Dict[str, Any]:
     country, btype = normalize_profile(profile)
-    rev, exp, saved = (max(0.0, float(profile.get(k) or 0.0)) for k in ("revenue_ytd", "expenses_ytd", "reserve_saved"))
+    rev, exp, saved = (_number(profile.get(k)) for k in ("revenue_ytd", "expenses_ytd", "reserve_saved"))
     net = max(0.0, rev - exp)
-    limit = 0.0
-    taxable = net
+    year = int(_number(profile.get("tax_year"))) or tax_year_for(country, today)
+    used_year, t = tariff(country, year)
+    confirmed = bool(profile.get("young_founder_confirmed"))
+    status = "joint" if str(profile.get("filing_status") or "").lower() == "joint" else "single"
+    entered = _number(profile.get("trade_tax_multiplier"))
+    multiplier = min(DE_MAX_MULTIPLIER, max(DE_MIN_MULTIPLIER, entered)) if entered else DE_ASSUMED_MULTIPLIER
+    limit, taxable, vat, notes = 0.0, net, None, []
+    basis = "estimate"
 
     if country == "TR":
         if btype == "ltd":
-            tax = net * .25
+            parts = [("corporate_tax", net * t["corporate_rate"])]
         else:
-            limit = TR_YOUNG_FOUNDER_EXEMPTION if btype == "ecommerce_micro" else 0.0
+            if btype == "ecommerce_micro" and confirmed:
+                limit = t["young_founder_exemption"]
+            elif btype == "ecommerce_micro":
+                notes.append(_pick(lang, _CONFIRM_YOUNG_FOUNDER).format(limit=_thousands(t["young_founder_exemption"], lang)))
             taxable = max(0.0, net - limit)
-            tax = progressive_tax(taxable, TR_BRACKETS)
+            parts = [("income_tax", progressive_tax(taxable, t["brackets"]))]
     elif country == "DE":
-        limit = 25_000.0 if btype == "ecommerce_micro" else 24_500.0
-        taxable = max(0.0, (rev if btype == "ecommerce_micro" else net) - limit)
-        tax = taxable * {"ecommerce_micro": .19, "ltd": .30}.get(btype, .24)
+        company = btype == "ltd"
+        limit = 0.0 if company else t["allowance"]
+        taxable = max(0.0, net - limit)
+        parts = _german_tax(net, company, multiplier, t)
+        if btype == "ecommerce_micro":
+            vat = {"limit": t["vat_current"], "previous_year_limit": t["vat_previous"], "sales": round(rev, 2), "remaining": round(max(0.0, t["vat_current"] - rev), 2)}
     elif country == "UK":
         if btype == "ltd":
-            tax = _uk_corporation_tax(net)
+            parts = [("corporate_tax", _uk_corporation_tax(net))]
         else:
-            limit = max(0.0, UK_ALLOWANCE - max(0.0, net - 100_000) / 2)
+            limit = max(0.0, t["allowance"] - max(0.0, net - 100_000) / 2)
             taxable = max(0.0, net - limit)
-            tax = progressive_tax(taxable, UK_BRACKETS) + progressive_tax(net, UK_CLASS4)
-    elif btype == "sole" or btype == "ecommerce_micro":
-        limit = US_STANDARD_DEDUCTION
-        taxable, tax = _us_sole(net)
-    else:
-        tax = net * {"c_corp": .21, "s_corp": .21, "llc_multi": .22}.get(btype, .20)
+            parts = [("income_tax", progressive_tax(taxable, t["brackets"])), ("national_insurance", progressive_tax(net, t["class4"]))]
+    elif btype in ("sole", "ecommerce_micro"):
+        limit = t[f"deduction_{status}"]
+        taxable, parts = _us_sole(net, t, status)
+    elif btype == "c_corp":
+        parts = [("corporate_tax", net * .21)]
+    else:  # taxed at the owners, whose situation is not known here
+        basis = "suggested_reserve"
+        parts = [("suggested_reserve", net * {"s_corp": .21, "llc_multi": .22}.get(btype, .20))]
 
-    due = round(tax, 2)
-    gap = round(max(0.0, due - saved), 2)
-    effective_pct = round(due / net * 100, 1) if net > 0 else 0.0
-    measured = rev if (country == "DE" and btype == "ecommerce_micro") else net
+    currency = _CURRENCY[country]
+    have = str(profile.get("currency") or currency).upper()
+    mismatch = have != currency and (rev > 0 or exp > 0)
+    due = None if mismatch else round(sum(v for _, v in parts), 2)
+    effective_pct = None if mismatch else (round(due / net * 100, 1) if net > 0 else 0.0)
+    if mismatch:
+        notes.append(_pick(lang, _CURRENCY_MISMATCH).format(have=have, need=currency))
+        reserve_status = "currency_mismatch"
+    else:
+        reserve_status = "no_tax_due" if due <= 0 else ("funded" if saved >= due else ("partial" if saved > 0 else "empty"))
+    if used_year != year:
+        notes.append(_pick(lang, _CARRIED_OVER).format(want=year, used=used_year))
+    if country == "DE":
+        notes += _german_notes(btype == "ltd", btype == "ecommerce_micro", multiplier, not entered, t, lang)
+    else:
+        notes += _guidance(country, btype, effective_pct or 0.0, lang)
     return {
         "profile": {
             "country": country,
@@ -282,21 +432,30 @@ def compute_tax_summary(profile: Dict[str, Any], lang: str = "tr") -> Dict[str, 
             "revenue_ytd": round(rev, 2),
             "expenses_ytd": round(exp, 2),
             "reserve_saved": round(saved, 2),
-            "currency": str(profile.get("currency") or _CURRENCY[country]).upper(),
+            "currency": have if mismatch else currency,
+            "young_founder_confirmed": confirmed,
+            "filing_status": status,
+            "trade_tax_multiplier": multiplier if entered else None,
         },
         "calculations": {
-            "tax_year": TAX_YEAR,
+            "tax_year": year,
+            "tariff_year": used_year,
+            "tariff_status": "official" if used_year == year else "carried_over",
+            "basis": basis,
+            "breakdown": [] if mismatch else [{"key": k, "amount": round(v, 2)} for k, v in parts],
+            "assumed_trade_tax_multiplier": multiplier if country == "DE" and not entered else None,
+            "vat_threshold": vat,
             "net_profit": round(net, 2),
             "exemption_limit": limit,
-            "remaining_until_taxable": round(max(0.0, limit - measured), 2),
+            "remaining_until_taxable": round(max(0.0, limit - net), 2),
             "taxable_profit": round(taxable, 2),
             "effective_rate_pct": effective_pct,
             "estimated_tax_due": due,
-            "reserve_gap": gap,
-            "reserve_progress_pct": round(min(100.0, saved / due * 100), 1) if due > 0 else None,
-            "reserve_progress_status": "no_tax_due" if due <= 0 else ("funded" if saved >= due else ("partial" if saved > 0 else "empty")),
+            "reserve_gap": None if mismatch else round(max(0.0, due - saved), 2),
+            "reserve_progress_pct": round(min(100.0, saved / due * 100), 1) if due else None,
+            "reserve_progress_status": reserve_status,
         },
-        "upcoming_dates": upcoming_tax_dates(country, btype, lang),
-        "guidance_notes": _guidance(country, btype, limit, effective_pct, lang),
-        "disclaimer": _pick(lang, _DISCLAIMER),
+        "upcoming_dates": upcoming_tax_dates(country, btype, lang, today),
+        "guidance_notes": notes,
+        "disclaimer": _pick(lang, _DISCLAIMER).format(year=used_year),
     }

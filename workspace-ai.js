@@ -1102,9 +1102,9 @@
     window.addEventListener('focus',()=>{if(section.classList.contains('active')&&getToken())loadBillingState();});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&section.classList.contains('active')&&getToken())loadBillingState();});
     document.addEventListener('ops-language-change',()=>{renderPlans();if(section.classList.contains('active')){const cr=document.getElementById('crumb');if(cr)cr.textContent=w().navPlans;}});
-    document.addEventListener('ops-auth-changed',e=>{if(e&&e.detail&&e.detail.token)loadBillingState();});
+    document.addEventListener('ops-auth-changed',e=>{if(e&&e.detail&&e.detail.token)window.opsAfterSummary('billing',loadBillingState);});
     renderPlans();
-    if(getToken()&&!document.documentElement.classList.contains('ops-auth-locked'))loadBillingState();
+    if(getToken()&&!document.documentElement.classList.contains('ops-auth-locked'))window.opsAfterSummary('billing',loadBillingState);
   }
 
   setupOverviewAI();
