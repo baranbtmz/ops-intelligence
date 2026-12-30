@@ -33,6 +33,9 @@ ORDER_COLUMNS = [
     "total_price",
     "subtotal_price",
     "refunded_amount",
+    "total_tax",
+    "current_tax",
+    "taxes_included",
     "shipping_cost",
     "item_count",
     "line_items",
@@ -333,6 +336,17 @@ query FetchOrders($first: Int!, $after: String) {{
           amount
         }}
       }}
+      taxesIncluded
+      totalTaxSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
+      currentTotalTaxSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
       subtotalPriceSet {{
         shopMoney {{
           amount
@@ -347,11 +361,19 @@ query FetchOrders($first: Int!, $after: String) {{
         createdAt
       }}
       lineItems(first: 50) {{
+        pageInfo {{
+          hasNextPage
+        }}
         nodes {{
           title
           quantity
           sku
           originalUnitPriceSet {{
+            shopMoney {{
+              amount
+            }}
+          }}
+          discountedUnitPriceAfterAllDiscountsSet {{
             shopMoney {{
               amount
             }}
@@ -406,6 +428,9 @@ query FetchProducts($first: Int!, $after: String) {{
         }}
       }}
       variants(first: 50) {{
+        pageInfo {{
+          hasNextPage
+        }}
         nodes {{
           id
           legacyResourceId
@@ -430,6 +455,15 @@ query FetchProducts($first: Int!, $after: String) {{
 """
 
 
+def _line_discount(item: dict) -> float:
+    """What every discount took off this line, order-wide codes included."""
+    unit = lambda key: ((item.get(key) or {}).get("shopMoney") or {}).get("amount")
+    full, paid = unit("originalUnitPriceSet"), unit("discountedUnitPriceAfterAllDiscountsSet")
+    if full is None or paid is None:
+        return 0.0
+    return round(max(0.0, (_money(full) - _money(paid)) * _money(item.get("quantity"), 1.0)), 2)
+
+
 class ShopifyClient:
     """
     Gerçek Shopify GraphQL Admin API ile iletişim kurar.
@@ -446,6 +480,7 @@ class ShopifyClient:
         }
         self.customers_auth_ok = True
         self.customers_auth_error = ""
+        self.cut_short: set = set()  # reads that stopped at a limit of ours while Shopify had more
 
     def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
         """Execute a Shopify Admin GraphQL query with bounded retry handling."""
@@ -506,6 +541,9 @@ class ShopifyClient:
             "fulfillments": [{"created_at": f.get("createdAt")} for f in fulfillments if isinstance(f, dict)],
             "total_price": ((node.get("totalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "refunded_amount": ((node.get("totalRefundedSet") or {}).get("shopMoney") or {}).get("amount"),
+            "total_tax": ((node.get("totalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
+            "current_tax": ((node.get("currentTotalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
+            "taxes_included": node.get("taxesIncluded"),
             "subtotal_price": ((node.get("subtotalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "total_shipping_price_set": {
                 "shop_money": {
@@ -520,6 +558,7 @@ class ShopifyClient:
                     "title": item.get("title", ""),
                     "quantity": item.get("quantity", 1),
                     "price": ((item.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+                    "total_discount": _line_discount(item),
                     "sku": item.get("sku") or "",
                 }
                 for item in line_nodes
@@ -593,10 +632,14 @@ class ShopifyClient:
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
             all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
+            if any((((n or {}).get("lineItems") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
+                self.cut_short.add("order_lines")
             page_info = orders_conn.get("pageInfo") or {}
             if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
             cursor = page_info["endCursor"]
+        else:
+            self.cut_short.add("orders")
 
         return all_orders
 
@@ -709,11 +752,15 @@ query FetchCustomers($first: Int!, $after: String) {{
             products_conn = data.get("products") or {}
             nodes = products_conn.get("nodes") or []
             all_products.extend(self._map_product(n) for n in nodes if isinstance(n, dict))
+            if any((((n or {}).get("variants") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
+                self.cut_short.add("products")
             pages += 1
             page_info = products_conn.get("pageInfo") or {}
             if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
             cursor = page_info["endCursor"]
+        else:
+            self.cut_short.add("products")
 
         return all_products
 
@@ -863,6 +910,9 @@ class DataTransformer:
                 "total_price":        _money(o.get("total_price")),
                 "subtotal_price":     _money(o.get("subtotal_price")),
                 "refunded_amount":    _money(o.get("refunded_amount") or 0),
+                "total_tax":          _optional_cost(o.get("total_tax")),
+                "current_tax":        _optional_cost(o.get("current_tax")),
+                "taxes_included":     bool(o.get("taxes_included")),
                 "shipping_cost":      _money(o.get("total_shipping_price_set", {}).get("shop_money", {}).get("amount") if isinstance(o.get("total_shipping_price_set"), dict) else o.get("shipping_cost")),
                 "item_count":         total_qty,
                 "line_items":         items,
@@ -1312,8 +1362,9 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
         "products": int(len(products_df)),
     }
     report["sync_status"] = {
-        "mode": "partial" if warnings else "complete",
+        "mode": "partial" if warnings or client.cut_short else "complete",
         "warnings": warnings,
+        "cut_short": sorted(client.cut_short),
         "raw_counts": {
             "orders": int(len(raw_orders)),
             "products": int(len(raw_products)),

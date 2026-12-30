@@ -168,6 +168,30 @@ def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, toda
 
 _HOME_FEES = ("trendyol", "hepsiburada", "amazon", "etsy")
 _NOTES = {
+    "sales_tax": (
+        "Müşterilerin ödediği {amount} {cur} satış vergisi satış ve kâra dahil değil; bu para vergi dairesine aittir. Shopify’daki “Toplam satış” rakamı vergiyi içerir.",
+        "The {amount} {cur} of sales tax your customers paid is not in sales or profit; it belongs to the tax office. “Total sales” in Shopify includes it.",
+        "Die {amount} {cur} Umsatzsteuer Ihrer Kunden sind nicht in Umsatz und Gewinn enthalten; sie gehören dem Finanzamt. Shopifys „Gesamtumsatz“ enthält sie."),
+    "sales_tax_unknown": (
+        "{channel} siparişlerinde satış vergisi (KDV) ayrı gelmiyor. Bu siparişlerin satış ve kârı vergi içeriyor olabilir.",
+        "{channel} orders do not state sales tax (VAT) separately. Sales and profit of these orders may include it.",
+        "{channel}-Bestellungen weisen die Umsatzsteuer nicht aus. Umsatz und Gewinn daraus können sie enthalten."),
+    "sixty_days": (
+        "Shopify şu an yalnız son 60 günün siparişlerini veriyor. Daha eski satışlar bu rakamlarda yok.",
+        "Shopify currently shares only the last 60 days of orders. Older sales are not in these figures.",
+        "Shopify gibt derzeit nur Bestellungen der letzten 60 Tage frei. Ältere Verkäufe fehlen in diesen Zahlen."),
+    "orders_cut": (
+        "Mağazada okunan son {count} siparişten daha fazlası var. Rakamlar yalnız okunan siparişleri kapsar.",
+        "Your store has more orders than the latest {count} that were read. The figures cover only those.",
+        "Ihr Shop hat mehr als die zuletzt gelesenen {count} Bestellungen. Die Zahlen decken nur diese ab."),
+    "order_lines_cut": (
+        "50’den fazla farklı ürün içeren siparişlerin yalnız ilk 50 satırı okundu. Ürün bazındaki rakamlar eksik olabilir.",
+        "Of orders with more than 50 different products only the first 50 lines were read. Product figures may be incomplete.",
+        "Bei Bestellungen mit über 50 Artikeln wurden nur die ersten 50 Zeilen gelesen. Produktzahlen können unvollständig sein."),
+    "products_cut": (
+        "Ürün listesi tamamen okunamadı (ürün başına 50 varyant sınırı). Okunmayan varyantların stoku burada yok.",
+        "The product list was not read in full (limit of 50 variants per product). Stock of the missing variants is not shown.",
+        "Die Produktliste wurde nicht vollständig gelesen (Grenze: 50 Varianten je Produkt). Bestand der fehlenden Varianten fehlt hier."),
     "orders_converted": (
         "{channel} siparişleri {have} cinsinden. Her sipariş kendi gününün referans kuruyla {need} olarak hesaba katıldı.",
         "{channel} orders are in {have}. Each one is counted in {need} at the reference rate of its own day.",
@@ -333,6 +357,7 @@ def compute_live_profit_and_cohorts(
     sku_channel_stats: Dict[str, Dict[str, Dict[str, Any]]] = {}
     return_bleed_by_sku: Dict[str, Dict[str, Any]] = {}
     customer_orders: Dict[str, List[Dict[str, Any]]] = {}
+    sales_tax, tax_unknown = 0.0, set()
     transactions: List[Dict[str, Any]] = []
 
     def _channel_bucket(ch_key: str) -> Dict[str, Any]:
@@ -402,6 +427,18 @@ def compute_live_profit_and_cohorts(
             line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
 
             is_refunded = fin_st in ("refunded", "voided") or ful_st in ("cancelled", "returned")
+            # Tax collected for the state is neither a sale nor a profit; the payment fee is still charged on all that was paid.
+            paid_total, taxed = order_total, o.get("total_tax")
+            if taxed is None or pd.isna(taxed):
+                order_tax = 0.0
+                if order_total > 0:
+                    tax_unknown.add(o_ch)
+            else:
+                order_tax = min(order_total, max(0.0, _safe_float(taxed, 0.0)))
+            tax_left = o.get("current_tax")
+            tax_left = order_tax if tax_left is None or pd.isna(tax_left) else min(order_tax, max(0.0, _safe_float(tax_left, 0.0)))
+            order_total -= order_tax
+            line_ex_tax = order_total / paid_total if order_tax > 0 and o.get("taxes_included") == True else 1.0  # noqa: E712 (numpy bool)
             if is_refunded:
                 refunded_amt += order_total
                 refunded_orders_count += 1
@@ -441,7 +478,9 @@ def compute_live_profit_and_cohorts(
                 continue
 
             # A partly refunded order still shipped, so its costs stay; only the money returned leaves the sales.
-            partial_refund = min(order_total, max(0.0, _safe_float(o.get("refunded_amount"), 0.0)))
+            refund_paid = max(0.0, _safe_float(o.get("refunded_amount"), 0.0))
+            partial_refund = min(order_total, max(0.0, refund_paid - (order_tax - tax_left)))
+            sales_tax += tax_left if refund_paid > 0 else order_tax
             if partial_refund > 0:
                 refunded_amt += partial_refund
                 ch_bucket["refunded_amount"] += partial_refund
@@ -453,7 +492,8 @@ def compute_live_profit_and_cohorts(
             withhold_rate = _safe_float(ch_prof.get("withholding_pct"), 0.0) / 100.0
             fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total > 0 else 0.0
             order_withholding = round(order_total * withhold_rate, 2)
-            order_gw = round((order_total * comm_rate) + fixed_f + order_withholding, 2)
+            fee_base = max(0.0, paid_total - refund_paid)
+            order_gw = round((fee_base * comm_rate) + fixed_f + order_withholding, 2)
             total_shipping += order_ship
             total_gateway += order_gw
 
@@ -470,7 +510,7 @@ def compute_live_profit_and_cohorts(
                     qty = max(1, int(_safe_float(it.get("quantity"), 1)))
                     u_price = max(0.0, _safe_float(it.get("price"), 0.0))
                     disc = max(0.0, _safe_float(it.get("total_discount"), 0.0))
-                    l_gross = max(0.0, (u_price * qty) - disc)
+                    l_gross = max(0.0, (u_price * qty) - disc) * line_ex_tax
                     item_grosses.append((it, qty, u_price, l_gross))
                 sum_l_gross = sum(g for _, _, _, g in item_grosses) or order_total or 1.0
                 for it, qty, u_price, l_gross in item_grosses:
@@ -571,6 +611,11 @@ def compute_live_profit_and_cohorts(
                 "is_anon": cust_key.startswith("anon_"),
                 "display_name": raw_cust_disp or cust_key,
             })
+
+    if sales_tax > 0:
+        data_notes.append(data_note("sales_tax", amount=f"{sales_tax:,.2f}", cur=currency))
+    if tax_unknown:
+        data_notes.append(data_note("sales_tax_unknown", channel=", ".join(sorted(c.title() for c in tax_unknown))))
 
     # A synced campaign row is one total for a whole period. Daily totals replace it where the channel has them.
     ad_daily_state = ad_daily_state or {}
@@ -1097,6 +1142,7 @@ def compute_live_profit_and_cohorts(
             "gross_revenue": round(gross_rev + refunded_amt, 2),
             "refunded_amount": round(refunded_amt, 2),
             "net_sales": net_sales,
+            "sales_tax": round(sales_tax, 2) if not tax_unknown else None,  # collected, in neither sales nor profit
             "total_cogs": round(total_cogs, 2),
             "total_shipping": round(total_shipping, 2),
             "total_gateway": round(total_gateway, 2),

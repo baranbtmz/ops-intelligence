@@ -59,7 +59,7 @@ def rate(source: str, target: str, day: date) -> Optional[float]:
     return None
 
 
-ORDER_AMOUNTS = ("total_price", "subtotal_price", "refunded_amount", "shipping_cost")
+ORDER_AMOUNTS = ("total_price", "subtotal_price", "refunded_amount", "shipping_cost", "total_tax", "current_tax")
 LINE_AMOUNTS = ("price", "total_discount")
 
 

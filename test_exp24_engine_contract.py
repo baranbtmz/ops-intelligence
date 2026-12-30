@@ -19,6 +19,7 @@ def _node(i, days_ago, total=100.0, sku="A-1", qty=1, status="PAID", refunded=0,
         "legacyResourceId": str(i), "name": f"#{i}", "createdAt": (TODAY - timedelta(days=days_ago) + timedelta(hours=0)).isoformat(),
         "displayFinancialStatus": status, "displayFulfillmentStatus": "FULFILLED", "email": email,
         "totalPriceSet": {"shopMoney": {"amount": str(total)}}, "subtotalPriceSet": {"shopMoney": {"amount": str(total)}},
+        "totalTaxSet": {"shopMoney": {"amount": "0"}}, "currentTotalTaxSet": {"shopMoney": {"amount": "0"}}, "taxesIncluded": False,
         "totalRefundedSet": {"shopMoney": {"amount": str(refunded)}},
         "lineItems": {"nodes": [{"title": f"Product {sku}", "quantity": qty, "sku": sku, "originalUnitPriceSet": {"shopMoney": {"amount": str(total / qty)}}}]},
     }
