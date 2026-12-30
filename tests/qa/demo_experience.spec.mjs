@@ -71,12 +71,13 @@ for (const width of [390, 1440]) {
     expect(starts.at(-1).auth).toMatch(/^Bearer /);
     expect(starts.every((s) => !s.url.includes('existing_email'))).toBe(true);
 
-    await page.click('#exp2-demo-reset-btn');
+    await Promise.all([page.waitForResponse((r) => r.url().includes('/demo/reset') && r.ok()), page.click('#exp2-demo-reset-btn')]);
     await ready();
     await page.click('#exp2-demo-exit-btn');
     await page.waitForFunction(() => document.documentElement.classList.contains('ops-auth-locked'));
     expect(failures).toEqual([]);
     expect(pageErrors).toEqual([]);
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 }

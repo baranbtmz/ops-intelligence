@@ -1492,16 +1492,16 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     tok = main.create_token("tax@example.com", "growth")
     client = TestClient(main.app)
 
-    # TR micro exemption threshold (330k) calculation
+    # TR young-entrepreneur exemption: 400,000 TL in 2026 (330,000 was the 2025 figure)
     r1 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r1.status_code == 200
     c1 = r1.json()["calculations"]
-    assert c1["net_profit"] == 400000.0
-    assert c1["exemption_limit"] == 330000.0
+    assert c1["net_profit"] == 470000.0
+    assert c1["exemption_limit"] == 400000.0
     assert c1["taxable_profit"] == 70000.0
     assert c1["estimated_tax_due"] == 10500.0
     assert len(r1.json()["upcoming_dates"]) >= 3
@@ -1509,7 +1509,7 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     # Reserve delta adds into the tax vault cleanly
     r2 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "reserve_delta": 3500, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "reserve_delta": 3500, "currency": "TRY"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r2.status_code == 200

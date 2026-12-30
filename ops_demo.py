@@ -46,7 +46,6 @@ _BLOCKED = [(m, re.compile(p)) for m, p in (
     ("*", r"^/ads/(meta|google|tiktok)/(login|connect|sync|disconnect|callback)"),
     ("*", r"^/analysis/run$"),
     ("*", r"^/ai/ask$"),
-    ("*", r"^/api/ai/workspace$"),
     ("POST", r"^/marketplaces/"),
     ("DELETE", r"^/marketplaces/"),
     ("POST", r"^/(digest/send-now|alerts/dispatch|finance/scan-invoice|referrals/claim|team/invite)$"),
@@ -192,7 +191,8 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
         }],
         "marketplace_connections": [{
             "id": "demo-mp-trendyol", "user_email": email, "channel": "trendyol", "store_label": "Aurellia Trendyol (Örnek)", "store_identifier": "000000",
-            "region": "TR", "currency": "TRY", "status": "connected", "credentials_json": {}, "created_at": ago(300), "updated_at": ago(1),
+            "region": "TR", "currency": "TRY", "status": "connected", "credentials_json": {},
+            "last_orders_count": sum(o["channel"] == "trendyol" for o in sample_orders()), "last_products_count": len(PRODUCTS), "last_synced_at": now.isoformat(), "created_at": ago(300), "updated_at": ago(1),
         }],
         "profit_sku_configs": [{
             "id": "demo-defaults", "user_email": email, "shop_domain": "", "sku_key": "__STORE_DEFAULTS__", "currency": "TRY", "shipping_per_order": 48,
@@ -271,6 +271,45 @@ def _seed_circle(ago: Callable[[int], str]) -> Dict[str, List[Dict[str, Any]]]:
              "peer_reward_granted": False, "peer_voters": [], "message": "Örnek yanıt: Dünkü sipariş sayısı, bugün kargolanacaklar ve bitmek üzere olan ürünler. Çünkü günün işini bu üçü belirliyor.", "created_at": at(1)},
         ],
     }
+
+
+# The sample community is written in Turkish; English and German visitors read these instead. Exact text only.
+CIRCLE_TEXT = {
+    "Örnek Üye · Cilt Bakımı": ("Sample Member · Skin Care", "Beispielmitglied · Hautpflege"),
+    "Örnek Üye · Ev": ("Sample Member · Home", "Beispielmitglied · Wohnen"),
+    "Örnek Üye · Takı": ("Sample Member · Jewellery", "Beispielmitglied · Schmuck"),
+    "Örnek Üye · Kahve": ("Sample Member · Coffee", "Beispielmitglied · Kaffee"),
+    "Örnek Üye · Çocuk Giyim": ("Sample Member · Kidswear", "Beispielmitglied · Kindermode"),
+    "Örnek profil: Küçük bir atölyede serum ve temizleyici üretiyoruz.": ("Sample profile: We make serums and cleansers in a small workshop.", "Beispielprofil: Wir stellen Seren und Reiniger in einer kleinen Werkstatt her."),
+    "Örnek profil: Keten ev tekstili. Stok planı üzerine notlar tutuyorum.": ("Sample profile: Linen home textiles. I keep notes on stock planning.", "Beispielprofil: Heimtextilien aus Leinen. Ich schreibe über Lagerplanung."),
+    "Örnek profil: El yapımı takı, iki kişilik ekip.": ("Sample profile: Handmade jewellery, a team of two.", "Beispielprofil: Handgemachter Schmuck, ein Team aus zwei Personen."),
+    "Örnek profil: Abonelikle kavrulmuş kahve.": ("Sample profile: Roasted coffee by subscription.", "Beispielprofil: Röstkaffee im Abo."),
+    "Örnek profil: Organik pamuk çocuk giyim.": ("Sample profile: Organic cotton kidswear.", "Beispielprofil: Kindermode aus Bio-Baumwolle."),
+    "Kargo payını görünce iki ürünü set yaptık": ("We saw what shipping costs us and paired two products", "Der Versandanteil brachte uns auf ein Set aus zwei Produkten"),
+    "Örnek paylaşım: Tek ürünlü siparişlerde kargo, sepetin büyük bir kısmını alıyordu. Üç adımda nasıl ilerlediğimizi kaydırarak görebilirsin.": ("Sample post: On single-item orders, shipping took a large part of the basket. Swipe to see how we went about it in three steps.", "Beispielbeitrag: Bei Bestellungen mit nur einem Artikel fraß der Versand einen großen Teil des Warenkorbs. Wische durch unsere drei Schritte."),
+    "Önce baktık": ("First we looked", "Zuerst hingesehen"),
+    "Tek ürünlü siparişlerde kargonun sepetteki payını çıkardık.": ("We worked out the share of shipping in single-item baskets.", "Wir haben den Versandanteil bei Einzelbestellungen berechnet."),
+    "Sonra denedik": ("Then we tried", "Dann ausprobiert"),
+    "En çok birlikte alınan iki ürünü set olarak öne aldık.": ("We put the two products most often bought together up front as a set.", "Die zwei am häufigsten zusammen gekauften Produkte haben wir als Set nach vorn gestellt."),
+    "Şimdi izliyoruz": ("Now we watch", "Jetzt beobachten wir"),
+    "Set satışını ve iadeyi her pazartesi yan yana kontrol ediyoruz.": ("Every Monday we check set sales and returns side by side.", "Jeden Montag prüfen wir Set-Verkäufe und Retouren nebeneinander."),
+    "Yavaş dönen stoğu nakde çevirme denemesi": ("Trying to turn slow stock into cash", "Versuch: langsamen Bestand zu Geld machen"),
+    "Örnek paylaşım: 90 gündür satılmayan ürünleri ayırıp en çok satanların yanında önerdik. Sonucu iki hafta sonra burada yazacağım.": ("Sample post: We picked out products unsold for 90 days and suggested them next to our best sellers. I will post the result here in two weeks.", "Beispielbeitrag: Wir haben Produkte ohne Verkauf seit 90 Tagen neben den Bestsellern empfohlen. Das Ergebnis schreibe ich in zwei Wochen hier."),
+    "İade nedenini müşteriye nasıl soruyorsunuz?": ("How do you ask customers why they return something?", "Wie fragt ihr Kunden nach dem Retourengrund?"),
+    "Örnek soru: İade formunda neden alanı çoğu zaman boş kalıyor. Kısa ama işe yarayan bir soru öneriniz var mı?": ("Sample question: The reason field on our return form is usually left empty. Do you have a short question that works?", "Beispielfrage: Das Feld für den Grund bleibt im Retourenformular meist leer. Habt ihr eine kurze Frage, die funktioniert?"),
+    "Marjı küçük paketle toparladık": ("A smaller pack brought our margin back", "Eine kleinere Packung hat unsere Marge gerettet"),
+    "Örnek paylaşım: İndirim yerine deneme paketi koyduk. Birim marj yükseldi, satış adedi aynı kaldı.": ("Sample post: We offered a trial pack instead of a discount. Margin per unit went up and units sold stayed the same.", "Beispielbeitrag: Statt Rabatt gab es eine Probierpackung. Die Marge pro Stück stieg, die Absatzmenge blieb gleich."),
+    "Sezon sonu indirimini ne zaman başlatıyorsunuz?": ("When do you start your end-of-season sale?", "Wann startet ihr den Saisonschlussverkauf?"),
+    "Örnek soru: Erken başlayınca marj eriyor, geç başlayınca stok kalıyor. Karar verirken neye bakıyorsunuz?": ("Sample question: Start early and margin melts, start late and stock stays. What do you look at when you decide?", "Beispielfrage: Zu früh schmilzt die Marge, zu spät bleibt Ware liegen. Worauf achtet ihr bei der Entscheidung?"),
+    "İkinci siparişi hatırlatma değil, kullanım önerisi getirdi": ("A usage tip, not a reminder, brought the second order", "Ein Anwendungstipp brachte die zweite Bestellung, keine Erinnerung"),
+    "Örnek paylaşım: Teslimattan 20 gün sonra indirim yerine kısa bir kullanım önerisi gönderdik. Yanıt veren müşteri sayısı arttı.": ("Sample post: Twenty days after delivery we sent a short usage tip instead of a discount. More customers wrote back.", "Beispielbeitrag: 20 Tage nach der Lieferung schickten wir einen kurzen Anwendungstipp statt eines Rabatts. Mehr Kunden haben geantwortet."),
+    "Sette iade oranı değişti mi?": ("Did the return rate change for the set?", "Hat sich die Retourenquote beim Set verändert?"),
+    "Üç seçenek ve bir boş alan koyduk: beden, beklenti, hasar. Doldurma oranı belirgin arttı.": ("We offer three choices and one free field: size, expectation, damage. Far more people fill it in.", "Wir haben drei Optionen und ein freies Feld: Größe, Erwartung, Schaden. Deutlich mehr füllen es aus."),
+    "Beden seçeneğine kalıp notu eklemek de işe yarıyor.": ("Adding a note on the fit next to the size option helps too.", "Ein Hinweis zur Passform bei der Größe hilft auch."),
+    "Deneme paketinin fiyatını neye göre belirlediniz?": ("How did you set the price of the trial pack?", "Wie habt ihr den Preis der Probierpackung festgelegt?"),
+    "Örnek yanıt: Gramaj, kumaşın bir metrekaresinin ağırlığıdır. 160 gramaj yazlık, 240 gramaj kışlık havlu gibi düşünülebilir.": ("Sample answer: GSM is the weight of one square metre of fabric. Think of 160 as a summer cloth and 240 as a winter one.", "Beispielantwort: Grammatur ist das Gewicht eines Quadratmeters Stoff. 160 ist eher Sommerware, 240 eher Winterware."),
+    "Örnek yanıt: Dünkü sipariş sayısı, bugün kargolanacaklar ve bitmek üzere olan ürünler. Çünkü günün işini bu üçü belirliyor.": ("Sample answer: Yesterday's orders, what ships today and what is about to run out. These three decide the day.", "Beispielantwort: Bestellungen von gestern, Versand von heute und was bald ausgeht. Diese drei bestimmen den Tag."),
+}
 
 
 def _seed_story(email: str, db: "DemoDB") -> None:

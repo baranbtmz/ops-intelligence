@@ -31,7 +31,7 @@ def _wire_db(monkeypatch, db: SQLiteSupabaseDB, live_profit: dict = None):
     monkeypatch.setattr(
         main,
         "_collect_exp2_context_sync",
-        lambda email: {
+        lambda email, lang="tr": {
             "db": db,
             "user_name": "EvidenceTester",
             "shopify_stores": [],

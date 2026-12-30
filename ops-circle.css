@@ -272,7 +272,7 @@ html body.exp2-active #exp2-root .oc-me h2, .oc-member > header h2 { font-family
 @keyframes oc-wait { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 .oc-workshop { display: grid; gap: 22px; }
 /* The workshop tools come from co-build.js. Its banner, weekly progress and task list are the Missions tab here. */
-html body.exp2-active .oc-workshop :is(.ops-cb-hero, .ops-cb-hero + .ops-cb-card, [data-subtab="tasks"]) { display: none; }
+html body.exp2-active .oc-workshop :is(.ops-cb-hero, .ops-cb-hero + .ops-cb-card, [data-subtab="tasks"]) { display: none !important; }
 html body.exp2-active .oc-workshop .ops-cb-subtabs { padding: 4px; border: 0; border-radius: 16px; width: fit-content; max-width: 100%; gap: 2px; }
 html body.exp2-active .oc-workshop .ops-cb-subtab { min-height: 40px; padding: 0 15px; border-radius: 12px; font-size: 13.5px; font-weight: 500; }
 html body.exp2-active .oc-workshop .ops-cb-subtab.active { background: var(--ops-surface); color: var(--ops-ink); font-weight: 600; box-shadow: var(--ops-shadow-sm); }

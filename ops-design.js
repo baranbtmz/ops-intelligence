@@ -11,6 +11,16 @@
 (function () {
   'use strict';
 
+  // Who a session token belongs to. A renewed token for the same person still counts as the same account.
+  function accountOf(tok) {
+    try { return JSON.parse(decodeURIComponent(escape(atob(String(tok).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).sub || String(tok); } catch (_) { return String(tok || ''); }
+  }
+  window.opsAccountOf = accountOf;
+  // Every data layer passes its answers through this: one that was asked for by another account is refused, however late it lands.
+  window.opsSameAccount = function (askedWith, now) {
+    return accountOf(askedWith) === accountOf(now);
+  };
+
   function lang() {
     var l = 'tr';
     try { l = String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) {}

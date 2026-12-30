@@ -1170,6 +1170,28 @@ def _suggested(db: Any, email: str, prof: Row, blocked: set, lang: str) -> List[
     return sorted(rows, key=lambda x: not x["same_sector"])[:8]
 
 
+def in_language(data: Any, lang: str, is_demo: bool) -> Any:
+    """The name OPS gives a member who has not chosen one, and the sample community, in the reader's language.
+    What a member wrote is never touched."""
+    if lang not in ("en", "de"):
+        return data
+    import ops_demo
+    pick = 0 if lang == "en" else 1
+
+    def walk(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {k: walk(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if not isinstance(v, str):
+            return v
+        if is_demo and v in ops_demo.CIRCLE_TEXT:
+            return ops_demo.CIRCLE_TEXT[v][pick]
+        return re.sub(r"^OPS Üyesi(?= [0-9A-F]{4}$|$)", ("OPS Member", "OPS-Mitglied")[pick], v)
+
+    return walk(data)
+
+
 def get_member(db: Any, email: str, handle: str, *, lang: str = "tr", is_demo: bool = False) -> Dict[str, Any]:
     clean, handle = _clean(email), handle.strip()[:40]
     me, blocked = get_circle_profile(db, clean), set(hq.get_blocked_authors(db, clean))

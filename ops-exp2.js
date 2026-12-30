@@ -80,7 +80,7 @@
   }
 
   async function apiGet(path) {
-    var r;
+    var r, asked = token();
     try {
       r = await fetch(API + path, { headers: apiHeaders() });
     } catch (_) {
@@ -89,7 +89,9 @@
       r = await fetch(API + path, { headers: apiHeaders() });
     }
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    var d = await r.json();
+    if (window.opsSameAccount && !window.opsSameAccount(asked, token())) throw new Error('account_changed');
+    return d;
   }
 
   async function apiSend(method, path, body) {
@@ -228,6 +230,14 @@
     'community': 'cobuild',
   };
 
+  // Blocks of the original overview page that have a natural home in the new screens.
+  var ADOPTED_BLOCKS = {
+    'progress': ['ops-pers-goal-bar'],
+    'actions': ['ops-ov-plan-box'],
+    'insights:financial': ['ops-overview-charts'],
+    'settings:onboarding': ['ops-onboarding-wizard'],
+  };
+
   // Map legacy page IDs (`goTo('tax')`) seamlessly into Experience 2.0
   var LEGACY_TO_EXP2 = {
     overview: { view: 'overview' },
@@ -296,7 +306,9 @@
     return out.replace(/\s*->\s*/g, ' › ');
   }
 
-  // Finer reading of the numbers behind the bundle, shared by the overview and the insight pages.
+  // Finer reading of the numbers behind the bundle, and the one number reader the older modules share.
+  window.opsReadAmount = readAmount;
+  // Numbers behind the bundle, shared by the overview and the insight pages.
   function liveNumbers() {
     var snap = null, ads = null;
     try { snap = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null; } catch (_) {}
@@ -537,6 +549,18 @@
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'templates' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
 
+    var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
+    adopted.forEach(function (id) {
+      var block = document.getElementById(id);
+      if (!block) return;
+      if (!slot) {
+        slot = document.createElement('div');
+        slot.id = 'exp2-legacy-slot';
+        document.getElementById('exp2-root').appendChild(slot);
+      }
+      slot.insertBefore(block, slot.firstChild);
+    });
+
     pages.forEach(function (p) {
       if (mountedLegacyId && p.id === mountedLegacyId) {
         p.classList.remove('exp2-legacy-hidden');
@@ -607,6 +631,8 @@
       '<div class="exp2-skeleton" style="width:46%"></div><div class="exp2-skeleton" style="width:72%"></div><div class="exp2-skeleton" style="width:60%"></div></section>';
   }
 
+  var serverTheme = null;       // the account's theme as last received
+  var themeChosenHere = false;  // a theme was picked on this page
   async function refreshBundle(throwOnError, background) {
     if (!token()) return;
     // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
@@ -629,9 +655,12 @@
           savePins(prefs.pinned_modules_json, false);
         }
         if (prefs.preferred_theme && (prefs.preferred_theme === 'light' || prefs.preferred_theme === 'dark')) {
-          var curTh = document.documentElement.getAttribute('data-theme') || 'light';
-          if (curTh !== prefs.preferred_theme && !window.__opsLocalThemeLocked) {
-            applyTheme(prefs.preferred_theme, false);
+          // Follow the account only when its saved theme changed (another device). An answer that left the
+          // server before the choice made here still carries the old value and must not undo that choice.
+          var themeChanged = prefs.preferred_theme !== serverTheme && !(serverTheme === null && themeChosenHere);
+          if (!window.__opsLocalThemeLocked) {
+            serverTheme = prefs.preferred_theme;
+            if (themeChanged) applyTheme(prefs.preferred_theme, false, true);
           }
         }
         if (typeof prefs.hot_corner_enabled === 'boolean') {
@@ -911,6 +940,18 @@
   }
 
   // ── UX-202: DAILY BRIEF ──
+  // Yesterday's orders and sales. Its profit is left out: ad spend imported for a whole period is dated to one day, so a daily profit is not reliable yet. A day without orders is said in words, never as a loss or a zero profit.
+  function yesterdayNote() {
+    var p = liveNumbers().profit, y = p.yesterday_pnl;
+    if (!y || !y.date || !(p.connected || p.demo)) return '<p class="od-foot-note">' + esc(t3('Mağazan bağlandığında dünün siparişleri ve satışı burada görünür.', 'Once your store is connected, yesterday’s orders and sales appear here.', 'Sobald Ihr Shop verbunden ist, sehen Sie hier Bestellungen und Umsatz von gestern.')) + '</p>';
+    var head = '<h3 class="od-h3">' + esc(t3('Dün', 'Yesterday', 'Gestern')) + '</h3>';
+    if (!(Number(y.orders) > 0)) return head + '<p class="od-foot-note">' + esc(t3('Dün sipariş gelmedi.', 'No orders came in yesterday.', 'Gestern gab es keine Bestellungen.')) + '</p>';
+    var row = function (l, v) { return '<div><dt>' + esc(l) + '</dt><dd>' + esc(v) + '</dd></div>'; };
+    return head + '<dl class="od-facts od-yesterday">' +
+      row(t3('Sipariş', 'Orders', 'Bestellungen'), Number(y.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'))) +
+      row(t3('Satış', 'Sales', 'Umsatz'), fmtMoney(y.net_sales, p.currency)) + '</dl>';
+  }
+
   function renderBrief(b) {
     var name = (b.user && b.user.name) || t3('Kurucu', 'Founder', 'Gründer');
     var k = b.kpis || {};
@@ -954,7 +995,7 @@
             return '<li><button type="button" data-fam="' + c.family + '" data-open-action="' + esc(a.id) + '"><span class="od-badge">' + OD.icon(famIcon(c.family)) + '</span><span class="od-grow"><b>' + esc(humanText(a.title)) + '</b><small>' + esc(c.label) + '</small></span>' + OD.icon('chevron') + '</button></li>';
           }).join('') + '</ol><button type="button" class="exp2-btn exp2-btn-primary" data-nav="actions">' + esc(t3('Aksiyon Merkezini aç', 'Open Action Center', 'Aktionszentrum öffnen')) + '</button>'
           : '<p class="od-empty">' + esc(t3('Bekleyen aksiyon yok.', 'No open actions.', 'Keine offenen Aktionen.')) + '</p>') +
-          '<p class="od-foot-note">' + esc(t3('Dünle karşılaştırma, üst üste iki günün verisi olduğunda burada görünür.', 'A comparison with yesterday appears once two days in a row have data.', 'Der Vergleich mit gestern erscheint ab zwei Tagen Daten.')) + '</p>' +
+          yesterdayNote() +
         '</aside>' +
       '</div>' +
 
@@ -1726,13 +1767,18 @@
     }
 
     if (dom === 'customer') {
-      var cs = Array.isArray(L.profit.customers) ? L.profit.customers : [], net = OD.constellation(cs), count = N(m.customers_count);
-      var once = net ? net.groups[0].count : 0;
+      // The server sends the top spenders only; totals and the repeat rate come from its summary of all customers.
+      var cs = Array.isArray(L.profit.customers) ? L.profit.customers : [], net = OD.constellation(cs), ltv = L.profit.ltv_summary || {};
+      var count = ltv.data_available ? N(ltv.total_unique_customers) : N(m.customers_count);
+      var partial = Boolean(net && count !== null && count > net.total), rep = ltv.data_available ? N(ltv.repeat_rate_pct) : null, once = rep === null ? null : Math.round(100 - rep);
       return {
-        why: net && net.total > 2 ? t3('Her 100 müşteriden ' + Math.round(once / net.total * 100) + ' tanesi yalnızca bir kez alışveriş yapmış. İkinci siparişe geçiş en ucuz büyüme yolun.', Math.round(once / net.total * 100) + ' of every 100 customers bought only once. Winning the second order is your cheapest growth.', Math.round(once / net.total * 100) + ' von 100 Kunden kauften nur einmal.') : '',
+        why: once !== null && count > 2 ? (once > 0
+          ? t3('Her 100 müşteriden ' + once + ' tanesi yalnızca bir kez alışveriş yapmış. İkinci siparişe geçiş en ucuz büyüme yolun.', once + ' of every 100 customers bought only once. Winning the second order is your cheapest growth.', once + ' von 100 Kunden kauften nur einmal. Die zweite Bestellung ist Ihr günstigstes Wachstum.')
+          : t3('Müşterilerinin neredeyse tamamı en az iki kez sipariş vermiş.', 'Nearly all of your customers have ordered at least twice.', 'Fast alle Ihre Kunden haben mindestens zweimal bestellt.')) : '',
         html: vizCard({
-          title: t3('Müşterilerin ne kadar bağlı?', 'How loyal are your customers?', 'Wie treu sind Ihre Kunden?'), sub: t3('Her nokta bir müşteri. Büyük nokta daha çok harcamış, sağdaki küme daha sık dönmüş demek.', 'Each dot is a customer. Bigger dots spent more; clusters to the right came back more often.', 'Jeder Punkt ist ein Kunde. Größer = mehr Umsatz, rechts = häufiger.'),
-          side: count !== null ? '<div class="od-figure"><b>' + count + '</b><span>' + esc(t3('müşteri', 'customers', 'Kunden')) + '</span></div>' : '',
+          title: t3('Müşterilerin ne kadar bağlı?', 'How loyal are your customers?', 'Wie treu sind Ihre Kunden?'),
+          sub: (partial ? t3('En çok harcayan ' + net.total + ' müşterin çizildi. ', 'Showing your top ' + net.total + ' spenders. ', 'Ihre ' + net.total + ' umsatzstärksten Kunden. ') : '') + t3('Her nokta bir müşteri. Büyük nokta daha çok harcamış, sağdaki küme daha sık dönmüş demek.', 'Each dot is a customer. Bigger dots spent more; clusters to the right came back more often.', 'Jeder Punkt ist ein Kunde. Größer = mehr Umsatz, rechts = häufiger.'),
+          side: count !== null ? '<div class="od-figure"><b>' + count.toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) + '</b><span>' + esc(t3('müşteri', 'customers', 'Kunden')) + '</span></div>' : '',
           body: (net ? net.svg : OD_EMPTY_NETWORK) + '<div class="od-cl-legend">' + (net ? net.groups.map(function (g) { return '<div class="od-cl-' + g.id + '"><b>' + g.count + '</b><span>' + esc(g.label) + '</span></div>'; }).join('') : '<p class="od-note">' + esc(count ? t3('Müşteri sayısı biliniyor, sipariş geçmişi geldiğinde kümeler çizilir.', 'The customer count is known; clusters are drawn once order history arrives.', 'Cluster erscheinen mit der Bestellhistorie.') : t3('Müşteri verisi geldiğinde ağ burada çizilir.', 'The network is drawn once customer data arrives.', 'Das Netzwerk erscheint mit Kundendaten.')) + '</p>') + '</div>',
         }),
       };
@@ -1923,11 +1969,19 @@
     var extra = '';
     if (STATE.settingTab === 'onboarding') {
       var ob = b.onboarding || { steps: [] };
+      var obText = {
+        connect_store: t3('Mağazanı bağla', 'Connect your store', 'Verbinde deinen Shop'),
+        sync_data: t3('Siparişlerini ve ürünlerini eşitle', 'Sync your orders and products', 'Synchronisiere Bestellungen und Produkte'),
+        complete_costs: t3('Ürün maliyetlerini gir', 'Enter your product costs', 'Trage deine Produktkosten ein'),
+        define_goals: t3('Hedeflerini belirle', 'Set your goals', 'Lege deine Ziele fest'),
+        first_insight: t3('İlk içgörünü incele', 'Review your first insight', 'Sieh dir deine erste Erkenntnis an'),
+        accept_action: t3('Bir aksiyonu kabul et', 'Accept an action', 'Nimm eine Aktion an'),
+      };
       extra = '<div class="exp2-card exp2-stack-sm">' +
         '<h3 style="margin:0;font-size:17px">' + esc(t3('6 Adımlı İlk Değer Kurulumu', '6-Step First-Value Onboarding', '6-Schritte-Einrichtung')) + '</h3>' +
         (ob.steps || []).map(function (s) {
           return '<div class="exp2-action-row" style="cursor:default">' +
-            '<div><b>' + s.step + '.</b> ' + esc(s.key) + '</div>' +
+            '<div><b>' + s.step + '.</b> ' + esc(obText[s.key] || s.key) + '</div>' +
             '<span class="exp2-pill ' + (s.done ? 'verified' : 'warning') + '">' + esc(s.done ? t3('Tamamlandı', 'Completed', 'Fertig') : t3('Bekliyor', 'Pending', 'Ausstehend')) + '</span>' +
           '</div>';
         }).join('') +
@@ -1961,7 +2015,10 @@
 
   // What the user has typed but not sent. A background refresh or a failed save must not wipe it.
   function captureTyped(root) {
-    var out = { fields: [], focus: '', start: null, end: null };
+    var out = { fields: [], focus: '', start: null, end: null, open: [] };
+    root.querySelectorAll('details[open] > summary').forEach(function (el) {
+      if (!el.closest('#exp2-legacy-slot')) out.open.push(el.parentNode.id || el.textContent);
+    });
     root.querySelectorAll('input[id],textarea[id],select[id]').forEach(function (el) {
       if (/^(exp2-(c|na)|oc)-/.test(el.id)) return; // these forms already keep their draft in STATE
       if (el.closest('#exp2-legacy-slot') || el.type === 'password' || el.type === 'file') return;
@@ -1979,6 +2036,11 @@
     return out;
   }
   function restoreTyped(typed) {
+    if (typed.open.length) {
+      document.querySelectorAll('#exp2-root details > summary').forEach(function (el) {
+        if (typed.open.indexOf(el.parentNode.id || el.textContent) !== -1) el.parentNode.open = true;
+      });
+    }
     typed.fields.forEach(function (f) {
       var el = document.getElementById(f[0]);
       if (el) { if (f[2]) el.checked = f[1]; else el.value = f[1]; }
@@ -2006,6 +2068,10 @@
     if (mainEl && existingSlot) {
       while (existingSlot.firstChild) {
         var rescued = existingSlot.firstChild;
+        if (ovSec && rescued.classList && !rescued.classList.contains('section') && !rescued.classList.contains('page')) {
+          ovSec.appendChild(rescued);
+          continue;
+        }
         if (rescued.classList) {
           rescued.classList.add('exp2-legacy-hidden');
           rescued.classList.remove('exp2-legacy-mounted');
@@ -2677,8 +2743,9 @@
     };
   }
 
-  function applyTheme(mode, syncServer) {
+  function applyTheme(mode, syncServer, fromServer) {
     try {
+      if (mode && !fromServer) themeChosenHere = true;
       var m = String(mode || localStorage.getItem('ops-theme') || 'system').toLowerCase();
       if (m === 'dark' || m === 'light') {
         document.documentElement.setAttribute('data-theme', m);
