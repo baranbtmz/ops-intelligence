@@ -172,11 +172,16 @@
   }
   // The owner's own name for the business, on a board at the front of the roof. No name, no board.
   function myName() { try { return (window.opsMyOps && window.opsMyOps().name) || ''; } catch (_) { return ''; } }
+  function myLogo() { try { return (window.opsMyOps && window.opsMyOps().logoData) || ''; } catch (_) { return ''; } }
   function sign() {
     const name = myName(), text = name.length > 24 ? name.slice(0, 23).trimEnd() + '…' : name;
-    if (!text) return '';
-    const w = Math.min(214, Math.max(96, text.length * 10 + 30)), size = Math.min(17, (w - 22) / (text.length * .56));
-    return `<g transform="matrix(1 -.28 0 1 0 0)"><rect class="sign" x="${125 - w / 2}" y="-96" width="${w}" height="32" rx="6"/><text class="sign-t" x="125" y="-74.500" text-anchor="middle" font-size="${size.toFixed(1)}">${esc(text)}</text></g>`;
+    const logo = myLogo();
+    if (!text && !logo) return '';
+    const pic = logo ? (text ? 28 : 0) : 0; // room the logo takes beside the name
+    const w = text ? Math.min(214, Math.max(96, text.length * 10 + 30 + pic)) : 56, size = text ? Math.min(17, (w - 22 - pic) / (text.length * .56)) : 0, left = 125 - w / 2;
+    return `<g transform="matrix(1 -.28 0 1 0 0)"><rect class="sign" x="${left}" y="-96" width="${w}" height="32" rx="6"/>
+      ${logo ? `<rect class="sign-l" x="${text ? left + 5 : 113}" y="-92" width="24" height="24" rx="4"/><image href="${esc(logo)}" x="${text ? left + 6 : 114}" y="-91" width="22" height="22" preserveAspectRatio="xMidYMid meet"/>` : ''}
+      ${text ? `<text class="sign-t" x="${125 + pic / 2}" y="-74.500" text-anchor="middle" font-size="${size.toFixed(1)}">${esc(text)}</text>` : ''}</g>`;
   }
   function roofGarden() {
     const tree = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse class="garden-d" cx="0" cy="0" rx="9" ry="4"/><circle class="garden-d" cx="-1" cy="-11" r="8.500"/><circle class="garden" cx="2" cy="-13" r="7"/></g>`;

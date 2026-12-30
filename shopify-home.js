@@ -36,7 +36,7 @@
   window.opsLanguage = lang;
   window.opsFx = { currency: () => state.bundle?.currency || '', convert: (n, from, to) => (from === to ? n : null), format: (n, c) => money(n, c) };
   window.opsGetAdsSnapshot = () => ads;
-  window.opsMyOps = () => ({ name: state.bundle?.business_name || '' });
+  window.opsMyOps = () => ({ name: state.bundle?.business_name || '', logoData: state.bundle?.business_logo || '' });
   window.go = (page) => window.openOpsDashboard(page);
   window.OPS_EXP2 = { state, navigate: (view, o) => window.openOpsDashboard({ financial: 'finance', product: 'sku-profit', customer: 'customers', marketing: 'ads', inventory: 'inventory', forecasting: 'insights', simulator: 'simulator', market: 'benchmark' }[o?.insightDomain] || view) };
 

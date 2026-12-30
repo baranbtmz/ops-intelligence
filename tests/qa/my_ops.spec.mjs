@@ -110,7 +110,9 @@ for (const [width, lang, theme] of [[1440, 'tr', 'light'], [390, 'de', 'dark'], 
     const fits = async (where) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), where).toBeLessThanOrEqual(0);
     await page.click(act('edit'));
     await fits('editor');
-    const small = await page.locator('.od-mine button').evaluateAll((e) => e.filter((x) => { const r = x.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((x) => x.outerHTML.slice(0, 90)));
+    // Found and measured in one step: a redraw in between leaves replaced buttons, which measure 0.
+    const { count, small } = await page.evaluate(() => { const e = [...document.querySelectorAll('.od-mine button')]; return { count: e.length, small: e.filter((x) => { const r = x.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((x) => x.outerHTML.slice(0, 90)) }; });
+    expect(count).toBeGreaterThan(20);
     expect(small).toEqual([]);
     await page.evaluate(() => window.OPS_EXP2.navigate('settings', { settingTab: 'preferences' }));
     await page.fill('#od-my-name', '<b>Atölye & Söhne</b>');
@@ -129,6 +131,59 @@ for (const [width, lang, theme] of [[1440, 'tr', 'light'], [390, 'de', 'dark'], 
     await expect(page.locator('.od-bldg .sign-t')).toHaveText('<b>Atölye & Söhne</b>');
     await expect(page.locator('.od-3d-head h2')).toContainText('Atölye & Söhne');
     await fits('overview');
+    await close(context);
+  });
+}
+
+for (const [width, lang, theme] of [[1440, 'tr', 'light'], [390, 'de', 'dark']]) {
+  test(`logo and alert topics follow the owner, ${width}px ${lang}`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width, lang, theme, demo: true });
+    const fits = async (where) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), where).toBeLessThanOrEqual(0);
+    const settings = () => page.evaluate(() => window.OPS_EXP2.navigate('settings', { settingTab: 'preferences' }));
+    // A large drawing becomes a small picture in the browser.
+    const big = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 600; const x = c.getContext('2d'); x.fillStyle = '#0a5'; x.fillRect(0, 0, 900, 600); x.fillStyle = '#fff'; x.fillRect(300, 200, 300, 200); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    await settings();
+    const put = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/exp2/logo'));
+    await page.setInputFiles('#od-my-logo', { name: 'logo.png', mimeType: 'image/png', buffer: big });
+    expect((await put).postData().length).toBeLessThan(130_000);
+    const seen = page.locator('.od-mine-logo img');
+    await expect(seen).toBeVisible();
+    expect(await seen.evaluate((i) => i.decode().then(() => [i.naturalWidth, i.naturalHeight]))).toEqual([192, 128]);
+    // A file that is no picture is refused, and the logo stays.
+    await page.setInputFiles('#od-my-logo', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
+    await expect(page.locator('.od-notice.bad')).toBeVisible();
+    await expect(seen).toBeVisible();
+    await fits('settings');
+    await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+    await expect(page.locator('.od-bldg image')).toHaveAttribute('href', /^data:image\/png;base64,/);
+
+    // The bell opens its own list; a topic that is switched off is silent there and counted.
+    const bell = page.locator('#ops-bell-trigger'), pop = page.locator('.ops-bell-pop');
+    await expect(page.locator('.ops-bell-badge')).toBeVisible({ timeout: 20_000 });
+    await bell.click();
+    await expect(pop).toBeVisible();
+    const before = await pop.locator('.ops-al-item').count();
+    expect(before).toBeGreaterThan(0);
+    if (lang === 'de') expect(await pop.innerText()).not.toMatch(/[ğışİĞŞ]|stok|Kalan/);
+    await fits('bell');
+    const box = await pop.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThanOrEqual((await bell.boundingBox()).y);
+    await page.click('#ops-al-topics');
+    await expect(page.locator(act('topic', 'stock'))).toHaveAttribute('aria-checked', 'true');
+    const again = page.waitForResponse((r) => r.url().includes('/alerts/live') && r.ok());
+    await Promise.all([again, page.click(act('topic', 'stock'))]);
+    await expect(page.locator(act('topic', 'stock'))).toHaveAttribute('aria-checked', 'false');
+    await bell.click();
+    await expect.poll(() => pop.locator('.ops-al-item').count()).toBeLessThan(before);
+    await expect(pop).toContainText(lang === 'de' ? 'ausgeschalteten' : 'Kapattığın');
+    await page.click('#ops-al-brief');
+    await expect(page.locator('.od-first')).toBeVisible();
+
+    await settings();
+    await page.click(act('logo-off'));
+    await expect(seen).toHaveCount(0);
     await close(context);
   });
 }
