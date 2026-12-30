@@ -67,6 +67,7 @@
       const d = await post('/shopify/app/overview', {}, 60000);
       if (mine !== overviewRun) return;
       state.bundle = d.bundle; ads = d.ads || null;
+      if (num(d.bundle.kpis?.orders) === 0) d.bundle.kpis.margin_pct = null; // a share of no sales is unknown, not 0%
       mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
     } catch (e) {
       if (mine !== overviewRun || expired(e)) return;
@@ -105,21 +106,50 @@
       }).join('')}</ol>` : `<p class="od-empty">${esc(t('nextEmpty'))}</p>`;
     }
     document.querySelectorAll('[data-open]').forEach((el) => { el.onclick = () => window.openOpsDashboard(el.dataset.open); });
-    paintResult();
+    paintStore(); paintResult();
+  }
+  const fill = (key, o) => Object.entries(o).reduce((s, [k, v]) => s.replace(`{${k}}`, v), t(key));
+  function when(iso) {
+    const d = new Date(iso || '');
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  }
+  // What OPS has read so far. A figure that was not read keeps the plain "can be read".
+  function paintStore() {
+    const f = (mode === 'live' || mode === 'empty') && state.bundle?.facts || {}, n = (k) => num(f[k]);
+    const put = (id, text) => { const el = $(`sh-src-${id}`); if (!el.closest('.off')) el.textContent = text ?? t('canRead'); };
+    const known = (k) => (n(k) === null ? null : count(n(k)));
+    put('orders', known('orders')); put('products', known('products')); put('customers', known('customers'));
+    put('inventory', n('stock_out') === null || n('stock_low') === null || !n('products') ? null : n('stock_out') && n('stock_low') ? fill('stockBoth', { n: count(n('stock_out') + n('stock_low')) }) : n('stock_out') ? fill('stockOut', { n: count(n('stock_out')) }) : n('stock_low') ? fill('stockLow', { n: count(n('stock_low')) }) : t('stockFine'));
+    $('sh-read-at').textContent = when(f.read_at) ? fill('readAt', { t: when(f.read_at) }) : '';
+    document.querySelector('.sh-usage u').style.width = `${Math.min(100, S.used / S.limit * 100)}%`;
+    $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
+    $('sh-used').textContent = fill('usage', { n: count(S.used), m: count(S.limit) });
+
+    const path = $('sh-path'), all = n('products'), est = n('estimated_costs'), orders = n('orders');
+    path.hidden = !all || est === null || orders === null;
+    if (path.hidden) return;
+    const real = Math.max(0, all - est);
+    const steps = [[1, t('pStore')], [1, fill('pProducts', { n: count(all) })], [real / all, fill('pCosts', { n: count(real), m: count(all) })], [orders > 0 ? 1 : 0, orders > 0 ? fill('pOrders', { n: count(orders) }) : t('pFirst')]];
+    path.innerHTML = `<h2>${esc(t('pathHead'))}</h2><ol>${steps.map(([part, text]) => `<li class="${part >= 1 ? 'done' : ''}"><i><u style="width:${Math.round(part * 100)}%"></u></i><span>${part >= 1 ? icon('check') : ''}${esc(text)}</span></li>`).join('')}</ol>`;
+  }
+  function score(value, label, noOrders) {
+    return noOrders ? `<h4>${esc(t('noScore'))}</h4><p>${esc(t('noScoreCopy'))}</p>` : `<div class="sh-score">${window.OPS_DESIGN.ring(value, value === null ? '–' : String(value))}<span><b>${esc(label)}</b><small>${value === null ? esc(t('noData')) : `${esc(value)}/100`}</small></span></div>`;
   }
   function paintResult() {
     const box = $('result'), r = result;
     $('sh-check').disabled = r.kind === 'busy';
     if (r.kind === 'idle') {
-      box.innerHTML = num(S.lastScore) === null ? `<h3>${esc(t('resTitle'))}</h3><p>${esc(t('resCopy'))}</p>` : `<div class="sh-score"><b>${esc(S.lastScore)}/100</b><span>${esc(t('lastCheck'))}</span></div><p>${esc(t('resCopy'))}</p>`;
+      const last = num(S.lastScore), at = when(S.lastCheckAt);
+      const list = `<ul class="sh-looks">${[['financial', 'kRevenue'], ['customer', 'aov'], ['inventory', 'critical'], ['shield', 'health']].map(([i, k]) => `<li>${icon(i)}${esc(t(k))}</li>`).join('')}</ul>`;
+      box.innerHTML = `${last === null ? `<h4>${esc(t('resTitle'))}</h4>` : score(last, t('health'), mode === 'empty')}${last !== null && at ? `<p>${esc(fill('checkedAt', { t: at }))}</p>` : ''}<p>${esc(t('resCopy'))}</p>${last === null ? list : ''}`;
     } else if (r.kind === 'busy') {
-      box.innerHTML = `<h3>${esc(t('checking'))}</h3><p>${esc(t('checkingCopy'))}</p><div class="sh-wait" style="margin-top:14px"></div>`;
+      box.innerHTML = `<h4>${esc(t('checking'))}</h4><p>${esc(t('checkingCopy'))}</p><div class="sh-wait" style="margin-top:14px"></div>`;
     } else if (r.kind === 'failed') {
-      box.innerHTML = `<h3>${esc(t('checkFailed'))}</h3><p>${esc(r.message)}</p><p>${esc(t('checkFailedCopy'))}</p>`;
+      box.innerHTML = `<h4>${esc(t('checkFailed'))}</h4><p>${esc(r.message)}</p><p>${esc(t('checkFailedCopy'))}</p>`;
     } else {
-      const d = r.data, rev = d.metrics?.revenue || {}, cur = state.bundle?.connected ? state.bundle.currency : '', score = num(d.analysis?.overall_health_score);
+      const d = r.data, rev = d.metrics?.revenue || {}, cur = state.bundle?.connected ? state.bundle.currency : '', value = num(d.analysis?.overall_health_score);
       const fig = (label, v) => `<div><span>${esc(label)}</span><b>${esc(v)}</b></div>`;
-      box.innerHTML = `<div class="sh-score"><b>${score === null ? esc(t('noData')) : esc(score) + '/100'}</b><span>${esc(t('health'))}</span></div>
+      box.innerHTML = `${score(value, t('health'), num(rev.orders) === 0)}
         <p>${esc(sentence(d.analysis?.executive_summary))}</p>${d.warning ? `<p class="sh-warn">${esc(d.warning)}</p>` : ''}
         <div class="sh-figs">${fig(t('kRevenue'), money(rev.total, cur))}${fig(t('kOrders'), count(rev.orders))}${fig(t('products'), count(d.record_counts?.products))}${fig(t('aov'), money(rev.aov, cur))}${fig(t('critical'), count(d.metrics?.inventory?.critical_count))}</div>
         <button type="button" class="exp2-btn exp2-btn-sm" data-open="sku-profit">${esc(t('openProducts'))}</button>`;
@@ -134,7 +164,7 @@
     result = { kind: 'busy' }; paintResult();
     $('sync-card').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     checkRun = post('/shopify/app/analyze', {}, 150000).then((data) => {
-      result = { kind: 'done', data }; toast(t('checkDone'), false); loadOverview();
+      result = { kind: 'done', data }; if (data.counted) { S.used += 1; paintStore(); } toast(t('checkDone'), false); loadOverview();
     }).catch((e) => {
       if (expired(e)) return;
       result = { kind: 'failed', message: e.message || t('heroError') }; toast(t('checkFailed'), true);

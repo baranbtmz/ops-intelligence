@@ -339,7 +339,23 @@ def build_daily_brief(
             "source": "live_sync",
             "target_page": "sku-profit",
         })
-        if crit_stock > 0:
+        if crit_stock > 0 and int(pnl.get("orders") or 0) == 0:
+            # Without a sale there is no sales pace: all that is known is that Shopify shows none in stock.
+            one = crit_stock == 1
+            items.append({
+                "id": "brief-stock",
+                "action_title": _lang_pick(lang, f"{crit_stock} ürünün stok adedini kontrol et", f"Check the stock of {crit_stock} {'product' if one else 'products'}", f"Bestand von {crit_stock} {'Produkt' if one else 'Produkten'} prüfen"),
+                "impact_text": _lang_pick(lang, "Shopify’da stokları 0 görünüyor", "Shopify shows 0 in stock", "Shopify zeigt 0 auf Lager"),
+                "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
+                "title": _lang_pick(lang, f"{crit_stock} ürünün stoğu 0 görünüyor", f"{crit_stock} {'product shows' if one else 'products show'} 0 in stock", f"{crit_stock} {'Produkt zeigt' if one else 'Produkte zeigen'} Bestand 0"),
+                "what_happened": _lang_pick(lang, f"Shopify’da {crit_stock} ürünün stok adedi 0. Henüz satış olmadığı için ne kadar sipariş gerektiği hesaplanamıyor.", f"Shopify shows 0 in stock for {crit_stock} {'product' if one else 'products'}. There are no sales yet, so how much to order cannot be worked out.", f"Shopify zeigt für {crit_stock} {'Produkt' if one else 'Produkte'} den Bestand 0. Ohne Verkäufe lässt sich keine Bestellmenge berechnen."),
+                "why_it_matters": _lang_pick(lang, "Stoğu 0 görünen ürün, mağaza ayarına göre satın alınamayabilir.", "Depending on your store settings, a product with 0 in stock may not be for sale.", "Je nach Shop-Einstellung ist ein Produkt mit Bestand 0 nicht kaufbar."),
+                "next_action": _lang_pick(lang, "Elinde ürün varsa adedi Shopify’da gir.", "If you do have them, enter the quantity in Shopify.", "Falls vorhanden, tragen Sie die Menge in Shopify ein."),
+                "confidence": "High",
+                "source": "live_sync",
+                "target_page": "inventory",
+            })
+        elif crit_stock > 0:
             low_skus = [x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")]
             low_share = analytics_ie_engine.revenue_share_pct(low_skus, lp.get("skus") or [])
             items.append({
