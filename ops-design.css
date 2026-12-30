@@ -845,7 +845,8 @@ html body.exp2-active .od-mine li .od-icon-btn { width: 44px; min-height: 44px; 
 .od-mine-kpis button[aria-pressed="true"] { background: var(--finance-tint); color: var(--finance-ink); font-weight: 600; } .od-mine-kpis button:focus-visible { outline: 2px solid var(--od-accent-text); outline-offset: 2px; } .od-mine .od-btns { margin-top: 24px; }
 .od-mine-focus, .od-mine-brief { align-items: flex-start; } .od-mine-focus > *, .od-mine-brief > * { flex: 1 1 0; } .od-mine-name { display: flex; gap: 8px; } .od-mine-name input { min-width: 0; width: 260px; }
 .od-mine-tag { display: block; margin-bottom: 2px; color: var(--od-accent-text); font-size: 13px; font-weight: 600; }
-.od-bldg .sign { fill: var(--iso-front); stroke: var(--f-mid, #C99838); stroke-width: 1.4; } .od-bldg .sign-t { font-weight: 650; letter-spacing: -.01em; }
+.od-bldg .sign { fill: var(--iso-front); stroke: var(--f-mid, #C99838); stroke-width: 1.4; } .od-bldg .sign-t { font-weight: 650; letter-spacing: -.01em; } .od-bldg .sign-l { fill: #fff; }
+.od-mine-logo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .od-mine-logo img { width: 48px; height: 48px; padding: 4px; object-fit: contain; border-radius: 10px; background: #fff; border: 1px solid var(--od-line); }
 @media (max-width: 760px) { .od-mine-cols { grid-template-columns: minmax(0, 1fr); } .od-mine-focus > *, .od-mine-brief > * { flex: none; } .od-mine-name input { flex: 1; width: 0; } }
 @media (max-width: 620px) { .od-kpis[style*="--n:1"] { grid-template-columns: minmax(0, 1fr); } .od-kpis[style*="--n:3"] > :last-child { grid-column: 1 / -1; } }
 

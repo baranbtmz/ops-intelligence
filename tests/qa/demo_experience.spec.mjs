@@ -133,6 +133,10 @@ for (const [lang, other, product] of [['en', 'de', 'Peptid-Serum'], ['de', 'en',
     await page.evaluate(() => (window.goTo || window.go)('sku-profit'));
     await page.evaluate((v) => { localStorage.setItem('ops-language', v); document.dispatchEvent(new CustomEvent('ops-language-change')); }, other);
     await expect(page.locator('#sku-profit')).toContainText(product, { timeout: 20_000 });
+    // Switching back and forth while the figures are still on their way ends in the language chosen last.
+    await page.evaluate(([a, b]) => { for (const l of [a, b]) { localStorage.setItem('ops-language', l); document.dispatchEvent(new CustomEvent('ops-language-change')); } }, [lang, other]);
+    await page.waitForFunction(() => !window.opsProfitLoad().loading, null, { timeout: 20_000 });
+    await expect(page.locator('#sku-profit')).toContainText(product);
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });

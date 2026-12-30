@@ -5,6 +5,7 @@ Preserve existing architecture: Enhance, do not replace.
 """
 from __future__ import annotations
 
+import base64
 import calendar
 from concurrent.futures import Future
 from contextlib import contextmanager
@@ -1663,6 +1664,7 @@ MY_OPS_KEY = "my_ops"
 MY_OPS_SECTIONS = ["kpis", "city", "parts", "week", "loop"]
 MY_OPS_KPIS = ["revenue", "profit", "margin", "orders", "basket", "tax_reserve"]
 MY_OPS_BRIEF = ["week", "totals", "dates"]
+MY_OPS_TOPICS = ["profit", "stock", "ads", "tax", "channels"]  # what the bell may speak about
 MY_OPS_FOCUS = ["profit", "stock", "cash", "customers", "growth"]
 
 
@@ -1681,6 +1683,8 @@ def clean_my_ops(raw: Any) -> Dict[str, Any]:
         "kpis": _known(raw.get("kpis"), MY_OPS_KPIS)[:4] or MY_OPS_KPIS[:4],
         "brief_hidden": _known(raw.get("brief_hidden"), MY_OPS_BRIEF),
         "focus": focus if focus in MY_OPS_FOCUS else "",
+        "muted": _known(raw.get("muted"), MY_OPS_TOPICS),
+        "logo": raw["logo"] if re.fullmatch(r"[0-9a-f]{16}", str(raw.get("logo") or "")) else "",  # which picture; the picture itself is kept apart
         "name": " ".join("".join(c if c.isprintable() else " " for c in str(raw.get("name") or "")).split())[:40],
         "rev": int(raw["rev"]) if isinstance(raw.get("rev"), int) else 0,
     }
@@ -1695,11 +1699,50 @@ def get_my_ops(db: Any, email: str) -> Optional[Dict[str, Any]]:
 
 
 def update_my_ops(db: Any, email: str, patch: Dict[str, Any]) -> Dict[str, Any]:
-    """Only the named fields change, so two devices editing different things do not undo each other. "reset" restores the layout and keeps name and focus."""
+    """Only the named fields change, so two devices editing different things do not undo each other. "reset" restores the layout and keeps who the business is: name, logo, focus and topics."""
     cur = clean_my_ops(state_get(db, email, MY_OPS_KEY))
     if patch.get("reset") is True:
-        cur = {**clean_my_ops({}), "name": cur["name"], "focus": cur["focus"], "rev": cur["rev"]}
-    new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name") if k in patch}, "rev": cur["rev"] + 1})
+        cur = {**clean_my_ops({}), **{k: cur[k] for k in ("name", "logo", "focus", "muted", "rev")}}
+    new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name", "muted") if k in patch}, "rev": cur["rev"] + 1})
+    state_put(db, email, MY_OPS_KEY, new)
+    return new
+
+
+# The owner's own logo. The browser sends it already drawn small; nothing but a real picture is kept.
+LOGO_KEY = "my_logo"
+LOGO_MAX = 100_000
+_LOGO_KINDS = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF"}
+
+
+def save_logo(db: Any, email: str, data: str) -> Dict[str, Any]:
+    kind, _, body = str(data or "").partition(";base64,")
+    kind = kind.removeprefix("data:")
+    try:
+        raw = base64.b64decode(body, validate=True)
+    except ValueError:
+        raw = b""
+    if kind not in _LOGO_KINDS or not raw.startswith(_LOGO_KINDS[kind]) or (kind == "image/webp" and raw[8:12] != b"WEBP"):
+        raise ValueError("logo_type")
+    if len(raw) > LOGO_MAX:
+        raise ValueError("logo_size")
+    mark = hashlib.sha256(raw).hexdigest()[:16]
+    state_put(db, email, LOGO_KEY, {"mark": mark, "data": f"data:{kind};base64,{base64.b64encode(raw).decode()}"})
+    return _point_to_logo(db, email, mark)
+
+
+def remove_logo(db: Any, email: str) -> Dict[str, Any]:
+    state_put(db, email, LOGO_KEY, {})
+    return _point_to_logo(db, email, "")
+
+
+def get_logo(db: Any, email: str) -> Dict[str, str]:
+    kept = state_get(db, email, LOGO_KEY)
+    return {"mark": str(kept.get("mark") or ""), "data": str(kept.get("data") or "")}
+
+
+def _point_to_logo(db: Any, email: str, mark: str) -> Dict[str, Any]:
+    cur = clean_my_ops(state_get(db, email, MY_OPS_KEY))
+    new = clean_my_ops({**cur, "logo": mark, "rev": cur["rev"] + 1})
     state_put(db, email, MY_OPS_KEY, new)
     return new
 

@@ -13,7 +13,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 5 | 01 Durum bildirimi, hesap ayrımı, sol panel | Yayında | PR 41, `57c2a02` | Gerçek Safari ve telefon denenmedi |
 | 6 | 02 Ayarlar, mağaza merkezi, demo | Yayında | PR 42, `d301d64` | Demoda giriş, ödeme ve kampanya adımı denenemez |
 | 7 | 03 Ana sayfa sahnesi | Yayında | PR 42, `d301d64` | Gerçek Safari ve telefon denenmedi |
-| 8 | 04 Benim OPS'im | Kısmi | PR 44 `a26bcdb`, PR 45 `d011a62` | Logo yükleme; konu başına bildirim ayarı |
+| 8 | 04 Benim OPS'im | Yayında | PR 44 `a26bcdb`, PR 45 `d011a62`, PR 55 (logo, konu başına uyarı) | Gerçek Safari ve telefon denenmedi |
 | 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi PR 51 `9acc846` | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
 | 10 | 05B1 Talep tahmini | Kısmi | 7 günlük ortalama ve geriye dönük test var | Ürün bazında test, naive karşılaştırma, tahmin aralığı |
 | 11 | 05B2 Stok ve tedarik planı | Kısmi | PR 45, 46 (EOQ, ROP, emniyet stoku, en az sipariş, koli) | Bütçe sınırı, tedarikçi listesi, tüketilen nakit |
@@ -24,7 +24,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 
-**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleri ile `read_customers` izni (Baran). Beklerken 07 ve 04'ün açık kalanları.
+**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleri ile `read_customers` izni (Baran). 07'nin kalanı gerçek Shopify panelini ve telefonu gerektiriyor. Beklerken 05B1.
 
 Yayın kuralı: güvenli ve doğrulanmış web yayını için onay beklenmez. `shopify app deploy`, App Store başvurusu, üretim veritabanı değişikliği ve Shopify izin değişikliği ayrı onay ister.
 

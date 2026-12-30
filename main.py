@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 import requests as req_lib
 from typing import Optional, Any, Dict, List
 import os
@@ -2638,6 +2638,7 @@ def shopify_embedded_overview(
         "bundle": {
             **{k: full.get(k) for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error")},
             "business_name": my_ops.get("name") or "",
+            "business_logo": ops_hq_v2.get_logo(_effective_db(email), email)["data"] if my_ops.get("logo") else "",
             "facts": facts,
             "steps": [
                 {"title": i.get("action_title") or i.get("title"), "why": i.get("impact_text") or i.get("why_it_matters") or i.get("next_action"), "page": i.get("target_page") or "journal"}
@@ -8319,7 +8320,7 @@ def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(ver
 # CANLI KÂR ERİMESİ / STOK ALARMI & AI FATURA TARAMA
 # ─────────────────────────────────────────────
 
-def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
+def _load_live_alerts_for_user(db, email: str, lang: str = "tr") -> Dict[str, Any]:
     min_roas = 2.5
     target_margin = 20.0
     try:
@@ -8341,14 +8342,13 @@ def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
     except Exception:
         ad_rows = []
 
-    country = "TR"
+    tax_dates = []  # no tax profile: the country is unknown, so no date is claimed
     try:
-        tx_rows = db.table("tax_profiles").select("country").eq("user_email", email).limit(1).execute().data or []
+        tx_rows = db.table("tax_profiles").select("country,business_type").eq("user_email", email).limit(1).execute().data or []
         if tx_rows and tx_rows[0].get("country"):
-            country = str(tx_rows[0]["country"]).upper()
+            tax_dates = _upcoming_tax_dates(str(tx_rows[0]["country"]).upper(), str(tx_rows[0].get("business_type") or "sole"), lang)
     except Exception:
         pass
-    tax_dates = _upcoming_tax_dates(country)
 
     return oah.compute_live_alerts(
         profit_data,
@@ -8356,22 +8356,25 @@ def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
         tax_dates=tax_dates,
         min_roas=min_roas,
         target_margin=target_margin,
+        lang=lang,
+        muted=(ops_hq_v2.get_my_ops(db, email) or {}).get("muted") or (),
     )
 
 
 @app.get("/alerts/live")
-def get_live_alerts(payload: dict = Depends(verify_module_access("overview", write=False))):
+def get_live_alerts(lang: str = "tr", payload: dict = Depends(verify_module_access("overview", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    return make_json_safe(_load_live_alerts_for_user(db, email))
+    return make_json_safe(_load_live_alerts_for_user(db, email, shopify_home.pick_lang(lang)))
 
 
 @app.post("/alerts/dispatch")
-async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("overview", write=True))):
+async def dispatch_live_alerts(lang: str = "tr", payload: dict = Depends(verify_module_access("overview", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    alerts_data = await run_in_threadpool(_load_live_alerts_for_user, db, email)
-    summary_txt = oah.format_alerts_digest_text(alerts_data)
+    lang = shopify_home.pick_lang(lang)
+    alerts_data = await run_in_threadpool(_load_live_alerts_for_user, db, email, lang)
+    summary_txt = oah.format_alerts_digest_text(alerts_data, lang)
 
     settings_row: Dict[str, Any] = {}
     try:
@@ -8387,7 +8390,7 @@ async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("ove
     ch_slack = bool(settings_row.get("channel_slack", False))
 
     html_alerts = "<pre style='font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.6'>" + summary_txt.replace("<", "&lt;") + "</pre>"
-    email_sent = await send_email(recip, "OPS Intelligence · Canlı Kâr Erimesi & Risk Alarmı", html_alerts) if ch_email else False
+    email_sent = await send_email(recip, {"en": "OPS Intelligence: your alerts", "de": "OPS Intelligence: Ihre Hinweise"}.get(lang, "OPS Intelligence: uyarıların"), html_alerts) if ch_email else False
     tg_sent = False
     if ch_tg and settings_row.get("telegram_bot_token") and settings_row.get("telegram_chat_id"):
         tg_sent = await run_in_threadpool(send_telegram_message, settings_row["telegram_bot_token"], settings_row["telegram_chat_id"], summary_txt)
@@ -9420,6 +9423,31 @@ def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
     db = _effective_db(email)
     ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
     return {"success": True, "deleted": entry_id}
+
+
+class LogoRequest(BaseModel):
+    data: str = Field("", max_length=140_000)
+
+
+@app.get("/exp2/logo")
+def get_exp2_logo(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return ops_hq_v2.get_logo(_effective_db(email), email)
+
+
+@app.put("/exp2/logo")
+def put_exp2_logo(req: LogoRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        return {"success": True, "my_ops": ops_hq_v2.save_logo(_effective_db(email), email, req.data)}
+    except ValueError as e:
+        raise HTTPException(status_code=413 if str(e) == "logo_size" else 415, detail=str(e))
+
+
+@app.delete("/exp2/logo")
+def delete_exp2_logo(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return {"success": True, "my_ops": ops_hq_v2.remove_logo(_effective_db(email), email)}
 
 
 @app.post("/exp2/preferences")

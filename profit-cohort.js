@@ -1498,7 +1498,8 @@
   });
   document.addEventListener('ops-language-change', () => {
     // The sample store's product names are written by the server in the reader's language.
-    if (/@ops-demo\.local$/i.test(String(window.OPS_AUTH_EMAIL || ''))) refreshProfit(false);
+    // An answer still on its way is in the old language, so it is not waited for.
+    if (/@ops-demo\.local$/i.test(String(window.OPS_AUTH_EMAIL || ''))) { st.refreshPromise = null; refreshProfit(false); }
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();

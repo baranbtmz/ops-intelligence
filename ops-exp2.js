@@ -403,7 +403,8 @@
 
     // Attach notification handler to existing topbar bell cleanly without creating a second bell
     var existingBell = topRight.querySelector('#ops-bell-btn, .ops-bell-btn, button[aria-label*="Bildirim"], button[aria-label*="Notification"]');
-    if (existingBell) {
+    if (existingBell && existingBell.id === 'ops-bell-trigger') { /* alerts-ai.js opens its own list, with a way to the daily brief */ }
+    else if (existingBell) {
       existingBell.onclick = function () {
         STATE.notifOpen = !STATE.notifOpen;
         renderMain();
@@ -1023,12 +1024,12 @@
   // The newest layout known: an answer that left the server before the last change must not undo it.
   function myOps() {
     var srv = STATE.bundle && STATE.bundle.preferences && STATE.bundle.preferences.my_ops, here = STATE.myOps;
-    return (here && (!srv || here.rev >= srv.rev) ? here : srv) || { sections: MY_SECTIONS, hidden: [], kpis: MY_KPIS.slice(0, MY_KPI_MAX), brief_hidden: [], focus: '', name: '', rev: 0 };
+    return (here && (!srv || here.rev >= srv.rev) ? here : srv) || { sections: MY_SECTIONS, hidden: [], kpis: MY_KPIS.slice(0, MY_KPI_MAX), brief_hidden: [], focus: '', name: '', muted: [], logo: '', rev: 0 };
   }
   // Seen at once, sent in order. What the server refuses is taken back and said so.
   function saveMyOps(patch, pins) {
     var asked = token(), before = myOps(), pinsBefore = pins && getPins();
-    STATE.myOps = patch.reset ? { sections: MY_SECTIONS, hidden: [], kpis: MY_KPIS.slice(0, MY_KPI_MAX), brief_hidden: [], focus: before.focus, name: before.name, rev: before.rev + 1 }
+    STATE.myOps = patch.reset ? { sections: MY_SECTIONS, hidden: [], kpis: MY_KPIS.slice(0, MY_KPI_MAX), brief_hidden: [], focus: before.focus, name: before.name, muted: before.muted, logo: before.logo, rev: before.rev + 1 }
       : Object.assign({}, before, patch, { rev: before.rev + 1 });
     STATE.lastError = '';
     myWaiting++;
@@ -1051,7 +1052,70 @@
     }).then(function (ok) { if (stillMine(asked) && !myWaiting) renderMain(true); return ok; });
     return myQueue;
   }
-  window.opsMyOps = function () { return myOps(); };
+  // The picture comes apart from the layout, once per logo, and only where it is shown.
+  function myLogo() {
+    var mark = myOps().logo, asked = token();
+    if (!mark) return '';
+    if (STATE.logo && STATE.logo.mark === mark) return STATE.logo.data;
+    if (STATE.logoAsked === mark) return '';
+    STATE.logoAsked = mark;
+    apiGet('/exp2/logo').then(function (d) {
+      if (!stillMine(asked) || d.mark !== myOps().logo) { STATE.logoAsked = ''; return; }
+      showLogo(d);
+    }, function () { /* the name stays; the next visit asks again */ });
+    return '';
+  }
+  function showLogo(d) {
+    STATE.logo = d; STATE.logoAsked = d.mark;
+    if (STATE.view === 'settings') renderMain(true);
+    document.dispatchEvent(new CustomEvent('ops-my-name'));
+  }
+  // Drawn small in the browser: only the picture leaves the device, not the file with its hidden details.
+  function shrinkLogo(file) {
+    var url = URL.createObjectURL(file);
+    return new Promise(function (yes, no) {
+      var img = new Image();
+      img.onload = function () {
+        for (var side = 192; side >= 64; side -= 64) {
+          var k = Math.min(1, side / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var out = c.toDataURL('image/png');
+          if (out.length < 130000) { yes(out); return; }
+        }
+        no(new Error('size'));
+      };
+      img.onerror = function () { no(new Error('type')); };
+      img.src = url;
+    }).finally(function () { URL.revokeObjectURL(url); });
+  }
+  // In line with the other choices, so an older answer never undoes a newer one.
+  function sendLogo(data) {
+    var asked = token();
+    STATE.lastError = ''; STATE.logoBusy = true; myWaiting++; renderMain(true);
+    myQueue = myQueue.then(function () { return stillMine(asked) ? apiSend(data ? 'PUT' : 'DELETE', '/exp2/logo', data ? { data: data } : undefined) : Promise.reject(accountChanged()); }).then(function (d) {
+      myWaiting--;
+      if (STATE.bundle) STATE.bundle.preferences = Object.assign({}, STATE.bundle.preferences || {}, { my_ops: d.my_ops });
+      STATE.myOps = d.my_ops; STATE.mySaid = Date.now(); STATE.logoBusy = false;
+      showLogo({ mark: d.my_ops.logo, data: data || '' });
+      return true;
+    }, function (err) {
+      myWaiting--;
+      if (err && err.code === 'cancelled') return false;
+      STATE.logoBusy = false;
+      logoRefused();
+      return false;
+    });
+    return myQueue;
+  }
+  function logoRefused() {
+    STATE.lastError = t3('Logo kaydedilmedi. PNG, JPG veya WebP bir görsel seçip yeniden dene.', 'The logo was not saved. Choose a PNG, JPG or WebP picture and try again.', 'Das Logo wurde nicht gespeichert. Wählen Sie ein PNG-, JPG- oder WebP-Bild und versuchen Sie es erneut.');
+    renderMain(true);
+  }
+  function topicName(id) {
+    return { profit: t3('Kâr, marj ve iade', 'Profit, margin and returns', 'Gewinn, Marge und Retouren'), stock: t3('Stok', 'Stock', 'Bestand'), ads: t3('Reklam getirisi', 'Ad return', 'Werbeertrag'), tax: t3('Vergi tarihleri', 'Tax dates', 'Steuertermine'), channels: t3('Kanal fırsatları', 'Channel opportunities', 'Kanalchancen') }[id];
+  }
+  window.opsMyOps = function () { return Object.assign({}, myOps(), { logoData: myLogo() }); };
   function mySectionName(id) {
     return { kpis: t3('Rakamların', 'Your figures', 'Ihre Zahlen'), city: t3('3D işletmen', 'Your 3D business', 'Ihr 3D-Geschäft'), parts: t3('İşletmenin her parçası', 'Every part of your business', 'Jeder Teil Ihres Geschäfts'), week: t3('Bu haftaki ilerlemen', 'Your week so far', 'Ihre Woche'), loop: t3('OPS arka planda ne yapıyor?', 'What OPS does in the background', 'Was OPS im Hintergrund tut') }[id];
   }
@@ -1089,9 +1153,15 @@
     var my = myOps(), pick = function (id, on, label) { return '<button type="button" class="od-switch" role="switch" aria-checked="' + on + '" data-my="brief" data-my-id="' + id + '"><i></i><span><b>' + esc(label) + '</b></span></button>'; };
     return '<section class="exp2-card od-mine"><div class="od-section-head"><div class="od-grow"><h2>' + esc(t3('Benim OPS’im', 'My OPS', 'Mein OPS')) + '</h2><p>' + esc(t3('OPS sana ve işletmene göre konuşsun. Rakamların bundan etkilenmez.', 'Let OPS speak to you and your business. Your figures are not affected.', 'OPS spricht so, wie es zu Ihnen passt. Ihre Zahlen bleiben gleich.')) + '</p></div>' + savedMark(STATE.mySaid) + '</div>' +
       '<form class="od-pref" id="od-my-name-form"><div class="od-grow"><label for="od-my-name"><b>' + esc(t3('İşletmenin adı', 'Name of your business', 'Name Ihres Geschäfts')) + '</b></label><small>' + esc(t3('3D binanın tabelasında ve 3D ekranının başlığında görünür.', 'Shown on the sign of your 3D building and above it.', 'Steht auf dem Schild Ihres 3D-Gebäudes und darüber.')) + '</small></div><div class="od-mine-name"><input id="od-my-name" class="exp2-input" type="text" maxlength="40" autocomplete="organization" value="' + esc(my.name) + '"/><button type="submit" class="exp2-btn exp2-btn-secondary">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button></div></form>' +
+      '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('Logon', 'Your logo', 'Ihr Logo')) + '</b><small>' + esc(t3('3D binanın tabelasında görünür. PNG, JPG veya WebP. Görsel cihazında küçültülür, dosyanın kendisi gönderilmez.', 'Shown on the sign of your 3D building. PNG, JPG or WebP. The picture is made small on your device; the file itself is not sent.', 'Steht auf dem Schild Ihres 3D-Gebäudes. PNG, JPG oder WebP. Das Bild wird auf Ihrem Gerät verkleinert, die Datei selbst wird nicht gesendet.')) + '</small></div><div class="od-mine-logo">' +
+        (myLogo() ? '<img src="' + esc(myLogo()) + '" alt="' + esc(t3('Logon', 'Your logo', 'Ihr Logo')) + '"/>' : '') +
+        '<input type="file" id="od-my-logo" accept="image/png,image/jpeg,image/webp" hidden/><button type="button" class="exp2-btn exp2-btn-secondary" data-my="logo"' + (STATE.logoBusy ? ' disabled' : '') + '>' + esc(my.logo ? t3('Değiştir', 'Change', 'Ändern') : t3('Logo seç', 'Choose a logo', 'Logo wählen')) + '</button>' +
+        (my.logo ? '<button type="button" class="exp2-btn exp2-btn-secondary" data-my="logo-off"' + (STATE.logoBusy ? ' disabled' : '') + '>' + esc(t3('Kaldır', 'Remove', 'Entfernen')) + '</button>' : '') + '</div></div>' +
       '<div class="od-pref od-mine-focus"><div class="od-grow"><b id="od-my-focus">' + esc(t3('Senin için en önemli konu', 'What matters most to you', 'Was Ihnen am wichtigsten ist')) + '</b><small>' + esc(t3('Günlük özet ve OPS’a sor önerileri bu konuyla başlar. Acil işlerin sırası değişmez.', 'The daily brief and the suggested questions start with it. Urgent work keeps its place.', 'Tagesbriefing und Fragevorschläge beginnen damit. Dringendes behält seinen Platz.')) + '</small></div><div class="od-mine-kpis" role="group" aria-labelledby="od-my-focus">' + ['profit', 'stock', 'cash', 'customers', 'growth', ''].map(function (id) { return '<button type="button" data-my="focus" data-my-id="' + id + '" aria-pressed="' + (my.focus === id) + '">' + esc(focusName(id)) + '</button>'; }).join('') + '</div></div>' +
       '<div class="od-pref od-mine-brief"><div class="od-grow"><b>' + esc(t3('Günlük özette göster', 'Show in the daily brief', 'Im Tagesbriefing zeigen')) + '</b><small>' + esc(t3('Bugünün en önemli işi ve bilmen gerekenler her zaman görünür.', 'Today’s most important job and what you should know always stay.', 'Die wichtigste Aufgabe und das Wissenswerte bleiben immer sichtbar.')) + '</small></div><div>' +
         pick('week', my.brief_hidden.indexOf('week') < 0, t3('Dün ve son iki hafta', 'Yesterday and the last two weeks', 'Gestern und die letzten zwei Wochen')) + pick('totals', my.brief_hidden.indexOf('totals') < 0, t3('Dönemin toplamı', 'The period so far', 'Der Zeitraum insgesamt')) + pick('dates', my.brief_hidden.indexOf('dates') < 0, t3('Yaklaşan tarihler', 'Upcoming dates', 'Anstehende Termine')) + '</div></div>' +
+      '<div class="od-pref od-mine-brief"><div class="od-grow"><b>' + esc(t3('Hangi konularda uyarı gelsin?', 'What should alerts be about?', 'Wozu möchten Sie Hinweise?')) + '</b><small>' + esc(t3('Üstteki zil ve sana gönderdiğin uyarı özeti için geçerli. Kapattığın konunun rakamları ekranlarında kalır.', 'For the bell at the top and the alert summary you send yourself. The figures stay on your screens.', 'Gilt für die Glocke oben und die Zusammenfassung, die Sie sich senden. Die Zahlen bleiben auf Ihren Seiten.')) + '</small></div><div>' +
+        ['profit', 'stock', 'ads', 'tax', 'channels'].map(function (id) { return pick(id, (my.muted || []).indexOf(id) < 0, topicName(id)).replace('data-my="brief"', 'data-my="topic"'); }).join('') + '</div></div>' +
       '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('Genel bakışın', 'Your overview', 'Ihre Übersicht')) + '</b><small>' + esc(t3('Bölümlerin sırası, favori rakamların ve sabitlediklerin.', 'Order of sections, favourite figures and pins.', 'Reihenfolge, Lieblingszahlen und angeheftete Bereiche.')) + '</small></div><button type="button" class="exp2-btn exp2-btn-secondary" data-my="edit">' + esc(t3('Düzenle', 'Arrange', 'Anordnen')) + '</button></div></section>';
   }
   function bindMyOps(root) {
@@ -1115,10 +1185,15 @@
         } else if (what === 'show') saveMyOps({ hidden: flip(my.hidden, id) });
         else if (what === 'kpi') saveMyOps({ kpis: flip(my.kpis, id) });
         else if (what === 'brief') saveMyOps({ brief_hidden: flip(my.brief_hidden, id) });
+        else if (what === 'topic') saveMyOps({ muted: flip(my.muted || [], id) }).then(function (ok) { if (ok) document.dispatchEvent(new CustomEvent('ops-alert-topics')); });
+        else if (what === 'logo') document.getElementById('od-my-logo').click();
+        else if (what === 'logo-off') sendLogo('');
         else if (what === 'focus') saveMyOps({ focus: id });
         else if (what === 'reset') saveMyOps({ reset: true }, DEFAULT_PINS.slice());
       };
     });
+    var pic = document.getElementById('od-my-logo');
+    if (pic) pic.onchange = function () { if (pic.files[0]) shrinkLogo(pic.files[0]).then(sendLogo, logoRefused); };
     var form = document.getElementById('od-my-name-form');
     if (form) form.onsubmit = function (e) { e.preventDefault(); var f = document.getElementById('od-my-name'); f.defaultValue = f.value; saveMyOps({ name: f.value.trim() }).then(function (ok) { if (ok) document.dispatchEvent(new CustomEvent('ops-my-name')); }); };
   }
@@ -3618,6 +3693,7 @@
       STATE.syncClosed = '';
       STATE.dropShop = '';
       STATE.myOps = null;
+      STATE.logo = null; STATE.logoAsked = ''; STATE.logoBusy = false;
       STATE.editHome = false;
       STATE.mySaid = 0;
       STATE.syncBusy = false;

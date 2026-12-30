@@ -3,13 +3,13 @@
 
   const WORDS = {
     tr: {
-      bellTitle: 'Canlı Risk & Kâr Erimesi Radarı',
-      bellSub: 'Mağaza marjları, başabaş ROAS, stok hızı ve vergi tarihleri',
-      dispatchBtn: 'Telegram / E-postaya Gönder',
+      bellTitle: 'Uyarıların',
+      bellSub: 'Kâr, stok, reklam ve vergi tarihleri',
+      dispatchBtn: 'Telegram / E-postaya gönder',
       dispatching: 'Gönderiliyor…',
-      dispatchOk: 'Risk özeti aktif kanallarınıza gönderildi ✓',
+      dispatchOk: 'Özet gönderildi ✓',
       refreshBtn: 'Yenile',
-      emptyAlerts: 'Harika! Aktif kritik kâr erimesi, ROAS veya stok alarmı bulunmuyor.',
+      emptyAlerts: 'Şu an uyarı yok.',
       goBtn: 'İncele →',
       scanEyebrow: 'AI BELGE & FİŞ TARAMA',
       scanTitle: 'Fatura veya Dekont Yükle, AI Deftere İşlesin',
@@ -26,15 +26,20 @@
       curLbl: 'Para Birimi',
       dateLbl: 'Tarih',
       needInput: 'Lütfen bir dosya seçin veya fatura metni girin.',
+      dispatchNo: 'Özet gönderilemedi. Ayarlar’daki kanalları kontrol et.',
+      hiddenNote: 'Kapattığın konularda {n} uyarı daha var.',
+      topics: 'Konuları seç',
+      brief: 'Günlük özeti aç',
+      failed: 'Uyarılar şu an alınamadı.',
     },
     en: {
-      bellTitle: 'Live Profit-Bleed & Risk Radar',
-      bellSub: 'Store margins, Break-Even ROAS, stock velocity, and tax dates',
-      dispatchBtn: 'Send to Telegram / Email',
+      bellTitle: 'Your alerts',
+      bellSub: 'Profit, stock, ads and tax dates',
+      dispatchBtn: 'Send to Telegram / email',
       dispatching: 'Sending…',
-      dispatchOk: 'Alert digest sent to active channels ✓',
+      dispatchOk: 'Summary sent ✓',
       refreshBtn: 'Refresh',
-      emptyAlerts: 'All clear! No critical profit-bleed, ROAS, or stock alerts right now.',
+      emptyAlerts: 'No alerts right now.',
       goBtn: 'Inspect →',
       scanEyebrow: 'AI RECEIPT & INVOICE OCR',
       scanTitle: 'Scan Invoice or Receipt into Ledger',
@@ -51,15 +56,20 @@
       curLbl: 'Currency',
       dateLbl: 'Date',
       needInput: 'Please upload a file or paste invoice text.',
+      dispatchNo: 'The summary could not be sent. Check your channels in Settings.',
+      hiddenNote: '{n} more in topics you switched off.',
+      topics: 'Choose topics',
+      brief: 'Open the daily brief',
+      failed: 'Alerts could not be read right now.',
     },
     de: {
-      bellTitle: 'Live Gewinn- & Risikoradar',
-      bellSub: 'Shop-Margen, Break-Even-ROAS, Bestand & Steuerfristen',
+      bellTitle: 'Ihre Hinweise',
+      bellSub: 'Gewinn, Bestand, Werbung und Steuertermine',
       dispatchBtn: 'An Telegram / E-Mail senden',
       dispatching: 'Wird gesendet…',
-      dispatchOk: 'Risiko-Zusammenfassung gesendet ✓',
+      dispatchOk: 'Zusammenfassung gesendet ✓',
       refreshBtn: 'Aktualisieren',
-      emptyAlerts: 'Alles im grünen Bereich! Aktuell keine kritischen Margen- oder Bestandsalarme.',
+      emptyAlerts: 'Derzeit keine Hinweise.',
       goBtn: 'Prüfen →',
       scanEyebrow: 'KI-BELEG- & RECHNUNGSSCAN',
       scanTitle: 'Rechnung hochladen, KI bucht automatisch',
@@ -76,9 +86,15 @@
       curLbl: 'Währung',
       dateLbl: 'Datum',
       needInput: 'Bitte Datei auswählen oder Text eingeben.',
+      dispatchNo: 'Die Zusammenfassung konnte nicht gesendet werden. Prüfen Sie die Kanäle in den Einstellungen.',
+      hiddenNote: '{n} weitere in ausgeschalteten Themen.',
+      topics: 'Themen wählen',
+      brief: 'Tagesbriefing öffnen',
+      failed: 'Hinweise sind gerade nicht abrufbar.',
     },
   };
 
+  const langNow = () => (WORDS[localStorage.getItem('ops-language')] ? localStorage.getItem('ops-language') : 'tr');
   const w = () => WORDS[localStorage.getItem('ops-language')] || WORDS.tr;
   const getToken = () => {
     try {
@@ -94,8 +110,11 @@
   const state = {
     alerts: [],
     counts: { critical: 0, warning: 0, opportunity: 0, total: 0 },
+    hidden: 0,
+    failed: false,
     open: false,
     dispatchMsg: '',
+    dispatchBad: false,
     extracted: null,
     scanMsg: '',
     scanErr: false,
@@ -125,7 +144,7 @@
       .ops-al-metric{font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(23,21,16,.08);color:var(--ops-ink,#171510);white-space:nowrap}
       .ops-scan-card{margin-top:18px;padding:22px}
       .ops-scan-drop{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-      @media(max-width:700px){.ops-scan-drop{grid-template-columns:1fr}.ops-bell-pop{right:-40px;width:min(340px,calc(100vw - 20px))}}
+      @media(max-width:700px){.ops-scan-drop{grid-template-columns:1fr}.ops-bell-pop{position:fixed;left:12px;right:12px;top:62px;width:auto;max-width:none}}
     `;
     document.head.appendChild(s);
   }
@@ -158,7 +177,7 @@
     const crit = Number(state.counts?.critical || 0);
 
     bellWrap.innerHTML = `
-      <button type="button" class="ops-bell-btn" id="ops-bell-trigger" aria-label="${esc(t.bellTitle)}" title="${esc(t.bellTitle)}">
+      <button type="button" class="ops-bell-btn" id="ops-bell-trigger" aria-expanded="${state.open}" aria-label="${esc(t.bellTitle)}${total ? ': ' + total : ''}" title="${esc(t.bellTitle)}">
         <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
         <span class="ops-bell-badge${crit > 0 ? ' crit' : ''}"${total > 0 ? '' : ' hidden'}>${total > 9 ? '9+' : total}</span>
       </button>
@@ -173,7 +192,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-al-dispatch">${esc(t.dispatchBtn)}</button>
         </div>
-        ${state.dispatchMsg ? `<div class="ops-cb-msg ok" style="margin-top:8px">${esc(state.dispatchMsg)}</div>` : ''}
+        ${state.dispatchMsg ? `<div class="ops-cb-msg ${state.dispatchBad ? 'err' : 'ok'}" role="status" style="margin-top:8px">${esc(state.dispatchMsg)}</div>` : ''}
         <div class="ops-al-list">
           ${state.alerts.length ? state.alerts.map((a) => `
             <div class="ops-al-item ${esc(a.severity)}">
@@ -186,7 +205,12 @@
                 <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-al-go="${esc(a.target_page || 'overview')}" data-al-sub="${esc(a.target_sub || '')}">${esc(t.goBtn)}</button>
               </div>
             </div>
-          `).join('') : `<div style="padding:14px 4px;font-size:12.5px;color:var(--ops-muted,#6f685d)">${esc(t.emptyAlerts)}</div>`}
+          `).join('') : `<div style="padding:14px 4px;font-size:12.5px;color:var(--ops-muted,#6f685d)">${esc(state.failed ? t.failed : t.emptyAlerts)}</div>`}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--ops-muted,#6f685d)">
+          ${state.hidden ? `<span style="flex:1 1 100%">${esc(t.hiddenNote.replace('{n}', state.hidden))}</span>` : ''}
+          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-al-topics">${esc(t.topics)}</button>
+          <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-al-brief">${esc(t.brief)}</button>
         </div>
       </div>
     `;
@@ -199,6 +223,9 @@
         renderBell();
       };
     }
+    const leave = (id, view, o) => { const b = bellWrap.querySelector(id); if (b) b.onclick = () => { state.open = false; renderBell(); window.OPS_EXP2?.navigate(view, o); }; };
+    leave('#ops-al-topics', 'settings', { settingTab: 'preferences' });
+    leave('#ops-al-brief', 'brief');
     const refBtn = bellWrap.querySelector('#ops-al-refresh');
     if (refBtn) refBtn.onclick = () => fetchAlerts();
     const dispBtn = bellWrap.querySelector('#ops-al-dispatch');
@@ -206,14 +233,17 @@
       dispBtn.onclick = async () => {
         dispBtn.disabled = true;
         dispBtn.textContent = t.dispatching;
+        state.dispatchBad = true;
         try {
-          const r = await fetch(`${API_BASE}/alerts/dispatch`, {
+          const r = await fetch(`${API_BASE}/alerts/dispatch?lang=${langNow()}`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
             body: '{}',
           });
-          if (r.ok) state.dispatchMsg = t.dispatchOk;
+          const d = r.ok ? await r.json() : {};
+          state.dispatchBad = !(d.email_sent || d.telegram_sent || d.slack_sent); // reached at least one channel
         } catch {}
+        state.dispatchMsg = state.dispatchBad ? t.dispatchNo : t.dispatchOk;
         renderBell();
       };
     }
@@ -234,18 +264,25 @@
     });
   }
 
+  let asked = 0;
   async function fetchAlerts() {
     const tok = getToken();
     if (!tok || document.documentElement.classList.contains('ops-auth-locked')) return;
+    const mine = ++asked;
     try {
-      const r = await (window.opsFetch || fetch)(`${API_BASE}/alerts/live`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
-      if (!r.ok) return;
+      const r = await (window.opsFetch || fetch)(`${API_BASE}/alerts/live?lang=${langNow()}`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
       const d = await r.json();
+      if (mine !== asked) return;
       if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) return;
       state.alerts = Array.isArray(d.alerts) ? d.alerts : [];
       state.counts = d.counts || { critical: 0, warning: 0, opportunity: 0, total: state.alerts.length };
+      state.hidden = Number(d.hidden || 0);
+      state.failed = false;
       renderBell();
-    } catch {}
+    } catch {
+      if (mine === asked) { state.failed = true; renderBell(); }
+    }
   }
 
   function renderInvoiceScanner() {
@@ -381,12 +418,16 @@
     } else {
       state.alerts = [];
       state.counts = { critical: 0, warning: 0, opportunity: 0, total: 0 };
+      state.hidden = 0; state.failed = false; state.dispatchMsg = ''; asked++;
       renderBell();
     }
   });
   document.addEventListener('ops-stores-changed', () => setTimeout(fetchAlerts, 300));
+  document.addEventListener('ops-alert-topics', fetchAlerts);
   document.addEventListener('ops-language-change', () => {
+    state.dispatchMsg = '';
     renderBell();
+    fetchAlerts();
     renderInvoiceScanner();
   });
 
