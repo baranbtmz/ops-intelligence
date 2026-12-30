@@ -332,7 +332,7 @@
     }
 
     const ovSec=document.getElementById('overview');
-    if(!ovSec||ovSec.querySelector('#ops-ov-plan-box'))return;
+    if(!ovSec||document.getElementById('ops-ov-plan-box'))return;
     const planBox=document.createElement('div');
     planBox.id='ops-ov-plan-box';
     planBox.className='ops-ai-bar';
@@ -599,15 +599,20 @@
       const l=w();
       const loc=getLang();
       const curRows=liveRows();
-      const totalCount=curRows.length;
+      // The table lists the top spenders; the totals describe every customer when the server has summarised them.
+      const snap=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
+      const all=snap&&snap.ltv_summary&&snap.ltv_summary.data_available&&Number(snap.ltv_summary.total_unique_customers)>=curRows.length?snap.ltv_summary:null;
+      const numLoc=({en:'en-US',de:'de-DE'})[localStorage.getItem('ops-language')]||'tr-TR';
+      const totalCount=all?Number(all.total_unique_customers):curRows.length;
       const repeatCount=curRows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
-      const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
-      const avgOrders=totalCount?(curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
+      const repeatPct=all&&all.repeat_rate_pct!=null?all.repeat_rate_pct:(curRows.length?Math.round((repeatCount/curRows.length)*100):0);
+      const orderSum=curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0);
+      const avgOrders=totalCount?((all&&Number(snap.pnl?.orders)>0?Number(snap.pnl.orders):orderSum)/totalCount).toFixed(1):'0';
       const ltvVal=computeLtvLabel(curRows);
       kpiStrip.innerHTML=`
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${repeatPct}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${avgOrders}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount.toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${Number(repeatPct).toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${Number(avgOrders).toLocaleString(numLoc)}</strong></div>
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
       `;
 

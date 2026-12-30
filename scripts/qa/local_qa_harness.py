@@ -9,6 +9,8 @@ import secrets
 import socketserver
 import sys
 import threading
+import urllib.error
+import urllib.request
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if not os.environ.get("JWT_SECRET"):
@@ -109,10 +111,34 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    # Same rule as _redirects on the live site: /api/* goes to the API.
+    def _proxy_api(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        headers = {k: v for k, v in self.headers.items() if k.lower() in ("authorization", "content-type", "accept")}
+        req = urllib.request.Request("http://127.0.0.1:18442" + self.path, method=self.command, headers=headers,
+                                     data=self.rfile.read(size) if size else None)
+        try:
+            res = urllib.request.urlopen(req, timeout=30)
+        except urllib.error.HTTPError as err:
+            res = err
+        body = res.read()
+        self.send_response(res.status if hasattr(res, "status") else res.code)
+        self.send_header("Content-Type", res.headers.get("Content-Type", "application/json"))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        return self._proxy_api() if self.path.startswith("/api/") else super().do_GET()
+
+    def do_POST(self):
+        return self._proxy_api() if self.path.startswith("/api/") else self.send_error(405)
+
 
 def start_static():
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("127.0.0.1", 18441), QuietHandler) as httpd:
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.daemon_threads = True
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 18441), QuietHandler) as httpd:
         httpd.serve_forever()
 
 

@@ -239,10 +239,6 @@
 
     const dismissed = localStorage.getItem('ops_onboarding_hidden') === '1';
     let wiz = document.getElementById('ops-onboarding-wizard');
-    if (dismissed) {
-      if (wiz) wiz.remove();
-      return;
-    }
     if (!wiz) {
       wiz = document.createElement('div');
       wiz.id = 'ops-onboarding-wizard';
@@ -276,10 +272,10 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           ${!isStandalone ? `<button type="button" class="secondary" id="ops-pwa-install-btn" style="padding:7px 12px;font-size:12px">📱 ${esc(tr3('Uygulamayı Telefona / PC’ye Kur', 'Install App (Mobile / Desktop)', 'App installieren'))}</button>` : ''}
-          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:var(--ops-muted,#786f60);font-size:12px;cursor:pointer;text-decoration:underline">${esc(tr3('Gizle', 'Hide', 'Ausblenden'))}</button>
+          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:var(--ops-muted,#786f60);font-size:12px;cursor:pointer;text-decoration:underline">${dismissed ? esc(tr3('Adımları göster', 'Show steps', 'Schritte anzeigen')) : esc(tr3('Gizle', 'Hide', 'Ausblenden'))}</button>
         </div>
       </div>
-      ${doneCount < 4 ? `
+      ${doneCount < 4 && !dismissed ? `
         <div style="height:6px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden;margin:10px 0 14px">
           <div style="height:100%;width:${pct}%;background:#c9963a;transition:width .3s"></div>
         </div>
@@ -307,7 +303,7 @@
       };
     });
     const hideBtn = wiz.querySelector('#ops-onb-hide');
-    if (hideBtn) hideBtn.onclick = () => { localStorage.setItem('ops_onboarding_hidden', '1'); renderOnboardingAndPwa(); };
+    if (hideBtn) hideBtn.onclick = () => { localStorage.setItem('ops_onboarding_hidden', dismissed ? '0' : '1'); renderOnboardingAndPwa(); };
 
     const pwaBtn = wiz.querySelector('#ops-pwa-install-btn');
     if (pwaBtn) {

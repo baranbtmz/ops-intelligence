@@ -577,3 +577,4 @@ html body.exp2-active #exp2-root :is(.exp2-grid-4, .exp2-grid-3, .exp2-grid-2) >
   html body.exp2-active .exp2-cat-group { flex: 1 0 auto; width: auto; padding-inline: 12px; }
 }
 @media (max-width: 380px) { .od-flow-list li { hyphens: auto; overflow-wrap: normal; } .od-flow { grid-template-columns: 70px 8px minmax(0, 1fr); } .od-flow-src { padding: 5px; } .od-flow-src span { font-size: 11px; } .od-flow-src b { font-size: 11px; } }
+html body.exp2-active #exp2-legacy-slot > :is(#ops-overview-charts, #ops-pers-goal-bar, #ops-ov-plan-box, #ops-onboarding-wizard) { margin-bottom: 20px; }

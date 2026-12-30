@@ -54,6 +54,7 @@ import ops_automation_helpers as oah
 import ops_hq_v2
 import ops_demo
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
+import workspace_rules
 import analytics_ie_engine
 
 
@@ -4730,7 +4731,7 @@ async def get_public_fx_rates():
 
 
 @app.post("/api/chat")
-async def public_assistant_chat(req: PublicChatRequest):
+async def public_assistant_chat(req: PublicChatRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Assistant is not configured.")
@@ -4759,6 +4760,7 @@ async def public_assistant_chat(req: PublicChatRequest):
             cleaned.append({"role": role, "content": text})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    _guard_ai_usage(request, "")
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4789,11 +4791,28 @@ class WorkspaceAIRequest(BaseModel):
     language: Optional[str] = "tr"
 
 
+_AI_CALLS: Dict[str, List[float]] = {}
+
+
+def _guard_ai_usage(request: Request, user_email: str) -> None:
+    """Every call costs money, and these endpoints also answer visitors without an account."""
+    caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    # The address header can be forged, so visitors also share one ceiling.
+    limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
+    now = time.time()
+    if len(_AI_CALLS) > 5000:
+        for key in [k for k, v in _AI_CALLS.items() if not v or now - v[-1] >= 3600]:
+            _AI_CALLS.pop(key, None)
+    recent = {key: [t for t in _AI_CALLS.get(key, []) if now - t < 3600] for key, _ in limits}
+    if any(len(recent[key]) >= cap for key, cap in limits):
+        raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+    for key, _ in limits:
+        _AI_CALLS[key] = recent[key] + [now]
+
+
 @app.post("/api/ai/workspace")
 async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
 
     mode = (req.mode or "").strip().lower()
     lang_code = (req.language or "tr").lower()
@@ -4802,6 +4821,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     data = make_json_safe(req.payload or {})
 
     memory_notes: List[str] = []
+    u_email = ""
     auth_hdr = (request.headers.get("authorization") or "").strip()
     if auth_hdr.lower().startswith("bearer "):
         tok_raw = auth_hdr[7:].strip()
@@ -4875,6 +4895,28 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     system_prompt = prompts.get(mode)
     if not system_prompt:
         raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+
+    figures: Dict[str, Any] = {}
+    if u_email and mode not in ("parse_entry", "pricing_optimizer", "customer_outreach", "cohort_campaign"):
+        try:
+            figures = workspace_rules.store_figures(await run_in_threadpool(_compute_user_live_profit_sync, get_supabase(), u_email))
+        except Exception as exc:
+            logger.warning("Workspace AI store figures unavailable: %s", type(exc).__name__)
+
+    def _computed(unavailable: str, status: int) -> Dict[str, Any]:
+        result = workspace_rules.answer(mode, figures, data, lang_code)
+        if not result:
+            raise HTTPException(status_code=status, detail=unavailable)
+        return {"success": True, "mode": mode, "source": "computed", "result": result}
+
+    # The demo never reaches a paid service; its answers come from the sample store's own figures.
+    if not api_key or ops_demo.is_demo_email(u_email):
+        return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
+    _guard_ai_usage(request, u_email)
+
+    if figures:
+        data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
+        system_prompt += " Base every number on verified_store_figures; never state a figure that is not in it or derived from it."
     if memory_notes:
         system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
 
@@ -4900,10 +4942,9 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         if not isinstance(parsed, dict):
             raise ValueError("AI response must be a JSON object")
         return {"success": True, "mode": mode, "result": parsed}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=502, detail="Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.")
+    except Exception as exc:
+        logger.warning("Workspace AI fallback: %s", type(exc).__name__)
+        return _computed("Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.", 502)
 
 
 def require_admin(payload: dict = Depends(verify_token)) -> dict:
