@@ -36,14 +36,21 @@ topics = [
   "orders/create",
   "orders/updated",
   "orders/cancelled",
+  "customers/create",
+  "customers/update",
+  "customers/delete"
+]
+uri = "https://ops-intelligence-production.up.railway.app/shopify/webhooks/data-sync"
+# These events only clear the cache, so Shopify need not send names, addresses or phone numbers with them.
+include_fields = [ "id", "updated_at" ]
+
+[[webhooks.subscriptions]]
+topics = [
   "refunds/create",
   "products/create",
   "products/update",
   "products/delete",
-  "inventory_levels/update",
-  "customers/create",
-  "customers/update",
-  "customers/delete"
+  "inventory_levels/update"
 ]
 uri = "https://ops-intelligence-production.up.railway.app/shopify/webhooks/data-sync"
 

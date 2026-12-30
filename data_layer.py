@@ -285,6 +285,11 @@ def _graphql_legacy_id(value) -> str:
     return text
 
 
+def _customer_name(node: dict) -> str:
+    """First and last name only. Shopify's displayName falls back to the e-mail address or the phone number."""
+    return " ".join(p for p in (str(node.get(k) or "").strip() for k in ("firstName", "lastName")) if p)
+
+
 def _build_fetch_orders_query(include_customer: str | bool = "full") -> str:
     mode = ("full" if include_customer else "none") if isinstance(include_customer, bool) else str(include_customer or "none")
     if mode == "full":
@@ -293,14 +298,9 @@ def _build_fetch_orders_query(include_customer: str | bool = "full") -> str:
       customer {
         id
         legacyResourceId
-        displayName
+        firstName
+        lastName
         email
-      }
-      billingAddress {
-        countryCodeV2
-      }
-      shippingAddress {
-        countryCodeV2
       }"""
     elif mode == "id_only":
         customer_block = """
@@ -520,9 +520,7 @@ class ShopifyClient:
         cust_node = node.get("customer") or {}
         cust_id = cust_node.get("legacyResourceId") or _graphql_legacy_id(cust_node.get("id"))
         cust_email = str(node.get("email") or cust_node.get("email") or "").strip()
-        cust_name = str(cust_node.get("displayName") or "").strip()
-        bill_cc = (node.get("billingAddress") or {}).get("countryCodeV2") or ""
-        ship_cc = (node.get("shippingAddress") or {}).get("countryCodeV2") or ""
+        cust_name = _customer_name(cust_node)
         return {
             "id": node.get("legacyResourceId") or _graphql_legacy_id(node.get("id")),
             "name": node.get("name", ""),
@@ -532,8 +530,6 @@ class ShopifyClient:
                 "email": cust_email,
                 "display_name": cust_name,
             } if (cust_id or cust_email or cust_name) else {},
-            "billing_address": {"country_code": bill_cc} if bill_cc else {},
-            "shipping_address": {"country_code": ship_cc} if ship_cc else {},
             "created_at": node.get("createdAt"),
             "cancelled_at": node.get("cancelledAt"),
             "financial_status": (node.get("displayFinancialStatus") or "unknown").lower(),
@@ -654,7 +650,7 @@ class ShopifyClient:
             return []
 
         def _query(with_pii: bool) -> str:
-            pii = "displayName\n      email" if with_pii else ""
+            pii = "firstName\n      lastName\n      email" if with_pii else ""
             return f"""
 query FetchCustomers($first: Int!, $after: String) {{
   customers(first: $first, after: $after, sortKey: UPDATED_AT, reverse: true) {{
@@ -715,7 +711,7 @@ query FetchCustomers($first: Int!, $after: String) {{
                     spent = 0.0
                 all_customers.append({
                     "id": cid,
-                    "display_name": str(n.get("displayName") or "").strip(),
+                    "display_name": _customer_name(n),
                     "email": str(n.get("email") or "").strip(),
                     "orders_count": num_orders,
                     "total_spent": spent,
