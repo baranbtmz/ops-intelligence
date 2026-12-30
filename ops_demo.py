@@ -46,7 +46,6 @@ _BLOCKED = [(m, re.compile(p)) for m, p in (
     ("*", r"^/ads/(meta|google|tiktok)/(login|connect|sync|disconnect|callback)"),
     ("*", r"^/analysis/run$"),
     ("*", r"^/ai/ask$"),
-    ("*", r"^/api/ai/workspace$"),
     ("POST", r"^/marketplaces/"),
     ("DELETE", r"^/marketplaces/"),
     ("POST", r"^/(digest/send-now|alerts/dispatch|finance/scan-invoice|referrals/claim|team/invite)$"),

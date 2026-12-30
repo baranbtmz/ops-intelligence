@@ -230,6 +230,14 @@
     'community': 'cobuild',
   };
 
+  // Blocks of the original overview page that have a natural home in the new screens.
+  var ADOPTED_BLOCKS = {
+    'progress': ['ops-pers-goal-bar'],
+    'actions': ['ops-ov-plan-box'],
+    'insights:financial': ['ops-overview-charts'],
+    'settings:onboarding': ['ops-onboarding-wizard'],
+  };
+
   // Map legacy page IDs (`goTo('tax')`) seamlessly into Experience 2.0
   var LEGACY_TO_EXP2 = {
     overview: { view: 'overview' },
@@ -476,6 +484,18 @@
       ? ('insights:' + STATE.insightDomain)
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'missions' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
+
+    var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
+    adopted.forEach(function (id) {
+      var block = document.getElementById(id);
+      if (!block) return;
+      if (!slot) {
+        slot = document.createElement('div');
+        slot.id = 'exp2-legacy-slot';
+        document.getElementById('exp2-root').appendChild(slot);
+      }
+      slot.insertBefore(block, slot.firstChild);
+    });
 
     pages.forEach(function (p) {
       if (mountedLegacyId && p.id === mountedLegacyId) {
@@ -2083,11 +2103,19 @@
     var extra = '';
     if (STATE.settingTab === 'onboarding') {
       var ob = b.onboarding || { steps: [] };
+      var obText = {
+        connect_store: t3('Mağazanı bağla', 'Connect your store', 'Verbinde deinen Shop'),
+        sync_data: t3('Siparişlerini ve ürünlerini eşitle', 'Sync your orders and products', 'Synchronisiere Bestellungen und Produkte'),
+        complete_costs: t3('Ürün maliyetlerini gir', 'Enter your product costs', 'Trage deine Produktkosten ein'),
+        define_goals: t3('Hedeflerini belirle', 'Set your goals', 'Lege deine Ziele fest'),
+        first_insight: t3('İlk içgörünü incele', 'Review your first insight', 'Sieh dir deine erste Erkenntnis an'),
+        accept_action: t3('Bir aksiyonu kabul et', 'Accept an action', 'Nimm eine Aktion an'),
+      };
       extra = '<div class="exp2-card exp2-stack-sm">' +
         '<h3 style="margin:0;font-size:17px">' + esc(t3('6 Adımlı İlk Değer Kurulumu', '6-Step First-Value Onboarding', '6-Schritte-Einrichtung')) + '</h3>' +
         (ob.steps || []).map(function (s) {
           return '<div class="exp2-action-row" style="cursor:default">' +
-            '<div><b>' + s.step + '.</b> ' + esc(s.key) + '</div>' +
+            '<div><b>' + s.step + '.</b> ' + esc(obText[s.key] || s.key) + '</div>' +
             '<span class="exp2-pill ' + (s.done ? 'verified' : 'warning') + '">' + esc(s.done ? t3('Tamamlandı', 'Completed', 'Fertig') : t3('Bekliyor', 'Pending', 'Ausstehend')) + '</span>' +
           '</div>';
         }).join('') +
@@ -2167,6 +2195,10 @@
     if (mainEl && existingSlot) {
       while (existingSlot.firstChild) {
         var rescued = existingSlot.firstChild;
+        if (ovSec && rescued.classList && !rescued.classList.contains('section') && !rescued.classList.contains('page')) {
+          ovSec.appendChild(rescued);
+          continue;
+        }
         if (rescued.classList) {
           rescued.classList.add('exp2-legacy-hidden');
           rescued.classList.remove('exp2-legacy-mounted');

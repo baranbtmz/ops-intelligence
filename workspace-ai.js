@@ -331,7 +331,7 @@
     }
 
     const ovSec=document.getElementById('overview');
-    if(!ovSec||ovSec.querySelector('#ops-ov-plan-box'))return;
+    if(!ovSec||document.getElementById('ops-ov-plan-box'))return;
     const planBox=document.createElement('div');
     planBox.id='ops-ov-plan-box';
     planBox.className='ops-ai-bar';

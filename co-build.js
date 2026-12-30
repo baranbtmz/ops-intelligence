@@ -21,11 +21,12 @@
     showQuickAdd: true,
     showProfitGoal: true,
     blurSensitiveAmounts: false,
-    targetMonthlyRevenue: 500000,
-    targetMonthlyProfit: 150000,
-    targetMarginPct: 22,
-    minRoasThreshold: 2.5,
-    targetDailyOrders: 25,
+    // No built-in goals: an empty value means the user has not set one.
+    targetMonthlyRevenue: null,
+    targetMonthlyProfit: null,
+    targetMarginPct: null,
+    minRoasThreshold: null,
+    targetDailyOrders: null,
     goalDeadline: '',
     customGoals: [],
     aiTone: 'executive',
@@ -689,6 +690,12 @@
   function prefsKey() {
     return STORAGE_PREFIX + getCurrentEmail();
   }
+  // An empty or non-positive goal field means "not set", never a made-up default.
+  function goalInput(sec, id) {
+    const n = Number(sec.querySelector(id)?.value);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
   function loadPrefs() {
     try {
       const raw = JSON.parse(localStorage.getItem(prefsKey()) || '{}');
@@ -938,6 +945,10 @@
       });
     }
 
+    renderGoalCard(p, theme);
+  }
+
+  function renderGoalCard(p, theme) {
     // Personal Monthly Net Profit Goal Card on Overview
     const overviewSec = document.getElementById('overview');
     const statsEl = overviewSec?.querySelector('.stats');
@@ -953,23 +964,41 @@
           statsEl.before(goalCard);
         }
         const pc = PERS_COPY[getLangKey()] || PERS_COPY.tr;
-        const targetProfit = Math.max(1, Number(p.targetMonthlyProfit || 150000));
-        const targetRev = Math.max(1, Number(p.targetMonthlyRevenue || 500000));
-        let curRev = 285000;
-        let curProfit = 105700;
-        if (typeof window.opsGetLedgerItems === 'function') {
+        const targetProfit = Number(p.targetMonthlyProfit) || 0;
+        const targetRev = Number(p.targetMonthlyRevenue) || 0;
+        const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
+        const isLive = Boolean(live && live.connected && live.pnl);
+        // The synced window can be longer than a month; a monthly goal needs the monthly average then.
+        const liveDays = isLive ? Math.round(Number(live.sales_window_days) || 30) : 0;
+        const toMonth = liveDays > 30 ? 30 / liveDays : 1;
+        let curRev = null;
+        let curProfit = null;
+        if (isLive) {
+          curRev = Number(live.pnl.net_sales || 0) * toMonth;
+          curProfit = Number(live.pnl.net_profit || 0) * toMonth;
+        } else if (typeof window.opsGetLedgerItems === 'function' && window.opsGetLedgerItems().length) {
           const its = window.opsGetLedgerItems();
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
           const out = its.filter((x) => x.type === 'expense').reduce((a, x) => a + Number(x.amount || 0), 0);
-          curRev = Math.max(0, inc);
-          curProfit = Math.max(0, inc - out);
+          curRev = inc;
+          curProfit = inc - out;
         }
-        const pctRev = Math.max(0, Math.min(100, Math.round((curRev / targetRev) * 100)));
-        const pctProfit = Math.max(0, Math.min(100, Math.round((curProfit / targetProfit) * 100)));
+        const goalPct = (cur, target) => (target > 0 && cur !== null ? Math.max(0, Math.min(100, Math.round((cur / target) * 100))) : null);
+        const pctRev = goalPct(curRev, targetRev);
+        const pctProfit = goalPct(curProfit, targetProfit);
+        const lang3 = (tr, en, de) => ({ tr, en, de })[getLangKey()] || tr;
         const goalsArr = Array.isArray(p.customGoals) ? p.customGoals : [];
-        const fmtMoney = (n) => (window.opsFx && typeof window.opsFx.format === 'function')
+        const fmtMoney = (n) => (isLive && window.opsFx && typeof window.opsFx.format === 'function')
+          ? window.opsFx.format(n, live.currency || 'TRY')
+          : (window.opsFx && typeof window.opsFx.format === 'function')
           ? window.opsFx.format(n, window.opsFx.currency())
           : `${Math.round(n).toLocaleString()} TRY`;
+        const goalLine = (cur, target, pct) => {
+          const now = cur === null ? lang3('Henüz veri yok', 'No data yet', 'Noch keine Daten') : fmtMoney(cur);
+          return target > 0
+            ? `${now} / ${fmtMoney(target)}${pct === null ? '' : lang3(` (%${pct})`, ` (${pct}%)`, ` (${pct} %)`)}`
+            : `${now} · ${lang3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel festgelegt')}`;
+        };
         goalCard.innerHTML = `
           <div class="ops-p-goal-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -977,22 +1006,23 @@
               ${p.goalDeadline ? `<span class="ops-mt-reward">${esc(p.goalDeadline)}</span>` : ''}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700">
-              <span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: %${esc(p.targetMarginPct || 22)}</span>
-              <span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold || 2.5)}×</span>
-              <span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders || 25)}/gün</span>
+              ${liveDays ? `<span class="ops-mt-reward">${esc(liveDays > 30 ? lang3(`Aylık ortalama · son ${liveDays} gün`, `Monthly average · last ${liveDays} days`, `Monatsdurchschnitt · letzte ${liveDays} Tage`) : lang3(`Son ${liveDays} gün`, `Last ${liveDays} days`, `Letzte ${liveDays} Tage`))}</span>` : ''}
+              ${p.targetMarginPct ? `<span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: ${esc(lang3(`%${p.targetMarginPct}`, `${p.targetMarginPct}%`, `${p.targetMarginPct} %`))}</span>` : ''}
+              ${p.minRoasThreshold ? `<span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold)}×</span>` : ''}
+              ${p.targetDailyOrders ? `<span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders)}${lang3('/gün', '/day', '/Tag')}</span>` : ''}
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-pers-manage-goals">${esc(pc.goalManageBtn)}</button>
             </div>
           </div>
           <div class="ops-p-goal-grid">
             <div class="ops-p-goal-box">
               <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalRevEyebrow)}</div>
-              <div style="font-size:13px;font-weight:700;color:#171510">${esc(fmtMoney(curRev))} / ${esc(fmtMoney(targetRev))} (${pctRev}%)</div>
-              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev}%;background:${theme.accentDark || theme.accent}"></div></div>
+              <div style="font-size:13px;font-weight:700;color:#171510">${esc(goalLine(curRev, targetRev, pctRev))}</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev || 0}%;background:${theme.accentDark || theme.accent}"></div></div>
             </div>
             <div class="ops-p-goal-box">
               <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalTargetLbl)} · ${esc(pc.targetProfitLbl)}</div>
-              <div style="font-size:13px;font-weight:700;color:#171510" id="ops-pers-goal-val">${esc(fmtMoney(curProfit))} / ${esc(fmtMoney(targetProfit))} (${pctProfit}%)</div>
-              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit}%;background:${theme.accent}"></div></div>
+              <div style="font-size:13px;font-weight:700;color:#171510" id="ops-pers-goal-val">${esc(goalLine(curProfit, targetProfit, pctProfit))}</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit || 0}%;background:${theme.accent}"></div></div>
             </div>
           </div>
           ${goalsArr.length ? `
@@ -1603,9 +1633,9 @@
               <span style="padding:7px 13px;border-radius:${rad};background:${th.accent};color:${th.textOnAccent};font-size:12px;font-weight:700">+ ${esc(pc.previewLabel)}</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalTargetLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#171510;margin-top:2px;${p.blurSensitiveAmounts ? 'filter:blur(5px)' : ''}">${Number(p.targetMonthlyProfit || 150000).toLocaleString()}</div></div>
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalMarginLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#166534;margin-top:2px">%${esc(p.targetMarginPct || 22)}</div></div>
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalRoasLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:${th.accentDark || th.accent};margin-top:2px">${esc(p.minRoasThreshold || 2.5)}×</div></div>
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalTargetLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#171510;margin-top:2px;${p.blurSensitiveAmounts ? 'filter:blur(5px)' : ''}">${p.targetMonthlyProfit ? Number(p.targetMonthlyProfit).toLocaleString() : '—'}</div></div>
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalMarginLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#166534;margin-top:2px">${p.targetMarginPct ? `%${esc(p.targetMarginPct)}` : '—'}</div></div>
+              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalRoasLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:${th.accentDark || th.accent};margin-top:2px">${p.minRoasThreshold ? `${esc(p.minRoasThreshold)}×` : '—'}</div></div>
             </div>
           </div>
         </div>
@@ -1717,23 +1747,23 @@
           <div class="ops-cb-grid2" style="margin-top:12px">
             <div class="ops-cb-field">
               <label for="ops-p-target-rev">${esc(pc.targetRevLbl)}</label>
-              <input id="ops-p-target-rev" type="number" min="0" step="1000" value="${esc(draft.targetMonthlyRevenue || 500000)}">
+              <input id="ops-p-target-rev" type="number" min="0" step="1000" value="${esc(draft.targetMonthlyRevenue ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-profit">${esc(pc.targetProfitLbl)}</label>
-              <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit)}">
+              <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-margin">${esc(pc.targetMarginLbl)}</label>
-              <input id="ops-p-target-margin" type="number" min="1" max="90" step="0.5" value="${esc(draft.targetMarginPct)}">
+              <input id="ops-p-target-margin" type="number" min="1" max="90" step="0.5" value="${esc(draft.targetMarginPct ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-min-roas">${esc(pc.minRoasLbl)}</label>
-              <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold)}">
+              <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-orders">${esc(pc.targetDailyOrdersLbl)}</label>
-              <input id="ops-p-target-orders" type="number" min="1" step="1" value="${esc(draft.targetDailyOrders || 25)}">
+              <input id="ops-p-target-orders" type="number" min="1" step="1" value="${esc(draft.targetDailyOrders ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-goal-deadline">${esc(pc.goalDeadlineLbl)}</label>
@@ -1869,11 +1899,11 @@
         draft.companyTitle = sec.querySelector('#ops-p-title').value.trim();
         draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
         draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
-        draft.targetMonthlyRevenue = Number(sec.querySelector('#ops-p-target-rev')?.value || 500000);
-        draft.targetMonthlyProfit = Number(sec.querySelector('#ops-p-target-profit').value || 150000);
-        draft.targetMarginPct = Number(sec.querySelector('#ops-p-target-margin').value || 22);
-        draft.minRoasThreshold = Number(sec.querySelector('#ops-p-min-roas').value || 2.5);
-        draft.targetDailyOrders = Number(sec.querySelector('#ops-p-target-orders')?.value || 25);
+        draft.targetMonthlyRevenue = goalInput(sec, '#ops-p-target-rev');
+        draft.targetMonthlyProfit = goalInput(sec, '#ops-p-target-profit');
+        draft.targetMarginPct = goalInput(sec, '#ops-p-target-margin');
+        draft.minRoasThreshold = goalInput(sec, '#ops-p-min-roas');
+        draft.targetDailyOrders = goalInput(sec, '#ops-p-target-orders');
         draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
         refreshPreview();
       });
@@ -1904,11 +1934,11 @@
       draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
       draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
       draft.defaultPage = sec.querySelector('#ops-p-page').value || 'overview';
-      draft.targetMonthlyRevenue = Math.max(0, Number(sec.querySelector('#ops-p-target-rev')?.value || 500000));
-      draft.targetMonthlyProfit = Math.max(0, Number(sec.querySelector('#ops-p-target-profit').value || 150000));
-      draft.targetMarginPct = Math.max(1, Number(sec.querySelector('#ops-p-target-margin').value || 22));
-      draft.minRoasThreshold = Math.max(0.5, Number(sec.querySelector('#ops-p-min-roas').value || 2.5));
-      draft.targetDailyOrders = Math.max(1, Number(sec.querySelector('#ops-p-target-orders')?.value || 25));
+      draft.targetMonthlyRevenue = goalInput(sec, '#ops-p-target-rev');
+      draft.targetMonthlyProfit = goalInput(sec, '#ops-p-target-profit');
+      draft.targetMarginPct = goalInput(sec, '#ops-p-target-margin');
+      draft.minRoasThreshold = goalInput(sec, '#ops-p-min-roas');
+      draft.targetDailyOrders = goalInput(sec, '#ops-p-target-orders');
       draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
       draft.aiTone = sec.querySelector('#ops-p-ai-tone').value || 'executive';
       sec.querySelectorAll('[data-pref-flag]').forEach((cb) => {
@@ -2663,7 +2693,13 @@
     }, 340);
   });
 
+  document.addEventListener('ops-report-data-changed', () => {
+    const p = loadPrefs();
+    renderGoalCard(p, resolveTheme(p));
+  });
   document.addEventListener('ops-language-change', () => {
+    const goalPrefs = loadPrefs();
+    renderGoalCard(goalPrefs, resolveTheme(goalPrefs));
     ensureSidebarAndSections();
     renderPersonalizeSection();
     renderBenchmarkSection();

@@ -129,13 +129,14 @@
     s.id = 'ops-charts-css';
     s.textContent = `
       .ops-ch-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:18px}
+      .ops-ch-grid3>*{min-width:0}
       .ops-ch-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 18px}
       .ops-ch-card{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px 20px;box-shadow:0 4px 18px rgba(38,32,20,.04);min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
       .ops-ch-card h3{margin:0;font-size:15px;color:#171510;font-weight:700}
       .ops-ch-sub{margin:2px 0 0;font-size:12px;color:#7d7466}
       .ops-ch-donut-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-      .ops-ch-legend{display:grid;gap:6px;font-size:12.5px;flex:1;min-width:120px}
-      .ops-ch-leg-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+      .ops-ch-legend{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:12.5px;flex:1;min-width:120px}
+      .ops-ch-leg-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
       .ops-ch-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
       .ops-ch-rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
       .ops-ch-ring-btn{background:#faf8f3;border:1px solid #ece4d5;border-radius:12px;padding:10px 6px;display:grid;place-items:center;gap:6px;cursor:pointer;transition:transform .15s,border-color .15s;color:#171510}
