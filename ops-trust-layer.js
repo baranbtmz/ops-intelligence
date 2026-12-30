@@ -101,12 +101,17 @@
       };
     }
 
+    // A channel that is linked but whose data did not come is not "in sync".
+    const syncError = String((liveSnap && liveSnap.sync_error) || '').toLowerCase();
+    let failing = 0;
     let okCount = 0;
     let custOkCount = 0;
     let needsReauth = false;
     stores.forEach((st) => {
       const scopes = String(st.scope || '').split(',').map((x) => x.trim()).filter(Boolean);
-      const isConn = st.status === 'connected';
+      const failed = syncError.includes('shopify:');
+      if (failed) failing += 1;
+      const isConn = st.status === 'connected' && !failed;
       const hasCustScope = scopes.includes('read_customers') && (st.customers_auth_ok !== false);
       if (liveSnap && liveSnap.connected && liveSnap.customers_auth_ok === false) {
         needsReauth = true;
@@ -114,11 +119,12 @@
       if (isConn) okCount += 1;
       if (isConn && hasCustScope && !(liveSnap && liveSnap.customers_auth_ok === false)) {
         custOkCount += 1;
-      } else {
+      } else if (!failed) {
         needsReauth = true;
       }
     });
-    marketplaces.forEach(() => {
+    marketplaces.forEach((mp) => {
+      if (syncError.includes(`${String(mp.channel || '').toLowerCase()}:`)) { failing += 1; return; }
       okCount += 1;
       custOkCount += 1;
     });
@@ -140,6 +146,11 @@
             'Shopify müşteri yetkisi (read_customers) eksik veya yenilenmeli; müşteri senkronizasyonu doğrulanamadı.',
             'Shopify customer authorization (read_customers) is missing or expired; customer sync unverified.',
             'Shopify-Kundenautorisierung (read_customers) fehlt oder ist abgelaufen.'
+          )
+        : failing ? tr3(
+            `${totalChannels} kanaldan ${failing} tanesinin verisi şu anda alınamadı.`,
+            `Data from ${failing} of ${totalChannels} channels could not be read right now.`,
+            `Daten von ${failing} der ${totalChannels} Kanäle konnten gerade nicht gelesen werden.`
           )
         : tr3('Tüm bağlı kanallar senkronize.', 'All connected channels verified.', 'Alle verbundenen Kanäle verifiziert.'),
     };

@@ -24,7 +24,7 @@
   --od-weight-body: 450; --od-weight-label: 550; --od-weight-strong: 650;
   --ops-soft-gold: var(--ops-gold-soft);
   --ops-shadow-sm: 0 1px 2px rgba(60, 44, 16, .05), 0 4px 14px rgba(60, 44, 16, .05);
-  --od-side: #F4EFE4;
+  --od-side: #ECE5D9; --od-side-line: #D6CBBB;
   --od-line: #ECE6DA;
   --od-well: #F7F3EB;
   --od-lift: 0 1px 2px rgba(60, 44, 16, .05), 0 12px 32px rgba(60, 44, 16, .07);
@@ -49,7 +49,7 @@
 }
 html[data-theme="dark"] {
   --ops-bg: #14120F; --ops-surface: #1D1A16; --ops-surface-muted: #26221C; --ops-border: #332E26; --ops-muted: #C2BAAB;
-  --od-side: #191612; --od-line: #2C2821; --od-well: #24201A;
+  --od-side: #241F18; --od-side-line: #49443A; --od-line: #2C2821; --od-well: #24201A;
   --od-lift: 0 1px 2px rgba(0, 0, 0, .3), 0 14px 34px rgba(0, 0, 0, .28);
   --ops-shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .2);
 
@@ -104,7 +104,7 @@ html body.exp2-active ::selection { background: color-mix(in srgb, var(--ops-gol
 .od-lbl { display: block; font-size: 13px; color: var(--ops-muted); }
 
 /* ── 2. Shell ── */
-html body.exp2-active > aside { background: var(--od-side); color: var(--ops-ink); border-right: 1px solid var(--od-line); padding: 22px 12px 16px; }
+html body.exp2-active > aside { background: var(--od-side); color: var(--ops-ink); border-right: 1px solid var(--od-side-line); padding: 22px 12px 16px; }
 html body.exp2-active .exp2-brand-head { border: 0; margin: 0; padding: 2px 12px 18px; }
 html body.exp2-active .exp2-brand-mark { color: var(--ops-ink); font-size: 27px; letter-spacing: -.045em; }
 html body.exp2-active .exp2-nav { gap: 1px; scrollbar-width: thin; scrollbar-color: var(--od-line) transparent; margin: 0 -4px; padding: 0 4px 12px; }
@@ -122,8 +122,8 @@ html body.exp2-active .od-mod.active { background: var(--f-tint); box-shadow: no
 html body.exp2-active .od-mod .od-pinned { margin-left: auto; width: 14px; height: 14px; opacity: .45; }
 html body.exp2-active .exp2-nav-badge { background: var(--ops-gold); color: var(--od-on-accent); min-width: 22px; text-align: center; }
 html body.exp2-active .exp2-pin-section-label { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ops-muted); padding: 18px 12px 6px; }
-html body.exp2-active .exp2-nav-divider { background: var(--od-line); margin: 12px; }
-html body.exp2-active .exp2-side-footer { border-top: 1px solid var(--od-line); padding: 14px 12px 0; }
+html body.exp2-active .exp2-nav-divider { background: var(--od-side-line); margin: 12px; }
+html body.exp2-active .exp2-side-footer { border-top: 1px solid var(--od-side-line); padding: 14px 12px 0; }
 html body.exp2-active .exp2-side-motto { font-family: var(--od-font-display); font-weight: 560; font-style: normal; font-size: 16px; letter-spacing: -.01em; color: var(--ops-ink); white-space: nowrap; }
 html body.exp2-active .exp2-side-legal { font-size: 13px; margin-top: 4px; gap: 12px; }
 html body.exp2-active .exp2-side-legal a { color: var(--ops-muted); padding: 4px 0; }
@@ -592,7 +592,7 @@ html body.exp2-active main :is(.ops-cb-btn-sm, .ops-cb-pill, .ops-at-badge, .ops
 html body.exp2-active main :is(.ops-at-kpi span, .ops-cust-kpi span, .ops-mp-rail-head, [style*="text-transform:uppercase"]) { text-transform: none !important; letter-spacing: 0 !important; font-weight: var(--od-weight-label); }
 html body.exp2-active .exp2-nav-badge { font-size: 12.5px; } html body.exp2-active header.top .ops-bell-badge { font-size: 11px; min-width: 18px; height: 18px; line-height: 18px; }
 html body.exp2-active main > [data-fx-status], html body.exp2-active main > :not([class]):last-child [data-fx-status] { font-size: 13px; color: var(--ops-muted); }
-html body.exp2-active .exp2-nav-settings { flex: none; margin: 0 0 12px; border-top: 1px solid var(--od-line); padding-top: 10px; }
+html body.exp2-active .exp2-nav-settings { flex: none; margin: 0 0 12px; border-top: 1px solid var(--od-side-line); padding-top: 10px; }
 @media (pointer: coarse), (max-width: 900px) {
   html body.exp2-active :is(.exp2-nav-btn, .od-mod, main button:not(.od-tile, .opsbot-launch, .exp2-num-badge), main select, main input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), .ops-acct-trigger) { min-height: 44px; }
   html body.exp2-active main summary { min-height: 44px; padding-block: 11px; }
@@ -654,9 +654,13 @@ html body.exp2-active #exp2-root .od-acts-list h2 { margin: 0; font: var(--od-we
   .od-answer-how > summary span { display: block; margin: 2px 0 0; } .od-levels { padding-left: 0; gap: 4px 14px; } .od-act-go .exp2-btn { flex: 1; }
 }
 html body.exp2-active .fx-status { max-width: 80ch; font-size: 13.5px; line-height: 1.5; color: var(--ops-muted); }
-/* What just happened stays in sight, also when the button pressed was far down the page. */
-html body.exp2-active #exp2-root .od-notice { position: sticky; top: 82px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 12px 12px 20px; background: var(--ops-surface); color: var(--ops-ink); font-size: 15px; font-weight: 550; line-height: 1.45; box-shadow: var(--od-lift); border: 1px solid var(--ops-gold); }
-html body.exp2-active #exp2-root .od-notice.bad { border-color: var(--ops-negative); color: var(--ops-negative); }
+/* Placed beside the part of the page that was used (placeNotice), in the flow: it scrolls away with the page and covers nothing. */
+html body.exp2-active #exp2-root .od-notice { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 12px 12px 20px; background: var(--ops-surface); color: var(--ops-ink); font-size: 15px; font-weight: 550; line-height: 1.45; box-shadow: none; border: 1px solid var(--ops-gold); border-radius: 16px; }
+html body.exp2-active #exp2-root .od-notice.bad { border-color: var(--od-edge-negative); background: var(--od-wash-negative); color: var(--ops-negative); }
+/* The store could not be read: one line above the figures it is about. */
+.od-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 8px 8px 16px; border-radius: 14px; border: 1px solid var(--od-edge-negative); background: var(--od-wash-negative); color: var(--ops-ink); font-size: 14px; line-height: 1.45; }
+.od-sync > .od-ico { width: 18px; height: 18px; color: var(--ops-negative); } .od-sync p { flex: 1 1 260px; min-width: 0; margin: 0; } .od-sync b { font-weight: 650; }
+.od-first-load .exp2-btn { margin-bottom: 14px; } .od-shops .od-btns { margin-top: 14px; }
 @media (max-width: 360px) { .od-lane { grid-template-columns: repeat(2, minmax(0, 1fr)); } #exp2-root .od-lane button { clip-path: none; border-radius: 14px; padding: 12px 14px; } }
 
 /* 14. My progress: the week as a path, the past as a story */
@@ -785,3 +789,29 @@ html body.exp2-active #exp2-root .od-brief-h { margin: 8px 0 -8px; font-size: 20
   .od-first { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px; } html body.exp2-active #exp2-root .od-morning h2 { font-size: 26px; } .od-fortnight > div { height: 150px; gap: 4px; }
 }
 @media (max-width: 340px) { html body.exp2-active .od-cluster .exp2-subtab { font-size: 12.5px; letter-spacing: -.02em; overflow-wrap: anywhere; hyphens: auto; padding-inline: 0; } }
+
+/* 17. Side panel: a surface of its own, and an icon rail for more room */
+html body.exp2-active .exp2-brand-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.od-side-toggle { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ops-muted); cursor: pointer; }
+.od-side-toggle:hover { background: color-mix(in srgb, var(--ops-ink) 7%, transparent); color: var(--ops-ink); } .od-side-toggle:focus-visible { outline: 2px solid var(--od-accent-text); outline-offset: 2px; }
+.exp2-side-legal a .od-ico { display: none; }
+#od-tip { position: fixed; z-index: 80; transform: translateY(-50%); padding: 7px 12px; border-radius: 10px; background: var(--ops-ink); color: var(--ops-surface); font: 550 13.5px/1.35 var(--ops-font-sans); white-space: nowrap; pointer-events: none; box-shadow: var(--od-lift); }
+@media (max-width: 900px) { .od-side-toggle { display: none; } }
+@media (min-width: 901px) {
+  html body.exp2-active { transition: grid-template-columns .22s var(--od-ease); }
+  html body.exp2-active > aside { transition: width .22s var(--od-ease), min-width .22s var(--od-ease); }
+  html body.exp2-active.od-rail { grid-template-columns: 72px minmax(0, 1fr); }
+  html body.exp2-active.od-rail > aside { width: 72px; min-width: 72px; padding-inline: 10px; }
+  html body.exp2-active.od-rail > main > * { max-width: 1560px; } html body.exp2-active.od-rail .od-bldg { max-width: 580px; max-height: 600px; }
+  html body.exp2-active.od-rail .exp2-brand-head { flex-direction: column; padding: 0 0 12px; } html body.exp2-active.od-rail .exp2-brand-mark { font-size: 19px; }
+  html body.exp2-active.od-rail .od-side-toggle { width: 44px; height: 44px; }
+  html body.exp2-active.od-rail .exp2-nav-btn { justify-content: center; padding: 8px 0; gap: 0; }
+  /* Labels leave the eye, not the screen reader. */
+  html body.exp2-active.od-rail :is(.exp2-nav-btn > span:not(.exp2-nav-badge), .exp2-side-legal a > span, .exp2-side-motto) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html body.exp2-active.od-rail .od-mod .od-pinned { position: absolute; right: 3px; top: 5px; width: 11px; height: 11px; margin: 0; }
+  html body.exp2-active.od-rail .exp2-nav-badge { position: absolute; right: 0; top: 2px; min-width: 18px; padding: 0 4px; font-size: 11.5px; line-height: 18px; }
+  html body.exp2-active.od-rail .exp2-pin-section-label { height: 1px; margin: 10px 8px; padding: 0; overflow: hidden; background: var(--od-side-line); color: transparent; }
+  html body.exp2-active.od-rail .exp2-side-footer { position: relative; padding: 8px 0 0; } html body.exp2-active.od-rail .exp2-side-legal { flex-direction: column; align-items: center; gap: 0; margin: 0; }
+  html body.exp2-active.od-rail .exp2-side-legal a { position: relative; display: grid; place-items: center; width: 44px; height: 32px; min-height: 32px; padding: 0; border-radius: 10px; } html body.exp2-active.od-rail .exp2-side-legal a .od-ico { display: block; width: 17px; height: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { html body.exp2-active, html body.exp2-active > aside { transition: none; } }

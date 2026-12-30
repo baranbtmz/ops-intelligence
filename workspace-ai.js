@@ -252,7 +252,7 @@
   async function callBackend(path,body){
     const tok=getToken();
     if(!tok)throw Error(w().loginReq);
-    const r=await fetch(API+path,{
+    const r=await (window.opsFetch||fetch)(API+path,{
       method:body===undefined?'GET':'POST',
       headers:{Authorization:'Bearer '+tok,...(body!==undefined?{'Content-Type':'application/json'}:{})},
       body:body!==undefined?JSON.stringify(body):undefined,

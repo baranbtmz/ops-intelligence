@@ -240,7 +240,7 @@
   async function apiCall(path, body, method) {
     const tok = getToken();
     if (!tok) throw new Error(w().loginReq);
-    const r = await fetch(`${API_BASE}${path}`, {
+    const r = await (window.opsFetch || fetch)(`${API_BASE}${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${tok}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,

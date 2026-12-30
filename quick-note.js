@@ -116,7 +116,7 @@
     try { return String(localStorage.getItem('ops_api_base') || 'https://ops-intelligence-production.up.railway.app').replace(/\/+$/, ''); } catch (_) { return 'https://ops-intelligence-production.up.railway.app'; }
   }
   function tok() {
-    try { return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || ''; } catch (_) { return ''; }
+    try { if (typeof window.opsAuthToken === 'function') return window.opsAuthToken(); return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || ''; } catch (_) { return ''; }
   }
   function currentEmailScope() {
     try {
@@ -270,7 +270,7 @@
     const token = tok();
     if (!token) { notesCache = []; return; }
     try {
-      const r = await fetch(`${apiBase()}/v2/coo/journal`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const r = await (window.opsFetch || fetch)(`${apiBase()}/v2/coo/journal`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
       if (window.opsSameAccount && !window.opsSameAccount(token, tok())) return;

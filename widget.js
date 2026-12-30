@@ -191,7 +191,7 @@
     q('.opsbot-send').disabled = true;
 
     const tok = (() => {
-      try { return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || ''; } catch (_) { return ''; }
+      try { if (typeof window.opsAuthToken === 'function') return window.opsAuthToken(); return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || ''; } catch (_) { return ''; }
     })();
     const ctx = screenContext();
 

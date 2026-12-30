@@ -193,13 +193,14 @@
     const c = String(cur || 'USD').toUpperCase();
     return c === 'TRY' ? '₺' : c === 'EUR' ? '€' : c === 'GBP' ? '£' : '$';
   }
-  async function apiCall(path, body, method) {
+  async function apiCall(path, body, method, signal) {
     const tok = getToken();
     if (!tok) throw new Error(tr3('Oturum açın.', 'Please sign in.', 'Bitte anmelden.'));
-    const r = await fetch(`${API_BASE}${path}`, {
+    const r = await (window.opsFetch || fetch)(`${API_BASE}${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${tok}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
     });
     const d = await r.json().catch(() => ({}));
     if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) throw new Error('account_changed');
@@ -1171,7 +1172,7 @@
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };
     const stFilterSel = sec.querySelector('#ops-pr-store-filter');
-    if (stFilterSel) stFilterSel.onchange = async () => { st.shopFilter = stFilterSel.value || ''; await refreshProfit(false); };
+    if (stFilterSel) stFilterSel.onchange = async () => { st.shopFilter = stFilterSel.value || ''; st.refreshPromise = null; await refreshProfit(false); };
 
     const saveCfgBtn = sec.querySelector('#ops-pr-save-cfg');
     if (saveCfgBtn) saveCfgBtn.onclick = async () => {
@@ -1423,6 +1424,8 @@
   }
 
   window.opsGetLiveProfitSnapshot = () => st.profit;
+  window.opsProfitLoad = () => ({ loading: st.loading, failed: Boolean(st.loadError) });
+  window.opsRefreshProfit = refreshProfit;
 
   async function refreshProfit(forceRefresh) {
     if (!getToken()) {
@@ -1432,6 +1435,9 @@
       return renderProfit();
     }
     if (st.refreshPromise && !forceRefresh) return st.refreshPromise;
+    // Another store was picked or a fresh copy was asked for: the older answer is no longer wanted.
+    if (st.stop) st.stop.abort();
+    const stop = st.stop = new AbortController();
     const askedBy = getToken();
     const mine = () => !window.opsSameAccount || window.opsSameAccount(askedBy, getToken());
     st.loading = true;
@@ -1442,14 +1448,14 @@
     const job = (async () => {
       try {
         await Promise.all([
-          apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch((err) => { if (mine()) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
+          apiCall(`/profit/overview?${qs}`, undefined, 'GET', stop.signal).then((d) => { st.profit = d; }).catch((err) => { if (mine() && !(err && err.code === 'cancelled')) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
           apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
         ]);
       } finally {
         // A newer refresh (another account, or a forced one) owns these flags now.
         if (st.refreshPromise === job) { st.loading = false; st.refreshPromise = null; }
       }
-      if (!mine()) return;
+      if (!mine() || stop.signal.aborted) return;
       hydrateOverviewAndLedgerAndCustomers();
       renderOnboardingAndPwa();
       renderProfit();
@@ -1473,6 +1479,7 @@
 
   document.addEventListener('ops-auth-changed', (e) => {
     st.profit = null;
+    st.loading = false;
     st.refreshPromise = null; // still belongs to the previous account; the next one must ask for itself
     st.loadError = '';
     st.shopFilter = '';

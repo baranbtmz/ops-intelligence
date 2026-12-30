@@ -725,7 +725,7 @@
   async function apiCall(path, body, method) {
     const tok = getToken();
     if (!tok) throw new Error(t().authRequired);
-    const r = await fetch(`${API_BASE}${path}`, {
+    const r = await (window.opsFetch || fetch)(`${API_BASE}${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: {
         Authorization: `Bearer ${tok}`,

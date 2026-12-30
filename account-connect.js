@@ -10,7 +10,7 @@
       description:'Shopify veya pazaryeri mağazalarınızı bağlayın; sipariş, stok, ürün ve yapay zekâ kâr analizini tek panelde çalıştırın.',
       login:'Giriş yap',email:'E-posta',password:'Şifre',logout:'Çıkış yap',plan:'Plan',
       shop:'Shopify mağaza adresi',connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
-      refresh:'Durumu yenile',loadingStatus:'Mağaza durumunuz kontrol ediliyor…',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
+      refresh:'Durumu yenile',loadingStatus:'Mağaza durumunuz kontrol ediliyor…',demoAccount:'Örnek mağaza (demo). Gerçek hesabın ve mağazaların burada görünmez.',unread:'Mağaza bağlantıların şu anda okunamadı. Bu, mağazan olmadığı anlamına gelmez.',again:'Yeniden dene',mpUnread:'Pazaryeri bağlantıların şu anda okunamadı. Durumu yenileyerek tekrar deneyebilirsin.',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
       none:'Henüz bağlı bir mağaza veya pazaryeri bulunamadı.',connected:'Bağlı Mağazalar & Pazaryerleri',
       invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı mağaza verileri ve AI analizi çalışıyor…',
       reconnecting:'Shopify onay ekranı açılıyor…',
@@ -62,7 +62,7 @@
       description:'Connect your Shopify or marketplace stores to run real-time order, inventory, net profit, and AI analytics in one panel.',
       login:'Sign in',email:'Email',password:'Password',logout:'Sign out',plan:'Plan',
       shop:'Shopify store address',connect:'Connect with Shopify',reconnect:'Reconnect in Shopify',
-      refresh:'Refresh status',loadingStatus:'Checking store status…',signed:'Signed in',loginFirst:'Sign in before connecting a store.',
+      refresh:'Refresh status',loadingStatus:'Checking store status…',demoAccount:'Sample store (demo). Your real account and stores are not shown here.',unread:'Your store connections could not be read right now. This does not mean you have no store.',again:'Try again',mpUnread:'Your marketplace connections could not be read right now. Refresh the status to try again.',signed:'Signed in',loginFirst:'Sign in before connecting a store.',
       none:'No connected stores or marketplaces found yet.',connected:'Connected Stores & Marketplaces',
       invalid:'Enter a valid myshopify.com address.',working:'Fetching live store data & running AI analysis…',
       reconnecting:'Opening Shopify authorization…',
@@ -114,7 +114,7 @@
       description:'Verbinden Sie Ihre Shopify- oder Marktplatz-Konten für Live-Bestellungen, Margen und KI-Analysen in einem Panel.',
       login:'Anmelden',email:'E-Mail',password:'Passwort',logout:'Abmelden',plan:'Tarif',
       shop:'Shopify-Shop-Adresse',connect:'Mit Shopify verbinden',reconnect:'In Shopify neu verbinden',
-      refresh:'Status aktualisieren',loadingStatus:'Shop-Status wird geprüft…',signed:'Angemeldet',loginFirst:'Bitte melden Sie sich zuerst an.',
+      refresh:'Status aktualisieren',loadingStatus:'Shop-Status wird geprüft…',demoAccount:'Beispiel-Shop (Demo). Ihr echtes Konto und Ihre Shops erscheinen hier nicht.',unread:'Ihre Shop-Verbindungen konnten gerade nicht gelesen werden. Das heißt nicht, dass kein Shop verbunden ist.',again:'Erneut versuchen',mpUnread:'Ihre Marktplatz-Verbindungen konnten gerade nicht gelesen werden. Aktualisieren Sie den Status, um es erneut zu versuchen.',signed:'Angemeldet',loginFirst:'Bitte melden Sie sich zuerst an.',
       none:'Noch kein verbundener Shop oder Marktplatz gefunden.',connected:'Verbundene Shops & Marktplätze',
       invalid:'Bitte geben Sie eine gültige myshopify.com-Adresse ein.',working:'Live-Shop-Daten & KI-Analyse werden geladen…',
       reconnecting:'Shopify-Autorisierung wird geöffnet…',
@@ -166,6 +166,10 @@
   const safeGetSt=(s,k)=>{try{return s.getItem(k)||'';}catch{return '';}};
   const safeSetSt=(s,k,v)=>{try{s.setItem(k,v);}catch{}};
   let token=(typeof window.opsAuthToken==='function'&&window.opsAuthToken())||safeGetSt(sessionStorage,key)||safeGetSt(localStorage,localKey)||'',stores=[],marketplaces=[],selectedChannel='shopify',currentEmail='',busy=false;
+  // Whose screen this is. Every answer remembers the era it was asked in; one from an earlier era is refused.
+  const accountOf=tok=>window.opsAccountOf?window.opsAccountOf(tok):tok;
+  let connReading=null,era=0,owner=accountOf(token),connState='idle',connFlight=null,mpUnread=false;
+  const isDemo=()=>/@ops-demo\.local$/i.test(currentEmail);
   const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1)),callbackToken=fragment.get('token');
   if(callbackToken&&callbackToken.length<8192){
     token=callbackToken;
@@ -581,12 +585,14 @@
   }
 
   async function call(path,options={}){
+    const asked=token,mine=era;
     const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(options.auth!==false&&token?{Authorization:'Bearer '+token}:{})};
-    const r=await fetch(api+path,{method:options.method||'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store'});
+    const r=await (window.opsFetch||fetch)(api+path,{method:options.method||'GET',headers,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store'},{timeout:options.timeout});
     const d=await r.json().catch(()=>({}));
+    if(mine!==era){const err=Error('account_changed');err.code='cancelled';throw err;}
     if(!r.ok){
       const detail=typeof d.detail==='string'?d.detail:'';
-      if(r.status===401&&options.auth!==false){
+      if(r.status===401&&options.auth!==false&&asked===token){
         token='';sessionStorage.removeItem(key);localStorage.removeItem(localKey);text();throw Error(w().session);
       }
       if(r.status===401&&options.auth===false)throw Error(w().badLogin);
@@ -594,7 +600,7 @@
         const err=Error(w().expiredAuth);err.code='SHOPIFY_EXPIRED';throw err;
       }
       if(r.status===429){throw Error(detail||w().limitReached);}
-      throw Error(detail||w().failed);
+      const err=Error(detail||w().failed);err.status=r.status;throw err;
     }
     return d;
   }
@@ -622,6 +628,7 @@
     if(!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)){
       setStatus(w().invalid,true);return;
     }
+    const mine=era;
     busy=true;loader.hidden=false;setStatus(w().reconnecting,false);
     try{
       const d=await call('/shopify/connect/start',{method:'POST',body:{shop}});
@@ -629,15 +636,18 @@
       if(target.protocol!=='https:'||target.hostname!==shop||!target.pathname.startsWith('/admin/oauth/authorize'))throw Error(w().failed);
       location.assign(target.href);
     }catch(e){
+      if(mine!==era)return;
       setStatus(e.message,true);busy=false;loader.hidden=true;
     }
   }
 
   let channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
-  window.opsGetConnectionSnapshot=()=>({stores:Array.isArray(stores)?stores.slice():[],marketplaces:Array.isArray(marketplaces)?marketplaces.slice():[],channelQuota});
+  // state: idle (not asked yet) | loading | ready | error. An empty list means "no store" only when it is ready.
+  window.opsGetConnectionSnapshot=()=>({stores:Array.isArray(stores)?stores.slice():[],marketplaces:Array.isArray(marketplaces)?marketplaces.slice():[],channelQuota,state:connState,marketplacesUnread:mpUnread});
   function displayStores(){
-    const t=w();
-    if(kpiBox){
+    const t=w(),known=connState==='ready'||stores.length>0||marketplaces.length>0;
+    if(kpiBox&&!known)kpiBox.replaceChildren(); // not read yet: no "0 stores"
+    else if(kpiBox){
       const activeShopify=stores.filter(s=>s.status==='connected').length;
       const totalCh=activeShopify+marketplaces.length;
       const maxCh=Number(channelQuota.max_stores||1);
@@ -647,8 +657,11 @@
       const hasLive=(liveSnap&&liveSnap.connected);
       const liveOrd=hasLive?Number((liveSnap.pnl&&liveSnap.pnl.orders)||0):null;
       const liveProd=hasLive&&Array.isArray(liveSnap.skus)?liveSnap.skus.length:null;
-      const ordDisp=hasLive?(liveOrd+mpOrd).toLocaleString():(mpOrd>0?mpOrd.toLocaleString():(activeShopify?'…':'0'));
-      const prodDisp=hasLive?Math.max(mpProd,liveProd).toLocaleString():(mpProd>0?mpProd.toLocaleString():(activeShopify?'…':'0'));
+      // The shop is linked but its figures did not come: say so instead of waiting forever or showing 0.
+      const load=window.opsProfitLoad?window.opsProfitLoad():{};
+      const pending=load.failed||(liveSnap&&!hasLive&&!load.loading)?t.unavailable:'…';
+      const ordDisp=hasLive?(liveOrd+mpOrd).toLocaleString():(mpOrd>0?mpOrd.toLocaleString():(activeShopify?pending:'0'));
+      const prodDisp=hasLive?Math.max(mpProd,liveProd).toLocaleString():(mpProd>0?mpProd.toLocaleString():(activeShopify?pending:'0'));
       kpiBox.innerHTML=`
         <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh} / ${maxCh}</b></span>
         <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${esc(ordDisp)}</b></span>
@@ -656,6 +669,23 @@
       `;
     }
     storeBox.replaceChildren();
+    if(!known){
+      const p=document.createElement('p');
+      p.className='muted';p.style.margin='0';p.textContent=connState==='error'?t.unread:t.loadingStatus;
+      storeBox.append(p);
+      if(connState==='error'){
+        const again=document.createElement('button');
+        again.type='button';again.className='secondary';again.style.justifySelf='start';again.textContent=t.again;again.onclick=()=>refresh();
+        storeBox.append(again);
+      }
+      return;
+    }
+    if(mpUnread){
+      const p=document.createElement('p');
+      p.className='muted';p.style.margin='0';p.textContent=t.mpUnread;
+      storeBox.append(p);
+      if(!stores.length&&!marketplaces.length)return;
+    }
     if(!stores.length&&!marketplaces.length){
       const empty=document.createElement('p');
       empty.className='muted';
@@ -753,6 +783,7 @@
   async function runMarketplaceAnalysis(mpId,label){
     if(busy||!mpId)return;
     const t=w();
+    const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
     try{
       const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang()}});
@@ -760,35 +791,37 @@
       saveLastAnalysis(savedPayload);
       renderConnectionAnalysisCard(d,savedPayload.shop);
       setStatus('',false);
-      await refresh();
-      document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      await refreshNew();
+      if(mine===era)document.dispatchEvent(new CustomEvent('ops-stores-changed'));
       return savedPayload;
     }catch(e){
-      setStatus(e.message,true);
+      if(mine===era)setStatus(e.message,true);
       throw e;
     }finally{
-      busy=false;loader.hidden=true;
+      if(mine===era){busy=false;loader.hidden=true;}
     }
   }
 
   async function disconnectMarketplace(mpId){
     if(busy||!mpId)return;
+    const mine=era;
     busy=true;loader.hidden=false;
     try{
       await call(`/marketplaces/${encodeURIComponent(mpId)}`,{method:'DELETE'});
       setStatus(w().mpDisconnectedMsg,false);
-      await refresh();
-      document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      await refreshNew();
+      if(mine===era)document.dispatchEvent(new CustomEvent('ops-stores-changed'));
     }catch(e){
-      setStatus(e.message,true);
+      if(mine===era)setStatus(e.message,true);
     }finally{
-      busy=false;loader.hidden=true;
+      if(mine===era){busy=false;loader.hidden=true;}
     }
   }
 
   async function runShopifyLiveAnalysis(domain){
     if(busy||!domain)return;
     const t=w();
+    const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
     try{
       const d=await call('/analysis/run',{method:'POST',body:{use_mock:false,platform:'shopify',connected_shop:domain,language:getLang(),request_id:crypto.randomUUID()}});
@@ -799,10 +832,10 @@
       setStatus('',false);
       return savedPayload;
     }catch(e){
-      setStatus(e.message,true,e.code==='SHOPIFY_EXPIRED'?domain:null);
+      if(mine===era)setStatus(e.message,true,e.code==='SHOPIFY_EXPIRED'?domain:null);
       throw e;
     }finally{
-      busy=false;loader.hidden=true;
+      if(mine===era){busy=false;loader.hidden=true;}
     }
   }
 
@@ -870,6 +903,7 @@
   }
 
   async function runLedgerAiInsight(){
+    const mine=era;
     const root=document.getElementById('ops-insights-root');
     if(!root)return;
     const t=w();
@@ -889,10 +923,11 @@
         body:JSON.stringify({messages:[{role:'user',content:prompt}],language:getLang()})
       });
       const d=await r.json().catch(()=>({}));
+      if(mine!==era)return;
       if(!r.ok||!d.answer)throw Error(d.detail||t.failed);
       saveLastAnalysis({kind:'ledger',answer:d.answer,at:new Date().toISOString()});
     }catch(e){
-      if(outEl)outEl.innerHTML=`<p style="color:var(--ops-negative,#a02f2f);margin:10px 0 0">${esc(e.message)}</p>`;
+      if(mine===era&&outEl)outEl.innerHTML=`<p style="color:var(--ops-negative,#a02f2f);margin:10px 0 0">${esc(e.message)}</p>`;
     }
   }
 
@@ -971,26 +1006,41 @@
 
   async function refresh(){
     if(!token){text();return;}
+    if(connFlight)return connFlight;
+    const job=connFlight=readConnections(era).finally(()=>{if(connFlight===job)connFlight=null;});
+    return job;
+  }
+  // After a save an answer already on its way is too old to join.
+  function refreshNew(){connFlight=null;return refresh();}
+  async function readConnections(mine){
     if(!currentEmail){
       try{
         const saved=JSON.parse(localStorage.getItem('ops_saved_accounts')||'[]').find(x=>x&&x.token===token);
         if(saved&&saved.email)currentEmail=saved.email;
       }catch{}
     }
-    setStatus(w().loadingStatus,false);
+    const reading={};connReading=reading;
+    const current=()=>mine===era&&connReading===reading;
+    connState=stores.length||marketplaces.length?connState:'loading';
+    setStatus(connState==='loading'?'':w().loadingStatus,false);
+    displayStores();
     try{
       const needMe=!currentEmail;
       const [me,shop,mp]=await Promise.all([
-        needMe?call('/auth/me'):Promise.resolve(null),
-        call('/shopify/status'),
-        call('/marketplaces/status').catch(()=>({stores:[]}))
+        needMe?call('/auth/me',{timeout:15000}):Promise.resolve(null),
+        call('/shopify/status',{timeout:15000}),
+        // Not being able to read the marketplaces is not the same as having none. 403: this member may not see them.
+        call('/marketplaces/status',{timeout:15000}).catch(e=>{if(e.code==='cancelled')throw e;return {failed:e.status!==403};})
       ]);
+      if(!current())return;
       if(me&&me.user)currentEmail=me.user.email||'';
       const planKey=String(shop.plan||(me?.user?.plan)||'free');
       const planLabel=planKey.charAt(0).toUpperCase()+planKey.slice(1);
-      summary.textContent=`${w().signed}: ${currentEmail} (${planLabel})`;
+      summary.textContent=isDemo()?w().demoAccount:`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
-      marketplaces=Array.isArray(mp.stores)?mp.stores:[];
+      mpUnread=Boolean(mp.failed);
+      if(!mpUnread)marketplaces=Array.isArray(mp.stores)?mp.stores:[];
+      connState='ready';
       if(mp.quota){channelQuota=mp.quota;}else{channelQuota={used:Number(shop.connected_count||stores.length+marketplaces.length),max_stores:Number(shop.max_stores||1),plan:planKey,can_add_store:Boolean(shop.can_add_store)};}
       displayStores();
       setStatus('',false);
@@ -999,8 +1049,12 @@
       updateOverviewInsightCard(cached);
       text();
     }catch(e){
+      if(!current()||e.code==='cancelled')return;
+      connState='error';
+      displayStores();
       setStatus(e.message,true);
     }
+    document.dispatchEvent(new CustomEvent('ops-connections-updated'));
   }
 
   connect.onsubmit=async e=>{
@@ -1023,6 +1077,7 @@
       const store_label=String(fd.get('store_label')||'').trim();
       const region=creds.region||(spec.region||'TR');
       const currency=spec.currency||'TRY';
+      const mine=era;
       busy=true;loader.hidden=false;setStatus(`${spec.name} ${t.mpConnecting}`,false);
       try{
         const res=await call('/marketplaces/connect',{
@@ -1030,16 +1085,17 @@
           body:{channel:selectedChannel,store_label,region,currency,credentials:creds}
         });
         setStatus(`✓ ${res.store?.channel_name||spec.name} ${t.mpConnectedMsg} (${res.record_counts?.orders||0} ${t.orders}, ${res.record_counts?.products||0} ${t.products})`,false);
-        await refresh();
-        document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+        await refreshNew();
+        if(mine===era)document.dispatchEvent(new CustomEvent('ops-stores-changed'));
       }catch(err){
-        setStatus(err.message,true);
+        if(mine===era)setStatus(err.message,true);
       }finally{
-        busy=false;loader.hidden=true;
+        if(mine===era){busy=false;loader.hidden=true;}
       }
     };
   }
-  box.querySelector('.ops-refresh').onclick=refresh;
+  box.querySelector('.ops-refresh').onclick=()=>refresh();
+  window.opsRefreshConnections=refreshNew;
   storeBox.onclick=async e=>{
     const mpBtn=e.target.closest('[data-mp-analyze]');
     if(mpBtn&&!busy){
@@ -1055,11 +1111,24 @@
     catch{}finally{button.disabled=false;}
   };
 
+  // Nothing of the previous account may stay: stores, plan, results, or a key typed into a connection form.
+  const insightCard=['#overview .insight h2','#overview .insight .idea'].map(s=>document.querySelector(s)).filter(Boolean).map(el=>[el,el.innerHTML]);
+  function forgetAccount(){
+    stores=[];marketplaces=[];mpUnread=false;connState='idle';
+    channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
+    summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);
+    connect.reset();if(mpForm)mpForm.reset();
+    insightCard.forEach(([el,html])=>{el.innerHTML=html;});
+  }
   document.addEventListener('ops-auth-changed',e=>{
     token=(e.detail&&e.detail.token)||'';
     currentEmail=(e.detail&&e.detail.user&&e.detail.user.email)||'';
-    if(!token){stores=[];marketplaces=[];summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);text();}
-    else{text();window.opsAfterSummary('connections',refresh);}
+    era++;connFlight=null;busy=false;loader.hidden=true; // whatever was running belongs to the earlier era
+    const next=accountOf(token);
+    if(!token||next!==owner)forgetAccount();
+    owner=next;
+    text();
+    if(token)window.opsAfterSummary('connections',refresh);
   });
   document.addEventListener('ops-language-change',text);
   document.addEventListener('ops-report-data-changed',()=>{ if(token) displayStores(); });
