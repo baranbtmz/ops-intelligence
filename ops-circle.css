@@ -4,6 +4,7 @@
 
 .oc, .oc-sheet { --oc-r: 26px; }
 .oc { display: grid; gap: 22px; }
+.oc, #oc-body, .oc-main, .oc-posts { grid-template-columns: minmax(0, 1fr); }
 #oc-body { display: grid; gap: 26px; min-width: 0; }
 .oc *, .oc-sheet * { box-sizing: border-box; }
 .oc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -334,11 +335,13 @@ html[data-theme="dark"] .oc-filter button.active, html[data-theme="dark"] .oc-ki
   .oc-comment-acts button, .oc-more-comments { min-height: 44px; } .oc-follow, .oc-menu summary { min-height: 44px; } .oc-say button { width: 44px; height: 44px; }
   :is(.oc, .oc-sheet) :is(input, textarea, select) { font-size: 16px !important; }
   .oc-challenge, .oc-challenge.joined { flex-direction: column; align-items: stretch; gap: 14px; padding: 20px 18px; } .oc-challenge-ring { width: auto; grid-template-columns: auto 1fr; align-items: center; justify-items: start; text-align: left; gap: 14px; } .oc-challenge-ring .oc-ring { --s: 72px !important; } html body.exp2-active .oc-challenge h3 { font-size: 23px; } .oc-challenge-foot { gap: 6px 16px; } .oc-challenge-foot .exp2-btn { width: 100%; margin: 6px 0 0; } .oc-steps form { flex-direction: column; align-items: stretch; }
-  .oc-missions { margin: 0 -16px; border-radius: 0; } .oc-mission-head { gap: 12px; padding: 14px 16px; } .oc-mission-head .exp2-pill { display: none; } .oc-mission-body { padding: 0 16px 20px; } .oc-ask { font-size: 20px; } .oc-mission dl div { grid-template-columns: 1fr; gap: 1px; } .oc-send { flex-direction: column; align-items: stretch; }
+  .oc .oc-missions { margin: 0 -16px; border-radius: 0; } .oc-mission-head { gap: 12px; padding: 14px 16px; } .oc-mission-head .exp2-pill { display: none; } .oc-mission-body { padding: 0 16px 20px; } .oc-ask { font-size: 20px; } .oc-mission dl div { grid-template-columns: 1fr; gap: 1px; } .oc-send { flex-direction: column; align-items: stretch; }
   .oc-me { flex-wrap: wrap; gap: 14px; } .oc-me .oc-avatar { width: 66px; height: 66px; font-size: 24px; } html body.exp2-active #exp2-root .oc-me h2 { font-size: 25px; } .oc-me-main { flex-basis: calc(100% - 90px); } .oc-edit > div { grid-template-columns: minmax(0, 1fr); padding: 18px; }
   .oc-achievements ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .oc-sheet, .oc-sheet.wide { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 28px 28px 0 0; } .oc-sheet { padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); } @keyframes oc-in { from { transform: translateY(60%); } }
   .oc-compose { grid-template-columns: minmax(0, 1fr); } .oc-compose-write { max-height: 92dvh; padding: 18px 16px 0; } .oc-compose-see { display: none; } .oc-compose footer { margin: 0 -16px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
   .oc-member > .oc-posts, .oc-one .oc-post { margin-inline: -16px; }
 }
+/* The page itself has 12px sides here. */
+@media (max-width: 340px) { .oc .oc-missions, .oc-tabs, .oc-circles, .oc-filter > div, .oc-main .oc-posts, .oc-lessons .oc-posts { margin-inline: -12px; } html body.exp2-active .oc .od-page-head .exp2-h1 { font-size: 25px; } .oc .od-page-head { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { :is(.oc, .oc-sheet), :is(.oc, .oc-sheet) * { animation: none !important; transition: none !important; } }

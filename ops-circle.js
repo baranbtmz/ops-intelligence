@@ -12,7 +12,7 @@
   const esc = (s) => X.esc(s);
   const icon = (name, cls) => OD.icon(name, cls);
 
-  const fresh = () => ({ data: null, failed: false, loading: false, mode: 'feed', sector: '', topic: '', drafts: {}, open: {}, slide: {}, busy: {}, note: null, wins: null, now: null, sheet: null, member: null, mission: '', confirm: '' });
+  const fresh = () => ({ data: null, failed: false, loading: false, mode: 'feed', sector: '', topic: '', drafts: {}, open: {}, kept: {}, slide: {}, busy: {}, note: null, wins: null, now: null, sheet: null, member: null, mission: '', confirm: '' });
   let S = fresh();
   let seq = 0;
 
@@ -146,7 +146,7 @@
 
   function menu(p) {
     const own = p.is_mine;
-    return '<details class="oc-menu"><summary aria-label="' + esc(t('Diğer seçenekler', 'More options', 'Weitere Optionen')) + '">' + icon('more') + '</summary><div>' +
+    return '<details class="oc-menu" data-keep="' + esc(p.id) + '"' + (S.kept[p.id] ? ' open' : '') + '><summary aria-label="' + esc(t('Diğer seçenekler', 'More options', 'Weitere Optionen')) + '">' + icon('more') + '</summary><div>' +
       (own ? '<button type="button" data-oc="delete" data-circle-delete="' + esc(p.id) + '">' + esc(S.confirm === p.id ? t('Silmeyi onayla', 'Confirm delete', 'Löschen bestätigen') : t('Paylaşımı sil', 'Delete post', 'Beitrag löschen')) + '</button>'
         : '<button type="button" data-oc="report" data-circle-report="' + esc(p.id) + '">' + icon('flag') + esc(t('Bildir', 'Report', 'Melden')) + '</button>' +
           '<button type="button" data-oc="block" data-circle-block="' + esc(p.author_handle) + '">' + icon('close') + esc(t('Bu üyeyi engelle', 'Block this member', 'Mitglied blockieren')) + '</button>') + '</div></details>';
@@ -310,7 +310,7 @@
           toggle('oc-t-find', p.discoverable !== false, t('Keşfet’te önerilebilirim', 'I may be suggested in Explore', 'Ich darf vorgeschlagen werden'), t('Kapalıyken yalnızca paylaşımlarından bulunursun.', 'While off, people find you only through your posts.', 'Solange aus, findet man dich nur über Beiträge.')) +
           toggle('oc-t-ach', !!p.show_achievements, t('Başarılarım profilimde görünsün', 'Show my achievements on my profile', 'Erfolge im Profil zeigen'), t('Kapalıyken yalnızca sen görürsün.', 'While off, only you see them.', 'Solange aus, siehst nur du sie.')) +
           (d.blocked_members.length ? '<h3>' + esc(t('Engellediğin üyeler', 'Members you blocked', 'Blockierte Mitglieder')) + '</h3><ul>' + d.blocked_members.map((m) => '<li><span>' + esc(m.name) + '</span>' + btn(esc(t('Engeli kaldır', 'Unblock', 'Entsperren')), 'unblock', 'data-circle-unblock="' + esc(m.handle) + '"', 'exp2-btn-sm') + '</li>').join('') + '</ul>' : '') +
-          '<details class="oc-leave"><summary>' + esc(t('Circle’dan ayrıl', 'Leave Circle', 'Circle verlassen')) + '</summary><p>' + esc(t('Paylaşımların, yorumların, takiplerin ve profilin kalıcı olarak silinir. OPS hesabın ve kazandığın haklar kalır.', 'Your posts, comments, follows and profile are deleted for good. Your OPS account and earned credits stay.', 'Beiträge, Kommentare, Follows und Profil werden endgültig gelöscht. OPS-Konto und Guthaben bleiben.')) + '</p>' + btn(esc(S.confirm === 'leave' ? t('Evet, her şeyi sil', 'Yes, delete everything', 'Ja, alles löschen') : t('Sil ve ayrıl', 'Delete and leave', 'Löschen und verlassen')), 'leave', '', 'exp2-btn-sm') + '</details></section></div></div>';
+          '<details class="oc-leave" data-keep="leave"' + (S.kept.leave ? ' open' : '') + '><summary>' + esc(t('Circle’dan ayrıl', 'Leave Circle', 'Circle verlassen')) + '</summary><p>' + esc(t('Paylaşımların, yorumların, takiplerin ve profilin kalıcı olarak silinir. OPS hesabın ve kazandığın haklar kalır.', 'Your posts, comments, follows and profile are deleted for good. Your OPS account and earned credits stay.', 'Beiträge, Kommentare, Follows und Profil werden endgültig gelöscht. OPS-Konto und Guthaben bleiben.')) + '</p>' + btn(esc(S.confirm === 'leave' ? t('Evet, her şeyi sil', 'Yes, delete everything', 'Ja, alles löschen') : t('Sil ve ayrıl', 'Delete and leave', 'Löschen und verlassen')), 'leave', '', 'exp2-btn-sm') + '</details></section></div></div>';
   }
 
   // ── Page ────────────────────────────────────────────────────────────────────────────────────────
@@ -362,10 +362,11 @@
       const d = await X.apiGet('/v2/circle?tab=' + which + '&sector=' + encodeURIComponent(tab() === 'feed' ? S.sector : '') + '&topic=' + encodeURIComponent(tab() === 'feed' ? S.topic : '') + '&lang=' + X.lang());
       if (mine !== seq) return;
       S.data = d; S.lang = lang; S.failed = false;
+      if (S.note && S.note.outage) S.note = null;
     } catch (_) {
       if (mine !== seq) return;
       S.failed = true; // an outage must not look like an empty community
-      if (S.data) S.note = { kind: 'bad', text: t('Topluluğa şu anda ulaşılamıyor. Son yüklenen hâli görüyorsun.', 'The community cannot be reached. You see the last loaded version.', 'Die Community ist nicht erreichbar. Du siehst den letzten Stand.') };
+      if (S.data) S.note = { kind: 'bad', outage: true, text: t('Topluluğa şu anda ulaşılamıyor. Son yüklenen hâli görüyorsun.', 'The community cannot be reached. You see the last loaded version.', 'Die Community ist nicht erreichbar. Du siehst den letzten Stand.') };
     } finally { if (mine === seq) S.loading = false; }
     if (X.state.view === 'community') redraw();
     if (tab() === 'challenges' && S.data && S.data.challenges.some((c) => c.my_entry && c.my_entry.start_value != null) && !S.now) loadWins();
@@ -491,7 +492,7 @@
   async function openPost(id) { S.member = null; S.open['c:' + id] = true; openSheet('post'); try { S.member = { posts: [(await X.apiGet('/v2/circle/posts/' + encodeURIComponent(id) + '?lang=' + X.lang())).post] }; } catch (_) { close(); say(t('Bu paylaşım artık yok.', 'This post no longer exists.', 'Dieser Beitrag existiert nicht mehr.'), 'bad'); redraw(); } drawSheet(); }
 
   const find = (id) => (S.data ? S.data.posts : []).concat(S.member ? S.member.posts : []).find((p) => p.id === id);
-  const confirmFirst = (key) => { if (S.confirm === key) { S.confirm = ''; return true; } S.confirm = key; redraw(); drawSheet(); const m = document.querySelector('[data-circle-delete="' + CSS.escape(key) + '"]'); if (m && m.closest('details')) m.closest('details').open = true; const l = key === 'leave' && document.querySelector('.oc-leave'); if (l) l.open = true; return false; };
+  const confirmFirst = (key) => { if (S.confirm === key) { S.confirm = ''; return true; } S.confirm = key; redraw(); drawSheet(); return false; };
   const quote = (n) => '+' + n + ' ' + t('analiz hakkı hesabına eklendi.', 'analyses added to your account.', 'Analysen gutgeschrieben.');
 
   const ACT = {
@@ -514,8 +515,8 @@
     accept: (e) => run('a' + e.post, async () => { const r = await send('POST', '/v2/circle/posts/' + encodeURIComponent(e.post) + '/accept', { comment_id: e.id }); swap(r.post); say(r.reward ? t('Çözüm seçildi. Yanıtı veren üye {n} analiz hakkı kazandı.', 'Solution picked. The member earned {n} analyses.', 'Lösung gewählt. Das Mitglied erhält {n} Analysen.').replace('{n}', r.reward) : t('Çözüm seçildi.', 'Solution picked.', 'Lösung gewählt.')); }),
     'comment-delete': (e) => { if (confirmFirst(e.id)) run('d' + e.id, async () => swap((await send('DELETE', '/v2/circle/comments/' + encodeURIComponent(e.id))).post)); },
     'comment-report': (e) => run('r' + e.id, async () => { await send('POST', '/v2/circle/comments/' + encodeURIComponent(e.id) + '/report', {}); say(t('Bildirimin OPS ekibine iletildi.', 'Your report was sent to the OPS team.', 'Deine Meldung ging an das OPS-Team.')); }),
-    report: (e) => run('r' + e.circleReport, async () => { await send('POST', '/v2/circle/posts/' + encodeURIComponent(e.circleReport) + '/report', {}); say(t('Bildirimin OPS ekibine iletildi.', 'Your report was sent to the OPS team.', 'Deine Meldung ging an das OPS-Team.')); }),
-    block: (e) => run('block', async () => { await send('POST', '/cobuild/block', { author_handle: e.circleBlock, block: true }); close(); await load(); say(t('Bu üyeyi artık görmeyeceksin. Profilinden geri alabilirsin.', 'You will no longer see this member. You can undo this in your profile.', 'Du siehst dieses Mitglied nicht mehr. Rückgängig im Profil.')); }),
+    report: (e) => run('r' + e.circleReport, async () => { S.kept = {}; await send('POST', '/v2/circle/posts/' + encodeURIComponent(e.circleReport) + '/report', {}); say(t('Bildirimin OPS ekibine iletildi.', 'Your report was sent to the OPS team.', 'Deine Meldung ging an das OPS-Team.')); }),
+    block: (e) => run('block', async () => { S.kept = {}; await send('POST', '/cobuild/block', { author_handle: e.circleBlock, block: true }); close(); await load(); say(t('Bu üyeyi artık görmeyeceksin. Profilinden geri alabilirsin.', 'You will no longer see this member. You can undo this in your profile.', 'Du siehst dieses Mitglied nicht mehr. Rückgängig im Profil.')); }),
     unblock: (e) => run('block', async () => { await send('POST', '/cobuild/block', { author_handle: e.circleUnblock, block: false }); await load(); }),
     delete: (e) => { const id = e.circleDelete; if (confirmFirst(id)) run('d' + id, async () => { await send('DELETE', '/v2/circle/posts/' + encodeURIComponent(id)); if (S.sheet === 'post') close(); await load(); say(t('Paylaşımın silindi.', 'Your post was deleted.', 'Dein Beitrag wurde gelöscht.')); }); },
     try: (e) => run('t' + e.post, async () => { const p = find(e.post); if (S.open['t:' + e.post] || !p) return; const day = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10); await send('POST', '/v2/coo/journal', { title: (t('Denenecek: ', 'To try: ', 'Ausprobieren: ') + p.title).slice(0, 120), body: p.body.slice(0, 600), category: 'idea', target_date: day, client_request_id: 'circle-' + p.id }); S.open['t:' + e.post] = true; say(t('Bir hafta sonrası için İşletme Günlüğü’ne eklendi.', 'Added to your Business Journal for a week from now.', 'Für in einer Woche ins Journal eingetragen.'), 'good', 'journal'); }),
@@ -564,6 +565,8 @@
   const SWITCH = { 'oc-t-fin': ['hide_financials', true], 'oc-t-find': ['discoverable'], 'oc-t-ach': ['show_achievements'] };
 
   function wire(root) {
+    // An open menu stays open when a refresh redraws the page around it.
+    root.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.keep; if (k && e.target.isConnected) S.kept[k] = e.target.open; }, true);
     root.addEventListener('click', (e) => { const el = e.target.closest('[data-oc]'); if (el && root.contains(el) && ACT[el.dataset.oc]) ACT[el.dataset.oc](el.dataset, el); });
     root.addEventListener('submit', (e) => { const f = e.target.closest('[data-oc-form]'); if (f) { e.preventDefault(); SUBMIT[f.dataset.ocForm](f.dataset); } });
     root.addEventListener('input', (e) => {
@@ -591,8 +594,8 @@
   }
   function turn(id, by) { const p = find(id); if (!p) return; const to = (S.slide[id] || 0) + by; if (to >= 0 && to < p.slides.length) ACT.slide({ id, to }); }
 
-  // Outside clicks close an open menu.
-  document.addEventListener('click', (e) => { document.querySelectorAll('.oc-menu[open]').forEach((m) => { if (!m.contains(e.target)) m.open = false; }); });
+  // Outside clicks close an open menu. A button that has just been redrawn is no longer in the page and is not an outside click.
+  document.addEventListener('click', (e) => { if (!e.target.isConnected) return; document.querySelectorAll('.oc-menu[open]').forEach((m) => { if (!m.contains(e.target)) { m.open = false; S.confirm = ''; } }); });
 
   window.OPS_CIRCLE = {
     render,
