@@ -325,8 +325,9 @@ export function createScene({ canvas, still, onFrame, onTooSlow }) {
     const all = { x: 0, y: 0, w: size.w, h: size.h }; regions = [below || all, beside || all];
     ratio = Math.min(window.devicePixelRatio || 1, w < 700 ? 1.75 : 2); renderer.setPixelRatio(ratio); renderer.setSize(size.w, size.h, false); dirty = true; wake();
   }
+  function setFree(below, beside) { regions = [below, beside]; wake(); }
   return {
-    setState, resize, project, free: () => (view ? free() : regions[0]), pulse, redrawText: () => { drawLogo(); wake(); },
+    setState, resize, setFree, project, free: () => (view ? free() : regions[0]), pulse, redrawText: () => { drawLogo(); wake(); },
     setStory: (p) => { if (p !== story) { story = p; wake(); } },
     setFocus: (id) => { focus = VIEWS[id] ? id : null; if (focus && ends[id]) pulse(id, -1); if (id === 'assistant') pulse(); wake(); },
     setSway: (x, y) => { if (!still) { want.sway = [x, y]; wake(); } },

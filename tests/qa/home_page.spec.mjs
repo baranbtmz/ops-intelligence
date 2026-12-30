@@ -1,10 +1,12 @@
 // The public home page: the sample business must add up, answer a decision, and work without 3D, on phones and by keyboard.
 import { test, expect } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { steadyClock, sweep } from '../../scripts/qa/text_over_scene.mjs';
 
 test.use({ launchOptions: {
   ...(process.env.OPS_CHROMIUM_PATH ? { executablePath: process.env.OPS_CHROMIUM_PATH } : {}),
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  // Chromium's own switches; Safari's engine refuses to start with them.
+  ...(process.env.OPS_BROWSER === 'webkit' ? {} : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }),
 } });
 
 const digits = (s) => Number(s.replace(/[^\d]/g, ''));
@@ -131,6 +133,55 @@ for (const [w, h] of [[1440, 900], [1280, 720], [1024, 768], [768, 1024], [390, 
     await page.goto('/index.html', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.story.is-live', { timeout: 40_000 });
     expect(await sweep(page, 10)).toEqual([]);
+  });
+}
+
+// Package 03: headline, scene and controls each have a place of their own at every scroll position, with the 3D scene or its still picture.
+for (const [w, h, lang] of [[1440, 900, 'tr'], [1280, 720, 'de'], [390, 844, 'tr']]) {
+  test(`zones ${w}x${h} ${lang}: controls stay off the scene and the opening leaves no hole`, async ({ page }) => {
+    await page.addInitScript(steadyClock);
+    await page.addInitScript((l) => localStorage.setItem('ops-language', l), lang);
+    await page.route(/railway\.app/, (r) => r.abort());
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.story:is(.is-live, .is-flat)', { timeout: 40_000 });
+    const marks = await page.evaluate(() => {
+      const story = document.querySelector('.story'), len = story.offsetHeight - innerHeight, edge = (c) => c.getBoundingClientRect().top + scrollY;
+      const at = [0, 0.25, 0.5, 0.75, 1].map((f) => len * f);
+      // Around each chapter's arrival, where the parts used to cross: entering, half way, in place.
+      document.querySelectorAll('.chapter:not(.hero)').forEach((c, i) => [1.02, 0.95, 0.5, 0].slice(i ? 2 : 0).forEach((k) => at.push(edge(c) - innerHeight * k)));
+      return [...at, innerHeight * 0.12, innerHeight * 0.24].map((y) => Math.round(Math.max(0, Math.min(len, y)))).sort((a, b) => a - b);
+    });
+    const problems = [];
+    for (const y of marks) {
+      await page.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), y);
+      await page.waitForTimeout(500);
+      const now = await page.evaluate(() => {
+        const box = (s) => { const e = document.querySelector(s); if (!e || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+        return { header: box('.nav'), words: box('.hero-copy'), stage: box('.stage'), dock: box('.dock'), links: box('.story-nav a:first-child') && { ...box('.story-nav a:first-child'), r: box('.story-nav a:last-child').r }, out: document.documentElement.scrollWidth - innerWidth };
+      });
+      const cross = (a, b) => Boolean(a && b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1);
+      if (now.out > 0) problems.push(`${y}: ${now.out}px too wide`);
+      if (cross(now.dock, now.links)) problems.push(`${y}: dock on the chapter links`);
+      if (now.words && now.words.b > now.header.b && cross(now.words, now.dock)) problems.push(`${y}: dock on the headline`);
+      if (w <= 860) { // the scene is a strip in the page's flow; what scrolls up passes beneath it
+        if (now.dock && y < 40 && now.dock.t < now.stage.b - 1) problems.push(`${y}: dock on the scene`);
+        continue;
+      }
+      if (now.dock && Math.abs(now.dock.b - (h - 24)) > 2) problems.push(`${y}: dock moved to ${Math.round(now.dock.b)}`);
+      const css = await page.addStyleTag({ content: '.dock, .story-nav, .opsbot, .sample, .tags { visibility: hidden !important; } * { transition: none !important; }' });
+      const png = PNG.sync.read(await page.screenshot({ scale: 'css' }));
+      await css.evaluate((e) => e.remove());
+      const drawn = (px, py) => { const i = (png.width * Math.round(py) + Math.round(px)) * 4; return png.data[i] < 244 || png.data[i + 1] < 238 || png.data[i + 2] < 226; };
+      const share = (b) => { let n = 0, bad = 0; for (let py = b.t; py < b.b; py += 3) for (let px = Math.max(0, b.l); px < b.r; px += 3) { n++; if (drawn(px, py)) bad++; } return bad / n; };
+      for (const name of ['dock', 'links']) if (now[name] && share(now[name]) > 0.01) problems.push(`${y}: scene behind ${name} (${share(now[name]).toFixed(3)})`);
+      if (now.dock) { // the opening: the scene follows the words up
+        const from = Math.max(now.header.b, now.words ? now.words.b : 0); let first = from;
+        while (first < h - 100 && ![...Array(w / 4 | 0)].some((_, i) => drawn(i * 4, first))) first += 2;
+        if (first - from > h * 0.16) problems.push(`${y}: ${Math.round(first - from)}px of nothing under the words`);
+      }
+    }
+    expect(problems).toEqual([]);
   });
 }
 

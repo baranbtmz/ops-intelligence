@@ -99,7 +99,7 @@ test('a demo opened in another tab does not become this tab\'s account', async (
   await go(page, 'settings', { settingTab: 'connections' });
   expect(await page.evaluate(() => window.OPS_EXP2.state.bundle.is_demo)).toBe(false);
   await expect(page.locator('.od-shops')).toHaveAttribute('data-store-state', 'ok');
-  await expect(page.locator('.ops-account-summary')).toContainText(EMAIL);
+  await expect(page.locator('.od-account')).toContainText(EMAIL);
   await go(other, 'settings', { settingTab: 'connections' });
   await expect(other.locator('.od-shops')).toHaveAttribute('data-store-state', 'demo');
   await expect(other.locator('#exp2-root')).not.toContainText(REAL_SHOP);
@@ -157,8 +157,8 @@ test('unread connections are not "no store"; an account without one says so', as
   const page = await signIn(context);
   await page.waitForFunction(() => window.opsGetConnectionSnapshot().state === 'error', null, { timeout: 20_000 });
   await go(page, 'settings', { settingTab: 'connections' });
-  await expect(page.locator('.ops-account-stores')).toContainText('mağazan olmadığı anlamına gelmez');
-  await expect(page.locator('#ops-conn-kpis')).toBeEmpty();
+  await expect(page.locator('.od-shops')).toContainText('mağazan olmadığı anlamına gelmez');
+  await expect(page.locator('.od-shops-plan')).toHaveCount(0);
   mode = 'none';
   await page.reload();
   await settled(page);

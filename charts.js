@@ -35,10 +35,6 @@
       axMargin: 'Katkı Kâr Marjı',
       axCostCtrl: 'Maliyet Verimliliği',
       axRetention: 'Tekrar Sipariş Potansiyeli',
-      connTitle: 'Canlı Veri Kapsamı & Kanal Sağlığı',
-      connSub: 'Bağlı kaynakların çalışma alanına aktarım durumu',
-      connOrders: 'Sipariş & Ciro Akışı',
-      connInv: 'Stok & Ürün Takibi',
       connAI: 'Yapay Zekâ Motoru',
     },
     en: {
@@ -74,10 +70,6 @@
       axMargin: 'Contribution Margin',
       axCostCtrl: 'Cost Efficiency',
       axRetention: 'Retention Readiness',
-      connTitle: 'Data Sync Coverage & Health',
-      connSub: 'Readiness across connected workspace feeds',
-      connOrders: 'Order & Revenue Feed',
-      connInv: 'Inventory & SKU Tracking',
       connAI: 'AI Insights Engine',
     },
     de: {
@@ -113,10 +105,6 @@
       axMargin: 'Nettomarge',
       axCostCtrl: 'Kosteneffizienz',
       axRetention: 'Wiederkauf-Potenzial',
-      connTitle: 'Daten-Sync & Kanal-Status',
-      connSub: 'Abdeckung verbundener Datenquellen',
-      connOrders: 'Bestell- & Umsatzdaten',
-      connInv: 'Lager & SKU-Tracking',
       connAI: 'KI-Analyse-Engine',
     },
   };
@@ -504,55 +492,12 @@
     `;
   }
 
-  function renderConnectionsCharts() {
-    const sec = document.getElementById('connections');
-    if (!sec) return;
-    const head = sec.querySelector('.heading');
-    if (!head) return;
-    let host = document.getElementById('ops-connections-charts');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'ops-connections-charts';
-      host.style.marginBottom = '18px';
-      head.after(host);
-    }
-    const w = cw();
-    const f = getFinancialSummary();
-    const connSnap = typeof window.opsGetConnectionSnapshot === 'function' ? window.opsGetConnectionSnapshot() : { stores: [], marketplaces: [] };
-    // Nothing read yet, or the read failed: no percentages at all (the card above says which).
-    if (['idle', 'loading', 'error'].includes(connSnap.state) && !connSnap.stores.length && !connSnap.marketplaces.length) { host.replaceChildren(); return; }
-    const h = window.OPS_TRUST?.computeConnectionHealth
-      ? window.OPS_TRUST.computeConnectionHealth({ ...connSnap, liveSnap: f.liveSnap || (window.opsGetLiveProfitSnapshot && window.opsGetLiveProfitSnapshot()) }) // f.liveSnap is empty when the sync failed
-      : { connected: false, ordersPct: 0, productsPct: 0, customersPct: 0, note: 'Bağlantı verisi kontrol ediliyor.' };
-
-    host.innerHTML = `
-      <div class="ops-ch-card">
-        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub" style="color:${h.needsReauth ? 'var(--ops-negative,#9e2a2b)' : ''}">${h.note}</p></div>
-        <div class="ops-ch-grid3" style="margin-top:0">
-          <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>${opsPct(h.ordersPct)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.ordersPct}%;background:${h.ordersPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#c9963a'}"></div></div>
-          </div>
-          <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>${opsPct(h.productsPct)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:${h.productsPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#c9963a'}"></div></div>
-          </div>
-          <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${({ en: 'Customer access &amp; sync', de: 'Kundenzugriff &amp; Sync' })[localStorage.getItem('ops-language')] || 'Müşteri Yetkisi &amp; Senkron'}</span><b>${opsPct(h.customersPct)}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#9e2a2b'}"></div></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   function renderAllCharts() {
     injectStyles();
     renderOverviewCharts();
     renderFinanceCharts();
     renderCustomersCharts();
     renderInsightsCharts();
-    renderConnectionsCharts();
   }
 
   function bindTriggers() {
@@ -582,7 +527,6 @@
   document.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 20));
   document.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 100));
   document.addEventListener('ops-customers-updated', () => setTimeout(renderAllCharts, 20));
-  document.addEventListener('ops-connections-updated', () => setTimeout(renderConnectionsCharts, 20));
   document.addEventListener('ops-report-data-changed', () => setTimeout(renderAllCharts, 20));
 
   if (document.readyState === 'loading') {

@@ -5,39 +5,35 @@
     tr:{
       revenue:'Satış toplamı (mağaza para biriminde)',aov:'Ortalama sipariş tutarı',critical:'Kritik stok uyarısı',
       unavailable:'Bilgi yok',warning:'Veri uyarısı',headingDesc:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce mağazalarınızı tek merkezden yönetin.',
-      title:'Mağaza & Pazaryeri Bağlantıları',
-      connPill:'Çoklu Pazaryeri Canlı Bağlantısı',
-      description:'Shopify veya pazaryeri mağazalarınızı bağlayın; sipariş, stok, ürün ve yapay zekâ kâr analizini tek panelde çalıştırın.',
       login:'Giriş yap',email:'E-posta',password:'Şifre',logout:'Çıkış yap',plan:'Plan',
       shop:'Shopify mağaza adresi',connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
-      refresh:'Durumu yenile',loadingStatus:'Mağaza durumunuz kontrol ediliyor…',demoAccount:'Örnek mağaza (demo). Gerçek hesabın ve mağazaların burada görünmez.',unread:'Mağaza bağlantıların şu anda okunamadı. Bu, mağazan olmadığı anlamına gelmez.',again:'Yeniden dene',mpUnread:'Pazaryeri bağlantıların şu anda okunamadı. Durumu yenileyerek tekrar deneyebilirsin.',signed:'Oturum açık',loginFirst:'Bağlantı için önce giriş yapın.',
-      none:'Henüz bağlı bir mağaza veya pazaryeri bulunamadı.',connected:'Bağlı Mağazalar & Pazaryerleri',
+      loginFirst:'Bağlantı için önce giriş yapın.',
       invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı mağaza verileri ve AI analizi çalışıyor…',
       reconnecting:'Shopify onay ekranı açılıyor…',
       failed:'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
       expiredAuth:'Mağaza bağlantınızın yenilenmesi gerekiyor. Aşağıdaki butona basıp Shopify üzerinden 1 tıkla tekrar onaylayın.',
       limitReached:'Aylık analiz limitinize ulaşıldı. Planınızı yükseltebilir veya mevcut verilerle AI içgörüsü üretebilirsiniz.',
-      badLogin:'E-posta veya şifre hatalı.',analysis:'Canlı mağaza analizini çalıştır',
-      analysisInfo:'Canlı analiz gerçek sipariş ve ürün verilerini çeker; yapay zekâ özetini hem burada hem Akıllı İçgörüler sekmesinde açar.',
+      badLogin:'E-posta veya şifre hatalı.',
       orders:'Sipariş',products:'Ürün',result:'Canlı Mağaza Analiz Özeti',mode:'Veri kaynağı',
       returned:'Shopify bağlantısı tamamlandı. Durum kontrol ediliyor.',
       failedReturn:'Shopify bağlantısı tamamlanamadı. Lütfen yeniden deneyin.',
       notLive:'Sunucu canlı mağaza verisi doğrulamadı; sonuç gösterilmiyor.',
       session:'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.',
       openInsights:'Akıllı İçgörülerde Gör →',health:'Sağlık Skoru',
-      ecoTitle:'Desteklenen Mağaza & Pazaryeri Kanalları',
+      ecoTitle:'Platformunu seç',
       ecoCards:[
-        ['Shopify','Aktif · OAuth','Sipariş, ürün fotoğrafı, maliyet ve stok verilerini doğrudan çeker.','active','shopify'],
-        ['Trendyol','Aktif · Seller API','Trendyol sipariş paketleri, onaylı ürünler, görseller ve iade oranlarını çeker.','active','trendyol'],
-        ['Amazon','Aktif · SP-API','LWA token ile EU/TR, NA ve FE Amazon siparişlerini ve listelerini senkronize eder.','active','amazon'],
-        ['Etsy','Aktif · Open API v3','Etsy mağaza fişleri (receipts), kargo gelirleri ve aktif listeleri çeker.','active','etsy'],
-        ['Hepsiburada','Aktif · Merchant API','Hepsiburada OMS siparişleri, teslimatlar ve stok/fiyat listelerini çeker.','active','hepsiburada'],
-        ['WooCommerce','Aktif · REST v3','WordPress / WooCommerce mağaza sipariş ve ürünlerini canlı bağlar.','active','woocommerce']
+        ['Shopify','Tek tıkla','Siparişlerini, ürünlerini, maliyetlerini ve stoğunu okur.','active','shopify'],
+        ['Trendyol','Anahtarla','Sipariş paketlerini, onaylı ürünlerini ve iadelerini okur.','active','trendyol'],
+        ['Amazon','Anahtarla','Türkiye, Avrupa, Amerika ve Uzak Doğu mağazalarının siparişlerini ve ürünlerini okur.','active','amazon'],
+        ['Etsy','Anahtarla','Siparişlerini, kargo gelirini ve satıştaki ürünlerini okur.','active','etsy'],
+        ['Hepsiburada','Anahtarla','Siparişlerini, teslimatlarını, stok ve fiyatlarını okur.','active','hepsiburada'],
+        ['WooCommerce','Anahtarla','WordPress mağazanın siparişlerini ve ürünlerini okur.','active','woocommerce']
       ],
+      shopSteps:['Mağaza adresini yaz ve devam et.','Shopify’ın kendi sayfasında OPS’un okuyacaklarını onayla.','Buraya dönersin; siparişlerin ve ürünlerin okunmaya başlar. OPS mağazanda hiçbir şeyi değiştirmez.'],
+      demoTitle:'Burası örnek mağaza',demoText:'Bu işlem gerçek bir mağaza ister, bu yüzden demoda yapılmadı. Hiçbir yere bilgi gönderilmedi.',demoSteps:['Kendi hesabına dön ya da ücretsiz hesap aç.','Ayarlar’da Mağaza Bağlantıları bölümünü aç.','Platformunu seç ve izni kendi mağazandan ver.'],demoLeave:'Kendi hesabıma dön',demoStay:'Demoda kal',
       scopeNames:{read_orders:'Siparişler',read_all_orders:'Tüm siparişler',read_products:'Ürünler',read_inventory:'Stok',read_fulfillments:'Kargolar',read_locations:'Konumlar',read_customers:'Müşteriler',read_analytics:'Analizler'},
-      statusLabels:{connected:'Canlı & Bağlı',disconnected:'Bağlantı Kesik'},
-      addStoreTitle:'Yeni Mağaza / Pazaryeri Bağla',
-      addStoreSub:'Platformu seçin, mağaza anahtarlarınızı bir kez girin; kârlılık ve AI analizi otomatik güncellensin.',
+      addStoreTitle:'Mağaza ekle',
+      addStoreSub:'Bir kez bağlarsın, sonrasında rakamların kendiliğinden güncellenir.',
       aiHeading:'Mağazan için yapay zekâ analizi',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
@@ -48,48 +44,43 @@
       aiQuickWins:'Bu Hafta Yapılacaklar',
       aiLedgerTag:'Kayıtlı İşlemlere Göre Canlı AI Yorumu',
       aiShopifyTag:'Canlı Mağaza + AI Analizi',
-      kpiChannels:'Bağlı Mağaza / Kanal',kpiOrders:'Senkronize Sipariş',kpiProducts:'Aktif Ürün / SKU',
-      disconnectBtn:'Bağlantıyı Kes',guideBtn:'? API Bilgisi Nasıl Alınır?',closeGuide:'Kapat',
-      lastSyncLbl:'Son senkronizasyon',noSyncYet:'Hazır',mpConnecting:'bağlantısı kuruluyor ve veriler çekiliyor…',
+      guideBtn:'? API Bilgisi Nasıl Alınır?',closeGuide:'Kapat',
+      mpConnecting:'bağlantısı kuruluyor ve veriler çekiliyor…',
       mpConnectedMsg:'bağlandı!',mpDisconnectedMsg:'Pazaryeri bağlantısı kaldırıldı.',
       mpAiLabel:'Analizi'
     },
     en:{
       revenue:'Sales total (store currency)',aov:'Average order value',critical:'Critical inventory alerts',
       unavailable:'Unavailable',warning:'Data warning',headingDesc:'Manage Shopify, Trendyol, Amazon, Etsy, Hepsiburada, and WooCommerce stores from one hub.',
-      title:'Store & Marketplace Connections',
-      connPill:'Multi-Marketplace Live Sync',
-      description:'Connect your Shopify or marketplace stores to run real-time order, inventory, net profit, and AI analytics in one panel.',
       login:'Sign in',email:'Email',password:'Password',logout:'Sign out',plan:'Plan',
       shop:'Shopify store address',connect:'Connect with Shopify',reconnect:'Reconnect in Shopify',
-      refresh:'Refresh status',loadingStatus:'Checking store status…',demoAccount:'Sample store (demo). Your real account and stores are not shown here.',unread:'Your store connections could not be read right now. This does not mean you have no store.',again:'Try again',mpUnread:'Your marketplace connections could not be read right now. Refresh the status to try again.',signed:'Signed in',loginFirst:'Sign in before connecting a store.',
-      none:'No connected stores or marketplaces found yet.',connected:'Connected Stores & Marketplaces',
+      loginFirst:'Sign in before connecting a store.',
       invalid:'Enter a valid myshopify.com address.',working:'Fetching live store data & running AI analysis…',
       reconnecting:'Opening Shopify authorization…',
       failed:'Could not complete the request. Please try again.',
       expiredAuth:'Your Shopify store connection needs to be refreshed. Click the button below to approve it again in one click.',
       limitReached:'Monthly analysis limit reached.',
-      badLogin:'Incorrect email or password.',analysis:'Run live store analysis',
-      analysisInfo:'Live analysis pulls real orders and products across your connected store and updates Smart Insights automatically.',
+      badLogin:'Incorrect email or password.',
       orders:'Orders',products:'Products',result:'Live Store Analysis Summary',mode:'Data source',
       returned:'Shopify connection completed. Checking status.',
       failedReturn:'Shopify connection was not completed. Please try again.',
       notLive:'The server did not confirm live store data; no result is shown.',
       session:'Your session is invalid or expired. Please sign in again.',
       openInsights:'View in Smart Insights →',health:'Health Score',
-      ecoTitle:'Supported Store & Marketplace Channels',
+      ecoTitle:'Pick your platform',
       ecoCards:[
-        ['Shopify','Active · OAuth','Syncs orders, products, photos, and fulfillment data directly.','active','shopify'],
-        ['Trendyol','Active · Seller API','Pulls Trendyol order packages, approved listings, images, and returns.','active','trendyol'],
-        ['Amazon','Active · SP-API','Connects EU/TR, NA, and FE Amazon seller accounts via LWA token.','active','amazon'],
-        ['Etsy','Active · Open API v3','Syncs Etsy shop receipts, shipping, and active product listings.','active','etsy'],
-        ['Hepsiburada','Active · Merchant API','Pulls Hepsiburada OMS orders, shipments, and catalog stock.','active','hepsiburada'],
-        ['WooCommerce','Active · REST v3','Connects any WordPress / WooCommerce store via REST keys.','active','woocommerce']
+        ['Shopify','One click','Reads your orders, products, costs and stock.','active','shopify'],
+        ['Trendyol','With a key','Reads order packages, approved products and returns.','active','trendyol'],
+        ['Amazon','With a key','Reads orders and products from Turkish, European, American and Far East stores.','active','amazon'],
+        ['Etsy','With a key','Reads orders, shipping income and active products.','active','etsy'],
+        ['Hepsiburada','With a key','Reads orders, deliveries, stock and prices.','active','hepsiburada'],
+        ['WooCommerce','With a key','Reads the orders and products of your WordPress store.','active','woocommerce']
       ],
+      shopSteps:['Type your store address and continue.','Approve what OPS may read on Shopify’s own page.','You come back here and your orders and products start loading. OPS changes nothing in your store.'],
+      demoTitle:'This is the sample store',demoText:'This needs a real store, so it was not done in the demo. Nothing was sent anywhere.',demoSteps:['Return to your account or open a free one.','Open Store Connections in Settings.','Pick your platform and give permission from your own store.'],demoLeave:'Back to my account',demoStay:'Stay in the demo',
       scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
-      statusLabels:{connected:'Live & Connected',disconnected:'Disconnected'},
-      addStoreTitle:'Connect Store / Marketplace',
-      addStoreSub:'Pick a platform and save your API credentials once to automate profit & AI sync.',
+      addStoreTitle:'Add a store',
+      addStoreSub:'Connect once; your figures then update by themselves.',
       aiHeading:'Live AI Operations Brief',
       aiSubReady:'Real-time AI analysis connected to your live store and workspace numbers.',
       aiRunShopify:'Run Live Shopify AI Analysis',
@@ -100,48 +91,43 @@
       aiQuickWins:'Quick Wins This Week',
       aiLedgerTag:'Live AI Review (Workspace Numbers)',
       aiShopifyTag:'Live Store + AI Analysis',
-      kpiChannels:'Connected Channels',kpiOrders:'Synced Orders',kpiProducts:'Active Products / SKUs',
-      disconnectBtn:'Disconnect',guideBtn:'? How to Get API Keys',closeGuide:'Close',
-      lastSyncLbl:'Last sync',noSyncYet:'Ready',mpConnecting:'connecting and syncing live data…',
+      guideBtn:'? How to Get API Keys',closeGuide:'Close',
+      mpConnecting:'connecting and syncing live data…',
       mpConnectedMsg:'connected!',mpDisconnectedMsg:'Marketplace connection removed.',
       mpAiLabel:'AI Analysis'
     },
     de:{
       revenue:'Umsatz (Shop-Währung)',aov:'Durchschnittlicher Bestellwert',critical:'Kritische Lagerhinweise',
       unavailable:'Nicht verfügbar',warning:'Datenhinweis',headingDesc:'Verwalten Sie Shopify, Trendyol, Amazon, Etsy, Hepsiburada und WooCommerce an einem Ort.',
-      title:'Shop- & Marktplatz-Verbindungen',
-      connPill:'Multi-Marktplatz Live-Sync',
-      description:'Verbinden Sie Ihre Shopify- oder Marktplatz-Konten für Live-Bestellungen, Margen und KI-Analysen in einem Panel.',
       login:'Anmelden',email:'E-Mail',password:'Passwort',logout:'Abmelden',plan:'Tarif',
       shop:'Shopify-Shop-Adresse',connect:'Mit Shopify verbinden',reconnect:'In Shopify neu verbinden',
-      refresh:'Status aktualisieren',loadingStatus:'Shop-Status wird geprüft…',demoAccount:'Beispiel-Shop (Demo). Ihr echtes Konto und Ihre Shops erscheinen hier nicht.',unread:'Ihre Shop-Verbindungen konnten gerade nicht gelesen werden. Das heißt nicht, dass kein Shop verbunden ist.',again:'Erneut versuchen',mpUnread:'Ihre Marktplatz-Verbindungen konnten gerade nicht gelesen werden. Aktualisieren Sie den Status, um es erneut zu versuchen.',signed:'Angemeldet',loginFirst:'Bitte melden Sie sich zuerst an.',
-      none:'Noch kein verbundener Shop oder Marktplatz gefunden.',connected:'Verbundene Shops & Marktplätze',
+      loginFirst:'Bitte melden Sie sich zuerst an.',
       invalid:'Bitte geben Sie eine gültige myshopify.com-Adresse ein.',working:'Live-Shop-Daten & KI-Analyse werden geladen…',
       reconnecting:'Shopify-Autorisierung wird geöffnet…',
       failed:'Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.',
       expiredAuth:'Ihre Shopify-Verbindung muss erneuert werden. Klicken Sie unten auf den Button, um sie mit einem Klick zu bestätigen.',
       limitReached:'Monatliches Analyselimit erreicht.',
-      badLogin:'E-Mail oder Passwort ist falsch.',analysis:'Live-Shop-Analyse starten',
-      analysisInfo:'Die Live-Analyse lädt echte Bestell- und Produktdaten und aktualisiert Ihre KI-Einblicke automatisch.',
+      badLogin:'E-Mail oder Passwort ist falsch.',
       orders:'Bestellungen',products:'Produkte',result:'Shop-Analyse',mode:'Datenquelle',
       returned:'Shopify-Verbindung abgeschlossen. Status wird geprüft.',
       failedReturn:'Shopify-Verbindung nicht abgeschlossen. Bitte erneut versuchen.',
       notLive:'Der Server hat keine Live-Shop-Daten bestätigt.',
       session:'Ihre Sitzung ist ungültig oder abgelaufen.',
       openInsights:'In KI-Einblicken öffnen →',health:'Gesundheitswert',
-      ecoTitle:'Unterstützte Shop- & Marktplatz-Kanäle',
+      ecoTitle:'Plattform wählen',
       ecoCards:[
-        ['Shopify','Aktiv · OAuth','Synchronisiert Bestellungen, Produkte und Bestände direkt.','active','shopify'],
-        ['Trendyol','Aktiv · Seller API','Lädt Trendyol-Bestellungen, freigegebene Produkte und Retouren.','active','trendyol'],
-        ['Amazon','Aktiv · SP-API','Verbindet EU/TR, NA und FE Amazon-Shops via LWA-Token.','active','amazon'],
-        ['Etsy','Aktiv · Open API v3','Synchronisiert Etsy-Belege und aktive Shop-Listings.','active','etsy'],
-        ['Hepsiburada','Aktiv · Merchant API','Lädt Hepsiburada OMS-Bestellungen und Angebotsbestände.','active','hepsiburada'],
-        ['WooCommerce','Aktiv · REST v3','Verbindet WordPress / WooCommerce Shops über REST-Keys.','active','woocommerce']
+        ['Shopify','Ein Klick','Liest Bestellungen, Produkte, Kosten und Bestand.','active','shopify'],
+        ['Trendyol','Per Schlüssel','Liest Bestellungen, freigegebene Produkte und Retouren.','active','trendyol'],
+        ['Amazon','Per Schlüssel','Liest Bestellungen und Produkte aus der Türkei, Europa, Amerika und Fernost.','active','amazon'],
+        ['Etsy','Per Schlüssel','Liest Bestellungen, Versanderlöse und aktive Produkte.','active','etsy'],
+        ['Hepsiburada','Per Schlüssel','Liest Bestellungen, Lieferungen, Bestand und Preise.','active','hepsiburada'],
+        ['WooCommerce','Per Schlüssel','Liest Bestellungen und Produkte Ihres WordPress-Shops.','active','woocommerce']
       ],
+      shopSteps:['Shop-Adresse eingeben und fortfahren.','Auf der Shopify-Seite bestätigen, was OPS lesen darf.','Sie kommen hierher zurück, Bestellungen und Produkte werden geladen. OPS ändert nichts in Ihrem Shop.'],
+      demoTitle:'Das ist der Beispiel-Shop',demoText:'Dafür ist ein echter Shop nötig, deshalb wurde in der Demo nichts ausgeführt. Es wurden keine Daten gesendet.',demoSteps:['Zum eigenen Konto zurückkehren oder kostenlos eines eröffnen.','In den Einstellungen die Shop-Verbindungen öffnen.','Plattform wählen und die Freigabe im eigenen Shop erteilen.'],demoLeave:'Zurück zu meinem Konto',demoStay:'In der Demo bleiben',
       scopeNames:{read_orders:'Bestellungen',read_all_orders:'Alle Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte',read_customers:'Kunden',read_analytics:'Analysen'},
-      statusLabels:{connected:'Live & Verbunden',disconnected:'Getrennt'},
-      addStoreTitle:'Shop / Marktplatz verbinden',
-      addStoreSub:'Plattform wählen und API-Daten einmalig speichern für automatische Gewinn- & KI-Syncs.',
+      addStoreTitle:'Shop hinzufügen',
+      addStoreSub:'Einmal verbinden, danach aktualisieren sich Ihre Zahlen von selbst.',
       aiHeading:'Live-KI-Analyse',
       aiSubReady:'Echtzeit-KI-Analyse verbunden mit Ihrem Shop und Ihren Arbeitsbereichsdaten.',
       aiRunShopify:'Live-Shopify-KI-Analyse starten',
@@ -152,9 +138,8 @@
       aiQuickWins:'Empfohlene Schritte',
       aiLedgerTag:'Live-KI-Auswertung (Aktuelle Zahlen)',
       aiShopifyTag:'Live Shop + KI-Analyse',
-      kpiChannels:'Verbundene Kanäle',kpiOrders:'Synchronisierte Bestellungen',kpiProducts:'Aktive Produkte / SKUs',
-      disconnectBtn:'Trennen',guideBtn:'? API-Schlüssel finden',closeGuide:'Schließen',
-      lastSyncLbl:'Letzter Sync',noSyncYet:'Bereit',mpConnecting:'wird verbunden und Daten geladen…',
+      guideBtn:'? API-Schlüssel finden',closeGuide:'Schließen',
+      mpConnecting:'wird verbunden und Daten geladen…',
       mpConnectedMsg:'verbunden!',mpDisconnectedMsg:'Marktplatz-Verbindung entfernt.',
       mpAiLabel:'KI-Analyse'
     }
@@ -169,7 +154,7 @@
   // Whose screen this is. Every answer remembers the era it was asked in; one from an earlier era is refused.
   const accountOf=tok=>window.opsAccountOf?window.opsAccountOf(tok):tok;
   let connReading=null,era=0,owner=accountOf(token),connState='idle',connFlight=null,mpUnread=false;
-  const isDemo=()=>/@ops-demo\.local$/i.test(currentEmail);
+  const isDemo=()=>/@ops-demo\.local$/i.test(currentEmail||accountOf(token));
   const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1)),callbackToken=fragment.get('token');
   if(callbackToken&&callbackToken.length<8192){
     token=callbackToken;
@@ -186,35 +171,22 @@
   style.textContent=`
     @keyframes opsFadeSlide{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
     @keyframes opsBeacon{0%,100%{box-shadow:0 0 0 0 rgba(47,107,62,.45)}70%{box-shadow:0 0 0 10px rgba(47,107,62,0)}}
-    @keyframes opsOrbFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-10px,-12px,0) scale(1.06)}}
     @keyframes opsShimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
-    .ops-conn-hero{position:relative;overflow:hidden;border-radius:16px;padding:22px 24px;background:linear-gradient(135deg,#171611 0%,#292316 65%,#493718 100%);color:#fff;margin-bottom:14px;border:1px solid rgba(232,184,75,.28);box-shadow:0 16px 40px rgba(23,21,16,.14);animation:opsFadeSlide .45s ease both}
-    .ops-conn-orb{position:absolute;right:-40px;top:-45px;width:165px;height:165px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(251,229,170,.48),rgba(201,150,58,.15) 60%,transparent 75%);pointer-events:none;animation:opsOrbFloat 7s ease-in-out infinite}
-    .ops-conn-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);font-size:11.5px;font-weight:600;color:#f4dfaa;margin-bottom:8px}
     .ops-beacon{width:8px;height:8px;border-radius:50%;background:#46c478;animation:opsBeacon 2s infinite}
-    .ops-conn-hero h2{margin:0 0 5px;color:#fff;font-size:21px}
-    .ops-conn-hero p{margin:0;color:#d6cbb8;font-size:13px;line-height:1.5;max-width:66ch}
     .ops-account{max-width:none;width:100%;margin-bottom:20px;padding:0;background:transparent!important;border:0!important;box-shadow:none!important}
-    .ops-conn-topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:12px 18px;margin-bottom:14px;box-shadow:0 6px 20px rgba(68,53,27,.05)}
-    .ops-conn-top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .ops-conn-inline-kpis{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .ops-conn-kpi-pill{display:inline-flex;align-items:center;gap:6px;background:var(--od-well,#faf7f0);border:1px solid var(--od-line,#e6decb);border-radius:99px;padding:5px 11px;font-size:12px;color:var(--ops-muted,#665c4c)}
-    .ops-conn-kpi-pill b{color:var(--ops-ink,#171510);font-weight:700}
     .ops-conn-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
     .ops-conn-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:20px 22px;box-shadow:0 8px 26px rgba(68,53,27,.05)}
     .ops-connect-hub{display:grid;grid-template-columns:300px minmax(0,1fr);background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;overflow:hidden;box-shadow:0 8px 26px rgba(68,53,27,.05)}
     .ops-mp-rail{background:var(--od-well,#fbfaf6);border-right:1px solid var(--od-line,#ebe3d5);padding:16px;display:grid;gap:8px;align-content:start}
-    .ops-mp-rail-head{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ops-muted,#8c7d65);margin:2px 4px 4px}
+    .ops-mp-rail-head{grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ops-muted,#8c7d65);margin:2px 4px 4px}
     .ops-mp-tile{width:100%;text-align:left;background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e5ddd0);border-radius:12px;padding:11px 13px;cursor:pointer;display:grid;gap:3px;transition:all .16s ease}
     .ops-mp-tile:hover{border-color:#cfa24d;transform:translateX(2px)}
-    .ops-mp-tile.active{background:#171611;border-color:#171611;color:#fff;box-shadow:0 8px 20px rgba(23,21,16,.14)}
+    .ops-mp-tile.active{background:var(--f-tint,#f7e9c9);border-color:var(--ops-gold,#c9963a)}
     .ops-mp-tile-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
     .ops-mp-tile-top strong{font-size:13.5px;font-weight:700}
     .ops-mp-tile-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--od-well,#f2ece0);color:var(--ops-muted,#6d5932)}
-    .ops-mp-tile.active .ops-mp-tile-badge{background:rgba(232,184,75,.2);color:#f4d482}
     .ops-mp-tile-sub{font-size:11.5px;color:var(--ops-muted,#786f60);line-height:1.35}
-    .ops-mp-tile.active .ops-mp-tile-sub{color:#cec3b0}
-    .ops-mp-form-pane{padding:22px 24px;display:flex;flex-direction:column;justify-content:center}
+    .ops-mp-form-pane{padding:22px 24px;display:flex;flex-direction:column}
     .ops-account label{display:block;margin:10px 0;font-weight:600}
     .ops-account label span{display:block;margin-bottom:5px;font-size:13px}
     .ops-account input{width:100%;max-width:none}
@@ -223,16 +195,6 @@
     .ops-account-state:empty{display:none}
     .ops-account-state.err{background:var(--od-wash-negative,#fdf3f2);border:1px solid var(--od-edge-negative,#ecc6c1);color:var(--ops-negative,#8c2d2d);padding:12px 14px;border-radius:10px}
     .ops-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-    .ops-account-stores{display:grid;grid-template-columns:1fr;gap:10px;margin:0}
-    .ops-store-card{display:flex;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 20px;border:1px solid var(--od-line,#e4ddd2);border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
-    .ops-store-card:hover{transform:translateY(-2px);border-color:#d5b474;box-shadow:0 12px 26px rgba(68,53,27,.08)}
-    .ops-store-info{display:grid;gap:6px;min-width:min(240px,100%);flex:1}
-    .ops-store-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .ops-store-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--ops-ink,#171510)}
-    .ops-store-pill{background:var(--od-wash-positive,#e8f5eb);color:var(--ops-positive,#2f6b3e);padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700}
-    .ops-store-scopes{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
-    .ops-scope-chip{font-size:11px;padding:3px 8px;border-radius:99px;background:var(--od-well,#efe8da);color:#624d2b;font-weight:600}
-    .ops-store-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .ops-loading-bar{height:6px;border-radius:99px;background:linear-gradient(90deg,#eee6d7 25%,#e8b84b 50%,#eee6d7 75%);background-size:200% 100%;animation:opsShimmer 1.3s linear infinite;margin:12px 0}
     .ops-analysis-card{background:#171611;color:#fff;border-radius:14px;padding:20px;margin-top:14px;border:1px solid #3c3322;animation:opsFadeSlide .4s ease both}
     .ops-analysis-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
@@ -247,9 +209,13 @@
     .ops-mp-guide-btn{background:none;border:0;padding:0;margin-top:8px;color:var(--od-accent-text,#9a702a);font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline;display:inline-flex;align-items:center;gap:4px}
     .ops-mp-dialog{max-width:560px;width:92%;border:1px solid var(--od-line,#e4ddd2);border-radius:18px;padding:0;box-shadow:0 26px 65px rgba(23,21,16,.24)}
     .ops-mp-dialog::backdrop{background:rgba(23,21,16,.48);backdrop-filter:blur(3px)}
+    .ops-connect-steps{margin:16px 0 0;padding:0;list-style:none;counter-reset:s;display:grid;gap:10px;font-size:14px;line-height:1.5;color:var(--od-ink-2,#4a4439)}
+    .ops-connect-steps li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;gap:10px}
+    .ops-connect-steps li::before{content:counter(s);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--f-tint,#f7e9c9);color:var(--f-ink,#7d5a17);font-weight:600;font-size:13px}
+    .ops-demo-guide{padding:26px 28px;background:var(--ops-surface,#fff);color:var(--ops-ink,#171510)}.ops-demo-guide h3{margin:0 0 8px;font-size:21px}.ops-demo-guide p{margin:0;line-height:1.55}
     .ops-ch-tag{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:#171611;color:#f3d286}
     @media(max-width:900px){.ops-connect-hub{grid-template-columns:1fr}.ops-mp-rail{border-right:0;border-bottom:1px solid var(--od-line,#ebe3d5);grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:600px){.ops-mp-rail,.ops-analysis-grid,.ops-account-stores{grid-template-columns:1fr}}
+    @media(max-width:600px){.ops-analysis-grid{grid-template-columns:1fr}.ops-mp-tile-sub{display:none}.ops-mp-tile-top{flex-direction:column;align-items:flex-start;gap:4px}}
     #insights .notice{max-width:none!important;width:100%}
     .ops-ins-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
     .ops-ins-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -264,35 +230,21 @@
     @media(max-width:950px){.ops-conn-grid{grid-template-columns:1fr}}
     @media(max-width:850px){.ops-analysis-grid,.ops-eco-grid{grid-template-columns:1fr 1fr}}
     @media(max-width:560px){.ops-analysis-grid,.ops-eco-grid{grid-template-columns:1fr}}
-    @media(prefers-reduced-motion:reduce){.ops-conn-hero,.ops-conn-orb,.ops-beacon,.ops-store-card,.ops-eco-card,.ops-loading-bar,.ops-analysis-card,.ops-finding{animation:none!important;transition:none!important}}
+    @media(prefers-reduced-motion:reduce){.ops-beacon,.ops-eco-card,.ops-loading-bar,.ops-analysis-card,.ops-finding{animation:none!important;transition:none!important}}
   `;
   document.head.append(style);
 
   const host=document.querySelector('#connections');
   if(!host)return;
 
-  const heroBanner=document.createElement('div');
-  heroBanner.className='ops-conn-hero';
-  heroBanner.innerHTML=`<div class="ops-conn-orb"></div><div class="ops-conn-pill"><span class="ops-beacon"></span><span data-text="connPill"></span></div><h2 data-text="title"></h2><p data-text="description"></p>`;
-
   const box=document.createElement('div');
   box.className='ops-account';
   box.innerHTML=`
-    <div class="ops-conn-topbar">
-      <div class="ops-account-summary" style="font-weight:600;color:var(--ops-ink,#2c2a25)"></div>
-      <div class="ops-conn-top-right">
-        <div class="ops-conn-inline-kpis" id="ops-conn-kpis"></div>
-        <button class="secondary ops-refresh" type="button" data-text="refresh" style="padding:8px 13px;font-size:12.5px"></button>
-      </div>
-    </div>
     <p class="ops-account-state" role="status"></p>
     <div class="ops-loading-bar" id="ops-conn-loader" hidden></div>
     <div class="ops-account-active" hidden>
       <div class="ops-conn-stack">
-        <div class="ops-conn-card">
-          <div class="ops-account-stores"></div>
-          <div class="ops-analysis-result" aria-live="polite"></div>
-        </div>
+        <div class="ops-analysis-result" aria-live="polite"></div>
         <div class="ops-connect-hub">
           <div class="ops-mp-rail" id="ops-mp-rail"></div>
           <div class="ops-mp-form-pane">
@@ -303,9 +255,9 @@
               <div class="ops-account-actions">
                 <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
               </div>
+              <ol class="ops-connect-steps"></ol>
             </form>
             <form class="ops-mp-connect ops-mp-fields" hidden></form>
-            <p class="muted" style="margin:12px 0 0;font-size:12px;line-height:1.5" data-text="analysisInfo"></p>
           </div>
         </div>
       </div>
@@ -318,21 +270,14 @@
     </form>
   `;
 
-  const ecoBox=document.createElement('div');
-  ecoBox.className='ops-eco-wrap';
-
   const oldNotice=host.querySelector('.notice');
-  host.insertBefore(heroBanner,oldNotice);
   host.insertBefore(box,oldNotice);
-  host.insertBefore(ecoBox,oldNotice);
   if(oldNotice)oldNotice.style.display='none';
 
   const login=box.querySelector('.ops-login'),
         active=box.querySelector('.ops-account-active'),
         status=box.querySelector('.ops-account-state'),
         loader=document.getElementById('ops-conn-loader'),
-        summary=box.querySelector('.ops-account-summary'),
-        storeBox=box.querySelector('.ops-account-stores'),
         connect=box.querySelector('.ops-connect'),
         result=box.querySelector('.ops-analysis-result');
 
@@ -364,7 +309,6 @@
   }
 
   const mpForm=box.querySelector('.ops-mp-connect');
-  const kpiBox=document.getElementById('ops-conn-kpis');
   const guideDlg=document.getElementById('ops-mp-guide-dialog');
   const MP_CONFIG={
     trendyol:{
@@ -574,13 +518,12 @@
     const t=w();
     const heading=host.querySelector('.heading p');
     if(heading)heading.textContent=t.headingDesc;
-    heroBanner.querySelectorAll('[data-text]').forEach(el=>el.textContent=t[el.dataset.text]);
     box.querySelectorAll('[data-text]').forEach(el=>el.textContent=t[el.dataset.text]);
+    box.querySelector('.ops-connect-steps').innerHTML=t.shopSteps.map(x=>`<li>${esc(x)}</li>`).join('');
     login.hidden=Boolean(token);
     active.hidden=!token;
     renderEco();
     renderMpForm();
-    displayStores();
     renderInsights(loadLastAnalysis());
   }
 
@@ -624,6 +567,7 @@
   }
 
   async function startOAuth(rawShop){
+    if(demoGuide())return;
     const shop=String(rawShop||'').trim().toLowerCase();
     if(!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)){
       setStatus(w().invalid,true);return;
@@ -649,144 +593,36 @@
   let channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
   // state: idle (not asked yet) | loading | ready | error. An empty list means "no store" only when it is ready.
   window.opsGetConnectionSnapshot=()=>({stores:Array.isArray(stores)?stores.slice():[],marketplaces:Array.isArray(marketplaces)?marketplaces.slice():[],channelQuota,state:connState,marketplacesUnread:mpUnread});
-  function displayStores(){
-    const t=w(),known=connState==='ready'||stores.length>0||marketplaces.length>0;
-    if(kpiBox&&!known)kpiBox.replaceChildren(); // not read yet: no "0 stores"
-    else if(kpiBox){
-      const activeShopify=stores.filter(s=>s.status==='connected').length;
-      const totalCh=activeShopify+marketplaces.length;
-      const maxCh=Number(channelQuota.max_stores||1);
-      const mpOrd=marketplaces.reduce((s,m)=>s+Number(m.last_orders_count||0),0);
-      const mpProd=marketplaces.reduce((s,m)=>s+Number(m.last_products_count||0),0);
-      const liveSnap=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
-      const hasLive=(liveSnap&&liveSnap.connected);
-      const liveOrd=hasLive?Number((liveSnap.pnl&&liveSnap.pnl.orders)||0):null;
-      const liveProd=hasLive&&Array.isArray(liveSnap.skus)?liveSnap.skus.length:null;
-      // The shop is linked but its figures did not come: say so instead of waiting forever or showing 0.
-      const load=window.opsProfitLoad?window.opsProfitLoad():{};
-      const pending=load.failed||(liveSnap&&!hasLive&&!load.loading)?t.unavailable:'…';
-      const ordDisp=hasLive?(liveOrd+mpOrd).toLocaleString():(mpOrd>0?mpOrd.toLocaleString():(activeShopify?pending:'0'));
-      const prodDisp=hasLive?Math.max(mpProd,liveProd).toLocaleString():(mpProd>0?mpProd.toLocaleString():(activeShopify?pending:'0'));
-      kpiBox.innerHTML=`
-        <span class="ops-conn-kpi-pill">${esc(t.kpiChannels)}: <b>${totalCh} / ${maxCh}</b></span>
-        <span class="ops-conn-kpi-pill">${esc(t.kpiOrders)}: <b>${esc(ordDisp)}</b></span>
-        <span class="ops-conn-kpi-pill">${esc(t.kpiProducts)}: <b>${esc(prodDisp)}</b></span>
-      `;
-    }
-    storeBox.replaceChildren();
-    if(!known){
-      const p=document.createElement('p');
-      p.className='muted';p.style.margin='0';p.textContent=connState==='error'?t.unread:t.loadingStatus;
-      storeBox.append(p);
-      if(connState==='error'){
-        const again=document.createElement('button');
-        again.type='button';again.className='secondary';again.style.justifySelf='start';again.textContent=t.again;again.onclick=()=>refresh();
-        storeBox.append(again);
-      }
-      return;
-    }
-    if(mpUnread){
-      const p=document.createElement('p');
-      p.className='muted';p.style.margin='0';p.textContent=t.mpUnread;
-      storeBox.append(p);
-      if(!stores.length&&!marketplaces.length)return;
-    }
-    if(!stores.length&&!marketplaces.length){
-      const empty=document.createElement('p');
-      empty.className='muted';
-      empty.style.margin='0';
-      empty.textContent=t.none;
-      storeBox.append(empty);
-      return;
-    }
-    const heading=document.createElement('strong');
-    heading.style.cssText='font-size:16px;display:block;margin-bottom:2px';
-    heading.textContent=t.connected;
-    storeBox.append(heading);
-    for(const store of stores){
-      const card=document.createElement('div');
-      card.className='ops-store-card';
-      const info=document.createElement('div');
-      info.className='ops-store-info';
-      const head=document.createElement('div');
-      head.className='ops-store-head';
-      const statusTxt=(store.needs_reauth)?w().expiredAuth.split('.')[0]:((t.statusLabels&&t.statusLabels[store.status])||store.status);
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon" style="${store.needs_reauth?'background:#b45309':''}"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill" style="${store.needs_reauth?'background:var(--od-wash-negative,#fef2f2);color:var(--ops-negative,#991b1b)':''}">${esc(statusTxt)} · ${(v=>({en:v+'%',de:v+' %'})[localStorage.getItem('ops-language')]||'%'+v)(Number(store.connection_health_pct ?? (store.status==='connected'?100:0)))}</span>`;
-      info.append(head);
-
-      if(store.scope){
-        const labels=[];
-        const seen=new Set();
-        for(const sc of String(store.scope).split(',').map(x=>x.trim()).filter(Boolean)){
-          const label=(t.scopeNames&&t.scopeNames[sc])||sc;
-          if(!seen.has(label)){seen.add(label);labels.push(label);}
-        }
-        const det=document.createElement('details');
-        det.style.cssText='font-size:13px;color:var(--ops-muted,#6e6556)';
-        det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${({en:'What OPS can read',de:'Was OPS lesen darf'})[localStorage.getItem('ops-language')]||'OPS neleri okuyabiliyor?'} (${labels.length})</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
-        info.append(det);
-      }
-      card.append(info);
-
-      if(store.status==='connected'){
-        const btns=document.createElement('div');
-        btns.className='ops-store-btns';
-        const runBtn=document.createElement('button');
-        runBtn.type='button';runBtn.className='primary';
-        runBtn.dataset.domain=store.domain;runBtn.textContent=t.analysis;
-        const reconBtn=document.createElement('button');
-        reconBtn.type='button';reconBtn.className='secondary';
-        reconBtn.textContent=t.reconnect;
-        reconBtn.onclick=()=>startOAuth(store.domain);
-        btns.append(runBtn,reconBtn);
-        card.append(btns);
-      }
-      storeBox.append(card);
-    }
-
-    for(const mp of marketplaces){
-      const card=document.createElement('div');
-      card.className='ops-store-card';
-      const info=document.createElement('div');
-      info.className='ops-store-info';
-      const head=document.createElement('div');
-      head.className='ops-store-head';
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon"></span><span class="ops-ch-tag">${esc(mp.channel_name||mp.channel)}</span><span>${esc(mp.store_label||mp.store_identifier)}</span></div><span class="ops-store-pill">${esc(mp.last_orders_count||0)} ${esc(t.orders)} · ${esc(mp.last_products_count||0)} ${esc(t.products)}</span>`;
-      info.append(head);
-
-      const syncDate=mp.last_synced_at?new Date(mp.last_synced_at).toLocaleString(({tr:'tr-TR',en:'en-US',de:'de-DE'})[getLang()]||'tr-TR'):t.noSyncYet;
-      const meta=document.createElement('div');
-      meta.style.cssText='font-size:13px;color:var(--ops-muted,#6e6556)';
-      meta.textContent=`${mp.credential_hint||mp.store_identifier} · ${mp.currency||'TRY'} · ${t.lastSyncLbl}: ${syncDate}`;
-      info.append(meta);
-      if(mp.last_error){
-        const errP=document.createElement('div');
-        errP.style.cssText='font-size:12px;color:var(--ops-negative,#9e2a2b)';
-        errP.textContent=mp.last_error;
-        info.append(errP);
-      }
-      card.append(info);
-
-      const btns=document.createElement('div');
-      btns.className='ops-store-btns';
-      const runBtn=document.createElement('button');
-      runBtn.type='button';runBtn.className='primary';
-      runBtn.dataset.mpAnalyze=mp.id;
-      runBtn.dataset.mpLabel=`${mp.channel_name||mp.channel} · ${mp.store_label||mp.store_identifier}`;
-      runBtn.textContent=t.analysis;
-      const delBtn=document.createElement('button');
-      delBtn.type='button';delBtn.className='secondary';
-      delBtn.style.cssText='color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)';
-      delBtn.textContent=t.disconnectBtn;
-      delBtn.onclick=()=>disconnectMarketplace(mp.id);
-      btns.append(runBtn,delBtn);
-      card.append(btns);
-      storeBox.append(card);
-    }
+  // The sample store has no real connection to start, end or analyse: explain it and send nothing.
+  function demoGuide(){
+    if(!isDemo())return false;
+    const t=w();
+    guideDlg.innerHTML=`<div class="ops-demo-guide"><h3>${esc(t.demoTitle)}</h3><p>${esc(t.demoText)}</p><ol class="ops-connect-steps">${t.demoSteps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><div class="ops-account-actions"><button type="button" class="primary" data-demo-leave>${esc(t.demoLeave)}</button><button type="button" class="secondary" data-demo-stay>${esc(t.demoStay)}</button></div></div>`;
+    guideDlg.querySelector('[data-demo-leave]').onclick=()=>{guideDlg.close();if(window.opsExitDemo)window.opsExitDemo();};
+    guideDlg.querySelector('[data-demo-stay]').onclick=()=>guideDlg.close();
+    guideDlg.onclick=e=>{if(e.target===guideDlg)guideDlg.close();};
+    guideDlg.showModal();
+    return true;
   }
+  // What the store card in Settings (storeSummary in ops-exp2.js) can do.
+  window.opsStoreActions={
+    analyzeShopify:domain=>runShopifyLiveAnalysis(domain).catch(()=>{}),
+    analyzeMarketplace:(id,label)=>runMarketplaceAnalysis(id,label).catch(()=>{}),
+    reconnect:domain=>startOAuth(domain),
+    disconnect:id=>disconnectMarketplace(id),
+    guide:demoGuide,
+    connectShopify:()=>{
+      if(demoGuide())return;
+      setChannelTab('shopify');
+      box.querySelector('.ops-connect-hub').scrollIntoView({block:'center',behavior:'smooth'});
+      if(!connect.hidden)connect.elements.shop.focus({preventScroll:true});
+    },
+    scopeNames:()=>w().scopeNames
+  };
 
   async function runMarketplaceAnalysis(mpId,label){
-    if(busy||!mpId)return;
+    if(busy||!mpId)return null;
+    if(demoGuide())return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
@@ -808,7 +644,7 @@
   }
 
   async function disconnectMarketplace(mpId){
-    if(busy||!mpId)return;
+    if(busy||!mpId||demoGuide())return;
     const mine=era;
     busy=true;loader.hidden=false;
     try{
@@ -824,7 +660,8 @@
   }
 
   async function runShopifyLiveAnalysis(domain){
-    if(busy||!domain)return;
+    if(busy||!domain)return null;
+    if(demoGuide())return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
@@ -1027,8 +864,6 @@
     const reading={};connReading=reading;
     const current=()=>mine===era&&connReading===reading;
     connState=stores.length||marketplaces.length?connState:'loading';
-    setStatus(connState==='loading'?'':w().loadingStatus,false);
-    displayStores();
     try{
       const needMe=!currentEmail;
       const [me,shop,mp]=await Promise.all([
@@ -1040,24 +875,18 @@
       if(!current())return;
       if(me&&me.user)currentEmail=me.user.email||'';
       const planKey=String(shop.plan||(me?.user?.plan)||'free');
-      const planLabel=planKey.charAt(0).toUpperCase()+planKey.slice(1);
-      summary.textContent=isDemo()?w().demoAccount:`${w().signed}: ${currentEmail} (${planLabel})`;
       stores=Array.isArray(shop.stores)?shop.stores:[];
       mpUnread=Boolean(mp.failed);
       if(!mpUnread)marketplaces=Array.isArray(mp.stores)?mp.stores:[];
       connState='ready';
       if(mp.quota){channelQuota=mp.quota;}else{channelQuota={used:Number(shop.connected_count||stores.length+marketplaces.length),max_stores:Number(shop.max_stores||1),plan:planKey,can_add_store:Boolean(shop.can_add_store)};}
-      displayStores();
-      setStatus('',false);
       const cached=loadLastAnalysis();
       renderInsights(cached);
       updateOverviewInsightCard(cached);
       text();
     }catch(e){
       if(!current()||e.code==='cancelled')return;
-      connState='error';
-      displayStores();
-      setStatus(e.message,true);
+      connState='error'; // the store card says so and offers to try again
     }
     document.dispatchEvent(new CustomEvent('ops-connections-updated'));
   }
@@ -1073,6 +902,7 @@
       e.preventDefault();
       if(busy)return;
       if(!token){setStatus(w().loginFirst,true);return;}
+      if(demoGuide())return;
       const spec=MP_CONFIG[selectedChannel];
       if(!spec)return;
       const t=w();
@@ -1099,29 +929,13 @@
       }
     };
   }
-  box.querySelector('.ops-refresh').onclick=()=>refresh();
   window.opsRefreshConnections=refreshNew;
-  storeBox.onclick=async e=>{
-    const mpBtn=e.target.closest('[data-mp-analyze]');
-    if(mpBtn&&!busy){
-      mpBtn.disabled=true;
-      try{await runMarketplaceAnalysis(mpBtn.dataset.mpAnalyze,mpBtn.dataset.mpLabel);}
-      catch{}finally{mpBtn.disabled=false;}
-      return;
-    }
-    const button=e.target.closest('[data-domain]');
-    if(!button||busy)return;
-    button.disabled=true;
-    try{await runShopifyLiveAnalysis(button.dataset.domain);}
-    catch{}finally{button.disabled=false;}
-  };
-
   // Nothing of the previous account may stay: stores, plan, results, or a key typed into a connection form.
   const insightCard=['#overview .insight h2','#overview .insight .idea'].map(s=>document.querySelector(s)).filter(Boolean).map(el=>[el,el.innerHTML]);
   function forgetAccount(){
     stores=[];marketplaces=[];mpUnread=false;connState='idle';
     channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
-    summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);
+    result.textContent='';if(guideDlg&&guideDlg.open)guideDlg.close();setStatus('',false);
     connect.reset();if(mpForm)mpForm.reset();
     insightCard.forEach(([el,html])=>{el.innerHTML=html;});
   }
@@ -1136,7 +950,6 @@
     if(token)window.opsAfterSummary('connections',refresh);
   });
   document.addEventListener('ops-language-change',text);
-  document.addEventListener('ops-report-data-changed',()=>{ if(token) displayStores(); });
 
   text();
   if(callbackError)setStatus(w().failedReturn,true);
