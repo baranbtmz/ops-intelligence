@@ -4,7 +4,7 @@
       nav: 'Raporlar',
       eyebrow: 'YÖNETİCİ RAPORLARI · PDF & EXCEL',
       title: 'İşletme raporunuzu indirin.',
-      sub: 'Gelir-gider hareketleriniz, canlı SKU maliyetleriniz (COGS), reklam ROAS performansınız ve müşteri kohortlarınız tek şık raporda.',
+      sub: 'Gelir ve giderlerin, ürün maliyetlerin, reklam getirin ve müşteri grupların tek dosyada.',
       box: 'Finansal & Operasyonel Özet',
       privacy: 'Rapor canlı mağaza + reklam verileriniz ve tarayıcı kayıtlarınızdan anlık olarak üretilir.',
       demo: 'Ön izleme verileri içerebilir; Shopify bağlandığında canlı veriler otomatik dahil edilir.',
@@ -46,7 +46,7 @@
       nav: 'Reports',
       eyebrow: 'EXECUTIVE REPORTS · PDF & EXCEL',
       title: 'Download your business report.',
-      sub: 'Export your P&L ledger, SKU unit costs (COGS), ad spend ROAS, and customer cohorts in one executive-ready file.',
+      sub: 'Export your P&L ledger, product costs, ad spend ROAS, and customer cohorts in one executive-ready file.',
       box: 'Financial & Operational Summary',
       privacy: 'Generated directly from your live store, ad metrics, and workspace ledger.',
       demo: 'May include preview records when no store is connected yet.',
@@ -88,7 +88,7 @@
       nav: 'Berichte',
       eyebrow: 'MANAGEMENT-BERICHTE · PDF & EXCEL',
       title: 'Laden Sie Ihren Geschäftsbericht herunter.',
-      sub: 'Exportieren Sie Einnahmen, SKU-Kosten (COGS), Werbe-ROAS und Kundenkohorten im professionellen Format.',
+      sub: 'Exportieren Sie Einnahmen, Produktkosten, Werbe-ROAS und Kundenkohorten im professionellen Format.',
       box: 'Finanz- & Leistungsübersicht',
       privacy: 'Direkt aus Ihren Live-Shop-, Werbe- und Buchungsdaten erstellt.',
       demo: 'Kann ohne verbundenen Shop Beispieldaten enthalten.',
@@ -129,6 +129,8 @@
   };
 
   const t = () => langs[localStorage.getItem('ops-language')] || langs.tr;
+  // Column headings follow the app language, like the rest of the file.
+  const said = (tr, en, de) => ({ en, de })[localStorage.getItem('ops-language')] || tr;
   const nav = document.querySelector('.nav');
   const button = document.createElement('button');
   button.dataset.page = 'reports';
@@ -482,7 +484,7 @@
           { text: `${Number(sk.net_profit || 0).toFixed(2)} ${s.storeCurrency}`, color: Number(sk.net_profit || 0) >= 0 ? COL.green : COL.red },
           `%${Number(sk.net_margin_pct || 0).toFixed(1)}`,
         ]);
-        drawTable([l.skuSheet, 'Adet', 'Fiyat', 'COGS', l.profit, 'Marj'], [185, 45, 72, 72, 92, 57], skuRows);
+        drawTable([l.skuSheet, said('Satılan', 'Sold', 'Verkauft'), said('Fiyat', 'Price', 'Preis'), said('Ürün maliyeti', 'Product cost', 'Warenkosten'), l.profit, said('Marj', 'Margin', 'Marge')], [185, 45, 72, 72, 92, 57], skuRows);
       }
 
       // Table 2: Ad Channels (if any spend)
@@ -496,7 +498,7 @@
           Number(c.cpc || 0).toFixed(2),
           `${Number(c.roas || 0).toFixed(2)}x`,
         ]);
-        drawTable(['Kanal', `Harcama (${s.adsCurrency})`, `Gelir (${s.adsCurrency})`, 'CPC', 'ROAS'], [143, 100, 100, 90, 90], adRows);
+        drawTable([said('Kanal', 'Channel', 'Kanal'), `${said('Harcama', 'Spend', 'Ausgaben')} (${s.adsCurrency})`, `${said('Gelir', 'Revenue', 'Umsatz')} (${s.adsCurrency})`, 'CPC', 'ROAS'], [143, 100, 100, 90, 90], adRows);
       }
 
       // Table 3: Transactions Ledger
@@ -655,7 +657,7 @@
       sheets.push({ name: safeSheetName(l.records), xml: buildStyledSheet([txHeader, ...txData, txTotalRow], [14, 42, 16, 16, 12, 18], 1) });
 
       // Sheet 3: SKU Profitability & Costs
-      const skuHeader = ['SKU', l.skuSheet, 'Stok', 'Adet', 'Fiyat', 'COGS', 'Kaynak', 'Kargo+Komisyon', l.profit, 'Marj %'].map((h) => ({ v: h, s: 3 }));
+      const skuHeader = ['SKU', l.skuSheet, said('Stok', 'Stock', 'Bestand'), said('Satılan', 'Sold', 'Verkauft'), said('Fiyat', 'Price', 'Preis'), said('Ürün maliyeti', 'Product cost', 'Warenkosten'), said('Kaynak', 'Source', 'Quelle'), said('Kargo + komisyon', 'Shipping + fees', 'Versand + Gebühren'), l.profit, `${said('Marj', 'Margin', 'Marge')} %`].map((h) => ({ v: h, s: 3 }));
       const skuData = s.skus.map((sk, idx) => {
         const zeb = idx % 2 === 1;
         return [
@@ -674,7 +676,7 @@
       sheets.push({ name: safeSheetName(l.skuSheet), xml: buildStyledSheet([skuHeader, ...skuData], [16, 36, 10, 10, 14, 14, 14, 16, 16, 12], 1) });
 
       // Sheet 4: Ads & ROAS
-      const adsHeader = ['Kanal', 'Kampanya', 'Harcama', 'Gelir', 'Tıklama', 'Gösterim', 'CPC', 'CTR %', 'ROAS', 'Para Birimi'].map((h) => ({ v: h, s: 3 }));
+      const adsHeader = [said('Kanal', 'Channel', 'Kanal'), said('Kampanya', 'Campaign', 'Kampagne'), said('Harcama', 'Spend', 'Ausgaben'), said('Gelir', 'Revenue', 'Umsatz'), said('Tıklama', 'Clicks', 'Klicks'), said('Gösterim', 'Impressions', 'Impressionen'), 'CPC', 'CTR %', 'ROAS', said('Para birimi', 'Currency', 'Währung')].map((h) => ({ v: h, s: 3 }));
       const adsRowsData = (s.adsCampaigns.length ? s.adsCampaigns : s.adsChannels).map((c, idx) => {
         const zeb = idx % 2 === 1;
         return [
@@ -693,7 +695,7 @@
       sheets.push({ name: safeSheetName(l.adsSheet), xml: buildStyledSheet([adsHeader, ...adsRowsData], [14, 34, 14, 14, 12, 12, 12, 12, 12, 12], 1) });
 
       // Sheet 5: Customers & Cohorts
-      const custHeader = ['Müşteri / Cohort', 'Sipariş', 'Toplam Harcama / LTV', 'Ortalama Sepet', 'Segment / Tekrar %'].map((h) => ({ v: h, s: 3 }));
+      const custHeader = [said('Müşteri / grup', 'Customer / cohort', 'Kunde / Kohorte'), said('Sipariş', 'Orders', 'Bestellungen'), said('Toplam harcama', 'Total spend', 'Gesamtausgaben'), said('Ortalama sepet', 'Average basket', 'Ø Warenkorb'), said('Grup / tekrar %', 'Segment / repeat %', 'Segment / Wiederkauf %')].map((h) => ({ v: h, s: 3 }));
       const custRowsData = s.customers.map((c, idx) => {
         const zeb = idx % 2 === 1;
         return [

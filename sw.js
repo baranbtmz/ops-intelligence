@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ops-pwa-v6-exp24-design22-home3-speed2';
+const CACHE_NAME = 'ops-pwa-v6-exp24-design23-home3-speed2';
 const SHELL_ASSETS = [
   '/app.html',
   '/index.html',

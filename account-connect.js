@@ -38,7 +38,7 @@
       statusLabels:{connected:'Canlı & Bağlı',disconnected:'Bağlantı Kesik'},
       addStoreTitle:'Yeni Mağaza / Pazaryeri Bağla',
       addStoreSub:'Platformu seçin, mağaza anahtarlarınızı bir kez girin; kârlılık ve AI analizi otomatik güncellensin.',
-      aiHeading:'Live AI Operations Brief',
+      aiHeading:'Mağazan için yapay zekâ analizi',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
       aiRunLedger:'Kayıtlı Verilerle AI İçgörüsü Üret',
@@ -926,7 +926,7 @@
     root.innerHTML=`
       <div class="ops-ins-head">
         <div>
-          <h2 style="margin:0 0 6px">✳ ${esc(t.aiHeading)}</h2>
+          <h2 style="margin:0 0 6px">${esc(t.aiHeading)}</h2>
           <p class="muted" style="margin:0">${esc(t.aiSubReady)}</p>
         </div>
         <div class="ops-ins-actions">
