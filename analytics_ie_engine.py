@@ -50,6 +50,13 @@ def revenue_share_pct(part: List[Dict[str, Any]], whole: List[Dict[str, Any]]) -
     return round(sum(float(x.get("gross_revenue") or 0) for x in part) / total * 100, 1) if total > 0 else None
 
 
+def low_stock_share(lp: Dict[str, Any], low: List[Dict[str, Any]]) -> Optional[float]:
+    """Their share of product sales over the whole catalogue; the product list in the payload stops at 100 rows."""
+    if "stock_watch" in lp:
+        return lp["stock_watch"].get("revenue_share_pct")
+    return revenue_share_pct(low, lp.get("skus") or [])
+
+
 def profit_before_ads(pnl: Dict[str, Any]) -> float:
     known = pnl.get("profit_before_ads")
     return float(known) if known is not None else float(pnl.get("net_profit") or 0) + float(pnl.get("ad_spend") or 0)
@@ -593,8 +600,8 @@ def build_domain_insight_interpretation(
                     "Der Umsatz wirkt groß, aber Ihnen gehört nur, was nach Retouren, Warenkosten, Versand, Gebühren und Werbung bleibt.",
                 ),
                 "recommended_action": pick(
-                    f"{est_skus} ürünün maliyeti tahmini. Gerçek alış maliyetini girersen kâr hesabın kesinleşir." if est_skus > 0 else "En büyük gider kalemini her ay gözden geçir, en kârlı kanalındaki marjı koru.",
-                    f"The cost of {est_skus} product(s) is an estimate. Enter what you really pay to make your profit exact." if est_skus > 0 else "Review your biggest cost every month and protect the margin on your most profitable channel.",
+                    f"{est_skus} ürünün maliyeti tahmini. Gerçek alış maliyetini girersen kâr hesabın daha güvenilir olur." if est_skus > 0 else "En büyük gider kalemini her ay gözden geçir, en kârlı kanalındaki marjı koru.",
+                    f"The cost of {est_skus} product(s) is an estimate. Enter what you really pay to make your profit more reliable." if est_skus > 0 else "Review your biggest cost every month and protect the margin on your most profitable channel.",
                     f"Bei {est_skus} Produkt(en) sind die Kosten geschätzt. Tragen Sie den echten Einkaufspreis ein." if est_skus > 0 else "Prüfen Sie monatlich den größten Kostenblock und sichern Sie die Marge Ihres besten Kanals.",
                 ),
                 "how_calculated": {
@@ -638,7 +645,7 @@ def build_domain_insight_interpretation(
         }
 
     if domain in ("product", "inventory"):
-        return _stock_or_product_insight(domain, skus, abc, crit_skus, oos_skus, est_skus, lang=lang, pick=pick)
+        return _stock_or_product_insight(domain, skus, abc, crit_skus, oos_skus, est_skus, total=int(lp.get("sku_count") or 0), products=int(lp.get("product_count") or 0), unknown=int((lp.get("stock_watch") or {}).get("unknown") or 0), lang=lang, pick=pick)
 
     if domain == "customer":
         return {
@@ -789,7 +796,7 @@ def build_domain_insight_interpretation(
     }
 
 
-def _stock_or_product_insight(domain: str, skus: List[Dict[str, Any]], abc: Dict[str, Any], crit: int, oos: int, est: int, *, lang: str, pick: Any) -> Dict[str, Any]:
+def _stock_or_product_insight(domain: str, skus: List[Dict[str, Any]], abc: Dict[str, Any], crit: int, oos: int, est: int, *, total: int = 0, products: int = 0, unknown: int = 0, lang: str, pick: Any) -> Dict[str, Any]:
     """Products answer "what earns?", inventory answers "what runs out?"; both only from the store's own rows."""
     name = lambda s: str(s.get("title") or s.get("sku") or "SKU")
     sold = [s for s in skus if float(s.get("units_sold") or 0) > 0 and s.get("net_profit") is not None]
@@ -798,14 +805,20 @@ def _stock_or_product_insight(domain: str, skus: List[Dict[str, Any]], abc: Dict
         title = pick("Stok", "Inventory", "Bestand")
         # An order quantity is offered only where a sales pace is known.
         urgent = sorted((s for s in skus if float(s.get("daily_velocity") or 0) > 0 and int(s.get("suggested_reorder_qty") or 0) > 0 and s.get("reorder_status") in ("critical", "out_of_stock")), key=lambda s: float(s.get("days_of_stock_left") or 0))
-        what = pick(f"{len(skus)} ürününün {oos} tanesi tükendi, {low} tanesi iki hafta içinde bitebilir.", f"Of your {len(skus)} products, {oos} sold out and {low} may run out within two weeks.", f"Von {len(skus)} Produkten sind {oos} ausverkauft und {low} könnten in zwei Wochen ausgehen.")
+        n = total or len(skus)
+        several = bool(products) and products < n  # Shopify counts stock per variant
+        what = pick(f"{n} {'varyantının' if several else 'ürününün'} {oos} tanesinin stoku 0, {low} tanesi iki hafta içinde bitebilir.", f"Of your {n} {'variants' if several else 'products'}, {oos} have no stock and {low} may run out within two weeks.", f"Von {n} {'Varianten' if several else 'Produkten'} haben {oos} keinen Bestand und {low} könnten in zwei Wochen ausgehen.")
+        if unknown:
+            what += pick(f" {unknown} tanesinin stoku takip edilmiyor, adedi bilinmiyor.", f" Stock of {unknown} is not tracked, so it is unknown.", f" Bei {unknown} wird der Bestand nicht erfasst und ist unbekannt.")
         why = pick("Tükenen ürün satış kaybettirir ve reklam parasını boşa harcatır. Fazla stok da paranı rafta bekletir.", "A sold-out product loses sales and wastes ad money. Too much stock leaves your cash on the shelf.", "Ausverkauftes kostet Umsatz und Werbegeld, zu viel Lager bindet Kapital.")
         if urgent:
             u, qty = urgent[0], fmt_num(urgent[0].get("suggested_reorder_qty"), lang)
             action = pick(f"Önce {name(u)} için yaklaşık {qty} adet sipariş ver. Bu, bugünkü satış hızıyla 30 günlük ihtiyacını karşılar.", f"First reorder about {qty} units of {name(u)}. That covers 30 days at today's pace.", f"Bestellen Sie zuerst etwa {qty} Stück {name(u)}. Das deckt 30 Tage beim heutigen Tempo.")
+        elif crit:
+            action = pick("Stoku azalan ürünler var ama kaç adet gerektiğini söylemeye yetecek satış geçmişi yok. Adedi sen belirle, stokunu Shopify’da kontrol et.", "Some stock is low, but there is not enough sales history to say how many you need. Decide the quantity yourself and check the stock in Shopify.", "Der Bestand ist teils niedrig, für eine Mengenempfehlung fehlen aber Verkäufe. Legen Sie die Menge selbst fest und prüfen Sie den Bestand in Shopify.")
         else:
             action = pick("Acil sipariş gerekmiyor. Tedarik süren 14 günden uzunsa İşletme Hafızası’na yaz.", "Nothing needs reordering right now. If your lead time is over 14 days, plan further ahead.", "Derzeit ist keine Nachbestellung nötig. Planen Sie bei Lieferzeiten über 14 Tagen früher.")
-        formula = pick("Stok kaç gün yeter = eldeki adet ÷ günlük ortalama satış. Önerilen sipariş = 30 günlük satış − eldeki adet.", "Days of stock = units on hand ÷ average daily sales. Suggested order = 30 days of sales − units on hand.", "Reichweite = Bestand ÷ Tagesabsatz. Vorschlag = 30 Tagesabsätze − Bestand.")
+        formula = pick("Stok kaç gün yeter = eldeki adet ÷ günlük ortalama satış. Önerilen sipariş = 30 günlük satış − eldeki adet. 14 günlük sınır ve 30 günlük hedef OPS’un varsayımıdır; öneri için en az 3 sipariş ve 2 haftalık geçmiş gerekir.", "Days of stock = units on hand ÷ average daily sales. Suggested order = 30 days of sales − units on hand. The 14-day line and the 30-day target are OPS assumptions; a suggestion needs at least 3 orders and 2 weeks of history.", "Reichweite = Bestand ÷ Tagesabsatz. Vorschlag = 30 Tagesabsätze − Bestand. Die 14-Tage-Grenze und das 30-Tage-Ziel sind Annahmen von OPS; ein Vorschlag braucht mindestens 3 Bestellungen und 2 Wochen Verlauf.")
     else:
         title = pick("Ürün Kârlılığı", "Product Profitability", "Produktrentabilität")
         what, action = "", ""
@@ -819,7 +832,7 @@ def _stock_or_product_insight(domain: str, skus: List[Dict[str, Any]], abc: Dict
             elif weak is not best:
                 action = pick(f"En düşük marj {name(weak)} ürününde (%{wm}). Fiyatını veya alış maliyetini gözden geçir ya da çok satan bir ürünle paketle.", f"{name(weak)} has the lowest margin ({wm}%). Review its price or cost, or bundle it with a best seller.", f"{name(weak)} hat die niedrigste Marge ({wm} %). Prüfen Sie Preis oder Einkauf oder bündeln Sie es mit einem Bestseller.")
         what = what or pick(f"{len(skus)} ürünün eşitlendi, henüz satışı görünen yok.", f"{len(skus)} products are synced, none has sales yet.", f"{len(skus)} Produkte synchronisiert, noch ohne Verkäufe.")
-        action = action or pick("Ürünlerinin alış maliyetini kontrol et; kâr hesabı onunla kesinleşir.", "Check what you pay for each product; that makes the profit exact.", "Prüfen Sie die Einkaufskosten je Produkt; damit wird der Gewinn exakt.")
+        action = action or pick("Ürünlerinin alış maliyetini kontrol et; kâr hesabı onunla daha güvenilir olur.", "Check what you pay for each product; that makes the profit more reliable.", "Prüfen Sie die Einkaufskosten je Produkt; damit wird der Gewinn verlässlicher.")
         why = pick("Çok satan ürün her zaman çok kazandıran ürün değildir. Ürün başına ne kaldığını bilmek bütçeni doğru yere koydurur.", "A best seller is not always the best earner. Knowing what each product leaves you puts your budget in the right place.", "Ein Bestseller ist nicht immer der beste Verdiener. Wer den Ertrag je Produkt kennt, setzt sein Budget richtig ein.")
         formula = pick("Ürün kârı = satış − ürün maliyeti − kargo payı − ödeme komisyonu payı. Reklam ve sabit giderler dahil değildir.", "Product profit = sales − product cost − share of shipping − share of payment fees. Ads and fixed costs are not included.", "Produktgewinn = Umsatz − Warenkosten − Versandanteil − Gebührenanteil. Ohne Werbung und Fixkosten.")
     if not skus:
@@ -834,7 +847,7 @@ def _stock_or_product_insight(domain: str, skus: List[Dict[str, Any]], abc: Dict
             "abc_note": pick("Öncelik: A grubu cironun ilk %80'ini, B sonraki %15'ini, C kalanını getirir.", "Priority: group A brings the first 80% of revenue, B the next 15%, C the rest.", "Priorität: A bringt die ersten 80 % des Umsatzes, B die nächsten 15 %, C den Rest."),
         },
         "reliability": "High" if (skus and est == 0) else ("Medium" if skus else "Insufficient Data"),
-        "metrics": {"sku_count": len(skus), "critical_stock_skus": crit, "out_of_stock_skus": oos, "abc_counts": abc.get("counts")},
+        "metrics": {"sku_count": total or len(skus), "unknown_stock_skus": unknown, "critical_stock_skus": crit, "out_of_stock_skus": oos, "abc_counts": abc.get("counts")},
     }
 
 

@@ -319,7 +319,7 @@ class AmazonSpApiClient:
                                 "sku": sku,
                                 "price": unit_p,
                                 "cost_per_item": None,
-                                "inventory_quantity": 0,
+                                "inventory_quantity": None,  # orders do not say what is in stock
                                 "image_url": "",
                                 "created_at": o.get("PurchaseDate"),
                             }

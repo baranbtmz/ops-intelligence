@@ -107,7 +107,7 @@ def _orders_of_day(day: date, today: date) -> List[Dict[str, Any]]:
             "order_id": f"demo-{serial}", "order_number": f"#{serial % 1000000}",
             "created_at": datetime(day.year, day.month, day.day, 8 + rng.randrange(13), rng.randrange(60), tzinfo=timezone.utc).isoformat(),
             "financial_status": "refunded" if roll < 0.022 else ("partially_refunded" if roll < 0.03 else "paid"),
-            "fulfillment_status": "fulfilled", "total_price": total, "subtotal_price": total,
+            "fulfillment_status": "fulfilled", "total_price": total, "subtotal_price": total, "total_tax": 0, "current_tax": 0,  # sample prices are before tax
             "refunded_amount": round(total * 0.4, 2) if 0.022 <= roll < 0.03 else 0,
             "line_items": items, "customer_email": f"ornek-musteri-{customer}@example.com", "customer_country": "TR",
             "channel": "trendyol" if rng.random() < 0.28 else "shopify",

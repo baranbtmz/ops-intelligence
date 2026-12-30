@@ -1303,6 +1303,18 @@
       }).join('') + '</div></div></section>';
   }
 
+  // The products behind a stock line. Each opens the planner on that product, where the delivery time gives the date and the quantity.
+  function briefProducts(rows) {
+    if (!rows || !rows.length) return '';
+    return '<ul class="od-brief-skus">' + rows.map(function (p) {
+      var left = OD.num(p.inventory), days = OD.num(p.days_of_stock_left), qty = OD.num(p.suggested_reorder_qty), num = function (n) { return Number(n).toLocaleString({ tr: 'tr-TR', de: 'de-DE' }[lang()] || 'en-US', { maximumFractionDigits: 0 }); };
+      var state = left !== null && left <= 0 ? t3('Stok bitti', 'Out of stock', 'Ausverkauft') : t3(num(left) + ' adet, yaklaşık ' + num(days) + ' gün', num(left) + ' left, about ' + num(days) + ' days', num(left) + ' Stück, etwa ' + num(days) + ' Tage');
+      var hint = p.pace_basis !== 'ok' ? t3('Adet önermek için yeterli geçmiş yok', 'Not enough history to suggest a quantity', 'Zu wenig Verlauf für eine Menge') : (qty > 0 ? t3('30 gün için yaklaşık ' + num(qty) + ' adet', 'About ' + num(qty) + ' for 30 days', 'Etwa ' + num(qty) + ' für 30 Tage') : '');
+      return '<li><button type="button" data-brief-sku="' + esc(p.sku_key) + '">' + (/^https:\/\//.test(p.image_url || '') ? '<img src="' + esc(p.image_url) + '" alt="" loading="lazy" width="44" height="44">' : '<span class="od-badge">' + OD.icon('product') + '</span>') +
+        '<span class="od-grow"><b>' + esc(p.title || p.sku) + '</b><small>' + esc(state + (hint ? '. ' + hint : '')) + '</small></span>' + OD.icon('chevron') + '</button></li>';
+    }).join('') + '</ul>';
+  }
+
   function renderBrief(b) {
     var name = (b.user && b.user.name) || t3('Kurucu', 'Founder', 'Gründer');
     var k = b.kpis || {};
@@ -1326,6 +1338,7 @@
         '<h3>' + esc(humanText(it.title)) + '</h3>' +
         '<p>' + esc(humanText(it.what_happened, true)) + (it.why_it_matters ? ' ' + esc(humanText(it.why_it_matters)) : '') + '</p>' +
         (it.next_action ? '<p class="od-story-next"><b>' + esc(t3('Sıradaki adım', 'Next step', 'Nächster Schritt')) + '</b> ' + esc(humanText(it.next_action)) + '</p>' : '') +
+        briefProducts(it.products) +
         (it.target_page && LEGACY_TO_EXP2[it.target_page] ? '<button type="button" class="od-link" data-brief-go="' + esc(it.target_page) + '">' + esc(t3('Ekranı aç', 'Open the screen', 'Ansicht öffnen')) + '</button>' : '') +
         '</div></li>';
     }).join('');
@@ -2059,16 +2072,16 @@
     }
 
     if (dom === 'inventory') {
-      var tot = N(m.sku_count) || 0, crit = N(m.critical_stock_skus) || 0, oos = N(m.out_of_stock_skus) || 0;
+      var tot = N(m.sku_count) || 0, crit = N(m.critical_stock_skus) || 0, oos = N(m.out_of_stock_skus) || 0, blind = N(m.unknown_stock_skus) || 0;
       return {
-        why: oos + crit > 0 ? t3('Satış hızı, tedarik süresine göre stoktan hızlı ilerliyor. Tükenen ürün satış ve reklam parası kaybettirir.', 'Sales run faster than your lead time covers. A product that is out of stock loses sales and ad money.', 'Der Verkauf ist schneller als die Wiederbeschaffung.') : '',
+        why: oos + crit > 0 ? t3('Bu ürünlerin stoku ya bitti ya da son satış hızıyla 14 günden önce bitiyor. Tükenen ürün satış ve reklam parası kaybettirir.', 'These are out of stock, or run out within 14 days at the recent sales pace. A product that is out of stock loses sales and ad money.', 'Diese sind ausverkauft oder reichen beim letzten Absatz keine 14 Tage. Ausverkauftes kostet Umsatz und Werbegeld.') : '',
         html: vizCard({
           title: t3('Rafın bugünkü hali', 'Your shelf today', 'Ihr Regal heute'), sub: t3('Her kutu bir ürün.', 'Each box is one product.', 'Jede Kiste ist ein Produkt.'),
           body: tot ? OD.shelves([
-            { tone: 'ok', count: Math.max(0, tot - crit), label: t3('Stoku yeterli', 'Well stocked', 'Ausreichend') },
+            { tone: 'ok', count: Math.max(0, tot - crit - blind), label: t3('Stoku yeterli', 'Well stocked', 'Ausreichend') },
             { tone: 'low', count: Math.max(0, crit - oos), label: t3('Bitmek üzere', 'Running low', 'Wird knapp') },
-            { tone: 'out', count: oos, label: t3('Tükendi', 'Out of stock', 'Ausverkauft') },
-          ]) : '',
+            { tone: 'out', count: oos, label: t3('Stokta yok', 'Out of stock', 'Ausverkauft') },
+          ].concat(blind ? [{ tone: 'none', count: blind, label: t3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst') }] : [])) : '',
           empty: t3('Henüz stok verisi yok. Mağazanı bağladığında rafın burada görünür.', 'No stock data yet. Your shelf appears once a store is connected.', 'Noch keine Bestandsdaten.'),
         }) + stockDays() + abcTable((hc.abc_pareto && hc.abc_pareto.items) || [], money),
       };
@@ -2236,10 +2249,10 @@
       title: t3('Hangi ürün kaç gün yeter?', 'How long will each product last?', 'Wie lange reicht jedes Produkt?'), sub: t3('Bugünkü satış hızıyla. Çizgi 14 günü gösterir; altındakiler için sipariş zamanı.', 'At today’s pace. The line marks 14 days; anything short of it needs a reorder.', 'Beim heutigen Tempo. Die Linie markiert 14 Tage; darunter nachbestellen.'),
       body: '<ul class="od-lasts" style="--line:' + (14 / SPAN * 100).toFixed(2) + '%">' + shown.map(function (o) {
         var nm = o.x.title || o.x.sku, tone = o.d === null ? 'none' : (o.d <= 0 ? 'out' : (o.d <= 14 ? 'low' : 'ok')), qty = N(o.x.daily_velocity) > 0 && o.d !== null && o.d <= 14 ? N(o.x.suggested_reorder_qty) : null;
-        var when = o.d === null ? t3('Satış hızı bilinmiyor', 'Pace unknown', 'Tempo unbekannt') : (o.d <= 0 ? t3('Tükendi', 'Sold out', 'Ausverkauft') : t3(Math.round(o.d) + ' gün', Math.round(o.d) + ' days', Math.round(o.d) + ' Tage'));
+        var when = o.d === null ? N(o.x.inventory) === null ? t3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst') : t3('Satış hızı bilinmiyor', 'Pace unknown', 'Tempo unbekannt') : (o.d <= 0 ? t3('Tükendi', 'Sold out', 'Ausverkauft') : t3(Math.round(o.d) + ' gün', Math.round(o.d) + ' days', Math.round(o.d) + ' Tage'));
         return '<li class="' + tone + '"><button type="button" data-ask-q="' + esc(t3(nm + ' stoku için ne yapmalıyım?', 'What should I do about the stock of ' + nm + '?', 'Was soll ich beim Bestand von ' + nm + ' tun?')) + '"><b>' + esc(nm) + '</b><i aria-hidden="true"><u style="width:' + (o.d === null ? 0 : Math.min(100, o.d / SPAN * 100)).toFixed(1) + '%"></u></i><span>' + esc(when) + '</span><em>' + (qty > 0 ? esc(t3('≈ ' + qty + ' adet sipariş', 'order ≈ ' + qty, '≈ ' + qty + ' bestellen')) : '') + '</em></button></li>';
       }).join('') + '</ul>' + (list.length > 8 ? '<button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-stock-all" aria-expanded="' + Boolean(STATE.stockAll) + '">' + esc(STATE.stockAll ? t3('Daha az göster', 'Show fewer', 'Weniger zeigen') : t3('Tüm ürünleri göster (' + list.length + ')', 'Show all products (' + list.length + ')', 'Alle Produkte zeigen (' + list.length + ')')) + '</button>' : ''),
-      note: t3('Önerilen adet 30 günlük satışa göre hesaplanır.', 'Suggested quantities cover 30 days of sales.', 'Vorschläge decken 30 Verkaufstage.'),
+      note: t3('Önerilen adet 30 günlük satışa göredir ve en az 3 sipariş ile 2 haftalık geçmiş ister.', 'Suggested quantities cover 30 days of sales and need at least 3 orders and 2 weeks of history.', 'Vorschläge decken 30 Verkaufstage und brauchen mindestens 3 Bestellungen und 2 Wochen Verlauf.'),
     });
   }
 
@@ -3139,6 +3152,7 @@
     if (acct) acct.onclick = function (e) { e.stopPropagation(); var tr = document.querySelector('header.top .ops-acct-trigger'); if (tr) { tr.click(); tr.focus(); } };
     root.querySelectorAll('[data-brief-day]').forEach(function (btn) { btn.onclick = function () { STATE.briefDay = btn.getAttribute('data-brief-day'); renderMain(true); var again = document.querySelector('[data-brief-day="' + STATE.briefDay + '"]'); if (again) again.focus({ preventScroll: true }); }; });
     root.querySelectorAll('[data-brief-go]').forEach(function (btn) { btn.onclick = function () { navigate(btn.getAttribute('data-brief-go')); }; });
+    root.querySelectorAll('[data-brief-sku]').forEach(function (btn) { btn.onclick = function () { if (window.OPS_PLAN) window.OPS_PLAN.choose(btn.getAttribute('data-brief-sku')); navigate('insights', { insightDomain: 'simulator' }); }; });
     root.querySelectorAll('[data-set-tab]').forEach(function (btn) {
       btn.onclick = function () {
         STATE.settingTab = btn.getAttribute('data-set-tab');

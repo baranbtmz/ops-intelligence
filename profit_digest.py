@@ -168,6 +168,30 @@ def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, toda
 
 _HOME_FEES = ("trendyol", "hepsiburada", "amazon", "etsy")
 _NOTES = {
+    "sales_tax": (
+        "Müşterilerin ödediği {amount} {cur} satış vergisi satış ve kâra dahil değil; bu para vergi dairesine aittir. Shopify’daki “Toplam satış” rakamı vergiyi içerir.",
+        "The {amount} {cur} of sales tax your customers paid is not in sales or profit; it belongs to the tax office. “Total sales” in Shopify includes it.",
+        "Die {amount} {cur} Umsatzsteuer Ihrer Kunden sind nicht in Umsatz und Gewinn enthalten; sie gehören dem Finanzamt. Shopifys „Gesamtumsatz“ enthält sie."),
+    "sales_tax_unknown": (
+        "{channel} siparişlerinde satış vergisi (KDV) ayrı gelmiyor. Bu siparişlerin satış ve kârı vergi içeriyor olabilir.",
+        "{channel} orders do not state sales tax (VAT) separately. Sales and profit of these orders may include it.",
+        "{channel}-Bestellungen weisen die Umsatzsteuer nicht aus. Umsatz und Gewinn daraus können sie enthalten."),
+    "sixty_days": (
+        "Shopify şu an yalnız son 60 günün siparişlerini veriyor. Daha eski satışlar bu rakamlarda yok.",
+        "Shopify currently shares only the last 60 days of orders. Older sales are not in these figures.",
+        "Shopify gibt derzeit nur Bestellungen der letzten 60 Tage frei. Ältere Verkäufe fehlen in diesen Zahlen."),
+    "orders_cut": (
+        "Mağazada okunan son {count} siparişten daha fazlası var. Rakamlar yalnız okunan siparişleri kapsar.",
+        "Your store has more orders than the latest {count} that were read. The figures cover only those.",
+        "Ihr Shop hat mehr als die zuletzt gelesenen {count} Bestellungen. Die Zahlen decken nur diese ab."),
+    "order_lines_cut": (
+        "50’den fazla farklı ürün içeren siparişlerin yalnız ilk 50 satırı okundu. Ürün bazındaki rakamlar eksik olabilir.",
+        "Of orders with more than 50 different products only the first 50 lines were read. Product figures may be incomplete.",
+        "Bei Bestellungen mit über 50 Artikeln wurden nur die ersten 50 Zeilen gelesen. Produktzahlen können unvollständig sein."),
+    "products_cut": (
+        "Ürün listesi tamamen okunamadı (ürün başına 50 varyant sınırı). Okunmayan varyantların stoku burada yok.",
+        "The product list was not read in full (limit of 50 variants per product). Stock of the missing variants is not shown.",
+        "Die Produktliste wurde nicht vollständig gelesen (Grenze: 50 Varianten je Produkt). Bestand der fehlenden Varianten fehlt hier."),
     "orders_converted": (
         "{channel} siparişleri {have} cinsinden. Her sipariş kendi gününün referans kuruyla {need} olarak hesaba katıldı.",
         "{channel} orders are in {have}. Each one is counted in {need} at the reference rate of its own day.",
@@ -221,6 +245,27 @@ def _ads_in(currency: str, rows: List[Dict[str, Any]], today: Any, fx: fx_rates.
     return out, bool(missing)
 
 
+MIN_ORDERS_FOR_PACE = 3
+MIN_DAYS_FOR_PACE = 14.0  # the same two weeks the sales forecast asks for
+
+
+def _stock_watch(skus: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """What needs a look on the shelf, over the whole catalogue: running low, sold out while selling, at zero without a sale, not tracked."""
+    low = [s for s in skus if s["reorder_status"] == "critical"]
+    out = [s for s in skus if s["reorder_status"] == "out_of_stock" and s["units_sold"] > 0]
+    urgent = sorted(out + low, key=lambda s: (s["days_of_stock_left"] or 0, -s["gross_revenue"]))
+    total = sum(s["gross_revenue"] for s in skus)
+    keep = ("sku_key", "sku", "title", "image_url", "inventory", "days_of_stock_left", "suggested_reorder_qty", "pace_basis", "orders_with_product", "units_sold")
+    return {
+        "low": len(low), "out_selling": len(out),
+        "out_idle": sum(1 for s in skus if s["reorder_status"] == "out_of_stock" and s["units_sold"] <= 0),
+        "unknown": sum(1 for s in skus if s["reorder_status"] == "unknown"),
+        "weak_history": sum(1 for s in urgent if s["pace_basis"] != "ok"),
+        "revenue_share_pct": round(sum(s["gross_revenue"] for s in urgent) / total * 100, 1) if urgent and total > 0 else None,
+        "rows": [{k: s[k] for k in keep} for s in urgent[:3]],
+    }
+
+
 def compute_live_profit_and_cohorts(
     orders_df: Optional[pd.DataFrame],
     products_df: Optional[pd.DataFrame],
@@ -252,12 +297,21 @@ def compute_live_profit_and_cohorts(
     # Build catalog cost / inventory / price / photo map from Shopify products_df
     catalog: Dict[str, Dict[str, Any]] = {}
     catalog_by_title: Dict[str, Dict[str, Any]] = {}
+    shared_skus: set = set()  # one SKU code on several variants of a store: the code alone does not name one of them
+
+    def _sku_key(sku_raw: str, var_id: str, title: str) -> str:
+        if sku_raw and var_id and sku_raw in shared_skus:
+            return f"{sku_raw[:80]}#{var_id}"[:120]
+        return (sku_raw or (f"var_{var_id}" if var_id else title))[:120]
+
     if products_df is not None and not products_df.empty:
         for _, p in products_df.iterrows():
             sku_raw = str(p.get("sku") or "").strip()
             var_id = str(p.get("variant_id") or p.get("product_id") or "").strip()
             title = str(p.get("title") or "Product").strip()
-            key = (sku_raw or (f"var_{var_id}" if var_id else title))[:120]
+            if p.get("sku_shared") == True and sku_raw:  # noqa: E712 (numpy bool, or NaN when a source does not say)
+                shared_skus.add(sku_raw)
+            key = _sku_key(sku_raw, var_id, title)
             p_cost = p.get("cost")
             has_shopify_cost = p_cost is not None and not (isinstance(p_cost, float) and math.isnan(p_cost)) and _safe_float(p_cost, -1.0) >= 0
             entry = {
@@ -267,7 +321,8 @@ def compute_live_profit_and_cohorts(
                 "category": str(p.get("category") or "Genel")[:60],
                 "price": round(_safe_float(p.get("price"), 0.0), 2),
                 "shopify_cost": round(_safe_float(p_cost, 0.0), 2) if has_shopify_cost else None,
-                "inventory": int(_safe_float(p.get("inventory"), 0)),
+                "inventory": None if p.get("inventory_known") == False else int(_safe_float(p.get("inventory"), 0)),
+                "product_id": str(p.get("product_id") or key),
                 "image_url": str(p.get("image_url") or ""),
             }
             catalog[key] = entry
@@ -302,6 +357,7 @@ def compute_live_profit_and_cohorts(
     sku_channel_stats: Dict[str, Dict[str, Dict[str, Any]]] = {}
     return_bleed_by_sku: Dict[str, Dict[str, Any]] = {}
     customer_orders: Dict[str, List[Dict[str, Any]]] = {}
+    sales_tax, tax_unknown = 0.0, set()
     transactions: List[Dict[str, Any]] = []
 
     def _channel_bucket(ch_key: str) -> Dict[str, Any]:
@@ -320,6 +376,8 @@ def compute_live_profit_and_cohorts(
     def _resolve_unit_cost(sku_key: str, unit_price: float) -> tuple[float, str]:
         if sku_key in manual_sku_costs:
             return manual_sku_costs[sku_key]["unit_cost"], "manual"
+        if "#" in sku_key and sku_key.rsplit("#", 1)[0] in manual_sku_costs:
+            return manual_sku_costs[sku_key.rsplit("#", 1)[0]]["unit_cost"], "manual"  # entered for the code before it was told apart
         cat_item = catalog.get(sku_key)
         if cat_item and cat_item.get("shopify_cost") is not None:
             return float(cat_item["shopify_cost"]), "shopify"
@@ -332,7 +390,8 @@ def compute_live_profit_and_cohorts(
         if "created_at" in orders_df.columns:
             valid_dts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna()
             if len(valid_dts) >= 2:
-                span = (valid_dts.max() - valid_dts.min()).total_seconds() / 86400.0
+                # Up to now, not up to the last order: quiet days since then count, and two orders an hour apart are no daily pace.
+                span = (max(pd.Timestamp.now(tz="UTC"), valid_dts.max()) - valid_dts.min()).total_seconds() / 86400.0
                 # The full span of the orders summed below. Capping it (it was 90) divides a year of sales by
                 # three months and inflates every daily rate, stock-cover and forecast figure.
                 sales_window_days = max(1.0, round(span, 1))
@@ -368,6 +427,18 @@ def compute_live_profit_and_cohorts(
             line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
 
             is_refunded = fin_st in ("refunded", "voided") or ful_st in ("cancelled", "returned")
+            # Tax collected for the state is neither a sale nor a profit; the payment fee is still charged on all that was paid.
+            paid_total, taxed = order_total, o.get("total_tax")
+            if taxed is None or pd.isna(taxed):
+                order_tax = 0.0
+                if order_total > 0:
+                    tax_unknown.add(o_ch)
+            else:
+                order_tax = min(order_total, max(0.0, _safe_float(taxed, 0.0)))
+            tax_left = o.get("current_tax")
+            tax_left = order_tax if tax_left is None or pd.isna(tax_left) else min(order_tax, max(0.0, _safe_float(tax_left, 0.0)))
+            order_total -= order_tax
+            line_ex_tax = order_total / paid_total if order_tax > 0 and o.get("taxes_included") == True else 1.0  # noqa: E712 (numpy bool)
             if is_refunded:
                 refunded_amt += order_total
                 refunded_orders_count += 1
@@ -381,7 +452,7 @@ def compute_live_profit_and_cohorts(
                         s_raw = str(it.get("sku") or "").strip()
                         v_raw = str(it.get("variant_id") or "").strip()
                         title = str(it.get("title") or o.get("product_title") or "Product").strip()
-                        s_key = (s_raw or (f"var_{v_raw}" if v_raw else title))[:120]
+                        s_key = _sku_key(s_raw, v_raw, title)
                         u_price = max(0.0, _safe_float(it.get("price"), 0.0))
                         rb = return_bleed_by_sku.setdefault(s_key, {"refunded_units": 0, "refunded_amount": 0.0, "wasted_shipping": 0.0, "title": title[:140], "sku": s_raw or "-"})
                         rb["refunded_units"] += qty
@@ -407,7 +478,9 @@ def compute_live_profit_and_cohorts(
                 continue
 
             # A partly refunded order still shipped, so its costs stay; only the money returned leaves the sales.
-            partial_refund = min(order_total, max(0.0, _safe_float(o.get("refunded_amount"), 0.0)))
+            refund_paid = max(0.0, _safe_float(o.get("refunded_amount"), 0.0))
+            partial_refund = min(order_total, max(0.0, refund_paid - (order_tax - tax_left)))
+            sales_tax += tax_left if refund_paid > 0 else order_tax
             if partial_refund > 0:
                 refunded_amt += partial_refund
                 ch_bucket["refunded_amount"] += partial_refund
@@ -419,7 +492,8 @@ def compute_live_profit_and_cohorts(
             withhold_rate = _safe_float(ch_prof.get("withholding_pct"), 0.0) / 100.0
             fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total > 0 else 0.0
             order_withholding = round(order_total * withhold_rate, 2)
-            order_gw = round((order_total * comm_rate) + fixed_f + order_withholding, 2)
+            fee_base = max(0.0, paid_total - refund_paid)
+            order_gw = round((fee_base * comm_rate) + fixed_f + order_withholding, 2)
             total_shipping += order_ship
             total_gateway += order_gw
 
@@ -436,14 +510,14 @@ def compute_live_profit_and_cohorts(
                     qty = max(1, int(_safe_float(it.get("quantity"), 1)))
                     u_price = max(0.0, _safe_float(it.get("price"), 0.0))
                     disc = max(0.0, _safe_float(it.get("total_discount"), 0.0))
-                    l_gross = max(0.0, (u_price * qty) - disc)
+                    l_gross = max(0.0, (u_price * qty) - disc) * line_ex_tax
                     item_grosses.append((it, qty, u_price, l_gross))
                 sum_l_gross = sum(g for _, _, _, g in item_grosses) or order_total or 1.0
                 for it, qty, u_price, l_gross in item_grosses:
                     s_raw = str(it.get("sku") or "").strip()
                     v_raw = str(it.get("variant_id") or "").strip()
                     title = str(it.get("title") or o.get("product_title") or "Product").strip()
-                    s_key = (s_raw or (f"var_{v_raw}" if v_raw else title))[:120]
+                    s_key = _sku_key(s_raw, v_raw, title)
                     unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
                     l_cogs = unit_cost * qty
                     share = l_gross / sum_l_gross
@@ -462,13 +536,15 @@ def compute_live_profit_and_cohorts(
                         "unit_cost": round(unit_cost, 2),
                         "cost_source": cost_src,
                         "shopify_cost": cat_match.get("shopify_cost"),
-                        "inventory": cat_match.get("inventory", 0),
+                        "inventory": cat_match.get("inventory"),  # sold but no longer in the catalogue: unknown, not zero
+                        "product_id": cat_match.get("product_id") or str(it.get("product_id") or s_key),
                         "units_sold": 0,
                         "gross_revenue": 0.0,
                         "total_cogs": 0.0,
                         "shipping_alloc": 0.0,
                         "gateway_alloc": 0.0,
                     })
+                    rec.setdefault("order_refs", set()).add(str(o.get("order_id") or o.get("id") or f"{order_dt.isoformat()}"))
                     rec["units_sold"] += qty
                     rec["gross_revenue"] += l_gross
                     rec["total_cogs"] += l_cogs
@@ -536,6 +612,11 @@ def compute_live_profit_and_cohorts(
                 "display_name": raw_cust_disp or cust_key,
             })
 
+    if sales_tax > 0:
+        data_notes.append(data_note("sales_tax", amount=f"{sales_tax:,.2f}", cur=currency))
+    if tax_unknown:
+        data_notes.append(data_note("sales_tax_unknown", channel=", ".join(sorted(c.title() for c in tax_unknown))))
+
     # A synced campaign row is one total for a whole period. Daily totals replace it where the channel has them.
     ad_daily_state = ad_daily_state or {}
     spend_rows = [r for r in ad_rows or [] if not (str(r.get("source") or "").endswith("_live") and str(r.get("channel") or "") in ad_daily_state)]
@@ -583,6 +664,7 @@ def compute_live_profit_and_cohorts(
                 "cost_source": cost_src,
                 "shopify_cost": cat_item.get("shopify_cost"),
                 "inventory": cat_item["inventory"],
+                "product_id": cat_item["product_id"],
                 "units_sold": 0,
                 "gross_revenue": 0.0,
                 "total_cogs": 0.0,
@@ -618,7 +700,7 @@ def compute_live_profit_and_cohorts(
         status = "losing" if (g_rev > 0 and net_p < 0) else ("low_margin" if margin_pct < 15.0 else "profitable")
         unit_profit = round(rec["price"] - rec["unit_cost"], 2)
         units_sold = int(rec["units_sold"] or 0)
-        inv_qty = int(rec["inventory"] or 0)
+        inv_qty = None if rec["inventory"] is None else int(rec["inventory"])  # None: Shopify does not track it
 
         rb_info = return_bleed_by_sku.get(rec["sku_key"]) or return_bleed_by_sku.get(rec["title"], {})
         ref_units = int(rb_info.get("refunded_units") or 0)
@@ -628,9 +710,14 @@ def compute_live_profit_and_cohorts(
         net_after_bleed = round(net_p - wasted_ship, 2)
         total_return_bleed += wasted_ship
 
-        daily_vel = round(units_sold / sales_window_days, 2) if units_sold > 0 else 0.0
-        days_left = round(inv_qty / daily_vel, 1) if daily_vel > 0 else None
-        if inv_qty <= 0:
+        daily_vel = units_sold / sales_window_days if units_sold > 0 else 0.0
+        orders_with = len(rec.get("order_refs") or ())
+        # Under three orders or two weeks there is a rough pace but no basis for an order quantity.
+        pace_basis = "no_sales" if units_sold <= 0 else ("ok" if orders_with >= MIN_ORDERS_FOR_PACE and sales_window_days >= MIN_DAYS_FOR_PACE else "insufficient_history")
+        days_left = round(max(0, inv_qty) / daily_vel, 1) if daily_vel > 0 and inv_qty is not None else None
+        if inv_qty is None:
+            reorder_st = "unknown"
+        elif inv_qty <= 0:
             reorder_st = "out_of_stock"
         elif days_left is not None and days_left <= 14.0:
             reorder_st = "critical"
@@ -638,7 +725,7 @@ def compute_live_profit_and_cohorts(
             reorder_st = "warning"
         else:
             reorder_st = "healthy"
-        suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty)) if daily_vel > 0 else (15 if inv_qty <= 0 else 0)
+        suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty - 1e-9)) if pace_basis == "ok" and inv_qty is not None else 0
         sku_entry = {
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
@@ -651,13 +738,16 @@ def compute_live_profit_and_cohorts(
             "shopify_cost": rec.get("shopify_cost"),
             "cost_source": rec["cost_source"],
             "inventory": inv_qty,
+            "product_id": rec.get("product_id") or rec["sku_key"],
             "units_sold": units_sold,
+            "orders_with_product": orders_with,
+            "pace_basis": pace_basis,
             "refunded_units": ref_units,
             "refunded_amount": ref_amt,
             "wasted_shipping": wasted_ship,
             "return_rate_pct": ret_rate,
             "net_after_bleed": net_after_bleed,
-            "daily_velocity": daily_vel,
+            "daily_velocity": round(daily_vel, 4),
             "days_of_stock_left": days_left,
             "reorder_status": reorder_st,
             "suggested_reorder_qty": suggested_reorder,
@@ -998,25 +1088,27 @@ def compute_live_profit_and_cohorts(
     for s in sku_list[:35]:
         vel = _safe_float(s.get("daily_velocity"), 0.0) * damped_mult
         f_30_units = round(vel * 30.0, 1)
-        inv = int(s.get("inventory") or 0)
-        gap_qty = max(0, math.ceil(f_30_units - inv))
+        inv, enough = s.get("inventory"), s["pace_basis"] != "insufficient_history"
+        gap_qty = max(0, math.ceil(vel * 30.0 - inv - 1e-9)) if enough and vel > 0 and inv is not None else 0
         f_30_rev = round(f_30_units * _safe_float(s.get("price"), 0.0), 2)
-        days_cov = round(inv / vel, 1) if vel > 0 else None
+        days_cov = round(max(0, inv) / vel, 1) if vel > 0 and inv is not None else None
         sku_demand.append({
             "sku_key": s["sku_key"],
             "sku": s["sku"],
             "title": s["title"],
             "image_url": s["image_url"],
             "inventory": inv,
-            "daily_velocity": round(vel, 2),
-            "forecast_30d_units": f_30_units,
-            "forecast_30d_revenue": f_30_rev,
+            "daily_velocity": round(vel, 4),
+            "pace_basis": s["pace_basis"],
+            "forecast_30d_units": f_30_units if enough else None,
+            "forecast_30d_revenue": f_30_rev if enough else None,
             "stock_coverage_days": days_cov,
             "recommended_buy_qty": gap_qty,
         })
-    sku_demand.sort(key=lambda x: (x["recommended_buy_qty"], x["forecast_30d_revenue"]), reverse=True)
+    sku_demand.sort(key=lambda x: (x["recommended_buy_qty"], x["forecast_30d_revenue"] or 0), reverse=True)
 
     confidence = "yüksek" if active_orders_count >= 25 else ("orta" if active_orders_count >= 5 else "başlangıç")
+    forecastable = active_orders_count >= MIN_ORDERS_FOR_PACE and sales_window_days >= MIN_DAYS_FOR_PACE
     demand_forecast = {
         "momentum_pct": momentum_pct,
         "confidence": confidence,
@@ -1024,7 +1116,8 @@ def compute_live_profit_and_cohorts(
         "peak_weekday_orders": peak_day_orders,
         "daily_avg_revenue": round(daily_rev_rate, 2),
         "daily_avg_orders": round(daily_ord_rate, 2),
-        "horizons": [_horizon(30), _horizon(60), _horizon(90)],
+        "status": "ok" if forecastable else "insufficient_history",
+        "horizons": [_horizon(30), _horizon(60), _horizon(90)] if forecastable else [],
         "sku_demand": sku_demand[:20],
         "daily_actuals": history["daily_actuals"],
         "monthly_series": history["monthly_series"],
@@ -1049,6 +1142,7 @@ def compute_live_profit_and_cohorts(
             "gross_revenue": round(gross_rev + refunded_amt, 2),
             "refunded_amount": round(refunded_amt, 2),
             "net_sales": net_sales,
+            "sales_tax": round(sales_tax, 2) if not tax_unknown else None,  # collected, in neither sales nor profit
             "total_cogs": round(total_cogs, 2),
             "total_shipping": round(total_shipping, 2),
             "total_gateway": round(total_gateway, 2),
@@ -1077,7 +1171,9 @@ def compute_live_profit_and_cohorts(
             "roas": round(y_ad_revenue / y_ads, 2) if y_ads else None,
         },
         "skus": sku_list[:100],
-        "sku_count": len(sku_list),  # `skus` below is cut at 100
+        "sku_count": len(sku_list),  # `skus` is cut at 100; counts and shares below cover all of them
+        "product_count": len({s["product_id"] for s in sku_list}),
+        "stock_watch": _stock_watch(sku_list),
         "estimated_sku_count": estimated_sku_count,
         "critical_stock_skus": critical_stock_skus,
         "out_of_stock_skus": out_of_stock_skus,
@@ -1298,8 +1394,9 @@ def build_daily_digest_text(
         lines.append("Kritik Stok Uyarıları:")
         for c in crit:
             dl = c.get("days_of_stock_left")
-            dl_txt = "Tükendi" if c.get("inventory", 0) <= 0 else f"{dl} gün kaldı"
-            lines.append(f"- {c.get('title','')[:36]} ({dl_txt}, önerilen: +{c.get('suggested_reorder_qty',0)})")
+            qty = int(c.get("suggested_reorder_qty") or 0)
+            dl_txt = "Tükendi" if (c.get("inventory") or 0) <= 0 else f"yaklaşık {fmt_num(dl, 'tr')} gün kaldı"
+            lines.append(f"- {c.get('title','')[:36]} ({dl_txt}, " + (f"önerilen: +{qty})" if qty else "sipariş miktarı için yeterli satış geçmişi yok)"))
     return "\n".join(lines)
 
 

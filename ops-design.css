@@ -334,6 +334,7 @@ html body.exp2-active #exp2-root .od-answers h3 { margin: 0 0 5px; font-size: 14
 .od-shelf-low .od-shelf-boxes i { background: linear-gradient(90deg, transparent 43%, rgba(255, 255, 255, .5) 43% 57%, transparent 57%), #E3B04B; }
 .od-shelf-out .od-shelf-boxes i { background: none; box-shadow: inset 0 0 0 1.5px var(--ops-negative); opacity: .65; }
 .od-shelf-lbl b { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; } .od-shelf-lbl span { color: var(--ops-muted); font-size: 14px; }
+.od-shelf-none .od-shelf-boxes i { background: none; box-shadow: inset 0 0 0 1.5px var(--ops-muted); opacity: .45; }
 .od-shelf-out .od-shelf-lbl b { color: var(--ops-negative); }
 
 .od-constellation { width: 100%; display: block; } .od-cl-path { fill: none; stroke: var(--f-mid); stroke-width: 1.5; stroke-dasharray: 3 6; opacity: .6; }
@@ -475,6 +476,9 @@ html body.exp2-active .od-letter { padding: 34px 36px; }
 html body.exp2-active #exp2-root .od-letter > h2 { margin: 0 0 22px; font: var(--od-weight-display) 28px/1.2 var(--od-font-display); letter-spacing: var(--od-track-display); text-wrap: balance; }
 .od-stories { list-style: none; margin: 0; padding: 0; } .od-stories li { display: flex; gap: 18px; padding: 22px 0; border-top: 1px solid var(--od-line); } .od-stories li:last-child { padding-bottom: 0; }
 .od-stories h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; line-height: 1.35; } .od-stories p { margin: 0; max-width: 62ch; font-size: 15px; line-height: 1.6; color: var(--ops-muted); }
+.od-brief-skus { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; } .od-brief .od-stories .od-brief-skus li { display: block; padding: 0; border: 0; }
+.od-brief-skus button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 12px; border: 1px solid var(--od-line); border-radius: 14px; background: var(--ops-surface, transparent); color: var(--ops-ink); font: inherit; text-align: left; cursor: pointer; } .od-brief-skus button:hover { border-color: var(--f-ink); }
+.od-brief-skus img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; } .od-brief-skus b { display: block; font-size: 14.5px; font-weight: 600; } .od-brief-skus small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--ops-muted); }
 .od-stories .od-story-next { margin-top: 12px; padding: 11px 14px; border-radius: 13px; background: var(--f-tint); color: var(--ops-ink); font-size: 14px; } .od-story-next b { color: var(--f-ink); font-weight: 600; margin-right: 6px; }
 .od-brief .od-next button:hover { background: var(--od-well); }
 

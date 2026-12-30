@@ -41,6 +41,14 @@ for (const [width, lang, theme] of [[1440, 'tr', 'light'], [390, 'en', 'dark'], 
     await expect(page.locator('#exp2-root .exp2-btn-primary:visible')).toHaveCount(1);
     expect(await page.locator('.od-brief').innerText()).not.toMatch(TECHNICAL);
     await fits('brief');
+    // A product named in the stock line opens the planner on that very product.
+    const watch = await page.evaluate(() => window.opsGetLiveProfitSnapshot().stock_watch);
+    const named = page.locator('[data-brief-sku]');
+    await expect(named).toHaveCount(watch.rows.length);
+    expect(watch.rows.length).toBeGreaterThan(0);
+    await named.first().click();
+    await expect(page.locator('#od-plan-sku')).toHaveValue(watch.rows[0].sku_key);
+    await go('brief');
     await page.locator('[data-brief-go]').first().click();
     await expect(page.locator('.od-insight')).toBeVisible();
 

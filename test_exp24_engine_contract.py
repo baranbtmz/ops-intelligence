@@ -19,6 +19,7 @@ def _node(i, days_ago, total=100.0, sku="A-1", qty=1, status="PAID", refunded=0,
         "legacyResourceId": str(i), "name": f"#{i}", "createdAt": (TODAY - timedelta(days=days_ago) + timedelta(hours=0)).isoformat(),
         "displayFinancialStatus": status, "displayFulfillmentStatus": "FULFILLED", "email": email,
         "totalPriceSet": {"shopMoney": {"amount": str(total)}}, "subtotalPriceSet": {"shopMoney": {"amount": str(total)}},
+        "totalTaxSet": {"shopMoney": {"amount": "0"}}, "currentTotalTaxSet": {"shopMoney": {"amount": "0"}}, "taxesIncluded": False,
         "totalRefundedSet": {"shopMoney": {"amount": str(refunded)}},
         "lineItems": {"nodes": [{"title": f"Product {sku}", "quantity": qty, "sku": sku, "originalUnitPriceSet": {"shopMoney": {"amount": str(total / qty)}}}]},
     }
@@ -60,7 +61,7 @@ def test_a_store_without_sales_gets_no_validated_forecast():
 
 def test_daily_rates_use_the_real_span_of_a_long_history():
     lp = _engine([_node(i, i) for i in range(0, 361)])
-    assert lp["sales_window_days"] == 360.0
+    assert 360.0 <= lp["sales_window_days"] <= 361.0  # first order until now
     assert lp["demand_forecast"]["daily_avg_revenue"] == pytest.approx(100, rel=0.01)  # was 401 with the 90-day cap
     months = lp["demand_forecast"]["monthly_series"]
     assert len(months) == 12 and months[-1]["month"] == TODAY.strftime("%Y-%m")

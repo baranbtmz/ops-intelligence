@@ -16,6 +16,8 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, focus, brief sections | `test_exp24_persistence.py` | `my_ops`, `two_devices` |
+| Stock advice, shares, variants, daily brief stock line | `test_stock_and_shares.py`, `test_ask_evidence.py` | `settings_brief_3d` |
+| What Shopify sends: tax, discounts, refunds, limits | `test_shopify_reconciliation.py`, `test_exp24_engine_contract.py` | none |
 | Product plans, saved scenarios | `test_product_plan.py` | `product_plan` |
 | Display currency, records in several currencies | `test_one_currency.py` | `display_currency` |
 | Profit statement, fixed costs | `test_profit_statement.py` | `profit_statement` |
@@ -34,6 +36,7 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-30 | `ops_circle` challenge to lesson (WebKit) | Unstable test server | `route.fetch: read ECONNRESET`: the harness closed idle connections after 5 s, sometimes just as a test reused one. Reproduced outside the product: 1 of 600 at 5 s, 0 of 600 at 75 s; job 163555582220 | 1: the harness keeps connections 75 s | Fixed, CI pending in PR 50 |
 | 2026-12-30 | `test_read_ahead_never_answers_another_account...` | Wrong test scenario | A read sent ahead that nobody uses landed after the test had started counting, on a slow runner; reproduced locally with a delayed pool read; job 163540622772 | 1: the test waits for that read, all its checks kept | Fixed locally, CI pending |
 | 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Solved, passed without a retry in the PR 45 run on `63499ed` |

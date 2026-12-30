@@ -12,7 +12,7 @@ ADS = {"total_spend": 300.0, "roas": 2.0, "channels": [
 
 
 def _store():
-    nodes = [_node(i, i) for i in range(1, 11)]
+    nodes = [_node(i, i * 2) for i in range(1, 11)]  # 20 days: an order quantity needs two weeks of history
     return _engine(nodes, ads=[{"channel": "meta", "spend": 200.0, "revenue": 560.0, "period_date": _day(2)}, {"channel": "tiktok", "spend": 100.0, "revenue": 40.0, "period_date": _day(2)}])
 
 

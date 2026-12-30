@@ -780,6 +780,7 @@
     `;
   }
 
+  const stockText = (n) => (n === null || n === undefined ? tr3('bilinmiyor', 'unknown', 'unbekannt') : Number(n));
   function renderForecastTab(p, fmt) {
     const df = p.demand_forecast || {};
     const horizons = Array.isArray(df.horizons) ? df.horizons : [];
@@ -800,6 +801,7 @@
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px">
+          ${horizons.length ? '' : `<p class="ops-cb-muted" style="margin:0">${tr3('Tahmin için en az 3 sipariş ve 2 haftalık geçmiş gerekiyor.', 'A forecast needs at least 3 orders and 2 weeks of history.', 'Eine Prognose braucht mindestens 3 Bestellungen und 2 Wochen Verlauf.')}</p>`}
           ${horizons.map((h) => `
             <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:15px;background:var(--od-well,#fcfbf8)">
               <div style="font-size:11.5px;font-weight:700;color:var(--od-accent-text,#9a702a);text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
@@ -827,12 +829,12 @@
                         <div><strong>${esc(s.title)}</strong><div style="font-size:11px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)}</div></div>
                       </div>
                     </td>
-                    <td><b>${Number(s.inventory || 0)}</b></td>
+                    <td><b>${stockText(s.inventory)}</b></td>
                     <td>${Number(s.daily_velocity || 0).toFixed(2)} ${tr3('/ gün</td', '/ day</td', '/ Tag</td')}>
-                    <td><b>${Number(s.forecast_30d_units || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}td>
-                    <td>${fmt(s.forecast_30d_revenue || 0)}</td>
+                    <td><b>${s.forecast_30d_units === null ? '—' : Number(s.forecast_30d_units || 0) + ' ' + tr3('adet', 'units', 'Stk.')}</b></td>
+                    <td>${s.forecast_30d_revenue === null ? '—' : fmt(s.forecast_30d_revenue || 0)}</td>
                     <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} ${tr3('gün', 'days', 'Tage')}` : '—'}</td>
-                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
+                    <td>${s.pace_basis !== 'ok' || s.inventory === null ? `<span class="ops-at-badge manual">${s.inventory === null ? tr3('Stok bilinmiyor', 'Stock unknown', 'Bestand unbekannt') : s.pace_basis === 'no_sales' ? tr3('Satış yok', 'No sales', 'Keine Verkäufe') : tr3('Geçmiş yetersiz', 'Too little history', 'Zu wenig Verlauf')}</span>` : Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -950,7 +952,7 @@
         `}
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:var(--od-well,#fbf6e9);border:1px solid var(--od-line,#e5d3ad);color:var(--od-accent-text,#6d572e);margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
-        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">${Number(p.critical_stock_skus)} ${tr3('ürünün stoku 14 günden az', 'products have under 14 days of stock', 'Produkte mit weniger als 14 Tagen Bestand')}</div>` : ''}
+        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">${Number(p.critical_stock_skus)} ${tr3('üründe stok bitti ya da 14 günden az kaldı', 'products are out of stock or have under 14 days left', 'Produkte sind ausverkauft oder reichen keine 14 Tage')}</div>` : ''}
         ${Number(p.total_return_bleed || 0) > 0 || (Array.isArray(p.return_bleed_skus) && p.return_bleed_skus.length > 0) ? `
           <div class="ops-cb-msg err" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <span><b>${tr3('İade &amp; Kargo Zararı Radarı:', 'Return &amp; Shipping Loss Radar:', 'Retouren- &amp; Versandverlust-Radar:')}</b> ${(p.return_bleed_skus || []).length} ${tr3('üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: ', 'products lose margin to returns and round-trip shipping (wasted shipping: ', 'Produkte verlieren Marge durch Retouren und doppelten Versand (vergeblicher Versand: ')}<b>${fmt(p.total_return_bleed || 0)}</b>).</span>
@@ -1066,8 +1068,11 @@
                 return true;
               });
               const stockBadge = (s) => {
-                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('Tükendi · +', 'Sold out · +', 'Ausverkauft · +')}${Number(s.suggested_reorder_qty || 15)} ${tr3('sipariş</span', 'to order</span', 'bestellen</span')}>`;
-                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')} · +${s.suggested_reorder_qty} ${tr3('öneri</span', 'suggested</span', 'empfohlen</span')}>`;
+                const qty = Number(s.suggested_reorder_qty || 0), bad = (text) => `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${text}</span>`;
+                const more = qty > 0 ? ` · +${qty} ${tr3('öneri', 'suggested', 'empfohlen')}` : '';
+                if (s.reorder_status === 'unknown') return `<span class="ops-at-badge manual">${tr3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst')}</span>`;
+                if (s.reorder_status === 'out_of_stock') return bad(tr3('Stokta yok', 'Out of stock', 'Ausverkauft') + more);
+                if (s.reorder_status === 'critical') return bad(`${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}${more}`);
                 if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}</span>`;
                 return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} ${tr3('gün stok', 'days of stock', 'Tage Bestand')}` : tr3('Yeterli stok', 'Enough stock', 'Genug Bestand')}</span>`;
               };
@@ -1081,7 +1086,7 @@
                           ${thumbHtml(s.image_url, s.title, 64)}
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
-                            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}</div>
+                            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${stockText(s.inventory)}</div>
                             <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('İade %', 'Returns %', 'Retouren %')}${Number(s.return_rate_pct || 0)} · ${tr3('Kargo Kayıp ', 'Shipping loss ', 'Versandverlust ')}${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
                           </div>
                         </div>
@@ -1115,7 +1120,7 @@
                               ${thumbHtml(s.image_url, s.title, 46)}
                               <div>
                                 <strong>${esc(s.title)}</strong>
-                                <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:var(--ops-negative,#9e2a2b);font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
+                                <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${stockText(s.inventory)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:var(--ops-negative,#9e2a2b);font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
                               </div>
                             </div>
                           </td>

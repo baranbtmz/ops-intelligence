@@ -7025,6 +7025,9 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         shop_dom = store["domain"]
         active_shop_dom = shop_dom
         s_ord, s_prod, s_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
+        read = (_LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}") or (0, {}))[1]
+        if not s_err and any(w.get("resource") == "orders" for w in ((read or {}).get("sync_status") or {}).get("warnings") or []):
+            s_err = "access denied, read_orders"  # orders that could not be read are unknown sales, not zero sales
         if s_err:
             sync_errors.append(f"Shopify: {s_err}")
         else:
@@ -7040,6 +7043,10 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                 shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
                 shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
                 shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
+                sync_status = cached_entry[1].get("sync_status") or {}
+                notes += [data_note(f"{cut}_cut", count=len(s_ord) if s_ord is not None else 0) for cut in sync_status.get("cut_short") or []]
+                if "read_all_orders" not in str(store.get("scope") or ""):
+                    notes.append(data_note("sixty_days"))
 
     target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
     for mr in target_mps:

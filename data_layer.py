@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 import requests
 import json
+from collections import Counter
 import random
 import re
 import time
@@ -32,6 +33,9 @@ ORDER_COLUMNS = [
     "total_price",
     "subtotal_price",
     "refunded_amount",
+    "total_tax",
+    "current_tax",
+    "taxes_included",
     "shipping_cost",
     "item_count",
     "line_items",
@@ -44,6 +48,8 @@ ORDER_COLUMNS = [
 ]
 
 PRODUCT_COLUMNS = [
+    "inventory_known",
+    "sku_shared",
     "product_id",
     "variant_id",
     "title",
@@ -99,12 +105,20 @@ def _optional_cost(value):
         return np.nan
 
 
+def _stock_is_known(item: dict, parent: Optional[dict] = None) -> bool:
+    """A quantity that was not sent, or that the store does not track, is unknown and not zero."""
+    if item.get("inventory_tracked") is False:
+        return False
+    return item.get("inventory_quantity", (parent or {}).get("inventory_quantity")) is not None
+
+
 def _shopify_status(value: str | None, financial_status: str | None = None) -> str:
     value = (value or "").lower()
     financial_status = (financial_status or "").lower()
     if value in {"fulfilled", "partial"}:
         return "fulfilled"
-    if financial_status in {"refunded", "partially_refunded", "voided"}:
+    # One returned item does not undo the whole order; only a cancelled one with money back does.
+    if financial_status in {"refunded", "voided"} or (financial_status == "partially_refunded" and value in {"cancelled", "canceled"}):
         return "refunded"
     if value in {"cancelled", "canceled"}:
         return "cancelled"
@@ -323,6 +337,17 @@ query FetchOrders($first: Int!, $after: String) {{
           amount
         }}
       }}
+      taxesIncluded
+      totalTaxSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
+      currentTotalTaxSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
       subtotalPriceSet {{
         shopMoney {{
           amount
@@ -337,11 +362,19 @@ query FetchOrders($first: Int!, $after: String) {{
         createdAt
       }}
       lineItems(first: 50) {{
+        pageInfo {{
+          hasNextPage
+        }}
         nodes {{
           title
           quantity
           sku
           originalUnitPriceSet {{
+            shopMoney {{
+              amount
+            }}
+          }}
+          discountedUnitPriceAfterAllDiscountsSet {{
             shopMoney {{
               amount
             }}
@@ -370,6 +403,7 @@ def _build_fetch_products_query(include_cost: bool = True) -> str:
           inventoryItem {
             id
             legacyResourceId
+            tracked
             unitCost {
               amount
             }
@@ -395,6 +429,9 @@ query FetchProducts($first: Int!, $after: String) {{
         }}
       }}
       variants(first: 50) {{
+        pageInfo {{
+          hasNextPage
+        }}
         nodes {{
           id
           legacyResourceId
@@ -419,6 +456,15 @@ query FetchProducts($first: Int!, $after: String) {{
 """
 
 
+def _line_discount(item: dict) -> float:
+    """What every discount took off this line, order-wide codes included."""
+    unit = lambda key: ((item.get(key) or {}).get("shopMoney") or {}).get("amount")
+    full, paid = unit("originalUnitPriceSet"), unit("discountedUnitPriceAfterAllDiscountsSet")
+    if full is None or paid is None:
+        return 0.0
+    return round(max(0.0, (_money(full) - _money(paid)) * _money(item.get("quantity"), 1.0)), 2)
+
+
 class ShopifyClient:
     """
     Gerçek Shopify GraphQL Admin API ile iletişim kurar.
@@ -435,6 +481,7 @@ class ShopifyClient:
         }
         self.customers_auth_ok = True
         self.customers_auth_error = ""
+        self.cut_short: set = set()  # reads that stopped at a limit of ours while Shopify had more
 
     def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
         """Execute a Shopify Admin GraphQL query with bounded retry handling."""
@@ -491,6 +538,9 @@ class ShopifyClient:
             "fulfillments": [{"created_at": f.get("createdAt")} for f in fulfillments if isinstance(f, dict)],
             "total_price": ((node.get("totalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "refunded_amount": ((node.get("totalRefundedSet") or {}).get("shopMoney") or {}).get("amount"),
+            "total_tax": ((node.get("totalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
+            "current_tax": ((node.get("currentTotalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
+            "taxes_included": node.get("taxesIncluded"),
             "subtotal_price": ((node.get("subtotalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "total_shipping_price_set": {
                 "shop_money": {
@@ -505,6 +555,7 @@ class ShopifyClient:
                     "title": item.get("title", ""),
                     "quantity": item.get("quantity", 1),
                     "price": ((item.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+                    "total_discount": _line_discount(item),
                     "sku": item.get("sku") or "",
                 }
                 for item in line_nodes
@@ -531,7 +582,8 @@ class ShopifyClient:
                 "title": v.get("title") or "Default Title",
                 "sku": v.get("sku") or "",
                 "price": v.get("price"),
-                "inventory_quantity": v.get("inventoryQuantity", 0),
+                "inventory_quantity": v.get("inventoryQuantity"),
+                "inventory_tracked": inv_item.get("tracked"),
                 "inventory_item_id": inv_item.get("legacyResourceId") or _graphql_legacy_id(inv_item.get("id")),
                 "cost": unit_cost,
                 "image_url": variant_img or featured_url,
@@ -542,6 +594,7 @@ class ShopifyClient:
             "product_type": node.get("productType") or "Uncategorized",
             "created_at": node.get("createdAt"),
             "featured_image": featured_url,
+            "platform": "shopify",
             "variants": variants,
         }
 
@@ -576,10 +629,14 @@ class ShopifyClient:
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
             all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
+            if any((((n or {}).get("lineItems") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
+                self.cut_short.add("order_lines")
             page_info = orders_conn.get("pageInfo") or {}
             if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
             cursor = page_info["endCursor"]
+        else:
+            self.cut_short.add("orders")
 
         return all_orders
 
@@ -692,11 +749,15 @@ query FetchCustomers($first: Int!, $after: String) {{
             products_conn = data.get("products") or {}
             nodes = products_conn.get("nodes") or []
             all_products.extend(self._map_product(n) for n in nodes if isinstance(n, dict))
+            if any((((n or {}).get("variants") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
+                self.cut_short.add("products")
             pages += 1
             page_info = products_conn.get("pageInfo") or {}
             if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
             cursor = page_info["endCursor"]
+        else:
+            self.cut_short.add("products")
 
         return all_products
 
@@ -784,7 +845,7 @@ class WooCommerceClient:
                 "sku": p.get("sku", ""),
                 "price": p.get("price") or p.get("regular_price"),
                 "cost_per_item": None,
-                "inventory_quantity": p.get("stock_quantity") or 0,
+                "inventory_quantity": p.get("stock_quantity"),  # null when the shop does not manage stock
                 "image_url": ((p.get("images") or [{}])[0] or {}).get("src", "") if isinstance(p.get("images"), list) else "",
                 "created_at": p.get("created_at") or p.get("date_created_gmt") or p.get("date_created"),
             }
@@ -846,6 +907,9 @@ class DataTransformer:
                 "total_price":        _money(o.get("total_price")),
                 "subtotal_price":     _money(o.get("subtotal_price")),
                 "refunded_amount":    _money(o.get("refunded_amount") or 0),
+                "total_tax":          _optional_cost(o.get("total_tax")),
+                "current_tax":        _optional_cost(o.get("current_tax")),
+                "taxes_included":     bool(o.get("taxes_included")),
                 "shipping_cost":      _money(o.get("total_shipping_price_set", {}).get("shop_money", {}).get("amount") if isinstance(o.get("total_shipping_price_set"), dict) else o.get("shipping_cost")),
                 "item_count":         total_qty,
                 "line_items":         items,
@@ -896,6 +960,8 @@ class DataTransformer:
                         "price":         _money(variant.get("price") or p.get("price")),
                         "cost":          _optional_cost(variant.get("cost", p.get("cost_per_item"))),
                         "inventory":     int(variant.get("inventory_quantity", p.get("inventory_quantity", 0)) or 0),
+                        "inventory_known": _stock_is_known(variant, p),
+                        "_shopify":      p.get("platform") == "shopify",
                         "image_url":     _product_image_url(p, variant),
                         "created_at":    p.get("created_at"),
                     })
@@ -909,10 +975,16 @@ class DataTransformer:
                     "price":         _money(p.get("price")),
                     "cost":          _optional_cost(p.get("cost_per_item")),
                     "inventory":     int(p.get("inventory_quantity", 0) or 0),
+                    "inventory_known": _stock_is_known(p),
+                    "_shopify":      False,
                     "image_url":     p.get("image_url") or _product_image_url(p),
                     "created_at":    p.get("created_at"),
                 })
 
+        codes = [str(r["sku"] or "").strip() for r in records]
+        times = Counter(codes)
+        for r, code in zip(records, codes):
+            r["sku_shared"] = bool(r.pop("_shopify")) and bool(code) and times[code] > 1
         df = pd.DataFrame(records, columns=[c for c in PRODUCT_COLUMNS if c != "margin_pct"])
         if df.empty:
             df["created_at"] = pd.to_datetime(df["created_at"], utc=True, errors="coerce")
@@ -1088,11 +1160,13 @@ class MetricsEngine:
                 "sku":           prod.get("sku", ""),
                 "price":         prod.get("price", 0),
                 "inventory":     prod["inventory"],
+                "inventory_known": prod.get("inventory_known") != False,  # noqa: E712 (numpy bool)
                 "image_url":     prod.get("image_url", ""),
                 "sold_units":    int(total_sold),
                 "turnover_rate": turnover,
                 "days_of_stock": days_of_stock,
                 "status": (
+                    "Unknown" if prod.get("inventory_known") == False else  # noqa: E712
                     "Critical stock" if prod["inventory"] < 10 else
                     "Low stock" if prod["inventory"] < 30 else
                     "Healthy"
@@ -1105,7 +1179,7 @@ class MetricsEngine:
             "period_days": period_days,
             "details": df,
             "avg_turnover": round(df["turnover_rate"].mean(), 2),
-            "critical_items": df[df["inventory"] < 10],
+            "critical_items": df[(df["inventory"] < 10) & df["inventory_known"]],
         }
 
     # ── 3. DÖNÜŞÜM VE GELİR ANALİZİ ────────────────
@@ -1128,18 +1202,21 @@ class MetricsEngine:
 
         valid = self.orders[~self.orders["fulfillment_status"].isin(["cancelled", "refunded"])]
 
-        daily_revenue = valid.groupby(
-            valid["created_at"].dt.date
-        )["total_price"].sum()
+        # The same sales as the profit figures: without the tax collected for the state and without the money given back.
+        amounts = lambda key: pd.to_numeric(valid[key], errors="coerce") if key in valid.columns else pd.Series(np.nan, index=valid.index)
+        tax = amounts("total_tax").fillna(0)
+        back = (amounts("refunded_amount").fillna(0) - (tax - amounts("current_tax").fillna(tax))).clip(lower=0)
+        sales = (valid["total_price"] - tax - back).clip(lower=0)
+        daily_revenue = sales.groupby(valid["created_at"].dt.date).sum()
 
         return {
             "metric": "Revenue Metrics",
-            "total_revenue":     round(valid["total_price"].sum(), 2),
+            "total_revenue":     round(sales.sum(), 2),
             "total_orders":      len(self.orders),
             "valid_orders":      len(valid),
             "cancelled_orders":  len(self.orders[self.orders["fulfillment_status"] == "cancelled"]),
             "refunded_orders":   len(self.orders[self.orders["fulfillment_status"] == "refunded"]),
-            "aov":               round(valid["total_price"].mean(), 2),  # Average Order Value
+            "aov":               round(sales.mean(), 2),  # Average Order Value
             "avg_items_per_order": round(valid["item_count"].mean(), 1),
             "cancellation_rate": round(len(self.orders[self.orders["fulfillment_status"] == "cancelled"]) / max(len(self.orders), 1) * 100, 1),
             "refund_rate":       round(len(self.orders[self.orders["fulfillment_status"] == "refunded"]) / max(len(self.orders), 1) * 100, 1),
@@ -1285,8 +1362,9 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
         "products": int(len(products_df)),
     }
     report["sync_status"] = {
-        "mode": "partial" if warnings else "complete",
+        "mode": "partial" if warnings or client.cut_short else "complete",
         "warnings": warnings,
+        "cut_short": sorted(client.cut_short),
         "raw_counts": {
             "orders": int(len(raw_orders)),
             "products": int(len(raw_products)),
