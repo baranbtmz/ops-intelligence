@@ -597,7 +597,7 @@ def test_admin_manage_customer_and_enriched_summary(monkeypatch):
     res_summary = client.get("/admin/customers", headers={"Authorization": f"Bearer {adm_tok}"})
     assert res_summary.status_code == 200
     s = res_summary.json()["summary"]
-    assert s["mrr_usd"] == 49
+    assert s["mrr_usd"] == 0  # a plan without a payment record is not revenue
     assert s["plan_breakdown"]["growth"] == 1
 
     denied = client.post("/admin/customers/manage", headers={"Authorization": f"Bearer {usr_tok}"}, json={"email": "c1@example.com", "plan": "scale"})

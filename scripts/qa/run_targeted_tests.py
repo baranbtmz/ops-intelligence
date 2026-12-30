@@ -44,6 +44,7 @@ ALL_PYTHON_SUITES = CRITICAL_PYTHON_SUITES + [
     "test_ops_qa_integration.py",
     "test_phase_regression_restored.py",
     "test_admin_controls.py",
+    "test_ops_hq_founder.py",
     "test_app_store_compliance.py",
 ]
 
@@ -52,7 +53,8 @@ MODULE_TEST_MAP = {
     "ops_demo.py": ["test_experience_2_4.py"],
     "ops_hq_v2.py": ["test_experience_2_0.py", "test_experience_2_3_living.py", "test_experience_2_4.py", "test_audit_002_ask_and_analytics.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py"],
     "main.py": ["test_experience_2_0.py", "test_experience_2_3_living.py", "test_experience_2_4.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py", "test_app_store_compliance.py"],
-    "admin.html": ["test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
+    "ops_hq_founder.py": ["test_ops_hq_founder.py", "test_admin_controls.py"],
+    "admin.html": ["test_ops_hq_founder.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
     "app.html": ["test_phase_regression_restored.py", "test_app_store_compliance.py", "test_experience_2_4.py"],
     "index.html": ["test_phase_regression_restored.py", "test_experience_2_4.py"],
     "ops-exp2.js": ["test_phase_regression_restored.py", "test_experience_2_0.py", "test_experience_2_3_living.py", "test_experience_2_4.py"],
@@ -100,6 +102,7 @@ def select_playwright_specs(tier: str, changed_files: List[str]) -> List[str]:
             "tests/qa/action_save_durability.spec.mjs",
             "tests/qa/ops-exp21-design-recovery.spec.mjs",
             "tests/qa/ops-qa.spec.mjs",
+            "tests/qa/ops_hq.spec.mjs",
         ]
     if tier == "smoke":
         return critical_specs
@@ -112,6 +115,7 @@ def select_playwright_specs(tier: str, changed_files: List[str]) -> List[str]:
             "tests/qa/action_save_durability.spec.mjs",
             "tests/qa/ops-exp21-design-recovery.spec.mjs",
             "tests/qa/ops-qa.spec.mjs",
+            "tests/qa/ops_hq.spec.mjs",
         ]
     return critical_specs
 

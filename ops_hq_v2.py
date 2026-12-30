@@ -197,6 +197,10 @@ def classify_account_segment(user_row: Dict[str, Any]) -> str:
     email = str(user_row.get("email") or "").strip().lower()
     name = str(user_row.get("name") or "").strip().lower()
     stores = user_row.get("stores") if isinstance(user_row.get("stores"), list) else []
+    # Stores installed from the Shopify App Store sign in with a generated address on this domain. They are customers.
+    installed = re.fullmatch(r"shopify-([a-z0-9-]+)\.myshopify\.com@ops\.local", email)
+    if installed:
+        return "test" if installed.group(1) == "ops-intelligence" else "real"
     if (
         email.endswith(".local")
         or email.endswith("@example.com")
@@ -1217,11 +1221,11 @@ OPS_BUSINESS_MIND_STRATEGY: Dict[str, Any] = {
 }
 
 DEFAULT_RISKS: List[Dict[str, Any]] = [
-    {"id": "R-001", "category": "Compliance", "description": "Shopify App Store pause until Jan 2, 2027 requires 2.1.4 verified sync & honest empty states", "probability": 3, "impact": 5},
-    {"id": "R-002", "category": "Security", "description": "Cross-tenant isolation across Supabase ledger/memory/COO routes", "probability": 1, "impact": 5},
-    {"id": "R-003", "category": "Competition", "description": "Shopify Sidekick & native Analytics bundling free core metrics", "probability": 4, "impact": 4},
-    {"id": "R-004", "category": "Trust", "description": "Fabricated health or zero-filled metrics damaging founder credibility", "probability": 2, "impact": 5},
-    {"id": "R-005", "category": "Conversion", "description": "Legacy cognitive overload delaying time-to-first-value (mitigated by EXP-200)", "probability": 2, "impact": 4},
+    {"id": "R-001", "category": "Compliance", "description": "Shopify App Store başvurusu 2 Ocak 2027'ye kadar durduruldu; yeni başvuru doğrulanmış eşitleme ve dürüst boş ekranlar istiyor", "probability": 3, "impact": 5},
+    {"id": "R-002", "category": "Security", "description": "Bir müşterinin verisinin başka bir müşteriye görünmesi", "probability": 1, "impact": 5},
+    {"id": "R-003", "category": "Competition", "description": "Shopify'ın kendi yardımcısı ve raporları temel ölçümleri ücretsiz sunuyor", "probability": 4, "impact": 4},
+    {"id": "R-004", "category": "Trust", "description": "Uydurma ya da sıfırla doldurulmuş göstergelerin güveni zedelemesi", "probability": 2, "impact": 5},
+    {"id": "R-005", "category": "Conversion", "description": "Karmaşık ekranların yeni kullanıcının ilk faydayı görmesini geciktirmesi", "probability": 2, "impact": 4},
 ]
 
 
@@ -1388,13 +1392,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) ->
         },
         "tasks": tasks,
         "risks": risks,
-        "competitors": [
-            {"name": "Shopify Sidekick", "weighted_score": None, "status": "Source verification pending"},
-            {"name": "Triple Whale", "weighted_score": None, "status": "Source verification pending"},
-            {"name": "TrueProfit", "weighted_score": None, "status": "Source verification pending"},
-            {"name": "Lifetimely", "weighted_score": None, "status": "Source verification pending"},
-            {"name": "Polar Analytics", "weighted_score": None, "status": "Source verification pending"},
-        ],
+        "competitors": real_metrics.get("competitors") or [],
         "campaigns": [
             {"id": "CAM-001", "name": "Your First AI COO", "status": "Planned"},
             {"id": "CAM-002", "name": "Hidden Profit Leaks", "status": "Planned"},

@@ -36,7 +36,8 @@ from postgrest.exceptions import APIError as DatabaseAPIError
 import pandas as pd
 import numpy as np
 from urllib.parse import parse_qs, urlencode, quote
-from datetime import datetime, timedelta, date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone, date
 
 logger = logging.getLogger("ops-intelligence")
 
@@ -45,6 +46,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from data_layer import ShopifyConfig, WooCommerceConfig, MetricsEngine, run_pipeline, run_shopify_live_pipeline, run_woocommerce_pipeline
 from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
+import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
 from meta_ads import MetaConfig, run_meta_analysis
@@ -52,6 +54,7 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import ops_hq_founder
 import ops_demo
 import analytics_ie_engine
 
@@ -441,6 +444,24 @@ def _real_supabase():
             http2=False, limits=httpx.Limits(max_connections=30, max_keepalive_connections=0),
         )),
     ))
+
+
+def _record_ai_usage(feature: str, response: Any) -> None:
+    row = ops_hq_founder.usage_row(feature, response, datetime.now(timezone.utc))
+    if row:
+        _usage_writer.submit(_store_ai_usage, row)
+
+
+def _store_ai_usage(row: dict) -> None:
+    try:
+        _real_supabase().table("ai_usage_events").insert(row).execute()
+    except Exception as exc:
+        logger.info("AI usage not stored: %s", type(exc).__name__)
+
+
+# One background thread: the customer's answer never waits for the cost record.
+_usage_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-usage")
+ai_client.on_usage = _record_ai_usage
 
 
 @app.exception_handler(ops_demo.DemoLimitError)
@@ -4001,7 +4022,7 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
             create_json_response,
             model=os.environ.get("OPENAI_ASK_MODEL", "gpt-6-astra"),
             system=system, user=json.dumps(user_prompt, ensure_ascii=False),
-            max_output_tokens=4000,
+            max_output_tokens=4000, feature="ask_ops",
         )
         if not isinstance(parsed.get("answer"), str) or not parsed["answer"].strip():
             raise ValueError("AI answer is empty")
@@ -4769,6 +4790,7 @@ async def public_assistant_chat(req: PublicChatRequest):
             max_tokens=320,
             temperature=0.5,
         )
+        ai_client.report_usage("assistant", resp)
         return (resp.choices[0].message.content or "").strip()
 
     try:
@@ -4891,6 +4913,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
             max_tokens=650,
             temperature=0.35,
         )
+        ai_client.report_usage("workspace", resp)
         raw = (resp.choices[0].message.content or "{}").strip()
         return json.loads(raw)
 
@@ -4934,16 +4957,27 @@ def _iso_from_unix(ts: Any) -> str:
         return ""
 
 
-def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
+def _stripe_monthly_usd(price: Any, quantity: Any) -> Optional[float]:
+    """What the subscription is billed per month before discounts; None when it is not a plain USD price."""
+    amount = getattr(price, "unit_amount", None)
+    recurring = getattr(price, "recurring", None)
+    months = {"month": 1, "year": 12}.get(getattr(recurring, "interval", ""))
+    if amount is None or not months or str(getattr(price, "currency", "")).lower() != "usd":
+        return None
+    return round(amount / 100 * int(quantity or 1) / (months * int(getattr(recurring, "interval_count", 1) or 1)), 2)
+
+
+def _fetch_stripe_subscriptions_by_email() -> Optional[dict[str, dict]]:
+    """Best subscription per customer e-mail. None means "could not look", which is not the same as "no subscriptions"."""
     api_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
     if not api_key:
-        return {}
+        return None
     try:
         import stripe as stripe_sdk
         stripe_sdk.api_key = api_key
         subs = stripe_sdk.Subscription.list(limit=100, status="all", expand=["data.customer"])
         by_email: dict[str, dict] = {}
-        for sub in getattr(subs, "data", []) or []:
+        for sub in subs.auto_paging_iter():
             cust = getattr(sub, "customer", None)
             email = (getattr(cust, "email", None) or "").lower().strip() if cust and not isinstance(cust, str) else ""
             if not email:
@@ -4956,20 +4990,24 @@ def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
             prev_priority = {"active": 3, "trialing": 2, "past_due": 1}.get((existing or {}).get("status", ""), -1)
             if priority > prev_priority or (priority == prev_priority and (created or 0) > ((existing or {}).get("created_ts") or 0)):
                 items_data = getattr(getattr(sub, "items", None), "data", []) or []
-                price_id = getattr(getattr(items_data[0], "price", None), "id", "") if items_data else ""
+                price = getattr(items_data[0], "price", None) if items_data else None
+                # Newer Stripe API versions keep the period on the item instead of the subscription.
+                period_end = getattr(sub, "current_period_end", None) or (getattr(items_data[0], "current_period_end", None) if items_data else None)
                 by_email[email] = {
                     "subscription_id": getattr(sub, "id", ""),
                     "status": status,
-                    "plan": plan_from_price_id(price_id),
+                    "plan": stripe_plan_from_subscription(sub.to_dict()),
                     "created_ts": created,
                     "created_at": _iso_from_unix(created),
-                    "current_period_end": _iso_from_unix(getattr(sub, "current_period_end", None)),
+                    "current_period_end": _iso_from_unix(period_end),
+                    "canceled_at": _iso_from_unix(getattr(sub, "canceled_at", None)) if status == "canceled" else "",
+                    "monthly_usd": _stripe_monthly_usd(price, getattr(items_data[0], "quantity", 1) if items_data else 1),
                     "cancel_at_period_end": bool(getattr(sub, "cancel_at_period_end", False)),
                 }
         return by_email
     except Exception as exc:
         logger.warning("Admin Stripe lookup skipped: %s", type(exc).__name__)
-        return {}
+        return None
 
 
 @app.get("/admin/customers")
@@ -4979,7 +5017,9 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
     ).execute()
     rows = res.data or []
-    stripe_map = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
+    stripe_lookup = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
+    stripe_map = stripe_lookup or {}
+    admin_emails = get_admin_emails()
     now = datetime.utcnow()
 
     mp_rows: List[Dict[str, Any]] = []
@@ -5104,6 +5144,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "subscription_age_days": subscription_age_days,
             "current_period_end": current_period_end,
             "cancel_at_period_end": cancel_at_period_end,
+            "payment_evidence": bool(active_shopify or (stripe_sub and stripe_sub.get("status") in ("active", "trialing", "past_due"))),
+            "subscription_monthly_usd": stripe_sub.get("monthly_usd") if stripe_sub and not active_shopify else None,
             "created_at": row.get("created_at") or "",
             "tenure_days": tenure_days,
             "analyses_this_month": analyses_count,
@@ -5115,19 +5157,16 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": (connected[0].get("api_version") if connected else ""),
             "stores": safe_stores,
             "marketplaces": user_mps,
-            "account_segment": ops_hq_v2.classify_account_segment(row),
+            "account_segment": ops_hq_founder.account_kind(row, admin_emails),
         })
 
     customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
     plan_breakdown = {"free": 0, "starter": 0, "growth": 0, "scale": 0}
-    mrr_usd = 0
     canceling_count = 0
     tenure_values = []
     for c in customers:
         p = c.get("plan") or "free"
         plan_breakdown[p if p in plan_breakdown else "free"] += 1
-        if p in PAID_PLANS:
-            mrr_usd += int(PLANS.get(p, {}).get("price", 0))
         if c.get("cancel_at_period_end") or c.get("billing_status") in ("canceling", "past_due", "canceled"):
             canceling_count += 1
         if isinstance(c.get("tenure_days"), (int, float)):
@@ -5159,115 +5198,13 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "active_digests": active_digests,
     }
 
-    # Growth Analytics & Customer Acquisition Forecast (30/60/90 days)
-    total_cust = len(customers)
-    new_last_7d = 0
-    new_last_30d = 0
-    new_prev_30d = 0
-    activated_customers = 0
-    referral_signups = 0
-    for c in customers:
-        cdt = _parse_iso_dt(c.get("created_at"))
-        cnaive = cdt.replace(tzinfo=None) if cdt else None
-        if cnaive:
-            days_ago = max(0, (now - cnaive).days)
-            if days_ago <= 7:
-                new_last_7d += 1
-            if days_ago <= 30:
-                new_last_30d += 1
-            elif days_ago <= 60:
-                new_prev_30d += 1
-        has_sh = any((s.get("status") == "connected") for s in (c.get("stores") or []))
-        has_mp = len(c.get("marketplaces") or []) > 0
-        if has_sh or has_mp or int(c.get("analyses_this_month") or 0) > 0:
-            activated_customers += 1
-        if str(c.get("referred_by") or "").strip():
-            referral_signups += 1
-
-    free_count = max(0, total_cust - paid_count)
-    free_to_paid_pct = round((paid_count / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
-    activation_rate_pct = round((activated_customers / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
-    arpu = round(mrr_usd / max(1, paid_count), 2) if paid_count > 0 else 49.0
-    if new_prev_30d > 0:
-        mom_growth_pct = round(max(-40.0, min(150.0, ((new_last_30d - new_prev_30d) / new_prev_30d) * 100.0)), 1)
-    else:
-        mom_growth_pct = round(min(100.0, new_last_30d * 10.0), 1) if new_last_30d > 0 else 10.0
-
-    monthly_acq_base = max(2, new_last_30d if new_last_30d > 0 else max(1, round(new_last_7d * 4)))
-    conv_rate = max(0.08, (free_to_paid_pct / 100.0) if paid_count > 0 else 0.15)
-    churn_rate = min(0.25, (canceling_count / max(1, paid_count)) if paid_count > 0 else 0.04)
-
-    def _build_scenarios(days: int) -> Dict[str, Any]:
-        months = days / 30.0
-        # 1. Conservative (flat monthly acquisition, base conversion)
-        c_new = int(round(monthly_acq_base * 0.85 * months))
-        c_tot = total_cust + c_new
-        c_paid = max(0, int(round(paid_count * ((1.0 - churn_rate) ** months) + (c_new * conv_rate))))
-        # 2. Baseline (momentum-adjusted growth)
-        mom_step = 1.0 + max(-0.15, min(0.35, mom_growth_pct / 100.0 * 0.45))
-        b_new = int(round(monthly_acq_base * (mom_step ** months) * months))
-        b_tot = total_cust + b_new
-        b_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.8) ** months) + (b_new * min(0.45, conv_rate * 1.15)))))
-        # 3. Accelerated (applying growth levers: +25% acquisition, +6pp conversion, referral boost)
-        a_new = int(round(monthly_acq_base * 1.35 * (mom_step ** months) * months))
-        a_tot = total_cust + a_new
-        a_conv = min(0.55, conv_rate + 0.06)
-        a_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.6) ** months) + (a_new * a_conv) + (free_count * 0.08 * min(2.0, months)))))
-        return {
-            "days": days,
-            "conservative": {"customers": c_tot, "new_customers": c_new, "paid": c_paid, "mrr_usd": round(c_paid * arpu)},
-            "baseline": {"customers": b_tot, "new_customers": b_new, "paid": b_paid, "mrr_usd": round(b_paid * arpu)},
-            "accelerated": {"customers": a_tot, "new_customers": a_new, "paid": a_paid, "mrr_usd": round(a_paid * arpu)},
-        }
-
-    unactivated = max(0, total_cust - activated_customers)
-    growth_levers = [
-        {
-            "key": "activation",
-            "title": "Mağaza Bağlamayanları Aktive Et (Kurulum Dönüşümü)",
-            "metric": f"{unactivated} kullanıcı henüz mağaza bağlamadı (%{(100 - activation_rate_pct):.0f})",
-            "impact": f"Yarısını Trendyol/Shopify ile bağlamak ~+{max(1, round(unactivated * 0.5 * conv_rate))} ücretli abone (+${max(49, round(unactivated * 0.5 * conv_rate * arpu))}/ay MRR) getirir.",
-            "action_segment": "free",
-            "action_subject": "Mağazanızı 2 Dakikada Bağlayıp Canlı Net Kârınızı Görün",
-            "action_message": "Merhaba,\n\nHesabınız hazır ancak henüz Shopify veya pazaryeri (Trendyol, Amazon, Etsy, Hepsiburada) bağlantısı tamamlamadınız.\n\nTek tıkla mağazanızı bağlayarak gerçek net kârınızı, kanal arbitrajını ve AI büyüme özetinizi hemen görebilirsiniz.",
-        },
-        {
-            "key": "free_to_paid",
-            "title": "Ücretsiz → Growth Dönüşüm Kampanyası (%20 Founder Teklifi)",
-            "metric": f"{free_count} ücretsiz hesap (Dönüşüm: %{free_to_paid_pct})",
-            "impact": f"Çoklu pazaryeri arbitrajını vurgulayarak %10 dönüşüm yakalamak ~+{max(1, round(free_count * 0.1))} abone (+${max(49, round(free_count * 0.1 * 49))}/ay MRR) sağlar.",
-            "action_segment": "free",
-            "action_subject": "3 Pazaryerini Tek Panelde Birleştirin: Growth Pakette Özel Başlangıç",
-            "action_message": "Merhaba,\n\nGrowth paketine geçerek Shopify, Trendyol, Amazon ve Etsy mağazalarınızı aynı anda bağlayabilir, Kanal Kârlılık Arbitrajı ve İndirim Başabaş Simülatörünü açabilirsiniz.\n\nPanelinizdeki Plan & Abonelik sekmesinden hemen yükseltebilirsiniz.",
-        },
-        {
-            "key": "referral_loop",
-            "title": "Viral Tavsiye Döngüsünü Hızlandır (Müşteri Getir %20 + +15 Analiz)",
-            "metric": f"Mevcut davetle gelen kayıt: {referral_signups} kişi",
-            "impact": "Ücretli kullanıcılara kendi referans linklerini hatırlatmak müşteri edinim maliyetini (CAC) sıfıra indirip aylık organik kaydı %25 artırabilir.",
-            "action_segment": "paid",
-            "action_subject": "Arkadaşınıza %20 İndirim Hediye Edin, +15 Yapay Zekâ Analizi Kazanın",
-            "action_message": "Merhaba,\n\nOPS Intelligence'tan memnunsanız panelinizdeki özel davet kodunu başka e-ticaret kurucularıyla paylaşabilirsiniz.\n\nDavet ettiğiniz her arkadaşınız ilk ayında %20 indirim kazanır, hesabınıza da otomatik +15 AI analiz kredisi tanımlanır.",
-        },
-    ]
-
-    growth_analytics = {
-        "total_customers": total_cust,
-        "paid_customers": paid_count,
-        "free_customers": free_count,
-        "activated_customers": activated_customers,
-        "activation_rate_pct": activation_rate_pct,
-        "free_to_paid_rate_pct": free_to_paid_pct,
-        "new_last_7d": new_last_7d,
-        "new_last_30d": new_last_30d,
-        "new_prev_30d": new_prev_30d,
-        "mom_growth_pct": mom_growth_pct,
-        "referral_signups": referral_signups,
-        "arpu_usd": arpu,
-        "churn_rate_pct": round(churn_rate * 100.0, 1),
-        "forecasts": [_build_scenarios(30), _build_scenarios(60), _build_scenarios(90)],
-        "growth_levers": growth_levers,
-    }
+    canceled_last_30d = None
+    if stripe_lookup is not None:
+        month_ago = (now - timedelta(days=30)).isoformat()
+        canceled_last_30d = sum(1 for sub in stripe_map.values() if (sub.get("canceled_at") or "") >= month_ago)
+    founder_pulse = await run_in_threadpool(
+        ops_hq_founder.build_founder_pulse, customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d,
+    )
 
     return {
         "admin": admin_payload["sub"],
@@ -5280,8 +5217,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "connected_marketplaces": len(mp_rows),
             "marketplace_breakdown": mp_channel_counts,
             "total_analyses_this_month": total_analyses,
-            "mrr_usd": mrr_usd,
-            "arr_usd": mrr_usd * 12,
+            "mrr_usd": founder_pulse["revenue"]["mrr_usd"],
+            "arr_usd": founder_pulse["revenue"]["arr_usd"],
             "canceling_count": canceling_count,
             "avg_tenure_days": avg_tenure,
             "plan_breakdown": plan_breakdown,
@@ -5290,7 +5227,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
         "system": system_health,
-        "growth_analytics": growth_analytics,
+        "founder_pulse": founder_pulse,
         "customers": customers,
         "marketplaces": mp_rows,
         "refund_requests": refund_requests,
@@ -5361,7 +5298,8 @@ async def admin_decide_refund(req: AdminRefundDecisionRequest, admin_payload: di
             await send_email(
                 target_email,
                 "OPS Intelligence İade Talebiniz Onaylandı",
-                f"<p>İade talebiniz onaylandı. {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alınmıştır ve hesabınız Standart sürüme güncellenmiştir.</p>",
+                (f"<p>İade talebiniz onaylandı. {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alınmıştır ve hesabınız Standart sürüme güncellenmiştir.</p>"
+                 if refunded else "<p>İade talebiniz onaylandı ve hesabınız Standart sürüme güncellenmiştir. Ödemenizin iadesi için ekibimiz ayrıca ilgilenecektir.</p>"),
             )
         else:
             await send_email(
@@ -5802,7 +5740,8 @@ async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends
     prompt = (
         "You are an executive SaaS & Shopify app growth advisor writing in Turkish for the OPS Intelligence founder. "
         "Analyze these aggregate platform KPIs and return JSON ONLY: "
-        "{headline: str, mrr_note: str, opportunities: [str, str, str], churn_watch: [str, str]}."
+        "{headline: str, mrr_note: str, opportunities: [str, str, str], churn_watch: [str, str]}. "
+        "Use only the figures given. A null figure is not measured yet: say so, never estimate it. Plain Turkish, no jargon."
     )
 
     def _run() -> dict:
@@ -5818,6 +5757,7 @@ async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends
             max_tokens=450,
             temperature=0.35,
         )
+        ai_client.report_usage("founder_brief", resp)
         return json.loads((resp.choices[0].message.content or "{}").strip())
 
     try:
@@ -9422,6 +9362,7 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
         circle_opt_in_count = None
     return {
         **_collect_circle_metrics(db),
+        "competitors": ops_hq_founder.COMPETITORS,
         "real_accounts": real_accounts,
         "test_accounts": test_accounts,
         "demo_accounts": demo_accounts,
@@ -9455,6 +9396,23 @@ def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
         db = None
     rm = _collect_hq_real_metrics(db)
     return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm, db=db)})
+
+
+class FounderInputsRequest(BaseModel):
+    monthly_marketing_usd: Optional[float] = None
+    monthly_fixed_cost_usd: Optional[float] = None
+    cash_usd: Optional[float] = None
+
+
+@app.post("/ops-hq/inputs")
+def save_founder_inputs(req: FounderInputsRequest, admin_payload: dict = Depends(require_admin)):
+    """Spend and cash that no connected system knows; without them CAC and runway stay "Veri yok"."""
+    try:
+        values = ops_hq_founder.clean_inputs(req.model_dump(), datetime.now(timezone.utc))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    durable = ops_hq_v2.state_put(_effective_db(str(admin_payload.get("sub") or "")), ops_hq_v2.HQ_STATE_OWNER, ops_hq_founder.INPUTS_KEY, values)
+    return {"success": True, "inputs": values, "durable": durable}
 
 
 @app.post("/ops-hq/tasks/{task_id}")
