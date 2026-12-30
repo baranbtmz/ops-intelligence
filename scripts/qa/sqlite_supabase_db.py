@@ -179,6 +179,7 @@ class SQLiteTableQuery:
         self._order_col: Optional[str] = None
         self._order_desc: bool = False
         self._limit_n: Optional[int] = None
+        self._offset: int = 0
         self._on_conflict: Optional[str] = None
 
     def select(self, cols: str = "*"):
@@ -211,6 +212,14 @@ class SQLiteTableQuery:
 
     def lt(self, col: str, val: Any):
         self._filters.append((col, "<", val))
+        return self
+
+    def gte(self, col: str, val: Any):
+        self._filters.append((col, ">=", val))
+        return self
+
+    def range(self, start: int, end: int):
+        self._offset, self._limit_n = start, end - start + 1
         return self
 
     def eq(self, col: str, val: Any):
@@ -312,7 +321,7 @@ class SQLiteTableQuery:
         if self._order_col and self._order_col in known_cols:
             sql += f" ORDER BY {self._order_col} {'DESC' if self._order_desc else 'ASC'}"
         if self._limit_n is not None:
-            sql += f" LIMIT {int(self._limit_n)}"
+            sql += f" LIMIT {int(self._limit_n)} OFFSET {int(self._offset)}"
         rows = cur.execute(sql, where_vals).fetchall()
         return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 

@@ -3,6 +3,7 @@ Isolated QA local test server for work-independent Playwright verification.
 Supports realistic UI login (#ops-form-login) with an ephemeral non-production
 reviewer account and synthetic commerce telemetry — zero real customer PII.
 """
+import asyncio
 import http.server
 import os
 import secrets
@@ -22,10 +23,12 @@ import ops_demo
 import ops_hq_v2
 import tempfile
 import uvicorn
+from scripts.qa import hq_seed
 from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
 QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
+QA_DESIGN_EMAIL = "qa-design@ops-verify.local"  # own account: the design spec switches the theme while others run
 QA_SHOP = "qa-sandbox-store.myshopify.com"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
@@ -42,6 +45,11 @@ if os.path.exists(_QA_DB_FILE):
 QA_DB = SQLiteSupabaseDB(_QA_DB_FILE)
 main._real_supabase = lambda: QA_DB
 
+# Founder panel: what the server answers for a company with no customers and no Stripe key, taken before anything is seeded.
+QA_FOUNDER_EMAIL = "qa-founder@ops-verify.local"
+os.environ["ADMIN_EMAILS"] = QA_FOUNDER_EMAIL
+HQ_EMPTY = asyncio.run(main.admin_list_customers({"sub": QA_FOUNDER_EMAIL}))
+
 # The reviewer owns a connected store whose orders are generated. Everything after the Shopify download is
 # the production code path: figures, field names and rounding are the product's own, not a hand-written fixture.
 _REAL_SHOPIFY_FRAMES = main._get_live_shopify_dfs
@@ -50,7 +58,7 @@ main._get_live_shopify_dfs = lambda email, shop_domain, *a, **kw: (*ops_demo.sam
 # The subscription check calls Shopify; the sandbox store does not exist there.
 main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_row
 
-for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability")):
+for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability"), (QA_DESIGN_EMAIL, "QA Design")):
     _qa_mail = _qa_mail.lower()
     _seed = ops_demo._seed_tables(_qa_mail)
     QA_DB.table("users").insert({
@@ -61,6 +69,14 @@ for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EM
         for _row in _seed[_table]:
             _row = {k: v for k, v in _row.items() if k != "id"} if _table != "ledger_entries" else {**_row, "id": f"{_qa_name}-{_row['id']}"}
             QA_DB.table(_table).insert(_row).execute()
+
+
+main._fetch_stripe_subscriptions_by_email = hq_seed.seed(QA_DB, QA_FOUNDER_EMAIL)
+
+
+@main.app.get("/qa/hq-empty")
+def qa_hq_empty():
+    return HQ_EMPTY
 
 
 @main.app.get("/api/fx")
@@ -79,7 +95,7 @@ class _LoginBody(BaseModel):
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
     em = body.email.strip().lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower()) or body.password != QA_REVIEWER_PASSWORD:
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     tok = main.create_token(em, "growth")
@@ -96,7 +112,7 @@ _ORIG_AUTH_ME = main.me
 def qa_isolated_me(payload: dict = main.Depends(main.verify_read_or_owner_token)):
     # Answer for the identity in the token: a fixed reviewer here hid demo/tenant mix-ups.
     em = str(payload.get("sub") or "").lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower()):
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL):
         return _ORIG_AUTH_ME(payload)
     user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}]}
     return {"user": user, **user}

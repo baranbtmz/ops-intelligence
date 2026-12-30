@@ -25,3 +25,15 @@ test('sentences show the same amount in Turkish, English and German', () => {
     .toBe('<1724518 TRY> Nettoumsatz; Ziel 168.989,45, reserviert 114.900.');
   expect(load('tr').humanText('Canlı Net Kâr: 732740.51 (TRY) · Marj %42.5')).toBe('Canlı Net Kâr: <732740.51 TRY> · Marj %42,5');
 });
+
+test('a profit change the server cannot compute is never written as a number', () => {
+  const fn = src.slice(src.indexOf('  function periodChange('), src.indexOf('  function kpiCell('));
+  const change = new Function('lang', 't3', 'OD', fn + '\nreturn periodChange;')(
+    () => 'tr', (tr) => tr, { num: Number, pct: (v) => '%' + String(v).replace('.', ',') });
+  const unknown = change({ period_comparison_available: true, revenue_delta_pct: 4.2, profit_delta_pct: null, margin_delta_pp: null });
+  expect(unknown.title).toBe('Gelir: +%4,2');
+  expect(unknown.detail).toContain('bilinmiyor');
+  expect(unknown.title + unknown.detail).not.toMatch(/null|undefined|NaN/);
+  expect(change({ period_comparison_available: true, revenue_delta_pct: -3, profit_delta_pct: -1.5, margin_delta_pp: 0.4 }))
+    .toEqual({ title: 'Gelir: −%3', detail: 'Net kâr: −%1,5 · Kâr marjı: +0,4 puan' });
+});

@@ -1,0 +1,99 @@
+// The public home page: the sample business must add up, answer a decision, and work without 3D, on phones and by keyboard.
+import { test, expect } from '@playwright/test';
+
+test.use({ launchOptions: {
+  ...(process.env.OPS_CHROMIUM_PATH ? { executablePath: process.env.OPS_CHROMIUM_PATH } : {}),
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+} });
+
+const digits = (s) => Number(s.replace(/[^\d]/g, ''));
+
+async function open(page, { lang = 'tr', noGl = false, w = 1440, h = 900 } = {}) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/railway\.app/, (r) => r.abort());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: w, height: h });
+  await page.addInitScript(([l, off]) => {
+    localStorage.setItem('ops-language', l);
+    if (off) HTMLCanvasElement.prototype.getContext = () => null;
+  }, [lang, noGl]);
+  await page.goto('/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(noGl ? '.story.is-flat' : '.story.is-live', { timeout: 30_000 });
+  return errors;
+}
+
+test('sample figures add up and are labelled as sample', async ({ page }) => {
+  const errors = await open(page);
+  await expect(page.locator('.sample')).toHaveText('Örnek veri');
+  const rows = (await page.locator('.ledger dd').allInnerTexts()).map(digits);
+  const [sales, ...rest] = rows, left = rest.pop();
+  expect(sales - rest.reduce((a, b) => a + b, 0)).toBe(left);
+  expect(left).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('stopping the losing channel changes every figure, and can be undone', async ({ page }) => {
+  await open(page);
+  const cell = (row, tag) => page.locator(`.change [data-row="${row}"] ${tag}`);
+  const before = digits(await page.locator('.ledger .total dd').innerText());
+  await page.locator('#tiktok-btn').click();
+  await expect(cell('spend', 'b')).toHaveText('₺0');
+  const profit = digits(await cell('profit', 'b').innerText());
+  const salesLost = digits(await cell('sales', 's').innerText()) - digits(await cell('sales', 'b').innerText());
+  // Sales fall while profit rises: the point of the story, checked with the page's own numbers.
+  expect(salesLost).toBeGreaterThan(0);
+  expect(profit).toBeGreaterThan(before);
+  await page.locator('#tiktok-btn').click();
+  await expect(cell('profit', 'b')).toHaveText(new RegExp(before.toLocaleString('tr-TR').replace('.', '\\.')));
+  await page.locator('#tiktok-range').focus();
+  await page.keyboard.press('Home');
+  await expect(cell('spend', 'b')).toHaveText('₺0');
+});
+
+test('without WebGL a still picture stands in and the decision still works', async ({ page }) => {
+  const errors = await open(page, { noGl: true });
+  expect(await page.locator('.stage-poster').evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+  for (const n of [0, 1, 2, 3, 4]) for (const v of ['', '-tall']) expect((await page.request.get(`/assets/home/scene-${n}${v}.webp`)).ok()).toBe(true);
+  expect((await page.request.get('/assets/home/og.jpg')).ok()).toBe(true);
+  await page.locator('#tiktok-btn').click();
+  await expect(page.locator('.change [data-row="spend"] b')).toHaveText('₺0');
+  expect(errors).toEqual([]);
+});
+
+for (const lang of ['tr', 'en', 'de']) {
+  test(`${lang}: fits every width, story text clears the header, no missing text`, async ({ page }) => {
+    const errors = await open(page, { lang });
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    for (const [w, h] of [[1440, 900], [1280, 720], [768, 1024], [390, 844], [320, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(150);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `overflow at ${w}`).toBeLessThanOrEqual(0);
+      const wide = await page.evaluate(() => [...document.querySelectorAll('main :is(h1,h2,h3,p,dd,dt,button,.btn)')]
+        .filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.strip, .tags') && (r.right > innerWidth + 1 || r.left < -1); }).map((e) => e.textContent.trim().slice(0, 40)));
+      expect(wide, `text off screen at ${w}`).toEqual([]);
+      if (w > 860) {
+        const tall = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.say')].map((e) => e.offsetHeight)));
+        expect(tall, `story text must fit between header and chapter links at ${w}x${h}`).toBeLessThanOrEqual(h - 72 - 64);
+      }
+    }
+    expect(await page.locator('main').innerText()).not.toMatch(/undefined|NaN|\[object/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('phone: menu opens, dock and assistant do not overlap, targets are large enough', async ({ page }) => {
+  await open(page, { w: 390, h: 844 });
+  await page.locator('.nav-toggle').click();
+  await expect(page.locator('.navlinks a[href="#pricing"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.nav-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.opsbot')).toBeHidden();
+  for (const b of await page.locator('.dock-keys button').all()) {
+    const r = await b.boundingBox();
+    expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
+    await expect(b).toHaveAccessibleName(/\S/);
+  }
+  await page.locator('#ozellikler').scrollIntoViewIfNeeded();
+  await expect(page.locator('.opsbot')).toBeVisible();
+});

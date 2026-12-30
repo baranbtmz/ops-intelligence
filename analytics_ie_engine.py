@@ -518,6 +518,8 @@ def build_domain_insight_interpretation(
     pnl = lp.get("pnl") or {}
     skus = lp.get("skus") or []
     customers = lp.get("customers") or []
+    # The payload lists only the top spenders; the summary holds the real count.
+    customers_total = int((lp.get("ltv_summary") or {}).get("total_unique_customers") or len(customers))
     connected = bool(lp.get("connected"))
     cust_auth_ok = lp.get("customers_auth_ok")
     tx = (tax_summary or {}).get("calculations") or {}
@@ -641,9 +643,9 @@ def build_domain_insight_interpretation(
             "title": pick("Müşteri Zekâsı", "Customer Loyalty Intelligence", "Kundentreue-Intelligenz"),
             "data_state": "unavailable" if cust_auth_ok is False else ("live" if customers else "unavailable"),
             "what_happened": pick(
-                "Shopify Protected Customer Data (read_customers) izni eksik/süresi dolmuş — müşteri cohort verisi kilitli." if cust_auth_ok is False else (f"{len(customers)} müşteri kaydı sadakat segmentlerine ayrıldı." if customers else "Henüz canlı müşteri verisi yok."),
-                "Shopify Protected Customer Data access (read_customers) is restricted — customer cohort metrics are safely withheld." if cust_auth_ok is False else (f"Segmented {len(customers)} customers into descriptive loyalty tiers." if customers else "No live customer records available yet."),
-                "Shopify-Zugriff auf geschützte Kundendaten (read_customers) fehlt — Kohortenwerte werden sicher zurückgehalten." if cust_auth_ok is False else (f"{len(customers)} Kunden in Loyalitätssegmente unterteilt." if customers else "Noch keine Live-Kundendaten verfügbar."),
+                "Shopify Protected Customer Data (read_customers) izni eksik/süresi dolmuş — müşteri cohort verisi kilitli." if cust_auth_ok is False else (f"{fmt_num(customers_total, lang)} müşteri kaydı sadakat segmentlerine ayrıldı." if customers else "Henüz canlı müşteri verisi yok."),
+                "Shopify Protected Customer Data access (read_customers) is restricted — customer cohort metrics are safely withheld." if cust_auth_ok is False else (f"Segmented {fmt_num(customers_total, lang)} customers into descriptive loyalty tiers." if customers else "No live customer records available yet."),
+                "Shopify-Zugriff auf geschützte Kundendaten (read_customers) fehlt — Kohortenwerte werden sicher zurückgehalten." if cust_auth_ok is False else (f"{fmt_num(customers_total, lang)} Kunden in Loyalitätssegmente unterteilt." if customers else "Noch keine Live-Kundendaten verfügbar."),
             ),
             "why_it_matters": pick(
                 "OPS asla sahte veya demoda kalmış müşteri profillerini canlı veri gibi göstermez (Shopify 2.1.4 kuralı).",
@@ -657,7 +659,7 @@ def build_domain_insight_interpretation(
             ),
             "how_calculated": {"formula": "RFM descriptive frequency & monetary buckets (non-predictive, non-PII segmented summary)"},
             "reliability": "Restricted" if cust_auth_ok is False else ("High" if customers else "Insufficient Data"),
-            "metrics": {"customers_count": len(customers), "customers_auth_ok": cust_auth_ok},
+            "metrics": {"customers_count": customers_total, "customers_auth_ok": cust_auth_ok},
         }
 
     if domain == "forecasting":

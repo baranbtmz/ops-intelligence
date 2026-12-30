@@ -5,6 +5,15 @@
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
   Content-Security-Policy: frame-ancestors https://*.myshopify.com https://admin.shopify.com 'self';
 
+/admin.html
+  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Content-Security-Policy: frame-ancestors 'none';
+  X-Robots-Tag: noindex, nofollow
+
+/admin
+  Content-Security-Policy: frame-ancestors 'none';
+  X-Robots-Tag: noindex, nofollow
+
 /*.js
   Cache-Control: no-store, no-cache, must-revalidate, max-age=0
 

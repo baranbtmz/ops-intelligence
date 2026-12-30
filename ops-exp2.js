@@ -762,6 +762,23 @@
   }
 
   // One KPI inside the shared strip. A trend line appears only when a real monthly series exists.
+  // Change against the previous period. A change the server cannot compute is left out, never written as a number.
+  function periodChange(k) {
+    var known = function (v) { return v !== null && v !== undefined; };
+    var signed = function (v, text) { return (Number(v) > 0 ? '+' : (Number(v) < 0 ? '−' : '')) + text; };
+    if (!k.period_comparison_available) return {
+      title: t3('Önceki dönem birikimi bekleniyor', 'Awaiting prior period', 'Vorperiode ausstehend'),
+      detail: t3('En az iki aylık veya mağaza verisi biriktiğinde kıyas otomatik görünür.', 'Unlocks automatically once two periods exist.', 'Automatisch ab zwei Perioden verfügbar.'),
+    };
+    var parts = [];
+    if (known(k.profit_delta_pct)) parts.push(t3('Net kâr: ', 'Net profit: ', 'Nettogewinn: ') + signed(k.profit_delta_pct, OD.pct(Math.abs(k.profit_delta_pct))));
+    if (known(k.margin_delta_pp)) parts.push(t3('Kâr marjı: ', 'Profit margin: ', 'Gewinnmarge: ') + signed(k.margin_delta_pp, OD.num(Math.abs(k.margin_delta_pp)).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) + ' ' + t3('puan', 'pts', 'Pkt.')));
+    return {
+      title: t3('Gelir: ', 'Revenue: ', 'Umsatz: ') + (known(k.revenue_delta_pct) ? signed(k.revenue_delta_pct, OD.pct(Math.abs(k.revenue_delta_pct))) : t3('bilinmiyor', 'unknown', 'unbekannt')),
+      detail: parts.length ? parts.join(' · ') : t3('Kârın değişimi eldeki verilerle bilinmiyor.', 'The change in profit is unknown from the data so far.', 'Die Gewinnänderung ist mit den vorhandenen Daten nicht bekannt.'),
+    };
+  }
+
   function kpiCell(o) {
     var delta = '';
     if (o.delta !== null && o.delta !== undefined) {
@@ -1309,13 +1326,14 @@
     }
 
     // OPS Momentum — Automatic Weekly & Monthly Progress Digest
+    var change = periodChange(k);
     var series = Array.isArray(b.monthly_series) ? b.monthly_series : [];
     var completedActs = (b.actions || []).filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring'; });
     var verifiedActs = (b.actions || []).filter(function (a) { return a.status === 'Verified'; });
 
     var barsHtml = series.length
       ? '<div class="exp2-card exp2-stack-sm">' +
-          '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Aylara göre gelir, içinde kâr', 'Revenue by month, with profit inside', 'Umsatz nach Monat, darin der Gewinn')) + '</h3>' +
+          '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(series.some(function (r) { return r.net_profit !== null && r.net_profit !== undefined; }) ? t3('Aylara göre gelir, içinde kâr', 'Revenue by month, with profit inside', 'Umsatz nach Monat, darin der Gewinn') : t3('Aylara göre gelir', 'Revenue by month', 'Umsatz nach Monat')) + '</h3>' +
             '<span class="exp2-pill ' + (b.is_demo ? 'demo' : 'live') + '">' + esc(b.is_demo ? t3('Demo 12 Ay', 'Demo 12-Mo', 'Demo 12M') : t3('Gerçek Tarihçe', 'Observed History', 'Beobachtet')) + '</span></div>' +
           '<div class="exp2-progress-bars">' +
             OD.months(series, fmtMoney) +
@@ -1331,8 +1349,8 @@
         '</div>' +
         '<div class="exp2-card exp2-stack-sm">' +
           '<div class="exp2-eyebrow">' + esc(t3('Önceki döneme göre', 'Compared with last period', 'Zum Vorzeitraum')) + '</div>' +
-          '<strong style="font-size:20px" class="tabular-nums">' + esc(k.period_comparison_available ? ((k.revenue_delta_pct >= 0 ? '+%' : '%') + k.revenue_delta_pct + ' ' + t3('Gelir', 'Revenue', 'Umsatz')) : t3('Önceki dönem birikimi bekleniyor', 'Awaiting prior period', 'Vorperiode ausstehend')) + '</strong>' +
-          '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(k.period_comparison_available ? (t3('Net Kâr değişimi: ', 'Net Profit change: ', 'Nettogewinn: ') + (k.profit_delta_pct >= 0 ? '+%' : '%') + k.profit_delta_pct + ' · Marj: ' + (k.margin_delta_pp >= 0 ? '+' : '') + k.margin_delta_pp + ' pp') : t3('En az iki aylık veya mağaza verisi biriktiğinde kıyas otomatik görünür.', 'Unlocks automatically once two periods exist.', 'Automatisch ab zwei Perioden verfügbar.')) + '</div>' +
+          '<strong style="font-size:20px" class="tabular-nums">' + esc(change.title) + '</strong>' +
+          '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(change.detail) + '</div>' +
         '</div>' +
         '<div class="exp2-card exp2-stack-sm">' +
           '<div class="exp2-eyebrow">' + esc(t3('Yaptıkların ne getirdi?', 'What your work brought', 'Was es gebracht hat')) + '</div>' +

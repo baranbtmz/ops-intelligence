@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 
 from openai import OpenAI
 
+import ai_client
+
 
 def compute_live_alerts(
     profit_data: Optional[Dict[str, Any]],
@@ -282,6 +284,7 @@ def scan_invoice_document(
                 max_output_tokens=600,
                 store=False,
             )
+            ai_client.report_usage("invoice", resp)
             parsed = json.loads(resp.output_text)
             if isinstance(parsed, dict) and (parsed.get("vendor") or parsed.get("amount") is not None):
                 parsed["amount"] = round(float(parsed.get("amount") or 0.0), 2)

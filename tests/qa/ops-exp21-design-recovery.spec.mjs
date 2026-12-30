@@ -4,7 +4,9 @@ import path from 'node:path';
 
 const BASE_URL = (process.env.OPS_BASE_URL || 'http://127.0.0.1:18441').replace(/\/+$/, '');
 const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(/\/+$/, '');
-const REVIEWER_EMAIL = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
+// Locally this spec signs in with its own account: it switches the theme, which syncs to every open session of that account.
+const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE_URL);
+const REVIEWER_EMAIL = LOCAL ? 'qa-design@ops-verify.local' : process.env.OPS_REVIEWER_EMAIL;
 const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const EXP21_DIR = path.resolve('qa/reports/exp21_after');
 const SKIP_SHOTS = process.env.OPS_SKIP_VISUAL_SHOTS === '1';
@@ -63,14 +65,14 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   const page = await context.newPage();
 
-  // 1. Homepage (Experience 2.2 Living Interface): orbs, marquee strip, clean nav, sample label & section visibility
+  // 1. Homepage: 3D business scene, feature strip, clean nav, sample label & section visibility (details in home_page.spec.mjs)
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.nav-more', { timeout: 10_000 });
   await nextFrame(page);
-  expect(await page.locator('.orb').count()).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.story.is-live, .story.is-flat')).toHaveCount(1, { timeout: 30_000 });
   expect(await page.locator('.strip').count()).toBe(1);
   expect(await page.locator('.nav-more').count()).toBe(1);
-  expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
+  expect(await page.locator('body').innerText()).toContain('Örnek veri');
 
   // Verify interactive #live-demo 5-tab showcase, IE-value spotlight cards & honest case-study scenarios
   await expect(page.locator('#live-demo')).toBeVisible();
@@ -80,8 +82,8 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
     ['vault', 'Vergi'],
     ['mindmap', 'OPS.'],
     ['roas', 'ROAS'],
-    ['network', 'Müşteri Ağı'],
-    ['ai', 'OPS AI ASSISTANT'],
+    ['network', /müşteri/i],
+    ['ai', 'OPS Asistanı'],
     ['stage3d', '1. Kat'],
   ]) {
     await page.locator(`[data-demo-tab="${tabKey}"]`).click();
