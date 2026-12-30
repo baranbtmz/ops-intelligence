@@ -13,6 +13,8 @@ import json
 import random
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import datetime, timedelta
 from dateutil import parser as date_parser
 from dataclasses import dataclass, field
@@ -1213,8 +1215,15 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     raw_orders = []
     raw_products = []
 
+    # Three separate reads. One after another they cost the merchant the sum of all three.
+    pages = ThreadPoolExecutor(max_workers=3, thread_name_prefix="shopify")
+    orders_read, products_read, customers_read = (
+        pages.submit(copy_context().run, fetch) for fetch in (client.fetch_orders, client.fetch_products, client.fetch_customers)
+    )
+    pages.shutdown(wait=False)
+
     try:
-        raw_orders = client.fetch_orders()
+        raw_orders = orders_read.result()
     except requests.exceptions.HTTPError as exc:
         status_code = exc.response.status_code if exc.response is not None else 0
         if not allow_partial or status_code == 401:
@@ -1226,7 +1235,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
         })
 
     try:
-        raw_products = client.fetch_products()
+        raw_products = products_read.result()
     except requests.exceptions.HTTPError as exc:
         status_code = exc.response.status_code if exc.response is not None else 0
         if not allow_partial or status_code == 401:
@@ -1245,7 +1254,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
 
     raw_customers: list[dict] = []
     try:
-        raw_customers = client.fetch_customers()
+        raw_customers = customers_read.result()
     except Exception as exc:
         raw_customers = []
         client.customers_auth_ok = False

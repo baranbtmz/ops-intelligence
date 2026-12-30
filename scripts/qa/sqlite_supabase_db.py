@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
@@ -248,6 +249,9 @@ class SQLiteTableQuery:
             raise sqlite3.OperationalError("Simulated SQLite durable write failure")
         if self.db.fail_reads and self._op == "select":
             raise sqlite3.OperationalError("Simulated SQLite read failure")
+        self.db.calls += 1
+        if self.db.delay_s:
+            time.sleep(self.db.delay_s)  # the trip to a hosted database, which a local file does not have
 
         conn = self.db._conn()
         try:
@@ -331,6 +335,8 @@ class SQLiteSupabaseDB:
         self.db_path = db_path
         self.fail_writes = False
         self.fail_reads = False
+        self.delay_s = 0.0
+        self.calls = 0
         conn = self._conn()
         conn.executescript(_LEGACY_SCHEMA_SQL)
         apply_migrations(conn)

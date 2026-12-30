@@ -54,6 +54,7 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import read_pool
 import ops_circle
 import ops_hq_founder
 import ops_demo
@@ -1346,6 +1347,10 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
 
 def refresh_shopify_store(email: str, store: dict) -> dict:
     """Cycle legacy tokens once; refresh expiring tokens before use."""
+    # Callers pass the row they have just read. A token that is good for two more minutes needs no second read,
+    # and no wait for the lock that another store's renewal may be holding.
+    if store.get("access_token") and store.get("token_expires_at", 0) > time.time() + 120:
+        return store
     with SHOPIFY_TOKEN_LOCK:
         rows = get_supabase().table("users").select("stores").eq("email", email).execute().data
         current = next((s for u in rows or [] for s in u.get("stores") or []
@@ -7296,6 +7301,9 @@ class DailyDigestSettingsRequest(BaseModel):
     slack_webhook_url: Optional[str] = ""
 
 
+_store_downloads = read_pool.SingleFlight()
+
+
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
     if ops_demo.is_demo_email(email):
         return (*ops_demo.sample_frames("shopify"), "")
@@ -7307,6 +7315,15 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
         if now_ts - ts < 45:
             return cached_report.get("orders_df"), cached_report.get("products_df"), ""
 
+    def download():
+        return _download_shopify_dfs(cache_key, shop_domain, access_token)
+
+    # One screen asks for these figures several times at once. A refresh the merchant asked for starts its own.
+    return download() if force_refresh else _store_downloads.run((cache_key, access_token), download)
+
+
+def _download_shopify_dfs(cache_key: str, shop_domain: str, access_token: str) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    now_ts = time.time()
     try:
         report = run_shopify_live_pipeline(
             ShopifyConfig(
@@ -7345,6 +7362,17 @@ def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = 
         ts, cached = _LIVE_MARKETPLACE_CACHE[cache_key]
         if now_ts - ts < 300:
             return cached.get("orders_df"), cached.get("products_df"), ""
+
+    def download():
+        return _download_marketplace_dfs(cache_key, ch, sid, conn_row)
+
+    # The credentials are part of the key: a reconnected store must not get the answer to its old ones.
+    flight = (cache_key, json.dumps(conn_row.get("credentials_json") or {}, sort_keys=True, default=str))
+    return download() if force_refresh else _store_downloads.run(flight, download)
+
+
+def _download_marketplace_dfs(cache_key: str, ch: str, sid: str, conn_row: dict) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    now_ts = time.time()
     try:
         creds = conn_row.get("credentials_json") or {}
         report = run_marketplace_pipeline(
@@ -7361,32 +7389,40 @@ def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = 
 
 
 def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
-    try:
-        sku_cfg_rows = db.table("profit_sku_configs").select("*").eq("user_email", email).limit(300).execute().data or []
-    except Exception:
-        sku_cfg_rows = []
-    try:
-        ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute().data or []
-    except Exception:
-        ad_rows = []
-    daily = ad_daily.load(db, email)
-    if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
-        threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
-    try:
-        mp_rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
-    except Exception:
-        mp_rows = []
-
     req_filter = (shop or "").strip()
     filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
     filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
 
-    store = None if filter_mp_id else get_connected_shop(email, filter_shopify or None)
+    def rows_of(table: str, order: str = "", limit: int = 0) -> List[Dict[str, Any]]:
+        try:
+            query = db.table(table).select("*").eq("user_email", email)
+            if order:
+                query = query.order(order, desc=True)
+            if limit:
+                query = query.limit(limit)
+            return query.execute().data or []
+        except Exception:
+            return []
+
+    # Independent reads, so they travel to the database together.
+    sku_read = read_pool.submit(rows_of, "profit_sku_configs", "", 300)
+    ads_read = read_pool.submit(rows_of, "ad_campaigns_expenses", "created_at", 200)
+    daily_read = read_pool.submit(ad_daily.load, db, email)
+    mp_read = read_pool.submit(rows_of, "marketplace_connections", "created_at")
+    first_store = get_connected_shop(email, None)
+    if filter_mp_id:
+        store = None
+    elif filter_shopify:
+        store = get_connected_shop(email, filter_shopify)
+    else:
+        store = first_store
+    sku_cfg_rows, ad_rows, daily, mp_rows = sku_read.result(), ads_read.result(), daily_read.result(), mp_read.result()
+    if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
+        threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
 
     connected_channels: List[Dict[str, str]] = []
-    if get_connected_shop(email, None):
-        all_sh = get_connected_shop(email, None)
-        connected_channels.append({"key": f"shopify:{all_sh['domain']}", "channel": "shopify", "label": f"Shopify · {all_sh['domain']}"})
+    if first_store:
+        connected_channels.append({"key": f"shopify:{first_store['domain']}", "channel": "shopify", "label": f"Shopify · {first_store['domain']}"})
     for mr in mp_rows:
         m_ch = str(mr.get("channel") or "").lower()
         m_lbl = str(mr.get("store_label") or mr.get("store_identifier") or m_ch.title())
@@ -8920,7 +8956,7 @@ class V2HQTaskRequest(BaseModel):
 
 
 @app.get("/v2/coo/state")
-async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
+def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     live_profit: Dict[str, Any] = {}
     shopify_stores: List[Dict[str, Any]] = []
@@ -8928,7 +8964,7 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     db = _effective_db(email)
     if db is not None:
         try:
-            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
         except Exception:
             live_profit = {"connected": False}
         try:
@@ -8943,7 +8979,8 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
                 tax_summary = _compute_tax_summary(tres.data[0])
         except Exception:
             tax_summary = {}
-    state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    with ops_hq_v2.read_ahead(db, email, ops_hq_v2.STATE_TABLES):
+        state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
     return make_json_safe({"success": True, **state})
 
 
@@ -9398,8 +9435,12 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     sync_error = ""
     if db is not None:
         # A failed read raises (503). Swallowing it told a connected merchant that they had no store, tax or ads.
+        users_read = read_pool.submit(lambda: db.table("users").select("name,stores").eq("email", email).limit(1).execute())
+        tax_read = read_pool.submit(lambda: db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute())
+        ads_read = read_pool.submit(lambda: db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute())
+        ledger_read = read_pool.submit(lambda: db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute())
         try:
-            ures = db.table("users").select("name,stores").eq("email", email).limit(1).execute()
+            ures = users_read.result()
             urow = (ures.data or [{}])[0] if ures.data else {}
             user_name = str(urow.get("name") or "")
             stores = urow.get("stores") or []
@@ -9412,7 +9453,7 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
             logger.exception("Live profit failed: %s", type(exc).__name__)
             sync_error = "live_profit"
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
+            tres = tax_read.result()
             if tres.data:
                 tprof = tres.data[0]
                 tax_summary = _compute_tax_summary(tprof, lang)
@@ -9420,13 +9461,13 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
-            ares = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+            ares = ads_read.result()
             if ares.data:
                 ads_summary = _build_ads_overview(ares.data)
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
-            lres = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute()
+            lres = ledger_read.result()
             if lres.data is not None:
                 ledger_items = [
                     {
@@ -9454,10 +9495,17 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     }
 
 
+# Plain `def`: these read the database while they build the answer, and FastAPI runs them in a worker thread. As
+# `async def` they stopped the whole server, so one merchant's screen waited for another's.
 @app.get("/exp2/bundle")
-async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
+    with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
+        return _build_exp2_bundle(email, lang)
+
+
+def _build_exp2_bundle(email: str, lang: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],
         email=email,
@@ -9474,12 +9522,12 @@ async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token
 
 
 @app.post("/exp2/ask")
-async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
+def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     q = (req.question or "").strip()
     if len(q) < 2:
         raise HTTPException(status_code=400, detail="Question is too short.")
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, req.lang)
+    ctx = _collect_exp2_context_sync(email, req.lang)
     out = ops_hq_v2.run_ask_ops_turn(
         ctx["db"],
         email=email,
@@ -9497,9 +9545,9 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
 
 
 @app.get("/exp2/insights/{domain}")
-async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
+    ctx = _collect_exp2_context_sync(email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],
@@ -9525,9 +9573,9 @@ def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verif
 
 
 @app.get("/exp2/timeline")
-async def get_exp2_timeline(payload: dict = Depends(verify_token)):
+def get_exp2_timeline(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = _collect_exp2_context_sync(email)
     entries = ops_hq_v2.list_growth_timeline(ctx["db"], email, live_profit=ctx["live_profit"])
     return make_json_safe({"success": True, "entries": entries})
 
@@ -9600,7 +9648,7 @@ class V2JournalPromoteRequest(BaseModel):
 
 
 @app.get("/v2/coo/journal")
-async def get_v2_coo_journal_endpoint(
+def get_v2_coo_journal_endpoint(
     date_from: str = "",
     date_to: str = "",
     category: str = "",
@@ -9611,13 +9659,13 @@ async def get_v2_coo_journal_endpoint(
     db = _effective_db(email)
     notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
     rems = ops_hq_v2.get_journal_due_reminders(notes)
-    live_profit: Dict[str, Any] = {}
-    if db is not None:
+    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes)
+    if comparisons and db is not None:  # without a decision to compare, nobody needs the store's figures
         try:
-            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
         except Exception:
             live_profit = {}
-    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
+        comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
     return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
 
 
