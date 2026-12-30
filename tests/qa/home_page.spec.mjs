@@ -62,7 +62,7 @@ test('without WebGL a still picture stands in and the decision still works', asy
   expect(errors).toEqual([]);
 });
 
-for (const [name, frame] of [['quick', 16], ['very slow', 150]]) {
+for (const [name, frame] of [['quick', 16], ['very slow', 150], ['almost frozen', 2500]]) {
   test(`${name} machine: the 3D scene ${frame < 100 ? 'stays' : 'gives way to the still picture, also after a reload'}`, async ({ page }) => {
     // The page's clock moves by a fixed step per frame, so the result does not depend on the speed of the test machine.
     await page.addInitScript((ms) => {

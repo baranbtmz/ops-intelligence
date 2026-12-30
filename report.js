@@ -250,7 +250,7 @@
         <div class="report-totals" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr))">
           <div><span>${l.income}</span><strong>${fmt(s.income)}</strong></div>
           <div><span>${l.expense}</span><strong>${fmt(s.expense)}</strong></div>
-          <div><span>${l.profit}</span><strong style="color:${Number(s.profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.profit)} (%${marginPct})</strong></div>
+          <div><span>${l.profit}</span><strong style="color:${Number(s.profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.profit)} (%${marginPct})</strong></div>
           <div><span>${l.adSpend} · ${l.roasLbl}</span><strong>${Number(s.adsSummary.roas || 0).toFixed(2)}×</strong></div>
           <div><span>${l.skuCountLbl}</span><strong>${s.skus.length}</strong></div>
         </div>
@@ -290,7 +290,7 @@
   renderReport();
 
   const style = document.createElement('style');
-  style.textContent = '.report-panel{max-width:1100px}.report-note{margin:16px 0!important;line-height:1.5;color:var(--ops-muted,#847a69)!important;font-size:13px!important}.report-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.report-totals div{background:var(--od-well,#f8f6f1);border:1px solid var(--od-line,#eee6d8);border-radius:10px;padding:16px}.report-totals span{display:block;color:var(--ops-muted,#847a69);font-size:12px;font-weight:700;text-transform:uppercase}.report-totals strong{display:block;margin-top:7px;font-size:19px}.report-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.report-scroll{overflow:auto}.report-error{color:var(--ops-negative,#a43729)!important}.report-actions button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:700px){.report-totals{grid-template-columns:1fr}}';
+  style.textContent = '.report-panel{max-width:1100px}.report-note{margin:16px 0!important;line-height:1.5;color:var(--ops-muted,#847a69)!important;font-size:13px!important}.report-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.report-totals div{background:var(--od-well,#f8f6f1);border:1px solid var(--od-line,#eee6d8);border-radius:10px;padding:16px}.report-totals span{display:block;color:var(--ops-muted,#847a69);font-size:13px;font-weight:550}.report-totals strong{display:block;margin-top:7px;font-size:19px}.report-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.report-scroll{overflow:auto}.report-error{color:var(--ops-negative,#a43729)!important}.report-actions button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:700px){.report-totals{grid-template-columns:1fr}}';
   document.head.append(style);
 
   const addBtn = document.createElement('button');
