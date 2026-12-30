@@ -9691,7 +9691,7 @@ def _build_exp2_bundle(email: str, lang: str) -> Dict[str, Any]:
         upcoming_tax_dates=ctx["upcoming_dates"],
         lang=lang,
     )
-    return make_json_safe({"success": True, **bundle, "sync_error": ctx.get("sync_error", "")})
+    return make_json_safe({"success": True, **bundle, "own_ratios": ops_circle.own_ratios(ctx), "sync_error": ctx.get("sync_error", "")})
 
 
 @app.post("/exp2/ask")
@@ -10039,13 +10039,15 @@ def get_v2_circle_wins_endpoint(payload: dict = Depends(verify_token)):
 
 
 @app.get("/v2/circle/compare")
-def get_v2_circle_compare_endpoint(industry: Optional[str] = None, payload: dict = Depends(verify_token)):
-    """Sector comparison for one member. Looking stores nothing and shares nothing; only the consent call does."""
+def get_v2_circle_compare_endpoint(industry: Optional[str] = None, own: int = 1, payload: dict = Depends(verify_token)):
+    """Sector comparison for one member. Looking stores nothing and shares nothing; only the consent call does.
+
+    `own=0`: the page already holds this shop's ratios from /exp2/bundle, so the profit statement is not worked out again."""
     db, email, _ = _circle_caller(payload, "tr")
     bench = _build_benchmark_response(db, email, industry=industry, fallback_industry=ops_circle.industry_of(db, email))
-    own = ops_circle.own_ratios(_collect_exp2_context_sync(email))
-    own["values"].update({k: v for k, v in bench["verified_metrics"].items() if k in own["values"]})
-    return make_json_safe({"success": True, "compare": ops_circle.compare_view(bench, own)})
+    mine = ops_circle.own_ratios(_collect_exp2_context_sync(email) if own else None)
+    mine["values"].update({k: v for k, v in bench["verified_metrics"].items() if k in mine["values"]})
+    return make_json_safe({"success": True, "compare": ops_circle.compare_view(bench, mine)})
 
 
 @app.get("/v2/circle/members/{handle}")

@@ -383,10 +383,17 @@
     return out;
   }
 
+  // This shop's four ratios came with the first load. Asking again would work out the whole profit statement a second time.
+  const ownRatios = () => (X.state.bundle && !X.state.bundle.sync_error && X.state.bundle.own_ratios) || null;
+  function withOwn(k) {
+    const own = ownRatios();
+    return own ? { ...k, sample: own.sample, days: own.days, cards: k.cards.map((c) => (c.own === null ? { ...c, own: own.values[c.key] ?? null } : c)) } : k;
+  }
+
   async function loadCompare() {
-    const mine = X.token(), ask = S.industry;
+    const mine = X.token(), ask = S.industry, q = [ask && 'industry=' + ask, ownRatios() && 'own=0'].filter(Boolean).join('&');
     S.cmpFailed = false;
-    try { const d = await X.apiGet('/v2/circle/compare' + (ask ? '?industry=' + ask : '')); if (X.token() !== mine || ask !== S.industry) return; S.cmpFresh = !S.cmp; S.cmp = d.compare; } catch (_) { if (X.token() !== mine) return; S.cmpFailed = true; if (S.cmp) say(t('Karşılaştırma yenilenemedi. Son hâlini görüyorsun.', 'The comparison was not refreshed. You see the last version.', 'Der Vergleich wurde nicht aktualisiert. Du siehst den letzten Stand.'), 'bad'); }
+    try { const d = await X.apiGet('/v2/circle/compare' + (q ? '?' + q : '')); if (X.token() !== mine || ask !== S.industry) return; S.cmpFresh = !S.cmp; S.cmp = withOwn(d.compare); } catch (_) { if (X.token() !== mine) return; S.cmpFailed = true; if (S.cmp) say(t('Karşılaştırma yenilenemedi. Son hâlini görüyorsun.', 'The comparison was not refreshed. You see the last version.', 'Der Vergleich wurde nicht aktualisiert. Du siehst den letzten Stand.'), 'bad'); }
     if (tab() === 'compare') redraw();
   }
 

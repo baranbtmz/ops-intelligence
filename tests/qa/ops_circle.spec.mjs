@@ -239,10 +239,14 @@ test('Two members of the live community: question, answer, solution, notificatio
 
 test('Sector comparison: looking shares nothing, joining needs consent, leaving deletes, talk and action links work', async ({ browser }) => {
   const page = await open(browser, { width: 390 });
-  const sent = [];
-  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('benchmark')) sent.push(r.url()); });
+  const sent = [], asked = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('benchmark')) sent.push(r.url()); if (r.method() === 'GET' && r.url().includes('/circle/compare')) asked.push(r.url()); });
   await tab(page, 'compare');
   await expect(page.locator('.oc-ratio')).toHaveCount(4);
+  // The shop's own figures come from the first load, not from working out the profit statement again.
+  expect(asked.length).toBe(1);
+  expect(asked.every((u) => u.includes('own=0'))).toBe(true);
+  expect(await page.evaluate(() => Object.values(window.OPS_EXP2.state.bundle.own_ratios.values).filter((v) => v !== null).length)).toBe(await page.locator('.oc-ratios i.me').count());
   await expect(page.locator('.oc-ratio.open')).toHaveCount(1); // the weakest one, with one main button
   await expect(page.locator('#oc-body .exp2-btn-dark, #oc-body .exp2-btn-primary')).toHaveCount(1);
   await page.click('[data-key="refund_rate"]');
@@ -292,9 +296,8 @@ test('On a phone the first post is on the first screen, the comment box waits, t
   const like = card.locator('[data-circle-react="like"]');
   const twice = async () => {
     await page.waitForLoadState('networkidle'); // a late answer redraws the feed
-    const title = card.locator('h3');
-    await title.scrollIntoViewIfNeeded();
-    const box = await title.boundingBox();
+    // One step: the answer to the previous like may redraw the card between two separate ones.
+    const box = await card.locator('h3').evaluate((e) => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y }; });
     for (let i = 0; i < 2; i++) await page.touchscreen.tap(box.x + 20, box.y + 8);
   };
   await twice();

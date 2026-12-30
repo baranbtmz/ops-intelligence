@@ -462,6 +462,18 @@ def test_looking_at_the_comparison_shares_nothing_and_unknown_figures_stay_unkno
     assert circle.db.table("store_benchmarks").select("*").execute().data == []
 
 
+def test_the_first_load_carries_the_ratios_so_the_comparison_need_not_work_them_out_again(circle, monkeypatch):
+    a = circle.add("ayse")
+    rest = {"db": circle.db, "user_name": "", "shopify_stores": [], "tax_summary": {}, "upcoming_dates": [], "ads_summary": {}, "ledger_items": []}
+    monkeypatch.setattr(main, "_collect_exp2_context_sync", lambda *_: {"live_profit": LP, **rest})
+    full = circle.get(a, "/v2/circle/compare")["compare"]
+    own = circle.get(a, "/exp2/bundle?lang=tr")["own_ratios"]
+    assert own["values"] == {c["key"]: c["own"] for c in full["cards"]} and (own["sample"], own["days"]) == (full["sample"], full["days"])
+    monkeypatch.setattr(main, "_collect_exp2_context_sync", lambda *_: pytest.fail("worked out twice"))
+    light = circle.get(a, "/v2/circle/compare?own=0")["compare"]
+    assert [{**c, "own": own["values"][c["key"]]} for c in light["cards"]] == full["cards"]
+
+
 def test_other_members_appear_only_as_the_average_of_a_large_enough_group(circle):
     names = ["ayse", "burak", "cem", "derya", "ece"]
     for i, n in enumerate(names[:4]):
