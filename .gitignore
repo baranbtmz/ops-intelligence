@@ -21,3 +21,7 @@ playwright-report/
 test-results/
 qa/reports/
 blob-report/
+
+# Written by the deploy; local account files of the retired Streamlit app
+release-manifest.json
+users.json
