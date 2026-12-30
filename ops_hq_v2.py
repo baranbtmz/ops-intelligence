@@ -320,7 +320,7 @@ def build_daily_brief(
                 f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
                 f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
             ),
-            "why_it_matters": _lang_pick(lang, "Ürün maliyeti, kargo ve ödeme kesintileri düşülmüştür.", "Reflects contribution profit after COGS, shipping, discounts, refunds and fees.", "Zeigt den echten Gewinn nach COGS, Versand, Retouren und Gebühren."),
+            "why_it_matters": _lang_pick(lang, "Ürün maliyeti, kargo ve ödeme kesintileri düşülmüştür.", "Product cost, shipping, discounts, refunds and payment fees are already taken out.", "Produktkosten, Versand, Rabatte, Retouren und Zahlungsgebühren sind bereits abgezogen."),
             "action_title": _lang_pick(
                 lang,
                 f"{est_skus} ürünün gerçek maliyetini gir" if est_skus > 0 else "En kârlı ürünlerin reklamını koru",
@@ -331,8 +331,8 @@ def build_daily_brief(
             "next_action": _lang_pick(
                 lang,
                 f"{est_skus} ürünün maliyeti tahmini. Gerçek maliyeti Analizler › Ürün Kârlılığı ekranına gir." if est_skus > 0 else "En kârlı ürünlerinde reklam bütçesini koru.",
-                f"{est_skus} {'product uses' if est_skus == 1 else 'products use'} an estimated cost. Enter the real one under Insights › Product Profitability." if est_skus > 0 else "Protect acquisition efficiency on top-margin SKUs.",
-                f"Exakte COGS für {est_skus} geschätzte SKUs eintragen." if est_skus > 0 else "Werbeeffizienz auf margienstarken SKUs sichern.",
+                f"{est_skus} {'product uses' if est_skus == 1 else 'products use'} an estimated cost. Enter the real one under Insights › Product Profitability." if est_skus > 0 else "Keep the ad budget on your most profitable products.",
+                f"{est_skus} {'Produkt nutzt' if est_skus == 1 else 'Produkte nutzen'} geschätzte Kosten. Tragen Sie die echten unter Analysen › Produktrentabilität ein." if est_skus > 0 else "Werbebudget für die profitabelsten Produkte halten.",
             ),
             "confidence": "High" if est_skus == 0 else "Medium",
             "source": "live_sync",
@@ -346,7 +346,7 @@ def build_daily_brief(
                 "action_title": _lang_pick(lang, f"{crit_stock} ürün tükenmeden sipariş ver", f"Reorder {crit_stock} {'product before it runs' if crit_stock == 1 else 'products before they run'} out", f"{crit_stock} {'Produkt' if crit_stock == 1 else 'Produkte'} rechtzeitig nachbestellen"),
                 "impact_text": "" if low_share is None else _lang_pick(lang, f"Bu ürünler satışlarının %{fmt_num(low_share, lang, 0)} kadarını getiriyor", f"These products bring in {fmt_num(low_share, lang, 0)}% of your sales", f"Diese Produkte bringen {fmt_num(low_share, lang, 0)}% Ihres Umsatzes"),
                 "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
-                "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} SKU(s) below 14-day stock cover", f"{crit_stock} SKU(s) unter 14 Tagen Reichweite"),
+                "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} {'product has' if crit_stock == 1 else 'products have'} less than 14 days of stock", f"{crit_stock} {'Produkt reicht' if crit_stock == 1 else 'Produkte reichen'} keine 14 Tage mehr"),
                 "what_happened": _lang_pick(lang, f"Bugünkü satış hızıyla {crit_stock} ürünün stoku 14 günden önce bitiyor.", f"At today's sales pace, stock of {crit_stock} {'product' if crit_stock == 1 else 'products'} runs out within 14 days.", f"Beim aktuellen Absatz reicht der Bestand von {crit_stock} {'Produkt' if crit_stock == 1 else 'Produkten'} keine 14 Tage."),
                 "why_it_matters": _lang_pick(lang, "Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
                 "next_action": _lang_pick(lang, "Analizler › Stok ekranındaki sıraya göre sipariş ver.", "Reorder in the order shown under Insights › Inventory.", "Nach der Reihenfolge unter Analysen › Bestand nachbestellen."),
@@ -360,8 +360,8 @@ def build_daily_brief(
             "category": _lang_pick(lang, "Kurulum", "Setup", "Einrichtung"),
             "title": _lang_pick(lang, "Henüz canlı mağaza verisi senkronize edilmedi", "No live store data synchronized yet", "Noch keine Live-Shop-Daten synchronisiert"),
             "what_happened": _lang_pick(lang, "Şu an defterdeki manuel kayıtlar üzerinden özet gösteriliyor.", "Overview currently relies on manual ledger inputs only.", "Die Übersicht stützt sich aktuell auf manuelle Buchungen."),
-            "why_it_matters": _lang_pick(lang, "Gerçek net marj ve cohort oranları için canlı sipariş bağlantısı gerekir.", "Live Shopify synchronization unlocks exact unit margins and cohort tracking.", "Live-Shopify-Sync schaltet exakte Margen und Kohorten frei."),
-            "next_action": _lang_pick(lang, "Ayarlar › Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.", "Connect Shopify inside Settings › Store Connections.", "Shopify unter Einstellungen › Shop-Verbindungen verknüpfen."),
+            "why_it_matters": _lang_pick(lang, "Gerçek kârını ve müşterilerinin geri dönüşünü görmek için mağaza siparişlerin gerekir.", "Your store orders are needed to show real profit and how customers come back.", "Für echten Gewinn und Kundentreue werden Ihre Shop-Bestellungen gebraucht."),
+            "next_action": _lang_pick(lang, "Ayarlar › Mağaza Bağlantıları ekranından mağazanı bağla.", "Connect your store under Settings › Store Connections.", "Verbinden Sie Ihren Shop unter Einstellungen › Shop-Verbindungen."),
             "confidence": "High",
             "source": "unavailable",
             "target_page": "connections",
@@ -512,7 +512,7 @@ def get_coo_v2_state(
             goals = [
                 {"id": _tenant_id(email, "mom-1"), "user_email": email, "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported", "updated_at": _now_iso()},
                 {"id": _tenant_id(email, "mom-2"), "user_email": email, "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
-                {"id": _tenant_id(email, "mom-3"), "user_email": email, "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
+                {"id": _tenant_id(email, "mom-3"), "user_email": email, "title": _lang_pick(lang, "Ürün birim maliyetlerini doğrula", "Verify product unit costs", "Produkt-Stückkosten verifizieren"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
             ]
             goals = _seed_rows(db, "ops_momentum_goals", email, goals)
         _MEM_GOALS[email] = goals
@@ -522,7 +522,7 @@ def get_coo_v2_state(
             goals = [
                 {"id": "mom-1", "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported"},
                 {"id": "mom-2", "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported"},
-                {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported"},
+                {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini doğrula", "Verify product unit costs", "Produkt-Stückkosten verifizieren"), "status": "active", "evidence_type": "self_reported"},
             ]
             _MEM_GOALS[email] = goals
 
@@ -1819,9 +1819,9 @@ def run_ask_ops_turn(
         ))
         if est_skus > 0:
             findings.append(pick(
-                f"{est_skus} SKU tahmini birim maliyet kullanıyor — gerçek COGS girilince marj netleşir.",
-                f"{est_skus} SKU(s) still use estimated unit costs — adding exact COGS tightens profit accuracy.",
-                f"{est_skus} SKUs verwenden geschätzte COGS — echte Stückkosten schärfen die Marge.",
+                f"{est_skus} ürün tahmini maliyet kullanıyor — gerçek maliyeti girince marj netleşir.",
+                f"{est_skus} {'product still uses' if est_skus == 1 else 'products still use'} an estimated cost. Enter the real one for an exact profit.",
+                f"{est_skus} {'Produkt nutzt' if est_skus == 1 else 'Produkte nutzen'} noch geschätzte Kosten. Mit den echten wird der Gewinn genau.",
             ))
         if crit_skus > 0:
             findings.append(pick(
@@ -1875,7 +1875,7 @@ def run_ask_ops_turn(
             "Nachbestellungen basieren auf Smart Restock (Meldebestand) und Sicherheitsbestand.",
         )
         summary = pick(
-            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar › Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.",
+            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar › Mağaza Bağlantıları ekranından mağazanı bağla.",
             f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
             f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if (is_live_sync or is_demo_or_sample) else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
         )

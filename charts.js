@@ -1,4 +1,6 @@
 (() => {
+  // The percent sign leads the number in Turkish and follows it elsewhere.
+  const opsPct = (v) => ({ en: v + '%', de: v + ' %' })[localStorage.getItem('ops-language')] || '%' + v;
   const C_I18N = {
     tr: {
       ovTitle1: 'Canlı Gelir / Gider Dağılımı',
@@ -415,9 +417,9 @@
             ({ tr: 'Müşteri', en: 'Customers', de: 'Kunden' })[localStorage.getItem('ops-language') || 'tr'] || 'Customers'
           )}
           <div class="ops-ch-legend">
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (%${hasRows ? Math.round((loyal / cntTotal) * 100) : 0})</b></div>
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.active}</span><b>${active} (%${hasRows ? Math.round((active / cntTotal) * 100) : 0})</b></div>
-            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#6b7280"></i>${w.newCust}</span><b>${fresh} (%${hasRows ? Math.round((fresh / cntTotal) * 100) : 0})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.loyal}</span><b>${loyal} (${opsPct(hasRows ? Math.round((loyal / cntTotal) * 100) : 0)})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.active}</span><b>${active} (${opsPct(hasRows ? Math.round((active / cntTotal) * 100) : 0)})</b></div>
+            <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#6b7280"></i>${w.newCust}</span><b>${fresh} (${opsPct(hasRows ? Math.round((fresh / cntTotal) * 100) : 0)})</b></div>
           </div>
         </div>
       </div>
@@ -425,15 +427,15 @@
         <div><h3>${w.custSpendTitle}</h3><p class="ops-ch-sub">${w.custSpendSub}</p></div>
         <div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.loyal}</span><b>%${hasRows ? Math.round((loyalSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-bar-top"><span>${w.loyal}</span><b>${opsPct(hasRows ? Math.round((loyalSpend / spTotal) * 100) : 0)}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((loyalSpend / spTotal) * 100) : 0}%;background:#2f6b3e"></div></div>
           </div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.active}</span><b>%${hasRows ? Math.round((activeSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-bar-top"><span>${w.active}</span><b>${opsPct(hasRows ? Math.round((activeSpend / spTotal) * 100) : 0)}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((activeSpend / spTotal) * 100) : 0}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin-bottom:0">
-            <div class="ops-ch-bar-top"><span>${w.newCust}</span><b>%${hasRows ? Math.round((freshSpend / spTotal) * 100) : 0}</b></div>
+            <div class="ops-ch-bar-top"><span>${w.newCust}</span><b>${opsPct(hasRows ? Math.round((freshSpend / spTotal) * 100) : 0)}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${hasRows ? Math.round((freshSpend / spTotal) * 100) : 0}%;background:#6b7280"></div></div>
           </div>
         </div>
@@ -462,7 +464,7 @@
     const retReadiness = custAvail ? Math.round(Number(f.liveSnap.ltv_summary.repeat_rate_pct)) : null;
     const dashLen = Math.round((score / 100) * 157);
     const evidenceNote = hasConnected
-      ? `Kaynak: ${f.liveSnap?.shop_domain || 'Canlı Mağaza'} (${Number(f.liveSnap?.pnl?.orders || 0)} sipariş · Marj %${Math.round(f.marginPct)})`
+      ? `Kaynak: ${f.liveSnap?.shop_domain || 'Canlı Mağaza'} (${Number(f.liveSnap?.pnl?.orders || 0)} sipariş · Marj ${opsPct(Math.round(f.marginPct))})`
       : `Kaynak: Örnek / Manuel Defter (Doğrulama için mağaza bağlayın)`;
 
     host.innerHTML = `
@@ -476,7 +478,7 @@
             <text x="60" y="68" text-anchor="middle" font-size="8.5" style="fill:var(--ops-muted,#7c7365)">/ 100</text>
           </svg>
           <div style="font-size:13px;color:var(--ops-ink,#4a443b);line-height:1.5;flex:1">
-            <b>${w.margin}:</b> %${Math.round(f.marginPct)}<br>
+            <b>${w.margin}:</b> ${opsPct(Math.round(f.marginPct))}<br>
             <b>${w.finNet}:</b> ${f.fmt(f.profit)}<br>
             <small style="color:var(--ops-muted,#7c7365)">${hasConnected ? 'Hesap: Baz 45 + (Net Marj × 0.85)' : 'Uyarı: Örnek veriler üzerinden tahmini gösterim'}</small>
           </div>
@@ -486,7 +488,7 @@
         <div><h3>${w.insAxisTitle}</h3><p class="ops-ch-sub">${w.insAxisSub}</p></div>
         <div>
           <div class="ops-ch-bar-row">
-            <div class="ops-ch-bar-top"><span>${w.axMargin}</span><b>%${Math.max(0, Math.round(f.marginPct))}</b></div>
+            <div class="ops-ch-bar-top"><span>${w.axMargin}</span><b>${opsPct(Math.max(0, Math.round(f.marginPct)))}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${Math.max(0, Math.min(100, Math.round(f.marginPct)))}%;background:#2f6b3e"></div></div>
           </div>
           <div class="ops-ch-bar-row">
@@ -526,16 +528,16 @@
         <div><h3>${w.connTitle}</h3><p class="ops-ch-sub" style="color:${h.needsReauth ? 'var(--ops-negative,#9e2a2b)' : ''}">${h.note}</p></div>
         <div class="ops-ch-grid3" style="margin-top:0">
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>%${h.ordersPct}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.ordersPct}%;background:${h.ordersPct === 100 ? '#2f6b3e' : '#c9963a'}"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>${opsPct(h.ordersPct)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.ordersPct}%;background:${h.ordersPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#c9963a'}"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>%${h.productsPct}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:#c9963a"></div></div>
+            <div class="ops-ch-bar-top"><span>${w.connInv}</span><b>${opsPct(h.productsPct)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:${h.productsPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#c9963a'}"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>${({ en: 'Customer access &amp; sync', de: 'Kundenzugriff &amp; Sync' })[localStorage.getItem('ops-language')] || 'Müşteri Yetkisi &amp; Senkron'}</span><b>%${h.customersPct}</b></div>
-            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? '#171510' : '#9e2a2b'}"></div></div>
+            <div class="ops-ch-bar-top"><span>${({ en: 'Customer access &amp; sync', de: 'Kundenzugriff &amp; Sync' })[localStorage.getItem('ops-language')] || 'Müşteri Yetkisi &amp; Senkron'}</span><b>${opsPct(h.customersPct)}</b></div>
+            <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? 'var(--ops-positive,#2f6b3e)' : '#9e2a2b'}"></div></div>
           </div>
         </div>
       </div>

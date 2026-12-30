@@ -191,7 +191,7 @@
   function rippleOf(d, x) {
     if (!(d.adSpend > 0) || d.profit === null || !(d.rev > 0)) return null;
     const extra = d.adSpend * x, profit = d.profit - extra;
-    const rows = [{ id: 'marketing', label: 'ROAS', a: d.roas === null ? none() : d.roas.toFixed(1) + '×', b: d.roas === null ? none() : (d.roas / (1 + x)).toFixed(1) + '×' }];
+    const rows = [{ id: 'marketing', label: 'ROAS', a: d.roas === null ? none() : d.roas.toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×', b: d.roas === null ? none() : (d.roas / (1 + x)).toFixed(1) + '×' }];
     if (d.orders > 0) rows.push({ id: 'customers', label: tr3('Sipariş başına reklam', 'Ad cost per order', 'Werbekosten je Bestellung'), a: d.fmt(d.adSpend / d.orders), b: d.fmt((d.adSpend * (1 + x)) / d.orders) });
     if (d.orders > 0) rows.push({ id: 'products', label: tr3('Sipariş başına kâr', 'Profit per order', 'Gewinn je Bestellung'), a: d.fmt(d.profit / d.orders), b: d.fmt(profit / d.orders) });
     rows.push({ id: 'finance', label: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), a: d.fmt(d.profit), b: d.fmt(profit) });
@@ -235,7 +235,7 @@
   function stairsSvg(d, sel) {
     const S = [
       { i: 0, t: tr3('Satış var', 'Selling', 'Umsatz'), ok: d.rev === null ? null : d.rev > 0, s: d.fmt(d.rev), fam: 'products' },
-      { i: 1, t: tr3('Reklam geri dönüyor', 'Ads pay back', 'Werbung zahlt sich'), ok: d.roas === null ? null : d.roas > 1, s: d.roas === null ? none() : d.roas.toFixed(1) + '×', fam: 'marketing' },
+      { i: 1, t: tr3('Reklam geri dönüyor', 'Ads pay back', 'Werbung zahlt sich'), ok: d.roas === null ? null : d.roas > 1, s: d.roas === null ? none() : d.roas.toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×', fam: 'marketing' },
       { i: 3, t: tr3('Kâr ediyor', 'Profitable', 'Profitabel'), ok: d.profit === null ? null : d.profit > 0, s: d.margin === null ? none() : pct(d.margin), fam: 'finance' },
       { i: 2, t: tr3('Vergi hazır', 'Tax covered', 'Steuer gedeckt'), ok: d.taxPct === null ? null : d.taxPct >= 100, s: d.taxPct === null ? none() : pct(d.taxPct, 0), fam: 'tax' },
       { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), fam: 'future' },
