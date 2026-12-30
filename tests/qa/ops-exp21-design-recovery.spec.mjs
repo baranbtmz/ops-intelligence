@@ -63,14 +63,14 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
 
   const page = await context.newPage();
 
-  // 1. Homepage (Experience 2.2 Living Interface): orbs, marquee strip, clean nav, sample label & section visibility
+  // 1. Homepage: 3D business scene, feature strip, clean nav, sample label & section visibility (details in home_page.spec.mjs)
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.nav-more', { timeout: 10_000 });
   await nextFrame(page);
-  expect(await page.locator('.orb').count()).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.story.is-live, .story.is-flat')).toHaveCount(1, { timeout: 30_000 });
   expect(await page.locator('.strip').count()).toBe(1);
   expect(await page.locator('.nav-more').count()).toBe(1);
-  expect(await page.locator('body').innerText()).toContain('ÖRNEK VERİ');
+  expect(await page.locator('body').innerText()).toContain('Örnek veri');
 
   // Verify interactive #live-demo 5-tab showcase, IE-value spotlight cards & honest case-study scenarios
   await expect(page.locator('#live-demo')).toBeVisible();
@@ -80,8 +80,8 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
     ['vault', 'Vergi'],
     ['mindmap', 'OPS.'],
     ['roas', 'ROAS'],
-    ['network', 'Müşteri Ağı'],
-    ['ai', 'OPS AI ASSISTANT'],
+    ['network', /müşteri/i],
+    ['ai', 'OPS Asistanı'],
     ['stage3d', '1. Kat'],
   ]) {
     await page.locator(`[data-demo-tab="${tabKey}"]`).click();
