@@ -1,5 +1,6 @@
 // The public home page: the sample business must add up, answer a decision, and work without 3D, on phones and by keyboard.
 import { test, expect } from '@playwright/test';
+import { steadyClock, sweep } from '../../scripts/qa/text_over_scene.mjs';
 
 test.use({ launchOptions: {
   ...(process.env.OPS_CHROMIUM_PATH ? { executablePath: process.env.OPS_CHROMIUM_PATH } : {}),
@@ -54,14 +55,14 @@ test('stopping the losing channel changes every figure, and can be undone', asyn
 test('without WebGL a still picture stands in and the decision still works', async ({ page }) => {
   const errors = await open(page, { noGl: true });
   expect(await page.locator('.stage-poster').evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
-  for (const n of [0, 1, 2, 3, 4]) for (const v of ['', '-tall']) expect((await page.request.get(`/assets/home/scene-${n}${v}.webp`)).ok()).toBe(true);
+  for (const n of [0, 1, 2, 3, 4]) for (const v of ['', '-phone']) expect((await page.request.get(`/assets/home/scene-${n}${v}.webp`)).ok()).toBe(true);
   expect((await page.request.get('/assets/home/og.jpg')).ok()).toBe(true);
   await page.locator('#tiktok-btn').click();
   await expect(page.locator('.change [data-row="spend"] b')).toHaveText('₺0');
   expect(errors).toEqual([]);
 });
 
-for (const [name, frame] of [['quick', 16], ['very slow', 150]]) {
+for (const [name, frame] of [['quick', 16], ['very slow', 150], ['almost frozen', 2500]]) {
   test(`${name} machine: the 3D scene ${frame < 100 ? 'stays' : 'gives way to the still picture, also after a reload'}`, async ({ page }) => {
     // The page's clock moves by a fixed step per frame, so the result does not depend on the speed of the test machine.
     await page.addInitScript((ms) => {
@@ -116,6 +117,18 @@ for (const lang of ['tr', 'en', 'de']) {
     }
     expect(await page.locator('main').innerText()).not.toMatch(/undefined|NaN|\[object/);
     expect(errors).toEqual([]);
+  });
+}
+
+for (const [w, h] of [[1440, 900], [1280, 720], [1024, 768], [768, 1024], [390, 844], [320, 640]]) {
+  test(`${w}x${h}: no text ever has the 3D scene behind it, while the camera moves and after`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.addInitScript(steadyClock);
+    await page.route(/railway\.app/, (r) => r.abort());
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.story.is-live', { timeout: 40_000 });
+    expect(await sweep(page, 10)).toEqual([]);
   });
 }
 

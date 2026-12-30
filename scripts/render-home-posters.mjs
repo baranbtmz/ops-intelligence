@@ -1,4 +1,5 @@
 // Renders the still pictures the home page shows when 3D cannot run (no WebGL, data saver), plus the sharing image.
+// Each picture has the shape of the area the live scene gets: a wide band under the headline, a block beside the text, a strip on phones.
 // Rerun after changing home-scene.js:  python3 -m http.server 8000  &  node scripts/render-home-posters.mjs http://127.0.0.1:8000
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -36,13 +37,13 @@ async function save({ page, png }, file, type, quality) {
 }
 
 await Promise.all([0, 1, 2, 3, 4].flatMap((i) => [
-  shot(1600, 1000, i).then((r) => save(r, `assets/home/scene-${i}.webp`, 'image/webp', 0.82)),
-  shot(780, 1560, i).then((r) => save(r, `assets/home/scene-${i}-tall.webp`, 'image/webp', 0.8)),
+  shot(...(i ? [1320, 1120] : [1680, 720]), i).then((r) => save(r, `assets/home/scene-${i}.webp`, 'image/webp', 0.82)),
+  shot(840, 640, i).then((r) => save(r, `assets/home/scene-${i}-phone.webp`, 'image/webp', 0.8)),
 ]));
 
 const og = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await og.goto(`${base}/index.html`);
-await og.setContent(`<link rel="stylesheet" href="${base}/ops-design.css"><body style="margin:0;background:#FBF7EF url(${base}/assets/home/scene-0.webp) center 88% / 1120px auto no-repeat;height:630px;overflow:hidden;text-align:center;color:#17140E">
+await og.setContent(`<link rel="stylesheet" href="${base}/ops-design.css"><body style="margin:0;background:#FBF7EF url(${base}/assets/home/scene-0.webp) center 100% / 1060px auto no-repeat;height:630px;overflow:hidden;text-align:center;color:#17140E">
   <p style="font:700 34px 'DM Sans';letter-spacing:-.04em;margin:38px 0 6px">OPS<span style="color:#C9963A">.</span></p><h1 style="font:500 76px/1 Newsreader;letter-spacing:-.032em;margin:0">İşletmenizin tamamını görün.</h1></body>`);
 await og.waitForLoadState('networkidle');
 await og.evaluate(() => document.fonts.ready);
