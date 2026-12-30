@@ -879,7 +879,7 @@
       `;
     } else {
       dynStyle.textContent = `
-        aside{background:${side.bg}}
+        body>aside{background:${side.bg}}
         aside .side-bottom{border-color:${side.border}}
         aside .nav button.active,aside .nav button:hover,.nav button.active,.nav [data-page].active{background:${side.active};box-shadow:inset 3px 0 ${theme.accent};color:${theme.accent}}
         aside .nav button.active i,.nav button.active i{color:${theme.accent}}

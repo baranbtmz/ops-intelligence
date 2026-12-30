@@ -2501,15 +2501,15 @@
   // Sample data says so on every screen, with the way back beside it.
   function renderDemoBar(b) {
     return b.is_demo
-      ? '<div class="exp2-demo-banner">' +
+      ? '<div class="exp2-demo-banner' + (STATE.view === 'overview' ? '' : ' od-slim') + '">' + // on a phone, one row everywhere but the overview
           '<div class="od-grow">' +
-            '<strong>' + esc(t3('Örnek mağaza: Aurellia Nordic Atelier', 'Sample store: Aurellia Nordic Atelier', 'Beispiel-Shop: Aurellia Nordic Atelier')) + '</strong>' +
-            '<p>' + esc(t3('12 aylık sentetik veri. Gerçek hesabına dokunmaz.', '12 months of synthetic data. Nothing touches your real account.', '12 Monate synthetische Daten. Ihr echtes Konto bleibt unberührt.')) + '</p>' +
+            '<strong>' + esc(t3('Örnek mağaza', 'Sample store', 'Beispiel-Shop')) + '<span class="od-more">: Aurellia Nordic Atelier</span></strong>' +
+            '<p>' + esc(t3('12 aylık sentetik veri.', '12 months of synthetic data.', '12 Monate synthetische Daten.')) + '<span class="od-more"> ' + esc(t3('Gerçek hesabına dokunmaz.', 'Nothing touches your real account.', 'Ihr echtes Konto bleibt unberührt.')) + '</span></p>' +
           '</div>' +
           '<div class="exp2-demo-actions">' +
             (STATE.view === 'overview' ? '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-hq-btn">' + esc(t3('HQ önizlemesi', 'HQ preview', 'HQ-Vorschau')) + '</button>' : '') +
-            '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-reset-btn">' + esc(t3('Baştan başlat', 'Start over', 'Neu starten')) + '</button>' +
-            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-demo-exit-btn">' + esc(t3('Kendi hesabıma dön', 'Back to my account', 'Zurück zu meinem Konto')) + '</button>' +
+            '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-reset-btn">' + OD.icon('refresh') + '<span class="od-more">' + esc(t3('Baştan başlat', 'Start over', 'Neu starten')) + '</span></button>' +
+            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-demo-exit-btn" aria-label="' + esc(t3('Kendi hesabıma dön', 'Back to my account', 'Zurück zu meinem Konto')) + '"><span class="od-more">' + esc(t3('Kendi hesabıma dön', 'Back to my account', 'Zurück zu meinem Konto')) + '</span><span class="od-less" aria-hidden="true">' + esc(t3('Hesabıma dön', 'My account', 'Zum Konto')) + '</span></button>' +
           '</div>' +
         '</div>' +
         (STATE.hqPreviewOpen && STATE.hqPreviewData

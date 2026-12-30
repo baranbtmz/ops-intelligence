@@ -154,8 +154,8 @@ for (const [width, lang] of [[1440, 'tr'], [390, 'de']]) {
       await page.evaluate(([v, o]) => window.OPS_EXP2.navigate(v, o), [view, opts || {}]);
       await expect(page.locator('.exp2-demo-banner'), view).toBeVisible();
       await expect(page.locator('#exp2-demo-exit-btn'), view).toBeVisible();
-      // The sentence is readable: a real line length, and no button on top of it.
-      expect(await page.evaluate(() => { const t = document.querySelector('.exp2-demo-banner p').getBoundingClientRect(), b = document.querySelector('.exp2-demo-actions').getBoundingClientRect(); return t.width >= 220 && (b.top >= t.bottom - 1 || b.left >= t.right - 1); }), view).toBe(true);
+      // The sentence is readable: at most three lines, and no button on top of it.
+      expect(await page.evaluate(() => { const t = document.querySelector('.exp2-demo-banner p').getBoundingClientRect(), b = document.querySelector('.exp2-demo-actions').getBoundingClientRect(); return t.height > 10 && t.height <= 66 && (b.top >= t.bottom - 1 || b.left >= t.right - 1); }), view).toBe(true);
       await expect(page.locator('#exp2-root'), view).not.toContainText(REAL_SHOP);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), view).toBeLessThanOrEqual(0);
     }
