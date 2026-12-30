@@ -381,13 +381,17 @@
     tagBoxes.forEach((t) => { const p = scene.project(t.dataset.tag), half = t.offsetWidth / 2 + 10, x = Math.min(stage.clientWidth - half, Math.max(half, p.x)); t.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`; });
   }
   function webgl() { try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2')); } catch { return false; } }
+  const SLOW_KEY = 'ops-home-3d-slow'; // this visit only: do not start the 3D scene again on a machine that could not draw it
+  function wasSlow() { try { return sessionStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } }
+  function goFlat() { scene?.dispose(); scene = null; story.classList.remove('is-live'); story.classList.add('is-flat'); }
+  function tooSlow() { try { sessionStorage.setItem(SLOW_KEY, '1'); } catch { /* storage blocked: the check simply runs again */ } goFlat(); }
   async function startScene() {
-    if (navigator.connection?.saveData || !webgl()) { story.classList.add('is-flat'); return; }
+    if (navigator.connection?.saveData || wasSlow() || !webgl()) { story.classList.add('is-flat'); return; }
     try {
-      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-1'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
+      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-2'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
       const canvas = $('#stage-canvas');
-      const s = mod.createScene({ canvas, still: calm, onFrame: () => { if (scene) placeTags(); } });
-      canvas.addEventListener('webglcontextlost', () => { scene?.dispose(); scene = null; story.classList.remove('is-live'); story.classList.add('is-flat'); });
+      const s = mod.createScene({ canvas, still: calm, onFrame: () => { if (scene) placeTags(); }, onTooSlow: tooSlow });
+      canvas.addEventListener('webglcontextlost', goFlat);
       s.resize(stage.clientWidth, stage.clientHeight);
       tagBoxes = $$('[data-tag]');
       scene = s; pushScene(); onScroll();
@@ -395,7 +399,7 @@
       new IntersectionObserver((e) => scene?.setActive(e[e.length - 1].isIntersecting)).observe(story);
       document.addEventListener('visibilitychange', () => scene?.setActive(!document.hidden && story.getBoundingClientRect().bottom > 0));
       if (matchMedia('(hover: hover)').matches) story.addEventListener('pointermove', (e) => scene?.setSway((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
-      requestAnimationFrame(() => requestAnimationFrame(() => story.classList.add('is-live')));
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (scene) story.classList.add('is-live'); }));
       if (!calm) setTimeout(() => scene?.pulse(), 1500);
     } catch (err) { console.warn('OPS 3D scene unavailable', err); scene = null; story.classList.add('is-flat'); }
   }

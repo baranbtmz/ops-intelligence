@@ -61,6 +61,41 @@ test('without WebGL a still picture stands in and the decision still works', asy
   expect(errors).toEqual([]);
 });
 
+for (const [name, frame] of [['quick', 16], ['very slow', 150]]) {
+  test(`${name} machine: the 3D scene ${frame < 100 ? 'stays' : 'gives way to the still picture, also after a reload'}`, async ({ page }) => {
+    // The page's clock moves by a fixed step per frame, so the result does not depend on the speed of the test machine.
+    await page.addInitScript((ms) => {
+      const next = window.requestAnimationFrame.bind(window); let clock = 1000, seen = 0; window.__frames = 0;
+      performance.now = () => clock;
+      window.requestAnimationFrame = (cb) => next((real) => { if (real !== seen) { seen = real; clock += ms; window.__frames++; } cb(clock); });
+    }, frame);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route(/railway\.app/, (r) => r.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    const load = () => page.goto('/index.html', { waitUntil: 'domcontentloaded' });
+    await load();
+    if (frame < 100) {
+      await page.waitForSelector('.story.is-live', { timeout: 30_000 });
+      const from = await page.evaluate(() => window.__frames);
+      await page.waitForFunction((n) => { requestAnimationFrame(() => {}); return window.__frames > n + 60; }, from, { timeout: 60_000 });
+      await expect(page.locator('.story')).toHaveClass(/is-live/);
+      await expect(page.locator('.story')).not.toHaveClass(/is-flat/);
+    } else {
+      await page.waitForSelector('.story.is-flat:not(.is-live)', { timeout: 30_000 });
+      await expect(page.locator('.stage-poster')).toHaveCSS('opacity', '1');
+      await expect(page.locator('#stage-canvas')).toHaveCSS('opacity', '0');
+      await page.locator('#tiktok-btn').click();
+      await expect(page.locator('.change [data-row="spend"] b')).toHaveText('₺0');
+      const scenes = []; page.on('request', (r) => { if (r.url().includes('/home-scene.js')) scenes.push(r.url()); });
+      await load();
+      await page.waitForSelector('.story.is-flat', { timeout: 30_000 });
+      expect(scenes).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
 for (const lang of ['tr', 'en', 'de']) {
   test(`${lang}: fits every width, story text clears the header, no missing text`, async ({ page }) => {
     const errors = await open(page, { lang });
