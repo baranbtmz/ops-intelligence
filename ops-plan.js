@@ -257,7 +257,9 @@
   }
 
   document.addEventListener('ops-auth-changed', () => { seq++; clearTimeout(timer); S = fresh(); });
-  window.OPS_PLAN = { render, bind };
+  // Another screen sends the owner here for one product; the numbers typed for the previous one do not follow.
+  function choose(key) { if (!key || key === S.sku) return; seq++; S = Object.assign(fresh(), { saved: S.saved, savedFailed: S.savedFailed, asked: S.asked, sku: String(key) }); }
+  window.OPS_PLAN = { render, bind, choose };
 })();
 
 // Profit statement with the owner's regular fixed costs, as a table and as a file.

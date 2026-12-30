@@ -269,6 +269,64 @@ def _lang_pick(lang: str, tr: str, en: str, de: str) -> str:
     return tr if l == "tr" else (de if l == "de" else en)
 
 
+def _stock_brief(lp: Dict[str, Any], crit_stock: int, lang: str) -> Dict[str, Any]:
+    """The shelf in the daily brief: what sells and runs low, apart from what stands at 0 without a sale."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    watch = lp.get("stock_watch") or {}
+    sold_out = int(lp.get("out_of_stock_skus") or 0)
+    if not watch:  # figures from before the split
+        never_sold = int((lp.get("pnl") or {}).get("orders") or 0) == 0
+        watch = {"low": 0 if never_sold else max(0, crit_stock - sold_out), "out_selling": 0 if never_sold else min(crit_stock, sold_out), "out_idle": crit_stock if never_sold else 0,
+                 "revenue_share_pct": analytics_ie_engine.revenue_share_pct([x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")], lp.get("skus") or [])}
+    low, out, idle = int(watch.get("low") or 0), int(watch.get("out_selling") or 0), int(watch.get("out_idle") or 0)
+    variants = int(lp.get("sku_count") or 0) > int(lp.get("product_count") or lp.get("sku_count") or 0)  # Shopify keeps stock per variant
+
+    def count(n: int, dative: bool = False) -> str:
+        if variants:
+            return pick(f"{n} varyant", f"{n} variant{'' if n == 1 else 's'}", f"{n} Variante{'' if n == 1 else 'n'}")
+        return pick(f"{n} ürün", f"{n} product{'' if n == 1 else 's'}", f"{n} Produkt" + ("" if n == 1 else "en" if dative else "e"))
+
+    base = {"id": "brief-stock", "category": pick("Stok Riski", "Inventory Risk", "Bestandsrisiko"), "source": "live_sync", "target_page": "inventory", "as_of": lp.get("freshness_at")}
+    if low + out == 0:  # nothing that sells is short: no sales pace, so no order advice
+        one = idle == 1
+        return {
+            **base, "confidence": "High",
+            "action_title": pick(f"{count(idle)}ün stok adedini kontrol et" if not variants else f"{count(idle)}ın stok adedini kontrol et", f"Check the stock of {count(idle)}", f"Bestand von {count(idle, True)} prüfen"),
+            "impact_text": pick("Shopify’da stokları 0 görünüyor", "Shopify shows 0 in stock", "Shopify zeigt 0 auf Lager"),
+            "title": pick(f"{count(idle)}{'ın' if variants else 'ün'} stoğu 0 görünüyor", f"{count(idle)} {'shows' if one else 'show'} 0 in stock", f"{count(idle)} {'zeigt' if one else 'zeigen'} Bestand 0"),
+            "what_happened": pick(f"Shopify’da {count(idle)}{'ın' if variants else 'ün'} stok adedi 0. Henüz satışı olmadığı için ne kadar sipariş gerektiği hesaplanamıyor.", f"Shopify shows 0 in stock for {count(idle)}. There are no sales yet, so how much to order cannot be worked out.", f"Shopify zeigt für {count(idle)} den Bestand 0. Ohne Verkäufe lässt sich keine Bestellmenge berechnen."),
+            "why_it_matters": pick("Stoğu 0 görünen ürün, mağaza ayarına göre satın alınamayabilir.", "Depending on your store settings, a product with 0 in stock may not be for sale.", "Je nach Shop-Einstellung ist ein Produkt mit Bestand 0 nicht kaufbar."),
+            "next_action": pick("Elinde ürün varsa adedi Shopify’da gir.", "If you do have them, enter the quantity in Shopify.", "Falls vorhanden, tragen Sie die Menge in Shopify ein."),
+        }
+
+    days = round(float(lp.get("sales_window_days") or 0))
+    share = watch.get("revenue_share_pct")
+    weak = int(watch.get("weak_history") or 0)
+    n = low + out
+    if not out:
+        action = pick(f"{count(n)} tükenmeden siparişi değerlendir", f"Consider reordering {count(n)} before {'it runs' if n == 1 else 'they run'} out", f"Nachbestellung für {count(n)} rechtzeitig prüfen")
+        title = pick(f"{count(n)} için 14 günden az stok kaldı", f"{count(n)} {'has' if n == 1 else 'have'} less than 14 days of stock", f"{count(n)} {'reicht' if n == 1 else 'reichen'} keine 14 Tage mehr")
+        what = pick(f"Son satış hızıyla {count(n)} 14 günden önce bitebilir.", f"At the recent sales pace, {count(n)} may run out within 14 days.", f"Beim letzten Absatz {'könnte' if n == 1 else 'könnten'} {count(n)} in 14 Tagen ausgehen.")
+    else:
+        action = pick(f"Satılan {count(n)} için siparişi değerlendir", f"Consider reordering {count(n)} that sell{'s' if n == 1 else ''}", f"Nachbestellung für {count(n)} prüfen")
+        title = pick(f"Satılan {count(out)} tükendi", f"{count(out)} that sell{'s' if out == 1 else ''} {'is' if out == 1 else 'are'} out of stock", f"{count(out)} mit Verkäufen {'ist' if out == 1 else 'sind'} ausverkauft")
+        what = pick(f"Satışı olan {count(out)} stokta kalmadı.", f"{count(out)} with sales {'has' if out == 1 else 'have'} no stock left.", f"{count(out)} mit Verkäufen {'hat' if out == 1 else 'haben'} keinen Bestand mehr.")
+        if low:
+            what += pick(f" {count(low)} de 14 günden önce bitebilir.", f" {count(low)} more may run out within 14 days.", f" {count(low)} {'könnte' if low == 1 else 'könnten'} in 14 Tagen ausgehen.")
+    if weak:
+        what += pick(" Az sipariş olduğu için bu kaba bir tahmin; adet önermek için yeterli geçmiş yok.", " With so few orders this is a rough estimate; there is not enough history to suggest a quantity.", " Bei so wenigen Bestellungen ist das eine grobe Schätzung; für eine Mengenempfehlung fehlt der Verlauf.") if weak == n else pick(f" {weak} tanesinde sipariş az, oradaki tahmin kaba.", f" For {weak} of them there are few orders, so that estimate is rough.", f" Bei {weak} davon gibt es wenige Bestellungen, dort ist die Schätzung grob.")
+    if idle:
+        what += pick(f" Hiç satışı olmayan {count(idle)} de 0 stokta görünüyor.", f" {count(idle)} without any sale also {'shows' if idle == 1 else 'show'} 0 in stock.", f" {count(idle)} ohne Verkäufe {'steht' if idle == 1 else 'stehen'} ebenfalls auf 0.")
+    pct = None if share is None else fmt_num(share, lang, 0)
+    return {
+        **base, "confidence": "High" if not weak else ("Low" if weak == n else "Medium"), "products": watch.get("rows") or [],
+        "action_title": action, "title": title, "what_happened": what,
+        "impact_text": "" if pct is None else (pick(f"Son {days} günde ürün satışlarının %{pct} kadarı bunlardan geldi", f"They made {pct}% of product sales in the last {days} days", f"Sie brachten {pct} % des Produktumsatzes der letzten {days} Tage") if days else pick(f"Ürün satışlarının %{pct} kadarı bunlardan geldi", f"They made {pct}% of product sales", f"Sie brachten {pct} % des Produktumsatzes")),
+        "why_it_matters": pick("Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
+        "next_action": pick("Ürünü seç, tedarik süreni yaz; ne zaman ve kaç adet gerektiğini gör.", "Pick the product and enter your delivery time to see when and how many to order.", "Produkt wählen und Lieferzeit eingeben, um Zeitpunkt und Menge zu sehen."),
+    }
+
+
 def build_daily_brief(
     email: str,
     live_profit: Optional[Dict[str, Any]] = None,
@@ -328,7 +386,7 @@ def build_daily_brief(
                 f"Enter the real cost of {est_skus} {'product' if est_skus == 1 else 'products'}" if est_skus > 0 else "Protect ads on your best earners",
                 f"Echte Kosten für {est_skus} {'Produkt' if est_skus == 1 else 'Produkte'} eintragen" if est_skus > 0 else "Werbung für die besten Produkte halten",
             ),
-            "impact_text": _lang_pick(lang, "Kâr hesabı tahminden gerçeğe döner", "Your profit moves from an estimate to a real figure", "Der Gewinn wird von der Schätzung zum echten Wert") if est_skus > 0 else "",
+            "impact_text": _lang_pick(lang, "Kâr hesabın daha güvenilir olur", "Your profit figure becomes more reliable", "Ihre Gewinnrechnung wird verlässlicher") if est_skus > 0 else "",
             "next_action": _lang_pick(
                 lang,
                 f"{est_skus} ürünün maliyeti tahmini. Gerçek maliyeti Analizler › Ürün Kârlılığı ekranına gir." if est_skus > 0 else "En kârlı ürünlerinde reklam bütçesini koru.",
@@ -339,38 +397,8 @@ def build_daily_brief(
             "source": "live_sync",
             "target_page": "sku-profit",
         })
-        if crit_stock > 0 and int(pnl.get("orders") or 0) == 0:
-            # Without a sale there is no sales pace: all that is known is that Shopify shows none in stock.
-            one = crit_stock == 1
-            items.append({
-                "id": "brief-stock",
-                "action_title": _lang_pick(lang, f"{crit_stock} ürünün stok adedini kontrol et", f"Check the stock of {crit_stock} {'product' if one else 'products'}", f"Bestand von {crit_stock} {'Produkt' if one else 'Produkten'} prüfen"),
-                "impact_text": _lang_pick(lang, "Shopify’da stokları 0 görünüyor", "Shopify shows 0 in stock", "Shopify zeigt 0 auf Lager"),
-                "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
-                "title": _lang_pick(lang, f"{crit_stock} ürünün stoğu 0 görünüyor", f"{crit_stock} {'product shows' if one else 'products show'} 0 in stock", f"{crit_stock} {'Produkt zeigt' if one else 'Produkte zeigen'} Bestand 0"),
-                "what_happened": _lang_pick(lang, f"Shopify’da {crit_stock} ürünün stok adedi 0. Henüz satış olmadığı için ne kadar sipariş gerektiği hesaplanamıyor.", f"Shopify shows 0 in stock for {crit_stock} {'product' if one else 'products'}. There are no sales yet, so how much to order cannot be worked out.", f"Shopify zeigt für {crit_stock} {'Produkt' if one else 'Produkte'} den Bestand 0. Ohne Verkäufe lässt sich keine Bestellmenge berechnen."),
-                "why_it_matters": _lang_pick(lang, "Stoğu 0 görünen ürün, mağaza ayarına göre satın alınamayabilir.", "Depending on your store settings, a product with 0 in stock may not be for sale.", "Je nach Shop-Einstellung ist ein Produkt mit Bestand 0 nicht kaufbar."),
-                "next_action": _lang_pick(lang, "Elinde ürün varsa adedi Shopify’da gir.", "If you do have them, enter the quantity in Shopify.", "Falls vorhanden, tragen Sie die Menge in Shopify ein."),
-                "confidence": "High",
-                "source": "live_sync",
-                "target_page": "inventory",
-            })
-        elif crit_stock > 0:
-            low_skus = [x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")]
-            low_share = analytics_ie_engine.revenue_share_pct(low_skus, lp.get("skus") or [])
-            items.append({
-                "id": "brief-stock",
-                "action_title": _lang_pick(lang, f"{crit_stock} ürün tükenmeden sipariş ver", f"Reorder {crit_stock} {'product before it runs' if crit_stock == 1 else 'products before they run'} out", f"{crit_stock} {'Produkt' if crit_stock == 1 else 'Produkte'} rechtzeitig nachbestellen"),
-                "impact_text": "" if low_share is None else _lang_pick(lang, f"Bu ürünler satışlarının %{fmt_num(low_share, lang, 0)} kadarını getiriyor", f"These products bring in {fmt_num(low_share, lang, 0)}% of your sales", f"Diese Produkte bringen {fmt_num(low_share, lang, 0)}% Ihres Umsatzes"),
-                "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
-                "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} {'product has' if crit_stock == 1 else 'products have'} less than 14 days of stock", f"{crit_stock} {'Produkt reicht' if crit_stock == 1 else 'Produkte reichen'} keine 14 Tage mehr"),
-                "what_happened": _lang_pick(lang, f"Bugünkü satış hızıyla {crit_stock} ürünün stoku 14 günden önce bitiyor.", f"At today's sales pace, stock of {crit_stock} {'product' if crit_stock == 1 else 'products'} runs out within 14 days.", f"Beim aktuellen Absatz reicht der Bestand von {crit_stock} {'Produkt' if crit_stock == 1 else 'Produkten'} keine 14 Tage."),
-                "why_it_matters": _lang_pick(lang, "Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
-                "next_action": _lang_pick(lang, "Analizler › Stok ekranındaki sıraya göre sipariş ver.", "Reorder in the order shown under Insights › Inventory.", "Nach der Reihenfolge unter Analysen › Bestand nachbestellen."),
-                "confidence": "High",
-                "source": "live_sync",
-                "target_page": "inventory",
-            })
+        if crit_stock > 0:
+            items.append(_stock_brief(lp, crit_stock, lang))
     else:
         items.append({
             "id": "brief-unconnected",
@@ -2014,7 +2042,7 @@ def run_ask_ops_turn(
         )
         summary = pick(
             f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar › Mağaza Bağlantıları ekranından mağazanı bağla.",
-            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
+            f"Detected {crit_skus} SKU(s) with low or no stock at the current sales pace." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
             f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if (is_live_sync or is_demo_or_sample) else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
         )
     elif not is_live_sync and not is_demo_or_sample and not ledger:

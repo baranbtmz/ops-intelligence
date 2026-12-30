@@ -60,7 +60,7 @@ def test_a_store_without_sales_gets_no_validated_forecast():
 
 def test_daily_rates_use_the_real_span_of_a_long_history():
     lp = _engine([_node(i, i) for i in range(0, 361)])
-    assert lp["sales_window_days"] == 360.0
+    assert 360.0 <= lp["sales_window_days"] <= 361.0  # first order until now
     assert lp["demand_forecast"]["daily_avg_revenue"] == pytest.approx(100, rel=0.01)  # was 401 with the 90-day cap
     months = lp["demand_forecast"]["monthly_series"]
     assert len(months) == 12 and months[-1]["month"] == TODAY.strftime("%Y-%m")

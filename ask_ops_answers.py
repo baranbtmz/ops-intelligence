@@ -115,6 +115,10 @@ def _discount(c: _Ctx) -> Optional[Answer]:
     )
 
 
+def _no_quantity(c: _Ctx) -> str:
+    return c.pick("Kaç adet gerektiğini hesaplamak için henüz yeterli satış geçmişi yok.", "There is not enough sales history yet to work out how many you need.", "Für eine Bestellmenge gibt es noch nicht genug Verkäufe.")
+
+
 def _stock(c: _Ctx) -> Optional[Answer]:
     if not c.skus:
         return None
@@ -122,9 +126,11 @@ def _stock(c: _Ctx) -> Optional[Answer]:
     if not low:
         if int(c.lp.get("critical_stock_skus") or 0):
             return None
+        known = sum(1 for s in c.skus if s.get("days_of_stock_left") is not None)
         return (
             c.pick("Şu an kritik stokta ürün yok.", "No product is at critical stock right now.", "Derzeit ist kein Bestand kritisch."),
-            c.pick(f"{len(c.skus)} üründe mevcut satış hızıyla en az 14 günlük stok var.", f"All {len(c.skus)} products have at least 14 days of cover at the current sales pace.", f"Alle {len(c.skus)} Produkte reichen beim aktuellen Absatz mindestens 14 Tage."),
+            c.pick(f"Satışı ve stok adedi bilinen {known} üründe mevcut hızla en az 14 günlük stok var.", f"The {known} products with sales and a known stock have at least 14 days of cover at the current pace.", f"Die {known} Produkte mit Verkäufen und bekanntem Bestand reichen beim aktuellen Absatz mindestens 14 Tage.") if known else
+            c.pick("Satış hızı bilinen ürün henüz yok.", "No product has a known sales pace yet.", "Noch hat kein Produkt ein bekanntes Verkaufstempo."),
         )
     low.sort(key=lambda s: float(s.get("net_profit") or 0), reverse=True)
 
@@ -138,7 +144,7 @@ def _stock(c: _Ctx) -> Optional[Answer]:
     return (
         c.pick(f"Önce {low[0].get('title')} için sipariş ver.", f"Reorder {low[0].get('title')} first.", f"Bestellen Sie zuerst {low[0].get('title')} nach."),
         c.pick("Kârına katkısına göre sıraladım: ", "Ranked by what each earns you: ", "Nach Gewinnbeitrag sortiert: ") + "; ".join(line(s) for s in low[:3]) + ". "
-        + c.pick("Öneri, son satış hızıyla 30 günlük ihtiyaca göredir.", "Quantities cover 30 days at the recent sales pace.", "Die Mengen decken 30 Tage beim aktuellen Absatz."),
+        + (c.pick("Öneri, son satış hızıyla 30 günlük ihtiyaca göredir.", "Quantities cover 30 days at the recent sales pace.", "Die Mengen decken 30 Tage beim aktuellen Absatz.") if any(int(s.get("suggested_reorder_qty") or 0) for s in low[:3]) else _no_quantity(c)),
     )
 
 
@@ -271,7 +277,7 @@ def _profit(c: _Ctx) -> Optional[Answer]:
     detail = (c.pick("En büyük giderler: ", "Largest costs: ", "Größte Kosten: ") + ", ".join(f"{k} {c.n(v)} {c.cur}" for k, v in costs[:3]) + ".") if costs else ""
     return (
         c.pick(f"{c.n(c.sales)} {c.cur} cirodan {c.n(p['net_profit'])} {c.cur} katkı kârı kaldı (marj %{c.n(margin, 1)}).", f"{c.n(p['net_profit'])} {c.cur} contribution profit from {c.n(c.sales)} {c.cur} revenue ({c.n(margin, 1)}% margin).", f"{c.n(p['net_profit'])} {c.cur} Deckungsbeitrag aus {c.n(c.sales)} {c.cur} Umsatz ({c.n(margin, 1)}% Marge)."),
-        (detail + (c.pick(f" {est} ürünün maliyeti tahmini; gerçek maliyeti girince marj kesinleşir.", f" {est} product(s) use an estimated cost; entering the real cost firms up the margin.", f" Bei {est} Produkt(en) sind die Kosten geschätzt; echte Kosten machen die Marge genauer.") if est else "")).strip()
+        (detail + (c.pick(f" {est} ürünün maliyeti tahmini; gerçek maliyeti girince marj daha güvenilir olur.", f" {est} product(s) use an estimated cost; entering the real cost firms up the margin.", f" Bei {est} Produkt(en) sind die Kosten geschätzt; echte Kosten machen die Marge genauer.") if est else "")).strip()
         or c.pick("Gider dağılımı bu kaynakta yok.", "This source has no cost breakdown.", "Diese Quelle enthält keine Kostenaufteilung."),
     )
 
@@ -335,19 +341,19 @@ def _ev_stock(c: _Ctx) -> Optional[Dict[str, Any]]:
     if not shown:
         return None
     shown = sorted(shown, key=lambda s: float(s.get("days_of_stock_left") or 0))[:5]
-    share = ie.revenue_share_pct(low, c.skus) if low else None
+    share = ie.low_stock_share(c.lp, low) if low else None
     rows = [_row(s.get("title") or s.get("sku"), min(60.0, float(s.get("days_of_stock_left") or 0)),
                  c.pick("stok bitti", "out of stock", "ausverkauft") if s.get("reorder_status") == "out_of_stock" else c.pick(f"{c.n(s.get('days_of_stock_left'))} gün", f"{c.n(s.get('days_of_stock_left'))} days", f"{c.n(s.get('days_of_stock_left'))} Tage"),
                  "bad" if s in low else "good") for s in shown]
     first = max(low, key=lambda s: float(s.get("net_profit") or 0)) if low else None
     qty = int((first or {}).get("suggested_reorder_qty") or 0)
     return {
-        "effect": c.pick(f"Bu ürünler satışlarının {_pct(c, share)} kadarını getiriyor. Tükenirlerse bu satış durur.", f"These products bring in {_pct(c, share)} of your sales. That stops when they run out.", f"Diese Produkte bringen {_pct(c, share)} Ihres Umsatzes. Ohne Bestand fällt er weg.") if share is not None else "",
+        "effect": c.pick(f"Bu dönemde ürün satışlarının {_pct(c, share)} kadarı bunlardan geldi. Tükenirlerse bu satış durur.", f"They made {_pct(c, share)} of product sales in this period. That stops when they run out.", f"Sie brachten {_pct(c, share)} des Produktumsatzes in diesem Zeitraum. Ohne Bestand fällt er weg.") if share is not None else "",
         "chart": {"title": c.pick("Stokun kaç gün yeter?", "How many days will stock last?", "Wie viele Tage reicht der Bestand?"), "rows": rows,
                   "mark": {"value": 14, "text": c.pick("14 gün: güvenli sınır", "14 days: safe line", "14 Tage: sichere Grenze")}},
         "action": _act(
             c.pick(f"{first.get('title')} için {qty} adet sipariş ver" if qty else f"{first.get('title')} için sipariş ver", f"Order {qty} units of {first.get('title')}" if qty else f"Reorder {first.get('title')}", f"{qty} Stück {first.get('title')} bestellen" if qty else f"{first.get('title')} nachbestellen"),
-            "Inventory", c.pick("Miktar, son satış hızıyla 30 günlük ihtiyacı karşılar.", "The quantity covers 30 days at the recent sales pace.", "Die Menge deckt 30 Tage beim aktuellen Absatz."), "inventory",
+            "Inventory", (c.pick("Miktar, son satış hızıyla 30 günlük ihtiyacı karşılar.", "The quantity covers 30 days at the recent sales pace.", "Die Menge deckt 30 Tage beim aktuellen Absatz.") if qty else _no_quantity(c)), "inventory",
         ) if first else _act(c.pick("Stok sırasını kontrol et", "Check the stock order", "Bestandsreihenfolge prüfen"), "Inventory", c.pick("Hangi ürünün önce biteceğini Stok ekranında gör.", "See which product runs out first on the Inventory screen.", "Sehen Sie unter Bestand, was zuerst ausgeht."), "inventory"),
     }
 

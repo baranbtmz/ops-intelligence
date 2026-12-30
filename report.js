@@ -663,7 +663,7 @@
         return [
           { v: sk.sku || '-', s: zeb ? 4 : 0 },
           { v: sk.title || '', s: zeb ? 4 : 0 },
-          { v: Number(sk.inventory || 0), s: zeb ? 4 : 0 },
+          { v: sk.inventory === null || sk.inventory === undefined ? '-' : Number(sk.inventory), s: zeb ? 4 : 0 },
           { v: Number(sk.units_sold || 0), s: zeb ? 4 : 0 },
           { v: Number(sk.price || 0), s: zeb ? 6 : 5 },
           { v: Number(sk.unit_cost || 0), s: zeb ? 6 : 5 },

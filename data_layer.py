@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 import requests
 import json
+from collections import Counter
 import random
 import re
 import time
@@ -44,6 +45,8 @@ ORDER_COLUMNS = [
 ]
 
 PRODUCT_COLUMNS = [
+    "inventory_known",
+    "sku_shared",
     "product_id",
     "variant_id",
     "title",
@@ -97,6 +100,13 @@ def _optional_cost(value):
         return cost if np.isfinite(cost) and cost >= 0 else np.nan
     except (TypeError, ValueError):
         return np.nan
+
+
+def _stock_is_known(item: dict, parent: Optional[dict] = None) -> bool:
+    """A quantity that was not sent, or that the store does not track, is unknown and not zero."""
+    if item.get("inventory_tracked") is False:
+        return False
+    return item.get("inventory_quantity", (parent or {}).get("inventory_quantity")) is not None
 
 
 def _shopify_status(value: str | None, financial_status: str | None = None) -> str:
@@ -370,6 +380,7 @@ def _build_fetch_products_query(include_cost: bool = True) -> str:
           inventoryItem {
             id
             legacyResourceId
+            tracked
             unitCost {
               amount
             }
@@ -535,7 +546,8 @@ class ShopifyClient:
                 "title": v.get("title") or "Default Title",
                 "sku": v.get("sku") or "",
                 "price": v.get("price"),
-                "inventory_quantity": v.get("inventoryQuantity", 0),
+                "inventory_quantity": v.get("inventoryQuantity"),
+                "inventory_tracked": inv_item.get("tracked"),
                 "inventory_item_id": inv_item.get("legacyResourceId") or _graphql_legacy_id(inv_item.get("id")),
                 "cost": unit_cost,
                 "image_url": variant_img or featured_url,
@@ -546,6 +558,7 @@ class ShopifyClient:
             "product_type": node.get("productType") or "Uncategorized",
             "created_at": node.get("createdAt"),
             "featured_image": featured_url,
+            "platform": "shopify",
             "variants": variants,
         }
 
@@ -788,7 +801,7 @@ class WooCommerceClient:
                 "sku": p.get("sku", ""),
                 "price": p.get("price") or p.get("regular_price"),
                 "cost_per_item": None,
-                "inventory_quantity": p.get("stock_quantity") or 0,
+                "inventory_quantity": p.get("stock_quantity"),  # null when the shop does not manage stock
                 "image_url": ((p.get("images") or [{}])[0] or {}).get("src", "") if isinstance(p.get("images"), list) else "",
                 "created_at": p.get("created_at") or p.get("date_created_gmt") or p.get("date_created"),
             }
@@ -900,6 +913,8 @@ class DataTransformer:
                         "price":         _money(variant.get("price") or p.get("price")),
                         "cost":          _optional_cost(variant.get("cost", p.get("cost_per_item"))),
                         "inventory":     int(variant.get("inventory_quantity", p.get("inventory_quantity", 0)) or 0),
+                        "inventory_known": _stock_is_known(variant, p),
+                        "_shopify":      p.get("platform") == "shopify",
                         "image_url":     _product_image_url(p, variant),
                         "created_at":    p.get("created_at"),
                     })
@@ -913,10 +928,16 @@ class DataTransformer:
                     "price":         _money(p.get("price")),
                     "cost":          _optional_cost(p.get("cost_per_item")),
                     "inventory":     int(p.get("inventory_quantity", 0) or 0),
+                    "inventory_known": _stock_is_known(p),
+                    "_shopify":      False,
                     "image_url":     p.get("image_url") or _product_image_url(p),
                     "created_at":    p.get("created_at"),
                 })
 
+        codes = [str(r["sku"] or "").strip() for r in records]
+        times = Counter(codes)
+        for r, code in zip(records, codes):
+            r["sku_shared"] = bool(r.pop("_shopify")) and bool(code) and times[code] > 1
         df = pd.DataFrame(records, columns=[c for c in PRODUCT_COLUMNS if c != "margin_pct"])
         if df.empty:
             df["created_at"] = pd.to_datetime(df["created_at"], utc=True, errors="coerce")
@@ -1092,11 +1113,13 @@ class MetricsEngine:
                 "sku":           prod.get("sku", ""),
                 "price":         prod.get("price", 0),
                 "inventory":     prod["inventory"],
+                "inventory_known": prod.get("inventory_known") != False,  # noqa: E712 (numpy bool)
                 "image_url":     prod.get("image_url", ""),
                 "sold_units":    int(total_sold),
                 "turnover_rate": turnover,
                 "days_of_stock": days_of_stock,
                 "status": (
+                    "Unknown" if prod.get("inventory_known") == False else  # noqa: E712
                     "Critical stock" if prod["inventory"] < 10 else
                     "Low stock" if prod["inventory"] < 30 else
                     "Healthy"
@@ -1109,7 +1132,7 @@ class MetricsEngine:
             "period_days": period_days,
             "details": df,
             "avg_turnover": round(df["turnover_rate"].mean(), 2),
-            "critical_items": df[df["inventory"] < 10],
+            "critical_items": df[(df["inventory"] < 10) & df["inventory_known"]],
         }
 
     # ── 3. DÖNÜŞÜM VE GELİR ANALİZİ ────────────────

@@ -99,8 +99,9 @@ def test_before_the_first_sale_the_brief_claims_no_sales_pace():
         item = stock(lp, lang)
         assert item["action_title"] == title
         assert not any(w in str(item) for w in ("14", "sales pace", "satış hızı", "Reorder", "tükenmeden"))
-    sold = stock({**lp, "pnl": {**lp["pnl"], "orders": 12}}, "en")
-    assert sold["action_title"] == "Reorder 6 products before they run out"
+    sold = {**lp, "pnl": {**lp["pnl"], "orders": 12}}
+    assert stock({**sold, "out_of_stock_skus": 0}, "en")["action_title"] == "Consider reordering 6 products before they run out"
+    assert "before they run out" not in stock(sold, "en")["action_title"]  # they already have
 
 
 def test_store_facts_say_unknown_instead_of_zero():

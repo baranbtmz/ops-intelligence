@@ -153,7 +153,8 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
         found.append((
             t(f"{p['title']} stokta kalmadı.", f"{p['title']} is out of stock.", f"{p['title']} ist ausverkauft.") if gone else
             t(f"{p['title']} yaklaşık {one(p['days_left'])} gün içinde tükeniyor ({p['stock']} adet kaldı).", f"{p['title']} runs out in about {one(p['days_left'])} days ({p['stock']} left).", f"{p['title']} ist in etwa {one(p['days_left'])} Tagen ausverkauft ({p['stock']} übrig)."),
-            t(f"{p['title']} için {p['buy']} adet sipariş ver", f"Reorder {p['buy']} units of {p['title']}", f"{p['buy']} Stück {p['title']} nachbestellen"),
+            t(f"{p['title']} için {p['buy']} adet sipariş ver", f"Reorder {p['buy']} units of {p['title']}", f"{p['buy']} Stück {p['title']} nachbestellen") if p["buy"] > 0 else
+            t(f"{p['title']} stokunu kontrol et; adet önermek için satış geçmişi az", f"Check the stock of {p['title']}; too few sales to suggest a quantity", f"Bestand von {p['title']} prüfen; für eine Menge fehlen Verkäufe"),
             t("Stok bitince satış da durur.", "Sales stop when stock runs out.", "Ohne Bestand kein Verkauf."), t("Düşük efor", "Low effort", "Wenig Aufwand")))
     if roas is not None and be is not None and float(roas) < be:
         found.insert(0, (
@@ -165,7 +166,7 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
         found.append((
             t(f"{n} ürünün maliyeti tahmini: {fig['missing_costs'][0]}.", f"{n} product costs are estimates: {fig['missing_costs'][0]}.", f"{n} Produktkosten sind geschätzt: {fig['missing_costs'][0]}."),
             t(f"{fig['missing_costs'][0]} için gerçek maliyeti gir", f"Enter the real cost of {fig['missing_costs'][0]}", f"Echte Kosten für {fig['missing_costs'][0]} eintragen"),
-            t("Katkı kârı rakamı kesinleşir.", "Makes the contribution profit figure exact.", "Macht den Deckungsbeitrag genau."), t("5 dakika", "5 minutes", "5 Minuten")))
+            t("Katkı kârı rakamı daha güvenilir olur.", "Makes the contribution profit figure more reliable.", "Macht den Deckungsbeitrag verlässlicher."), t("5 dakika", "5 minutes", "5 Minuten")))
     if fig["return_loss"] > 0:
         found.append((
             t(f"İadeler {money(fig['return_loss'])} kargo kaybı yarattı.", f"Returns cost {money(fig['return_loss'])} in shipping.", f"Retouren kosteten {money(fig['return_loss'])} Versand."),
