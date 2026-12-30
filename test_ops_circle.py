@@ -387,6 +387,37 @@ def test_a_comment_can_be_reported_and_removed(circle):
     assert circle.get(a)["posts"][0]["comments"] == []
 
 
+def test_a_removed_post_can_be_put_back_and_its_owner_hears_both(circle):
+    a, b, hq = circle.add("ayse"), circle.add("burak"), circle.add("hq")
+    pid = circle.share(a)["id"]
+    circle.post(b, f"/v2/circle/posts/{pid}/report", {"reason": "Reklam"})
+    for decision in ("remove", "restore"):
+        circle.post(hq, "/ops-hq/circle/moderate", {"target_type": "post", "target_id": pid, "decision": decision})
+    assert circle.get(b)["posts"][0]["id"] == pid
+    kinds = [r["kind"] for r in circle.db.table("ops_circle_notifications").select("*").eq("user_email", "ayse@shop.test").execute().data]
+    assert sorted(k for k in kinds if k in ("removed", "restored")) == ["removed", "restored"]
+
+
+def test_reports_without_a_circle_decision_can_be_read_and_closed(circle):
+    a, b, hq = circle.add("ayse"), circle.add("burak"), circle.add("hq")
+    q = circle.post(a, "/cobuild/qa/questions", {"title": "ROAS nasıl okunur", "body": "İadeleri düşüyor musunuz acaba?"})["question"]
+    circle.post(b, "/cobuild/report", {"target_type": "question", "target_id": q["id"], "reason": "Konu dışı"})
+    pid, kept = circle.share(a)["id"], circle.share(a, title="Stok dersi", body="Yavaş ürünleri ayda bir kontrol ediyoruz")["id"]
+    for x in (pid, kept):
+        circle.post(b, f"/v2/circle/posts/{x}/report", {"reason": "Reklam"})
+    circle.c.delete(f"/v2/circle/posts/{pid}", headers=a)
+    rows = {r["type"] + r["status"]: r for r in circle.get(hq, "/ops-hq/circle/queue")["reports"]}
+    assert rows["questionlegacy"]["body"].startswith("İadeleri") and "@shop.test" not in str(rows)
+    close = lambda r, code=200, who=hq: circle.post(who, "/ops-hq/circle/moderate", {"target_type": r["type"], "target_id": r["id"], "decision": "close"}, code)
+    close(rows["questionlegacy"], 403, b)
+    close(rows["questionlegacy"])
+    close(rows["postdeleted"])
+    close(rows["postvisible"], 400)
+    close({"type": "question", "id": "999"}, 404)
+    left = circle.get(hq, "/ops-hq/circle/queue")
+    assert [r["id"] for r in left["reports"]] == [kept] and left["audit"][0]["action"] == "report_close"
+
+
 # ── Demo, languages, outages ───────────────────────────────────────────────────────────────────────
 def test_demo_community_is_labelled_works_and_never_reaches_live(circle):
     d = circle.c.post("/demo/session").json()

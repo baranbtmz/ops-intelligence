@@ -1,6 +1,7 @@
 """An invented company for the founder panel's browser tests. Every name and address here is made up."""
 from datetime import datetime, timedelta, timezone
 
+import ops_circle
 import ops_hq_v2
 
 NAMES = ("Lale Atölye", "Kuzey Kahve", "Mavi Defter", "Ada Seramik", "Çınar Deri", "Pera Mum", "Nar Kozmetik", "Yosun Outdoor", "Defne Sabun", "Tuna Bisiklet",
@@ -41,5 +42,27 @@ def seed(db, founder: str):
         for feature, inp, out in (("ask_ops", 5200, 900), ("assistant", 9100, 700), ("invoice", 2400, 500)):
             db.table("ai_usage_events").insert({"id": f"seed-{i}-{feature}", "day": (now - timedelta(days=i)).strftime("%Y-%m-%d"), "feature": feature, "model": "gpt-4o-mini",
                                                 "input_tokens": inp * (12 + i % 7) * 10, "cached_tokens": 0, "output_tokens": out * (12 + i % 5) * 10}).execute()
+    seed_circle(db, ago)
     ops_hq_v2.state_put(db, ops_hq_v2.HQ_STATE_OWNER, "hq_mrr_history", {(now - timedelta(days=d)).strftime("%Y-%m-%d"): {"mrr_usd": 180 + (30 - d) * 6, "paying": 4, "accounts": 30} for d in range(30, 0, -1)})
     return lambda: stripe
+
+
+def seed_circle(db, ago):
+    """Community content waiting for the founder: reports, an appeal and paid, waiting and reversed rewards."""
+    mail = lambda i: f"musteri{i}@magaza-{i}.com.tr"
+    handle = lambda i: ops_circle._default_circle_handle(mail(i))
+    put = lambda table, **row: db.table(table).insert(row).execute()
+    for i in (2, 5, 9):
+        put("ops_circle_profiles", user_email=mail(i), display_name=f"OPS Üyesi {i}", handle=handle(i), sector="Genel E-Ticaret", created_at=ago(40), updated_at=ago(40))
+    put("ops_circle_posts", id="qa-post-ad", user_email=mail(2), author_name="OPS Üyesi 2", author_handle=handle(2), sector="Genel E-Ticaret", title="Takipçi satışı", body="Uygun fiyata takipçi. Profilimden yazın, bugün indirim var.", kind="lesson", status="hidden", created_at=ago(2))
+    put("ops_circle_comments", id="qa-comment-1", post_id="qa-post-ad", user_email=mail(5), author_name="OPS Üyesi 5", author_handle=handle(5), body="<img src=x onerror=window.__xss=1> Bu saçmalığı kim yazıyor?", status="visible", created_at=ago(1))
+    question = db.table("community_questions").insert({"author_email": mail(9), "author_name": "OPS Üyesi 9", "title": "En ucuz kargo hangisi?", "body": "Küçük paketlerde hangi firmayı kullanıyorsunuz?"}).execute().data[0]
+    for target, who, reason in (("post:qa-post-ad", (5, 9, 12), "Reklam"), ("comment:qa-comment-1", (9,), "Hakaret"), (f"question:{question['id']}", (2,), "Konu dışı"), ("post:qa-silindi", (6,), "Reklam")):
+        for i in who:
+            put("feedback_submissions", user_email=mail(i), user_name="", kind="feedback", category="moderation", task_id=f"report:{target}", title="İçerik Bildirimi", message=reason, created_at=ago(1))
+    put("feedback_submissions", user_email=mail(6), user_name="", kind="task", category="mission", task_id="mt_layout_template", title="Sabah düzeni", message="Güne siparişlerle başlıyorum, sonra biten ürünlere bakıyorum.", peer_status="rejected", created_at=ago(4))
+    ops_hq_v2.state_put(db, mail(6), "mission_appeals", [{"task_id": "mt_layout_template", "reason": "Yanıtım kendi düzenimi anlatıyordu, neden yetersiz bulunduğunu anlamadım.", "status": "pending_review", "at": ago(1)}])
+    for k, (i, amount, reason, status, note) in enumerate(((6, 5, "mission", "applied", ""), (9, 2, "review", "applied", ""), (12, 5, "answer", "queued", ""), (5, 10, "clone", "reversed", "Kendi ikinci hesabıyla kullanmış"), (2, 1, "memory", "applied", ""),
+                                                                    (9, 5, "mission_peer", "applied", ""), (12, 2, "review", "applied", ""), (6, 2, "review", "applied", ""), (9, 1, "memory", "applied", ""), (2, 5, "mission", "applied", ""))):
+        put("ops_reward_ledger", id=f"qa-reward-{k}", user_email=mail(i), amount=amount, reason=reason, status=status, note=note, created_at=ago(k / 3), updated_at=ago(k / 3))
+    put("ops_circle_audit", id="qa-audit-1", actor="qa", action="reward_reversed", target="qa-reward-3", note="Kendi ikinci hesabıyla kullanmış", created_at=ago(1))

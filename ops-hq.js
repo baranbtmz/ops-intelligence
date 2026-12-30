@@ -14,7 +14,7 @@
   var all = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
   var token = localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || '';
-  var S = null, HQ = null, QA = null, REL = null, tab = 'overview', selected = null, brief = '', riskOn = null, taskFilter = 'open', shown = 50, storeCh = 'all';
+  var S = null, HQ = null, QA = null, CQ = null, REL = null, tab = 'overview', selected = null, brief = '', riskOn = null, taskFilter = 'open', shown = 50, storeCh = 'all';
   var sim = null, simDirty = {};
 
   /* ── Text and numbers ── */
@@ -80,18 +80,21 @@
     }, function () { throw new Error('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'); });
   }
   function notice(id, msg, type) { var el = $(id); el.hidden = !msg; el.className = 'hq-notice ' + (type || ''); el.textContent = msg || ''; if (msg && id === 'globalNotice') window.scrollTo({ top: 0 }); }
-  function ask(title, text, yes) {
-    var d = $('confirmDialog');
+  // With `note` the dialog also asks for a reason and answers with { note }. note.min makes it compulsory.
+  function ask(title, text, yes, note) {
+    var d = $('confirmDialog'), box = $('confirmNote');
+    var check = function () { box.setCustomValidity(note && note.min && box.value.trim().length < note.min ? 'En az ' + note.min + ' karakter yazın.' : ''); };
+    $('confirmNoteField').hidden = !note; $('confirmNoteLabel').textContent = note ? note.label : ''; box.value = ''; box.oninput = check; check();
     $('confirmTitle').textContent = title; $('confirmText').textContent = text; $('confirmYes').textContent = yes;
     d.returnValue = 'no';
     d.showModal();
-    return new Promise(function (done) { d.onclose = function () { done(d.returnValue === 'yes'); }; });
+    return new Promise(function (done) { d.onclose = function () { done(d.returnValue === 'yes' && (note ? { note: box.value.trim() } : true)); }; });
   }
   function gate(msg) {
     document.body.classList.add('hq-locked');
-    S = HQ = QA = null; brief = '';
+    S = HQ = QA = CQ = null; brief = '';
     all('.hq-tab').forEach(function (s) { if (!s.querySelector('form, select, #circleBox, #systemGrid, #storesBody')) s.innerHTML = ''; });
-    ['customersBody', 'storesBody', 'feedbackBody', 'circleBox', 'releaseNotesBox'].forEach(function (id) { $(id).innerHTML = ''; });
+    ['customersBody', 'storesBody', 'feedbackBody', 'modBox', 'circleBox', 'releaseNotesBox'].forEach(function (id) { $(id).innerHTML = ''; });
     $('hqAside').hidden = $('hqMain').hidden = true; $('loginGate').hidden = false;
     notice('gateNotice', msg, msg ? 'error' : '');
   }
@@ -108,6 +111,7 @@
       return Promise.all([
         api('/ops-hq/overview').then(function (r) { HQ = r.ops_hq; }, function (e) { HQ = { error: e.message }; }),
         api('/ops-hq/qa').then(function (r) { QA = r.qa; }, function (e) { QA = { error: e.message }; }),
+        circleQueue(),
         Promise.all([api('/version').catch(function () { return null; }), fetch('/release-manifest.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]).then(function (r) { REL = r; }),
       ]).then(function () { if (S) render(); return true; });
     }, function (e) {
@@ -120,6 +124,11 @@
     }).then(function (ok) { $('refreshBtn').disabled = false; return ok; });
   }
 
+  function circleQueue() {
+    return api('/ops-hq/circle/queue').then(function (r) { CQ = r; }, function (e) { CQ = { error: e.status === 404 ? 'Sunucu henüz Circle yönetimini içeren sürümde değil.' : 'Şikâyetler ve itirazlar okunamadı. Birkaç dakika sonra yenileyin.', down: e.status !== 404 }; });
+  }
+  function circleWaiting() { return CQ && !CQ.error ? CQ.reports.length + CQ.appeals.length : 0; }
+
   /* ── What needs the founder today: one list, used by the overview and the risk page ── */
   function attention() {
     var P = S.founder_pulse, out = [], add = function (tone, icon, fam, title, sub, go) { out.push({ tone: tone, icon: icon, fam: fam, title: title, sub: sub, go: go }); };
@@ -127,6 +136,8 @@
     if (P && !P.revenue.complete) add('critical', 'financial', 'finance', 'Stripe ödeme kayıtları okunamadı', 'Gelir toplamı eksik kalmasın diye gösterilmiyor. Sistem sayfasından Stripe bağlantısını kontrol edin.', 'system');
     if (P && P.revenue.past_due.length) add('critical', 'bell', 'tax', P.revenue.past_due.length + ' müşterinin ödemesi alınamadı', P.revenue.past_due.map(who).slice(0, 3).join(', '), 'revenue');
     if (refunds.length) add('critical', 'financial', 'finance', refunds.length + ' iade talebi yanıt bekliyor', refunds.map(function (r) { return r.user_email; }).slice(0, 2).join(', '), 'revenue');
+    if (CQ && CQ.down) add('warning', 'ask', 'customers', 'Circle şikâyetleri okunamadı', 'Bekleyen bir şikâyet olup olmadığı şu an bilinmiyor.', 'feedback');
+    if (circleWaiting()) add('warning', 'ask', 'customers', circleWaiting() + ' Circle kararı sizi bekliyor', [CQ.reports.length ? CQ.reports.length + ' şikâyet edilen içerik' : '', CQ.appeals.length ? CQ.appeals.length + ' görev itirazı' : ''].filter(Boolean).join(', '), 'feedback');
     if (P && P.revenue.canceling.length) add('warning', 'down', 'tax', P.revenue.canceling.length + ' abonelik dönem sonunda bitiyor', P.revenue.canceling.map(who).slice(0, 3).join(', '), 'revenue');
     var broken = stores().filter(function (s) { return s.problem && s.kind === 'real'; });
     if (broken.length) add('warning', 'building', 'products', broken.length + ' mağaza bağlantısı sorunlu', broken.map(function (s) { return s.name; }).slice(0, 2).join(', '), 'stores');
@@ -134,6 +145,8 @@
     if (QA && QA.open_defects_count) add('warning', 'stage3d', 'reports', QA.open_defects_count + ' açık yazılım hatası var', 'Son test koşumlarında bulundu.', 'opshq');
     return out;
   }
+  // Reports about Circle content have their own list with decisions.
+  function feedback() { return (S.feedback_submissions || []).filter(function (f) { return f.category !== 'moderation'; }); }
   function pendingRefunds() { return (S.refund_requests || []).filter(function (r) { return r.status === 'pending'; }); }
   function stores() {
     var kinds = {}; (S.customers || []).forEach(function (c) { kinds[String(c.email).toLowerCase()] = c.account_segment; });
@@ -376,11 +389,67 @@
     $('templateList').innerHTML = TEMPLATES.map(function (t, i) { return '<button type="button" data-act="template" data-i="' + i + '"><span class="od-grow"><b>' + esc(t[0]) + '</b><small>' + esc(t[1]) + '</small></span>' + ico('chevron') + '</button>'; }).join('');
   };
 
+  /* ── Circle: reports, appeals, rewards ── */
+  var CTYPE = { post: 'Paylaşım', comment: 'Yorum', question: 'Topluluk sorusu', answer: 'Topluluk yanıtı', template: 'Şablon' };
+  var CSTATE = { visible: ['Yayında', ''], hidden: ['Kararınıza kadar gizli', 'critical'], cleared: ['Yayında, daha önce incelendi', ''], removed: ['Kaldırılmış', 'unavailable'], deleted: ['Sahibi silmiş', 'unavailable'], legacy: ['Yayında', ''] };
+  var REWARD = { mission: 'Görev ilk kontrolden geçti', mission_peer: 'Görev topluluk onayı aldı', review: 'Başka üyenin katkısını değerlendirdi', answer: 'Yanıtı çözüm seçildi', clone: 'Şablonunu başka üye kullandı', memory: "OPS'a işiyle ilgili kural öğretti", manual: 'OPS ekibi ekledi' };
+  var RSTATE = { applied: ['Hesaba eklendi', 'live'], pending: ['İşleniyor', ''], queued: ['Sınır nedeniyle sırada', ''], reversed: ['Geri alındı', 'unavailable'] };
+  var AUDIT = { content_restore: 'Yayında bırakıldı', content_remove: 'Yayından kaldırıldı', report_close: 'Şikâyet kapatıldı', appeal_approve: 'İtiraz kabul edildi', appeal_reject: 'İtiraz reddedildi', reward_reversed: 'Ödül geri alındı' };
+  var allRewards = false;
+  function quote(text, none_) { return text ? '<blockquote class="hq-quote">' + esc(text) + '</blockquote>' : '<p class="hq-muted">' + esc(none_) + '</p>'; }
+  function reportCase(r, i) {
+    var st = CSTATE[r.status] || [r.status, ''], older = r.status === 'legacy', gone = r.status === 'deleted', at = 'data-i="' + i + '" data-do="';
+    return '<article class="hq-case"><header><h3>' + esc(word(CTYPE, r.type)) + (r.author_handle ? ' <span class="hq-muted">' + esc(r.author_handle) + '</span>' : '') + '</h3>' + pill(st[0], st[1]) + '</header>' +
+      (r.title ? '<b>' + esc(r.title) + '</b>' : '') + quote(r.body, r.title ? 'Açıklama yazılmamış.' : 'İçerik artık yok. Yalnızca şikâyet kaydı duruyor.') +
+      '<p><b>' + n(r.reporters) + ' üye şikâyet etti.</b> ' + esc(r.reasons.filter(Boolean).join(', ')) + '<small class="hq-why">İlk şikâyet ' + date(r.first_at, 1) + (older ? '. Bu bölümde içeriği gizleme özelliği henüz yok; şikâyeti kapatmak içeriği yayında bırakır.' : '') + '</small></p>' +
+      '<div class="od-btns">' + (older || gone ? btn('Şikâyeti kapat', 'moderate', at + 'close"') : btn(r.status === 'hidden' ? 'Yeniden yayınla' : 'Yayında bırak', 'moderate', at + 'restore"') + btn('Yayından kaldır', 'moderate', at + 'remove"', 'hq-danger')) + '</div></article>';
+  }
+  function appealCase(a, i) {
+    return '<article class="hq-case"><header><h3>' + esc(a.mission) + ' <span class="hq-muted">' + esc('@uye-' + a.id.split(':')[0]) + '</span></h3><small class="hq-muted">' + date(a.at, 1) + '</small></header>' +
+      '<div class="hq-sides"><div><b>Göreve verdiği yanıt</b>' + quote(a.answer, 'Yanıt kaydı bulunamadı.') + '</div><div><b>İtiraz nedeni</b>' + quote(a.reason, 'Neden yazılmamış.') + '</div></div>' +
+      '<div class="od-btns">' + btn('İtirazı kabul et', 'appeal', 'data-i="' + i + '" data-do="approve"') + btn('İtirazı reddet', 'appeal', 'data-i="' + i + '" data-do="reject"', 'hq-danger') + '</div></article>';
+  }
+  function auditTarget(a) {
+    var parts = String(a.target || '').split(':');
+    if (a.action === 'reward_reversed') { var row = CQ.ledger.filter(function (l) { return l.id === a.target; })[0]; return row ? row.member + ', ' + n(row.amount) + ' analiz hakkı' : 'Daha eski bir ödül'; }
+    return /^appeal/.test(a.action) ? '@uye-' + parts[0] : word(CTYPE, parts[0]);
+  }
+  function moderation() {
+    if (!CQ || CQ.error) return empty(CQ ? CQ.error : 'Yükleniyor');
+    var R = CQ.reports, A = CQ.appeals, L = CQ.ledger, b = CQ.budget, hidden = R.filter(function (r) { return r.status === 'hidden'; }).length, seen = {};
+    var used = b.month_limit ? Math.min(100, b.month_spent / b.month_limit * 100) : 100;
+    var what = R.length || A.length ? [R.length ? n(R.length) + ' içerik şikâyet edildi' : '', A.length ? n(A.length) + ' üye görev sonucuna itiraz etti' : ''].filter(Boolean).join(', ') + '.' : 'Karar bekleyen şikâyet veya itiraz yok.';
+    var next = R.length ? 'Önce gizli duran içeriklere bakın, sahipleri kararınızı bekliyor.' : A.length ? 'Yanıtı ve itiraz nedenini okuyup karar verin.' : b.month_spent >= b.month_limit ? 'Aylık ödül sınırı doldu. Yeni ödüller sırada bekliyor.' : 'Şimdilik yapmanız gereken bir şey yok.';
+    return insight(panel('Karar bekleyenler', '<div class="hq-sides hq-counts"><div><span class="hq-big">' + n(R.length) + '</span><small class="hq-why">şikâyet edilen içerik</small></div><div><span class="hq-big">' + n(A.length) + '</span><small class="hq-why">görev itirazı</small></div></div>' +
+        '<div class="hq-bars hq-budget"><div class="hq-bar top" style="--w:' + used.toFixed(1) + '%"><span>Bu ay verilen ödül</span><b>' + n(b.month_spent) + ' / ' + n(b.month_limit) + '</b><i></i><small>Analiz hakkı olarak. Sınıra ulaşılınca yeni ödüller sonraki aya kadar sırada bekler.</small></div></div>', 'hq-tint'),
+      answers(what, hidden ? 'Üç farklı üyenin şikâyet ettiği içerik kendiliğinden gizlenir. Şu an ' + n(hidden) + ' içerik bu durumda.' : 'Bir içerik üç farklı üye şikâyet edince kendiliğinden gizlenir. Şu an gizlenen içerik yok.', next)) +
+      '<h2 class="hq-gap">Şikâyet edilen içerikler</h2>' + (R.length ? '<div class="hq-cases">' + R.map(reportCase).join('') + '</div>' : empty('Bekleyen şikâyet yok.')) +
+      '<h2 class="hq-gap">Görev itirazları</h2>' + (A.length ? '<div class="hq-cases">' + A.map(appealCase).join('') + '</div>' : empty('Bekleyen itiraz yok.')) +
+      '<h2 class="hq-gap">Ödül kayıtları</h2>' + table([['Üye'], ['Ne için'], ['Analiz hakkı', 'num'], ['Durum'], ['', 'act']], (allRewards ? L : L.slice(0, 8)).map(function (l) {
+        var st = RSTATE[l.status] || [l.status, ''];
+        return [esc(l.member) + '<small>' + date(l.at, 1) + '</small>', esc(REWARD[l.kind] || l.reason) + (l.note ? '<small>' + esc(l.note) + '</small>' : ''), n(l.amount), pill(st[0], st[1]), l.status === 'reversed' ? '' : btn('Geri al', 'reverse', 'data-id="' + esc(l.id) + '"', 'hq-danger')];
+      }), 'Henüz ödül verilmedi.') + (L.length > 8 ? '<div class="od-btns">' + btn(allRewards ? 'Daha az göster' : 'Son ' + n(L.length) + ' kaydı göster', 'rewards') + '</div>' : '') +
+      '<details class="hq-gap"><summary>Karar geçmişi, son ' + n(CQ.audit.length) + ' kayıt</summary>' + (CQ.audit.length ? '<div class="hq-rows">' + CQ.audit.map(function (a) {
+        // Only the latest decision about a piece of content can be undone.
+        var first = !seen[a.target]; seen[a.target] = 1;
+        return '<div><span class="od-grow"><b>' + esc(word(AUDIT, a.action)) + '</b><small>' + esc(auditTarget(a)) + ', ' + date(a.created_at, 1) + (a.note ? '. ' + esc(a.note) : '') + '</small></span>' + (first && a.action === 'content_remove' ? btn('Yeniden yayınla', 'unremove', 'data-target="' + esc(a.target) + '"') : '') + '</div>';
+      }).join('') + '</div>' : empty('Henüz karar verilmedi.')) + '</details>';
+  }
+  // After every answer, a refusal included, the queue is read again: another tab may have decided first.
+  function decide(el, path, body, done) {
+    var fail = '';
+    return busy(el, api('/ops-hq/circle/' + path, body).catch(function (e) { fail = e.message; }).then(function (r) {
+      return circleQueue().then(function () { if (!S) return; render(); notice('globalNotice', fail || done(r), fail ? 'error' : 'ok'); });
+    }));
+  }
+
   PAGES.feedback = function () {
-    var c = HQ && HQ.circle_telemetry;
+    var c = HQ && HQ.circle_telemetry, past = $('modBox').querySelector('details'), wasOpen = past && past.open;
+    $('modBox').innerHTML = moderation();
+    if (wasOpen && (past = $('modBox').querySelector('details'))) past.open = true;
     $('circleBox').innerHTML = !c ? empty(HQ && HQ.error || 'Yükleniyor') : '<div class="hq-two even">' + panel('Topluluk', ledger([['Katkı veren kişi', val(c.active_contributors)], ['Faydalı bulunan yanıt', val(c.helpful_answer_rate_pct, pct)], ['Karşılaştırmaya katılan', val(c.cohort_opt_in_count)], ['7 ve 30 gün sonra dönen', val(c.d7_retention_pct, pct) + ' / ' + val(c.d30_retention_pct, pct)]])) +
-      panel('Görevler ve ödüller', ledger([['Alınan, biten, onaylanan', n(c.missions_claimed) + ' / ' + n(c.missions_submitted) + ' / ' + n(c.missions_approved)], ['İtiraz', n(c.missions_appealed)], ['Açık şikâyet', n(c.open_moderation_reports)], ['Verilen ek analiz', n(c.reward_credits_granted)], ['Ödüllerin yaklaşık maliyeti', val(c.estimated_reward_cost_usd, usd)]]) + '<p class="od-note">Maliyet, analiz başına 0,02 $ varsayımıyla hesaplanır.</p>') + '</div>';
-    $('feedbackBody').innerHTML = table([['Yazan'], ['Mesaj'], ['Puan', 'num'], ['Verilen hak', 'num'], ['', 'act']], (S.feedback_submissions || []).map(function (f) {
+      panel('Görevler ve ödüller', ledger([['Alınan, biten, onaylanan', n(c.missions_claimed) + ' / ' + n(c.missions_submitted) + ' / ' + n(c.missions_approved)], ['Bekleyen itiraz', CQ && !CQ.error ? n(CQ.appeals.length) : none()], ['Açık şikâyet', n(c.open_moderation_reports)], ['Verilen ek analiz', n(c.reward_credits_granted)], ['Ödüllerin yaklaşık maliyeti', val(c.estimated_reward_cost_usd, usd)]]) + '<p class="od-note">Maliyet, analiz başına 0,02 $ varsayımıyla hesaplanır.</p>') + '</div>';
+    $('feedbackBody').innerHTML = table([['Yazan'], ['Mesaj'], ['Puan', 'num'], ['Verilen hak', 'num'], ['', 'act']], feedback().map(function (f) {
       var id = 'data-id="' + esc(f.id) + '" data-email="' + esc(f.user_email) + '"';
       return [esc(f.user_name || f.user_email) + '<small>' + (f.kind === 'task' ? 'Görev gönderimi' : 'Geri bildirim') + ', ' + date(f.created_at) + '</small>', '<b>' + esc(f.title) + '</b><small>' + esc(f.message) + '</small>', num(f.rating) === null ? none() : n(f.rating) + ' / 5', n(f.bonus_awarded || 0), btn('5 hak ver', 'award', id + ' data-amt="5"') + ' ' + btn('15 hak ver', 'award', id + ' data-amt="15"')];
     }), 'Henüz geri bildirim yok.');
@@ -396,7 +465,8 @@
 
   function render() {
     var P = S.founder_pulse, real = (S.customers || []).filter(function (c) { return c.account_segment === 'real'; }).length, pend = pendingRefunds().length;
-    $('navCustCount').textContent = real || ''; $('navStoreCount').textContent = stores().length || ''; $('navFbCount').textContent = (S.feedback_submissions || []).length || '';
+    $('navCustCount').textContent = real || ''; $('navStoreCount').textContent = stores().length || ''; var wait = circleWaiting();
+    $('navFbCount').textContent = wait ? '' : feedback().length || ''; $('navModCount').hidden = !wait; $('navModCount').textContent = wait; $('navModCount').setAttribute('aria-label', wait + ' Circle kararı bekliyor');
     $('navRefundCount').hidden = !pend; $('navRefundCount').textContent = pend; $('navRefundCount').setAttribute('aria-label', pend + ' iade talebi bekliyor');
     var html = { customers: 1, stores: 1, notify: 1, feedback: 1, system: 1 }[tab] ? PAGES[tab]() : (P || tab === 'opshq' || tab === 'risks') ? PAGES[tab](P) : head('OPS HQ', 'Kurucu yönetim merkezi') + empty(NOPULSE);
     if (html !== undefined) $('tab-' + tab).innerHTML = html;
@@ -461,6 +531,34 @@
         busy(el, api('/admin/customers/refund-approve', { request_id: Number(el.dataset.id), email: mail, action: el.dataset.do }).then(function (r) {
           return load().then(function () { notice('globalNotice', !yes ? 'Talep reddedildi ve müşteriye yazıldı.' : r.refunded ? n(r.amount, 2) + ' ' + r.currency + ' iade edildi, paket ücretsize döndü.' : 'Talep onaylandı ve paket ücretsize döndü, ancak Stripe’ta iade edilecek ödeme bulunamadı. Para iadesini Stripe veya Shopify üzerinden kontrol edin.', yes && !r.refunded ? 'error' : 'ok'); });
         }));
+      });
+    },
+    rewards: function () { allRewards = !allRewards; render(); },
+    moderate: function (el) {
+      var r = CQ.reports[el.dataset.i], act = el.dataset.do, what = word(CTYPE, r.type).toLocaleLowerCase('tr'), hidden = r.status === 'hidden';
+      var T = { restore: [hidden ? 'Yeniden yayınlansın mı?' : 'Yayında kalsın mı?', 'Bu ' + what + ' herkese görünür ve bekleyen şikâyetler kapanır.' + (hidden ? ' Sahibine bildirim gider.' : ''), hidden ? 'Yeniden yayınla' : 'Yayında bırak', 'İçerik yayında, şikâyetler kapandı.'],
+        remove: ['Yayından kaldırılsın mı?', 'Bu ' + what + ' kimseye görünmez ve sahibine bildirim gider. Kararı karar geçmişinden geri çevirebilirsiniz.', 'Yayından kaldır', 'İçerik yayından kaldırıldı ve sahibine bildirildi.'],
+        close: ['Şikâyet kapatılsın mı?', r.status === 'deleted' ? 'İçerik zaten yok. Yalnızca şikâyet kaydı listeden kalkar.' : 'İçerik yayında kalır, şikâyet listeden kalkar.', 'Şikâyeti kapat', 'Şikâyet kapatıldı.'] }[act];
+      ask(T[0], T[1], T[2], { label: 'Not (isteğe bağlı, yalnızca bu panelde görünür)' }).then(function (ok) {
+        if (ok) decide(el, 'moderate', { target_type: r.type, target_id: r.id, decision: act, note: ok.note }, function () { return T[3]; });
+      });
+    },
+    unremove: function (el) {
+      var t = el.dataset.target, cut = t.indexOf(':');
+      ask('Yeniden yayınlansın mı?', 'İçerik yeniden herkese görünür ve sahibine bildirim gider.', 'Yeniden yayınla', { label: 'Not (isteğe bağlı, yalnızca bu panelde görünür)' }).then(function (ok) {
+        if (ok) decide(el, 'moderate', { target_type: t.slice(0, cut), target_id: t.slice(cut + 1), decision: 'restore', note: ok.note }, function () { return 'İçerik yeniden yayında.'; });
+      });
+    },
+    appeal: function (el) {
+      var a = CQ.appeals[el.dataset.i], yes = el.dataset.do === 'approve';
+      ask(yes ? 'İtiraz kabul edilsin mi?' : 'İtiraz reddedilsin mi?', a.mission + '\n\n' + (yes ? 'Görev onaylanır, üyeye ödülü verilir ve bildirim gider.' : 'Görev reddedilmiş kalır ve üyeye bildirim gider.'), yes ? 'İtirazı kabul et' : 'İtirazı reddet', { label: 'Not (isteğe bağlı, yalnızca bu panelde görünür)' }).then(function (ok) {
+        if (ok) decide(el, 'appeal', { appeal_id: a.id, decision: el.dataset.do, note: ok.note }, function (r) { return !yes ? 'İtiraz reddedildi ve üyeye bildirildi.' : r.paid ? 'İtiraz kabul edildi, üyeye ' + n(r.paid) + ' analiz hakkı eklendi.' : 'İtiraz kabul edildi. Ödül şu an hesaba eklenmedi, durumunu ödül kayıtlarında görebilirsiniz.'; });
+      });
+    },
+    reverse: function (el) {
+      var l = CQ.ledger.filter(function (x) { return x.id === el.dataset.id; })[0], paid = l.status === 'applied';
+      ask('Ödül geri alınsın mı?', l.member + ', ' + n(l.amount) + ' analiz hakkı\n\n' + (paid ? 'Bu miktar üyenin ek hakkından düşülür. Üye hakkını kullandıysa bakiyesi sıfırın altına inmez.' : 'Ödül henüz hesaba eklenmedi ve artık eklenmeyecek.') + ' Geri alınan ödül yeniden verilemez.', 'Ödülü geri al', { label: 'Neden (zorunlu, yalnızca bu panelde görünür)', min: 5 }).then(function (ok) {
+        if (ok) decide(el, 'rewards/' + encodeURIComponent(l.id) + '/reverse', { note: ok.note }, function () { return paid ? 'Ödül geri alındı ve üyenin ek hakkından düşüldü.' : 'Sıradaki ödül iptal edildi.'; });
       });
     },
     brief: function (el) {
