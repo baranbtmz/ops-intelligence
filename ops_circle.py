@@ -1223,6 +1223,8 @@ def leave_circle(db: Any, email: str) -> None:
 # ── Moderation ─────────────────────────────────────────────────────────────────────────────────────
 REPORTS_TO_HIDE = 3
 _REPORT_TABLES = {"post": "ops_circle_posts", "comment": "ops_circle_comments"}
+# Older community areas. OPS HQ can read what was reported there and close the report; hiding exists only for Circle.
+_OLDER_REPORTS = {"question": ("community_questions", "title", "body"), "answer": ("community_answers", "", "body"), "template": ("community_templates", "title", "description")}
 
 
 def check_report(db: Any, email: str, target_type: str, target_id: str) -> None:
@@ -1254,14 +1256,26 @@ def _audit(db: Any, actor: str, action: str, target: str, note: str = "") -> Non
     _run(db, "ops_circle_audit", lambda t: t.insert({"id": f"ca-{secrets.token_hex(10)}", "actor": _clean(actor), "action": action, "target": target, "note": (note or "").strip()[:300], "created_at": _iso()}))
 
 
+def _close_report(db: Any, actor: str, target_type: str, target_id: str, note: str) -> Row:
+    """Only for reports that restore and remove cannot settle: deleted content and the older community areas."""
+    if target_type in _REPORT_TABLES and _read(db, _REPORT_TABLES[target_type], lambda q: q.eq("id", target_id).limit(1)):
+        raise CircleInput("Bu içerik hâlâ duruyor. Yayında bırak veya kaldır.", "This content still exists. Keep it or remove it.", "Dieser Inhalt existiert noch. Behalten oder entfernen.")
+    if not _run(db, "feedback_submissions", lambda t: t.update({"peer_status": "rejected"}).eq("category", "moderation").eq("task_id", f"report:{target_type}:{target_id}")):
+        raise CircleMissing()
+    _audit(db, actor, "report_close", f"{target_type}:{target_id}", note)
+    return {"id": target_id, "status": "closed"}
+
+
 def moderate(db: Any, actor: str, target_type: str, target_id: str, decision: str, note: str = "") -> Row:
+    if decision == "close":
+        return _close_report(db, actor, target_type, target_id, note)
     if target_type not in _REPORT_TABLES or decision not in ("restore", "remove"):
         raise CircleInput("Bu karar desteklenmiyor.", "This decision is not supported.", "Diese Entscheidung wird nicht unterstützt.")
     row, status = _find(db, _REPORT_TABLES[target_type], target_id), "cleared" if decision == "restore" else "removed"
     _run(db, _REPORT_TABLES[target_type], lambda t: t.update({"status": status}).eq("id", target_id))
     _run(db, "feedback_submissions", lambda t: t.update({"peer_status": "approved" if decision == "remove" else "rejected"}).eq("category", "moderation").eq("task_id", f"report:{target_type}:{target_id}"))
     _audit(db, actor, f"content_{decision}", f"{target_type}:{target_id}", note)
-    if decision == "remove" or row.get("status") == "hidden":
+    if decision == "remove" or row.get("status") in ("hidden", "removed"):
         _notify(db, row["user_email"], "removed" if decision == "remove" else "restored", None, target_id if target_type == "post" else row["post_id"])
     return {"id": target_id, "status": status}
 
@@ -1298,6 +1312,13 @@ def decide_appeal(db: Any, actor: str, appeal_id: str, decision: str, note: str 
     raise CircleMissing()
 
 
+def _older_content(db: Any, kind: str, target_id: str) -> List[Row]:
+    if kind not in _OLDER_REPORTS or not target_id.isdigit():
+        return []
+    table, title, body = _OLDER_REPORTS[kind]
+    return [{"title": r.get(title) or "", "body": r.get(body) or ""} for r in _read(db, table, lambda q: q.eq("id", int(target_id)).limit(1))]
+
+
 def hq_queue(db: Any) -> Dict[str, Any]:
     """What OPS HQ has to decide, and what was paid. Members appear by handle here as well."""
     groups: Dict[str, List[Row]] = {}
@@ -1307,10 +1328,10 @@ def hq_queue(db: Any) -> Dict[str, Any]:
     reports = []
     for ref, rows in groups.items():
         _, kind, target_id = (ref.split(":", 2) + ["", ""])[:3]
-        found = _read(db, _REPORT_TABLES[kind], lambda q: q.eq("id", target_id).limit(1)) if kind in _REPORT_TABLES else []
+        found = _read(db, _REPORT_TABLES[kind], lambda q: q.eq("id", target_id).limit(1)) if kind in _REPORT_TABLES else _older_content(db, kind, target_id)
         reports.append({"type": kind, "id": target_id, "reporters": len({r["user_email"] for r in rows}), "reasons": sorted({r.get("message") or "" for r in rows})[:5], "first_at": rows[-1].get("created_at"),
-                        "status": found[0].get("status") if found else "deleted" if kind in _REPORT_TABLES else "legacy", "author_handle": found[0].get("author_handle") if found else "",
-                        "title": found[0].get("title") or "" if found else rows[0].get("title") or "", "body": found[0].get("body") if found else ""})
+                        "status": "legacy" if found and kind not in _REPORT_TABLES else found[0].get("status") if found else "deleted", "author_handle": found[0].get("author_handle") or "" if found else "",
+                        "title": found[0].get("title") or "" if found else "", "body": found[0].get("body") or "" if found else ""})
     appeals = []
     for email, items in _appeal_states(db):
         for a in items:
@@ -1321,6 +1342,6 @@ def hq_queue(db: Any) -> Dict[str, Any]:
     ledger = _read(db, "ops_reward_ledger", lambda q: q.order("created_at", desc=True).limit(100))
     return {
         "reports": sorted(reports, key=lambda r: -r["reporters"]), "appeals": appeals, "budget": {"month_limit": monthly_budget(), "month_spent": _month_spent(db)},
-        "ledger": [{"id": r["id"], "member": _default_circle_handle(r["user_email"]), "amount": r["amount"], "reason": _lang_pick("tr", *_REASONS.get(r["reason"], _REASONS["manual"])), "status": r["status"], "note": r.get("note") or "", "at": r["created_at"]} for r in ledger],
+        "ledger": [{"id": r["id"], "member": _default_circle_handle(r["user_email"]), "amount": r["amount"], "kind": r["reason"], "reason": _lang_pick("tr", *_REASONS.get(r["reason"], _REASONS["manual"])), "status": r["status"], "note": r.get("note") or "", "at": r["created_at"]} for r in ledger],
         "audit": [{k: r.get(k) for k in ("action", "target", "note", "created_at")} for r in _read(db, "ops_circle_audit", lambda q: q.order("created_at", desc=True).limit(50))],
     }

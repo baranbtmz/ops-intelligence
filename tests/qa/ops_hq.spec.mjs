@@ -133,3 +133,62 @@ test('customer drawer, search, costs and scenario work', async ({ page }) => {
   const [file] = await Promise.all([page.waitForEvent('download'), open(page, 'customers').then(() => page.click('#exportCsvBtn'))]);
   expect(file.suggestedFilename()).toContain('ops-musteriler');
 });
+
+test('Circle reports, appeals and rewards are decided here, each after a confirmation', async ({ page }) => {
+  // Other specs report content in the same database, so the count is compared with the server's answer.
+  const [answer] = await Promise.all([page.waitForResponse('**/ops-hq/circle/queue'), signIn(page)]);
+  const queue = await answer.json(), waiting = String(queue.reports.length + queue.appeals.length);
+  expect(Number(waiting)).toBeGreaterThanOrEqual(5);
+  await expect(page.locator('#navModCount')).toHaveText(waiting);
+  await expect(page.locator('#tab-overview')).toContainText(waiting + ' Circle kararı sizi bekliyor');
+  const moderate = await capture(page, '/ops-hq/circle/moderate', { success: true, status: 'removed' });
+  const appeal = await capture(page, '/ops-hq/circle/appeal', { success: true, status: 'approved', paid: 5 });
+  const reverse = await capture(page, '/ops-hq/circle/rewards/*/reverse', { success: true, status: 'reversed' });
+  await open(page, 'feedback');
+  const box = page.locator('#modBox'), dialog = page.locator('#confirmDialog'), done = page.locator('#globalNotice');
+  const post = box.locator('.hq-case', { hasText: 'Takipçi satışı' });
+  await expect(post).toContainText('3 üye şikâyet etti');
+  await expect(post).toContainText('Kararınıza kadar gizli');
+  await expect(box.locator('.hq-case', { hasText: 'En ucuz kargo' }).getByRole('button')).toHaveText(['Şikâyeti kapat']);
+  expect(await box.innerHTML()).not.toContain('@magaza-');
+  await expect(page.locator('#feedbackBody')).not.toContainText('İçerik Bildirimi');
+
+  await post.getByRole('button', { name: 'Yayından kaldır' }).click();
+  await dialog.getByRole('button', { name: 'Vazgeç' }).click();
+  expect(moderate).toEqual([]);
+  await post.getByRole('button', { name: 'Yayından kaldır' }).click();
+  await page.fill('#confirmNote', 'Reklam');
+  await page.click('#confirmYes');
+  await expect(done).toContainText('yayından kaldırıldı');
+  expect(moderate).toEqual([{ target_type: 'post', target_id: 'qa-post-ad', decision: 'remove', note: 'Reklam' }]);
+
+  await box.getByRole('button', { name: 'İtirazı kabul et' }).click();
+  await page.click('#confirmYes');
+  await expect(done).toContainText('5 analiz hakkı eklendi');
+  expect(appeal[0]).toMatchObject({ decision: 'approve', note: '' });
+
+  await box.getByRole('button', { name: 'Geri al', exact: true }).first().click();
+  await page.fill('#confirmNote', '  a  ');
+  await page.click('#confirmYes');
+  await expect(dialog).toBeVisible();
+  await page.fill('#confirmNote', 'Kopya içerik');
+  await page.click('#confirmYes');
+  await expect(done).toContainText('Ödül geri alındı');
+  expect(reverse).toEqual([{ note: 'Kopya içerik' }]);
+
+  // A dialog that asks for no note must not keep the earlier rule.
+  await open(page, 'revenue');
+  await page.getByRole('button', { name: 'Onayla', exact: true }).click();
+  await expect(page.locator('#confirmNoteField')).toBeHidden();
+  await dialog.getByRole('button', { name: 'Vazgeç' }).click();
+});
+
+test('an unreadable Circle queue is said, not shown as empty', async ({ page }) => {
+  await page.route('**/ops-hq/circle/queue', (r) => r.fulfill({ status: 503, json: { detail: 'x' }, headers: { 'access-control-allow-origin': '*' } }));
+  await signIn(page);
+  await expect(page.locator('#tab-overview')).toContainText('Circle şikâyetleri okunamadı');
+  await open(page, 'feedback');
+  await expect(page.locator('#modBox')).toContainText('okunamadı');
+  await expect(page.locator('#modBox')).not.toContainText('Bekleyen şikâyet yok');
+  await expect(page.locator('#navModCount')).toBeHidden();
+});
