@@ -716,12 +716,13 @@ def build_domain_insight_interpretation(
             ),
             "how_calculated": {
                 "jurisdiction": tx_prof.get("country") or tx_prof.get("jurisdiction") or "TR",
-                "tax_year": datetime.now(timezone.utc).year,
+                "tax_year": tx.get("tax_year"),
+                "tariff_year": tx.get("tariff_year"),
                 "reserve_progress_pct": pct,
                 "limitation": "Estimated planning reserve only — verify filings with a licensed CPA / SMMM.",
             },
             "reliability": "Estimated",
-            "metrics": {"estimated_tax_due": due, "reserve_saved": saved, "reserve_gap": gap, "reserve_progress_pct": pct, "currency": cur},
+            "metrics": {"estimated_tax_due": tx.get("estimated_tax_due"), "reserve_saved": saved, "reserve_gap": tx.get("reserve_gap"), "reserve_progress_pct": pct, "currency": cur},
         }
 
     if domain in ("market", "simulator", "reports") and connected and net_sales is not None:

@@ -325,7 +325,7 @@ def build_daily_brief(
         })
 
     tx_calc = (tax_summary or {}).get("calculations") or {}
-    if tx_calc.get("estimated_tax_due", 0) > 0 and tx_calc.get("reserve_gap", 0) > 0:
+    if (tx_calc.get("estimated_tax_due") or 0) > 0 and (tx_calc.get("reserve_gap") or 0) > 0:
         tcur = ((tax_summary or {}).get("profile") or {}).get("currency", "")
         tsaved = fmt_num(((tax_summary or {}).get("profile") or {}).get("reserve_saved", 0), lang)
         tgap, tdue = fmt_num(tx_calc["reserve_gap"], lang), fmt_num(tx_calc["estimated_tax_due"], lang)

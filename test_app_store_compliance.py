@@ -1444,7 +1444,7 @@ def test_ads_expenses_and_live_meta_graph_sync(monkeypatch):
 def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     from types import SimpleNamespace
 
-    tables = {"tax_profiles": []}
+    tables = {"tax_profiles": [], "ops_user_state": []}
 
     class _FakeTable:
         def __init__(self, name):
@@ -1459,6 +1459,11 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
         def insert(self, p):
             self._inserts = p
             return self
+
+        def upsert(self, p, on_conflict=""):
+            keys = on_conflict.split(",")
+            tables[self._name] = [r for r in tables[self._name] if any(r[k] != p[k] for k in keys)]
+            return self.insert(p)
 
         def update(self, u):
             self._updates = u
@@ -1495,7 +1500,7 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     # TR young-entrepreneur exemption: 400,000 TL in 2026 (330,000 was the 2025 figure)
     r1 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY", "tax_year": 2026, "young_founder_confirmed": True},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r1.status_code == 200

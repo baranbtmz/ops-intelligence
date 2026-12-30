@@ -57,6 +57,7 @@ import ops_hq_v2
 import ops_circle
 import ops_hq_founder
 import ops_demo
+import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
 import workspace_rules
 import analytics_ie_engine
@@ -7171,7 +7172,23 @@ class TaxProfileRequest(BaseModel):
     expenses_ytd: float = 0.0
     reserve_saved: Optional[float] = None
     reserve_delta: Optional[float] = None
-    currency: str = "TRY"
+    currency: Optional[str] = None
+    # None keeps the stored answer.
+    tax_year: Optional[int] = None
+    young_founder_confirmed: Optional[bool] = None
+    filing_status: Optional[str] = None
+    trade_tax_multiplier: Optional[float] = None
+
+
+_TAX_ANSWERS = ("tax_year", "young_founder_confirmed", "filing_status", "trade_tax_multiplier")
+
+
+def _load_tax_profile(db: Any, email: str) -> Dict[str, Any]:
+    """The saved figures with the answers that decide which rules apply. Empty when nothing was saved."""
+    rows = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute().data or []
+    if not rows:
+        return {}
+    return {**(ops_hq_v2.state_get(db, email, "tax_answers") or {}), **rows[0]}
 
 
 @app.post("/tax/preview")
@@ -7185,50 +7202,56 @@ def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
 @app.get("/tax/overview")
 def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
-    db = get_supabase()
-    profile: Dict[str, Any] = {}
-    try:
-        res = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-        if res.data:
-            profile = res.data[0]
-    except Exception:
-        profile = {}
-    return _compute_tax_summary(profile, lang)
+    return _compute_tax_summary(_load_tax_profile(get_supabase(), email), lang)
 
 
 @app.post("/tax/profile")
 def upsert_tax_profile(req: TaxProfileRequest, lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    existing_rows = []
-    try:
-        existing_rows = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute().data or []
-    except Exception:
-        existing_rows = []
-    cur_saved = float(existing_rows[0].get("reserve_saved") or 0.0) if existing_rows else 0.0
+    country, business_type = tax_model.normalize_profile({"country": (req.country or "TR").strip(), "business_type": (req.business_type or "sole").strip()})
+    currency = tax_model.currency_of(country)
+    sent = (req.currency or currency).strip().upper()
+    if sent != currency:
+        raise HTTPException(status_code=422, detail={
+            "en": f"Tax for this country is calculated in {currency}, but the amounts were sent in {sent}.",
+            "de": f"Die Steuer dieses Landes wird in {currency} berechnet, die Beträge sind aber in {sent}.",
+        }.get(lang, f"Bu ülkenin vergisi {currency} ile hesaplanır, tutarlar ise {sent} olarak gönderildi."))
+    # A failed read must not look like "nothing saved": that would write a reserve of zero over the real one.
+    old = _load_tax_profile(db, email)
+    answers = ops_hq_v2.state_get(db, email, "tax_answers") or {}
+    old_currency = str(old.get("currency") or currency).upper()
+    old_saved = float(old.get("reserve_saved") or 0.0)
+    reserves = dict(answers.get("reserves") or {})
+    if old and old_currency != currency:
+        reserves[old_currency] = old_saved  # money set aside in another currency waits until that country is chosen again
+        old_saved = float(reserves.pop(currency, 0.0) or 0.0)
     if req.reserve_saved is not None:
         next_saved = max(0.0, float(req.reserve_saved))
     elif req.reserve_delta is not None:
-        next_saved = max(0.0, cur_saved + float(req.reserve_delta))
+        next_saved = max(0.0, old_saved + float(req.reserve_delta))
     else:
-        next_saved = cur_saved
+        next_saved = old_saved
 
     row_data = {
         "user_email": email,
-        "country": (req.country or "TR").strip().upper()[:6],
-        "business_type": (req.business_type or "sole").strip().lower()[:30],
+        "country": country,
+        "business_type": business_type,
         "revenue_ytd": max(0.0, float(req.revenue_ytd or 0.0)),
         "expenses_ytd": max(0.0, float(req.expenses_ytd or 0.0)),
         "reserve_saved": round(next_saved, 2),
-        "currency": (req.currency or "TRY").strip().upper()[:6],
+        "currency": currency,
         "updated_at": datetime.utcnow().isoformat() + "Z",
     }
-    if existing_rows:
+    given = {k: getattr(req, k) for k in _TAX_ANSWERS if getattr(req, k) is not None}
+    answers = {"tax_year": tax_model.tax_year_for(country), **answers, **given, "reserves": reserves}
+    ops_hq_v2.state_put(db, email, "tax_answers", answers)
+    if old:
         db.table("tax_profiles").update(row_data).eq("user_email", email).execute()
     else:
         db.table("tax_profiles").insert(row_data).execute()
 
-    out = _compute_tax_summary(row_data, lang)
+    out = _compute_tax_summary({**answers, **row_data}, lang)
     out["success"] = True
     return out
 
@@ -8938,9 +8961,9 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
         except Exception:
             shopify_stores = []
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tax_summary = _compute_tax_summary(tres.data[0])
+            tprof = _load_tax_profile(db, email)
+            if tprof:
+                tax_summary = _compute_tax_summary(tprof)
         except Exception:
             tax_summary = {}
     state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
@@ -9024,9 +9047,9 @@ def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
         except Exception:
             live_profit = {}
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tax_summary = _compute_tax_summary(tres.data[0])
+            tprof = _load_tax_profile(db, email)
+            if tprof:
+                tax_summary = _compute_tax_summary(tprof)
         except Exception:
             tax_summary = {}
     state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary)
@@ -9412,9 +9435,8 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
             logger.exception("Live profit failed: %s", type(exc).__name__)
             sync_error = "live_profit"
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tprof = tres.data[0]
+            tprof = _load_tax_profile(db, email)
+            if tprof:
                 tax_summary = _compute_tax_summary(tprof, lang)
                 upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"), lang)
         except Exception as exc:
