@@ -1611,6 +1611,52 @@ def get_notification_prefs(db: Any, email: str) -> Dict[str, Any]:
     return base
 
 
+# "My OPS": how one account wants its own screens. Layout and wording only; no figure is ever stored here.
+MY_OPS_KEY = "my_ops"
+MY_OPS_SECTIONS = ["kpis", "city", "parts", "week", "loop"]
+MY_OPS_KPIS = ["revenue", "profit", "margin", "orders", "basket", "tax_reserve"]
+MY_OPS_BRIEF = ["week", "totals", "dates"]
+MY_OPS_FOCUS = ["profit", "stock", "cash", "customers", "growth"]
+
+
+def _known(values: Any, allowed: List[str]) -> List[str]:
+    return [v for v in dict.fromkeys(str(x) for x in values) if v in allowed] if isinstance(values, list) else []
+
+
+def clean_my_ops(raw: Any) -> Dict[str, Any]:
+    """A complete, valid layout from whatever is stored. Unknown parts are dropped; a part added to the product later appears at the end."""
+    raw = raw if isinstance(raw, dict) else {}
+    order = _known(raw.get("sections"), MY_OPS_SECTIONS)
+    focus = str(raw.get("focus") or "")
+    return {
+        "sections": order + [s for s in MY_OPS_SECTIONS if s not in order],
+        "hidden": _known(raw.get("hidden"), MY_OPS_SECTIONS),
+        "kpis": _known(raw.get("kpis"), MY_OPS_KPIS)[:4] or MY_OPS_KPIS[:4],
+        "brief_hidden": _known(raw.get("brief_hidden"), MY_OPS_BRIEF),
+        "focus": focus if focus in MY_OPS_FOCUS else "",
+        "name": " ".join("".join(c if c.isprintable() else " " for c in str(raw.get("name") or "")).split())[:40],
+        "rev": int(raw["rev"]) if isinstance(raw.get("rev"), int) else 0,
+    }
+
+
+def get_my_ops(db: Any, email: str) -> Optional[Dict[str, Any]]:
+    """None when the saved layout could not be read: the screen then keeps what it has and never overwrites it with defaults."""
+    try:
+        return clean_my_ops(state_get(db, email, MY_OPS_KEY))
+    except DurablePersistenceError:
+        return None
+
+
+def update_my_ops(db: Any, email: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+    """Only the named fields change, so two devices editing different things do not undo each other. "reset" restores the layout and keeps name and focus."""
+    cur = clean_my_ops(state_get(db, email, MY_OPS_KEY))
+    if patch.get("reset") is True:
+        cur = {**clean_my_ops({}), "name": cur["name"], "focus": cur["focus"], "rev": cur["rev"]}
+    new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name") if k in patch}, "rev": cur["rev"] + 1})
+    state_put(db, email, MY_OPS_KEY, new)
+    return new
+
+
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     cur = dict(get_notification_prefs(db, email))
     for k in ("brief_frequency", "timezone_name", "motivation_tone", "preferred_language", "preferred_theme"):
@@ -2252,7 +2298,7 @@ def build_experience_2_bundle(
         "timeline": timeline,
         "conversations": convs,
         "upcoming_events": upcoming_events,
-        "preferences": prefs,
+        "preferences": {**prefs, "my_ops": get_my_ops(db, email)},
         "onboarding": {
             "steps": steps,
             "completed_count": sum(1 for s in steps if s["done"]),

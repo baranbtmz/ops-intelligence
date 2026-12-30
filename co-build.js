@@ -670,6 +670,9 @@
   }
   function getCurrentEmail() {
     try {
+      // The account this tab is signed in to; the list of saved accounts can start with another one.
+      const who = window.opsAccountOf ? String(window.opsAccountOf(getToken()) || '').toLowerCase() : '';
+      if (who.includes('@')) return who;
       const saved = JSON.parse(localStorage.getItem('ops_saved_accounts') || '[]');
       if (Array.isArray(saved) && saved[0] && saved[0].email) return saved[0].email.toLowerCase();
     } catch {}
