@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 import ops_circle
+import ops_hq_founder
 import ops_hq_v2
 
 NAMES = ("Lale Atölye", "Kuzey Kahve", "Mavi Defter", "Ada Seramik", "Çınar Deri", "Pera Mum", "Nar Kozmetik", "Yosun Outdoor", "Defne Sabun", "Tuna Bisiklet",
@@ -29,6 +30,16 @@ def seed(db, founder: str):
             stores[0].update(billing_provider="shopify", billing_plan=plan, billing_status="active", billing_updated_at=ago(max(1, days - 6)))
         rows.append({"email": email, "name": name, "plan": plan, "created_at": ago(days), "stores": stores, "analyses_this_month": 0 if i % 3 == 2 or not stores else 4 + i % 9,
                      "last_analysis": ago(i % 5) if stores and i % 3 != 2 else None, "referred_by": "OPS-LALE" if i in (6, 12, 20) else None})
+    # One customer left twelve days ago.
+    stripe["musteri22@magaza-22.com.tr"] = {"plan": "starter", "status": "canceled", "cancel_at_period_end": False, "created_at": ago(150), "current_period_end": ago(12), "monthly_usd": 19.0, "canceled_at": ago(12)}
+    day = lambda d: (now - timedelta(days=d)).strftime("%Y-%m-%d")
+    for i, age in enumerate(DAYS):  # usage has been recorded for 75 days; every third account never came back
+        if i % 3 != 2:
+            ops_hq_v2.state_put(db, f"musteri{i}@magaza-{i}.com.tr", ops_hq_founder.ACTIVITY_KEY, sorted(day(d) for d in range(i % 5, min(age, 75) + 1, 4)))
+    for i in range(240):
+        for depth, event in enumerate(("homepage_visit", "demo_interaction", "homepage_to_register_click", "pricing_view", "auth_register_view", "register_completed")):
+            if i % (1, 3, 4, 5, 6, 12)[depth] == 0:
+                db.table("hq_funnel_events").insert({"session_id": f"seed-{i}", "event": event, "day": day(i % 60)}).execute()
     for row in rows:
         db.table("users").insert(row).execute()
     for i, channel, error in ((1, "trendyol", ""), (8, "etsy", ""), (10, "amazon", "Amazon anahtarının süresi doldu")):
@@ -65,4 +76,9 @@ def seed_circle(db, ago):
     for k, (i, amount, reason, status, note) in enumerate(((6, 5, "mission", "applied", ""), (9, 2, "review", "applied", ""), (12, 5, "answer", "queued", ""), (5, 10, "clone", "reversed", "Kendi ikinci hesabıyla kullanmış"), (2, 1, "memory", "applied", ""),
                                                                     (9, 5, "mission_peer", "applied", ""), (12, 2, "review", "applied", ""), (6, 2, "review", "applied", ""), (9, 1, "memory", "applied", ""), (2, 5, "mission", "applied", ""))):
         put("ops_reward_ledger", id=f"qa-reward-{k}", user_email=mail(i), amount=amount, reason=reason, status=status, note=note, created_at=ago(k / 3), updated_at=ago(k / 3))
+    # Patterns worth a look: two members rewarding each other, and one text sent in by two members.
+    for k, (i, other) in enumerate(((9, 12), (12, 9), (9, 12))):
+        put("ops_reward_ledger", id=f"qa-reward-pair-{k}", user_email=mail(i), amount=2, reason="review", counterpart=mail(other), status="applied", note="", created_at=ago(6 + k), updated_at=ago(6 + k))
+    for i in (2, 9):
+        put("feedback_submissions", user_email=mail(i), user_name="", kind="task", category="mission", task_id="mt_layout_template", title="Sabah düzeni", message="Her sabah önce kargo bekleyenlere, sonra iadelere bakıyorum.", peer_status="approved", created_at=ago(5))
     put("ops_circle_audit", id="qa-audit-1", actor="qa", action="reward_reversed", target="qa-reward-3", note="Kendi ikinci hesabıyla kullanmış", created_at=ago(1))

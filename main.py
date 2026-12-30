@@ -5063,13 +5063,23 @@ def _fetch_stripe_subscriptions_by_email() -> Optional[dict[str, dict]]:
 
 @app.get("/admin/customers")
 async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
+    # Database calls here are blocking: on the event loop they made every other visitor wait while the panel loaded.
+    return await run_in_threadpool(_admin_customers_sync, admin_payload)
+
+
+def _admin_customers_sync(admin_payload: dict) -> dict:
     db = get_supabase()
+    with ThreadPoolExecutor(max_workers=2) as pool:  # Stripe is the slowest answer: everything else is read while it is on its way
+        stripe_future = pool.submit(_fetch_stripe_subscriptions_by_email)
+        reads_future = pool.submit(ops_hq_founder.load_reads, db, datetime.now(timezone.utc))
+        return _build_admin_customers(db, admin_payload, stripe_future, reads_future)
+
+
+def _build_admin_customers(db: Any, admin_payload: dict, stripe_future: Any, reads_future: Any) -> dict:
     res = db.table("users").select(
         "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
     ).execute()
     rows = res.data or []
-    stripe_lookup = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
-    stripe_map = stripe_lookup or {}
     admin_emails = get_admin_emails()
     now = datetime.utcnow()
 
@@ -5095,6 +5105,22 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         active_digests = len(dg_res.data or [])
     except Exception:
         active_digests = 0
+
+    refund_requests: List[Dict[str, Any]] = []
+    feedback_list: List[Dict[str, Any]] = []
+    try:
+        r_res = db.table("refund_requests").select("*").order("created_at", desc=True).limit(100).execute()
+        refund_requests = r_res.data or []
+    except Exception:
+        refund_requests = []
+    try:
+        f_res = db.table("feedback_submissions").select("*").order("created_at", desc=True).limit(100).execute()
+        feedback_list = f_res.data or []
+    except Exception:
+        feedback_list = []
+
+    stripe_lookup = stripe_future.result()
+    stripe_map = stripe_lookup or {}
 
     customers = []
     paid_count = 0
@@ -5195,6 +5221,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "subscription_age_days": subscription_age_days,
             "current_period_end": current_period_end,
             "cancel_at_period_end": cancel_at_period_end,
+            "canceled_at": (stripe_sub or {}).get("canceled_at") or "",
             "payment_evidence": bool(active_shopify or (stripe_sub and stripe_sub.get("status") in ("active", "trialing", "past_due"))),
             "subscription_monthly_usd": stripe_sub.get("monthly_usd") if stripe_sub and not active_shopify else None,
             "created_at": row.get("created_at") or "",
@@ -5225,19 +5252,6 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         c["plan_price_usd"] = int(PLANS.get(p, {}).get("price", 0))
     avg_tenure = round(sum(tenure_values) / len(tenure_values), 1) if tenure_values else 0
 
-    refund_requests: List[Dict[str, Any]] = []
-    feedback_list: List[Dict[str, Any]] = []
-    try:
-        r_res = db.table("refund_requests").select("*").order("created_at", desc=True).limit(100).execute()
-        refund_requests = r_res.data or []
-    except Exception:
-        refund_requests = []
-    try:
-        f_res = db.table("feedback_submissions").select("*").order("created_at", desc=True).limit(100).execute()
-        feedback_list = f_res.data or []
-    except Exception:
-        feedback_list = []
-
     system_health = {
         "openai_configured": bool((os.environ.get("OPENAI_API_KEY") or "").strip()),
         "stripe_configured": bool((os.environ.get("STRIPE_SECRET_KEY") or "").strip()),
@@ -5249,13 +5263,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "active_digests": active_digests,
     }
 
-    canceled_last_30d = None
-    if stripe_lookup is not None:
-        month_ago = (now - timedelta(days=30)).isoformat()
-        canceled_last_30d = sum(1 for sub in stripe_map.values() if (sub.get("canceled_at") or "") >= month_ago)
-    founder_pulse = await run_in_threadpool(
-        ops_hq_founder.build_founder_pulse, customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d,
-    )
+    canceled_last_30d = ops_hq_founder.count_canceled(customers, datetime.now(timezone.utc)) if stripe_lookup is not None else None
+    founder_pulse = ops_hq_founder.build_founder_pulse(customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d, reads=reads_future.result())
 
     return {
         "admin": admin_payload["sub"],
@@ -5679,7 +5688,8 @@ async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = 
             raise HTTPException(status_code=400, detail="Geçerli bir müşteri e-posta adresi girin.")
         recipients = [target]
     else:
-        rows = db.table("users").select("email,plan,is_active").execute().data or []
+        rows = db.table("users").select("email,name,plan,is_active,created_at,last_analysis").execute().data or []
+        now, admin_emails = datetime.now(timezone.utc), get_admin_emails()
         for r in rows:
             if not r.get("is_active", True):
                 continue
@@ -5688,6 +5698,8 @@ async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = 
             if not em or "@" not in em:
                 continue
             if seg == "all":
+                recipients.append(em)
+            elif seg == "inactive" and ops_hq_founder.account_kind(r, admin_emails) == "real" and ops_hq_founder.went_quiet(r, now):
                 recipients.append(em)
             elif seg == "paid" and pl in PAID_PLANS:
                 recipients.append(em)
@@ -9171,10 +9183,34 @@ class FunnelEventRequest(BaseModel):
     session_id: Optional[str] = "anon"
 
 
+_FUNNEL_CALLS: Dict[str, List[float]] = {}
+
+
+def _funnel_allowed(request: Request) -> bool:
+    """Anyone can call this address, so one caller and all callers together have an hourly ceiling."""
+    caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    now = time.time()
+    if len(_FUNNEL_CALLS) > 5000:
+        for key in [k for k, v in _FUNNEL_CALLS.items() if not v or now - v[-1] >= 3600]:
+            _FUNNEL_CALLS.pop(key, None)
+    for key, cap in ((f"ip:{caller}", 300), ("everyone", 20_000)):
+        recent = [t for t in _FUNNEL_CALLS.get(key, []) if now - t < 3600]
+        if len(recent) >= cap:
+            return False
+        _FUNNEL_CALLS[key] = recent + [now]
+    return True
+
+
 @app.post("/telemetry/funnel")
-def track_funnel_event(req: FunnelEventRequest):
+def track_funnel_event(req: FunnelEventRequest, request: Request):
     try:
-        return {"success": True, **ops_hq_v2.record_funnel_event(req.event, req.session_id or "anon")}
+        if not _funnel_allowed(request):
+            return {"success": True, "recorded": False}  # a counter must never disturb the visitor's page
+        try:
+            db = get_supabase()
+        except Exception:
+            db = None
+        return {"success": True, **ops_hq_founder.record_funnel(db, req.event, req.session_id or "anon")}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -9185,8 +9221,22 @@ def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
         db = get_supabase()
     except Exception:
         db = None
-    rm = _collect_hq_real_metrics(db)
+    rm = {**_collect_hq_real_metrics(db), "site_funnel": ops_hq_founder.read_funnel(db)}
     return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm, db=db)})
+
+
+@app.get("/ops-hq/funnel")
+def get_hq_funnel(days: int = 30, admin_payload: dict = Depends(require_admin)):
+    if days not in (7, 30, 90, 365):
+        raise HTTPException(status_code=400, detail="Bu dönem desteklenmiyor.")
+    return {"success": True, "conversion_funnel": ops_hq_v2.build_conversion_funnel_metrics({"site_funnel": ops_hq_founder.read_funnel(get_supabase(), days)})}
+
+
+@app.get("/ops-hq/circle/signals")
+def get_hq_reward_signals(admin_payload: dict = Depends(require_admin)):
+    db = get_supabase()
+    people = db.table("users").select("email,created_at").execute().data or []
+    return make_json_safe({"success": True, **ops_hq_founder.build_reward_signals(db, people, datetime.now(timezone.utc))})
 
 
 class FounderInputsRequest(BaseModel):
@@ -9454,9 +9504,20 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     }
 
 
+def _touch_activity(email: str) -> None:
+    """Runs on the writer thread, so the answer does not wait for it."""
+    if ops_demo.is_demo_email(email):
+        return
+    try:
+        ops_hq_founder.touch_activity(get_supabase(), email)
+    except Exception as exc:
+        logger.warning("Activity day not stored: %s", type(exc).__name__)
+
+
 @app.get("/exp2/bundle")
 async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
+    _usage_writer.submit(_touch_activity, email)
     ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],

@@ -137,7 +137,7 @@ def apply_migrations(conn: sqlite3.Connection, migrations_dir: str = MIGRATIONS_
                 head = " ".join(st.split()[:3]).upper()
                 if head.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX")):
                     conn.execute(_to_sqlite(st))
-                elif "ROW LEVEL SECURITY" in st.upper():
+                elif "ROW LEVEL SECURITY" in st.upper() or head.startswith("REVOKE ALL"):
                     continue
                 elif head.startswith("ALTER TABLE"):
                     m = re.match(r"ALTER TABLE\s+(?:IF EXISTS\s+)?public\.(\w+)\s+(.*)", st, flags=re.I | re.S)
@@ -181,10 +181,13 @@ class SQLiteTableQuery:
         self._limit_n: Optional[int] = None
         self._offset: int = 0
         self._on_conflict: Optional[str] = None
+        self._count: Optional[str] = None
+        self._head: bool = False
 
-    def select(self, cols: str = "*"):
+    def select(self, cols: str = "*", count: Optional[str] = None, head: bool = False):
         self._op = "select"
         self._cols = cols
+        self._count, self._head = count, head
         return self
 
     def insert(self, payload: Dict[str, Any]):
@@ -317,13 +320,16 @@ class SQLiteTableQuery:
             return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
         # select
+        total = cur.execute(f"SELECT COUNT(*) FROM {self.table}{where_sql}", where_vals).fetchone()[0] if self._count else None
+        if self._head:
+            return SimpleNamespace(data=[], count=total)
         sql = f"SELECT * FROM {self.table}{where_sql}"
         if self._order_col and self._order_col in known_cols:
             sql += f" ORDER BY {self._order_col} {'DESC' if self._order_desc else 'ASC'}"
         if self._limit_n is not None:
             sql += f" LIMIT {int(self._limit_n)} OFFSET {int(self._offset)}"
         rows = cur.execute(sql, where_vals).fetchall()
-        return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
+        return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows], count=total)
 
 
 class SQLiteSupabaseDB:
