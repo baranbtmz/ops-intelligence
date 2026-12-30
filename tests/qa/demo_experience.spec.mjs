@@ -18,11 +18,12 @@ for (const width of [390, 1440]) {
       if (req.url().includes('/demo/session')) starts.push({ url: req.url(), auth: req.headers().authorization || '' });
       const res = await route.fetch({ url: req.url().replace(LIVE_API, API_BASE) });
       if (res.status() >= 400) failures.push(`${res.status()} ${req.method()} ${req.url().replace(LIVE_API, '')}`);
-      await route.fulfill({ response: res });
+      await route.fulfill({ response: res }).catch(() => {}); // the page was left while this answer was on its way
     });
     const page = await context.newPage();
     const pageErrors = [];
-    page.on('pageerror', (e) => pageErrors.push(e.message));
+    // Shopify's own App Bridge script reports a missing shop whenever the app is opened outside Shopify admin.
+    page.on('pageerror', (e) => { if (!e.message.startsWith('App Bridge Next:')) pageErrors.push(e.message); });
     const ready = () => page.waitForFunction(() => !document.documentElement.classList.contains('ops-auth-locked') && document.querySelector('#exp2-demo-reset-btn'), null, { timeout: 20_000 });
 
     await page.goto(`${BASE_URL}/app.html?demo=1`, { waitUntil: 'domcontentloaded' });
@@ -43,6 +44,24 @@ for (const width of [390, 1440]) {
       expect(box.text, view).not.toMatch(/undefined|NaN|\[object/);
       expect(box.wide, `${view} fits the screen`).toBeLessThanOrEqual(1);
     }
+
+    // OPS Circle: every control does what it says, on the visitor's own copy of the community.
+    await page.evaluate(() => window.OPS_EXP2.navigate('community'));
+    await page.fill('#exp2-c-body', 'Bu metin beğeniden sonra da durmalı');
+    await page.locator('[data-circle-follow]').first().click();
+    await expect(page.locator('[data-circle-follow].exp2-btn-primary')).toHaveCount(1);
+    expect(await page.inputValue('#exp2-c-body')).toBe('Bu metin beğeniden sonra da durmalı');
+    await page.locator('[data-circle-join-ch]').first().click();
+    await expect(page.locator('[data-circle-join-ch].exp2-btn-primary')).toHaveCount(1);
+    await page.click('#exp2-c-publish-btn');
+    await expect(page.locator('[data-circle-post]')).toHaveCount(3);
+    await page.locator('[data-circle-delete]').click();
+    await page.locator('[data-circle-delete]').click();
+    await expect(page.locator('[data-circle-post]')).toHaveCount(2);
+    await page.locator('[data-circle-block]').first().click();
+    await expect(page.locator('[data-circle-post]')).toHaveCount(1);
+    await page.locator('[data-circle-unblock]').click();
+    await expect(page.locator('[data-circle-post]')).toHaveCount(2);
 
     // The same visitor comes back to the same store, proven by their own token and not by an address.
     await page.goto(`${BASE_URL}/app.html?demo=1`, { waitUntil: 'domcontentloaded' });

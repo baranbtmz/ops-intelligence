@@ -155,3 +155,109 @@ def test_ledger_verification_uses_ledger_figures_only(env):
     assert "Defter bakiyesi 600 → 700 TRY (+100)" in act["verified_measurement"]
     # Mixed currencies cannot be summed, so they are not measurable.
     assert "ledger_audit" not in ops_hq_v2.snapshot_measurable_metrics({"ledger_items": ctx["ledger"] + [{"type": "income", "amount": 5, "currency": "EUR"}]})
+
+
+# ── OPS Circle (#19): what the screen sends is what the server understands ─────────────
+@pytest.fixture
+def circle(tmp_path, monkeypatch):
+    db = SQLiteSupabaseDB(str(tmp_path / "circle.db"))
+    monkeypatch.setattr(main, "_real_supabase", lambda: db)
+    hdr = lambda who: {"Authorization": f"Bearer {main.create_token(who, 'growth')}"}
+    return TestClient(main.app), db, hdr("ayse@shop.com"), hdr("mehmet@shop.com")
+
+
+def test_circle_follow_challenge_and_profile_are_kept(circle):
+    c, _, a, b = circle
+    c.post("/v2/circle/posts", headers=b, json={"title": "Kargo dersi", "body": "Kutuyu küçülttük"})
+    handle = c.get("/v2/circle", headers=a).json()["posts"][0]["author_handle"]
+    assert c.get("/v2/circle?tab=following", headers=a).json()["posts"] == []
+    c.post("/v2/circle/profile", headers=a, json={"toggle_follow": handle})
+    assert len(c.get("/v2/circle?tab=following", headers=a).json()["posts"]) == 1
+    ch = c.get("/v2/circle", headers=a).json()["challenges"]
+    c.post("/v2/circle/profile", headers=a, json={"toggle_challenge_id": ch[0]["id"], "display_name": "Ayşe", "sector": "Ev & Yaşam"})
+    r = c.get("/v2/circle", headers=a).json()
+    assert [x["joined"] for x in r["challenges"]] == [True, False, False]  # joining one is not joining all
+    assert r["profile"]["display_name"] == "Ayşe" and r["profile"]["sector"] == "Ev & Yaşam"
+    c.post("/v2/circle/posts", headers=a, json={"title": "Katılım", "body": "Metin burada", "challenge_id": ch[0]["id"]})
+    assert c.get("/v2/circle", headers=a).json()["challenges"][0]["entries_count"] == 1
+
+
+def test_circle_report_delete_and_block(circle):
+    c, db, a, b = circle
+    pid = c.post("/v2/circle/posts", headers=b, json={"title": "Kargo dersi", "body": "Kutuyu küçülttük"}).json()["post"]["id"]
+    assert c.post(f"/v2/circle/posts/{pid}/report", headers=b, json={}).status_code == 400
+    for _ in range(2):
+        assert c.post(f"/v2/circle/posts/{pid}/report", headers=a, json={"reason": "Reklam"}).status_code == 200
+    reports = db.table("feedback_submissions").select("*").eq("category", "moderation").execute().data
+    assert [x["message"] for x in reports] == ["Reklam"]
+    assert c.delete(f"/v2/circle/posts/{pid}", headers=a).status_code == 403
+    handle = c.get("/v2/circle", headers=a).json()["posts"][0]["author_handle"]
+    c.post("/cobuild/block", headers=a, json={"author_handle": handle})
+    hidden = c.get("/v2/circle", headers=a).json()
+    assert hidden["posts"] == [] and hidden["blocked_authors"]
+    c.post("/cobuild/block", headers=a, json={"author_handle": hidden["blocked_authors"][0], "block": False})
+    assert len(c.get("/v2/circle", headers=a).json()["posts"]) == 1
+    assert c.delete(f"/v2/circle/posts/{pid}", headers=b).status_code == 200
+    assert c.get("/v2/circle", headers=a).json()["posts"] == []
+
+
+def test_a_report_that_was_not_stored_is_not_confirmed(circle):
+    c, db, a, b = circle
+    pid = c.post("/v2/circle/posts", headers=b, json={"title": "Kargo dersi", "body": "Kutuyu küçülttük"}).json()["post"]["id"]
+    db.fail_writes = True
+    assert c.post(f"/v2/circle/posts/{pid}/report", headers=a, json={}).status_code == 503
+
+
+# ── Journal reminders ─────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("day,recurrence,expected", [
+    ("2027-01-31", "monthly", "2027-02-28"), ("2027-02-28", "monthly", "2027-03-31"), ("2027-01-15", "monthly", "2027-02-15"),
+    ("2027-12-05", "monthly", "2028-01-05"), ("2027-01-30", "monthly", "2027-02-28"), ("2027-03-01", "weekly", "2027-03-08"),
+])
+def test_next_occurrence_follows_the_calendar(day, recurrence, expected):
+    assert ops_hq_v2._next_occurrence(day, recurrence) == expected
+
+
+def test_finishing_a_late_reminder_schedules_the_next_one_in_the_future(circle):
+    c, _, a, _ = circle
+    from datetime import date, timedelta
+    late = (date.today() - timedelta(days=10)).isoformat()
+    nid = c.post("/v2/coo/journal", headers=a, json={"title": "Stok say", "target_date": late, "reminder_at": f"{late}T09:00", "recurrence": "daily"}).json()["note"]["id"]
+    nxt = c.post(f"/v2/coo/journal/{nid}/complete-reminder", headers=a, json={"completed": True}).json()["note"]["target_date"]
+    assert nxt > ops_hq_v2._today_yyyy_mm_dd()
+    bundle = c.get("/exp2/bundle", headers=a).json()
+    assert bundle["daily_brief"]["due_reminders"] == []  # tomorrow's reminder is upcoming, not due
+    assert any(e.get("note_id") == nid for e in bundle["upcoming_events"])
+
+
+# ── A failure is reported as a failure ────────────────────────────────────────────────
+def test_unreadable_workspace_is_not_shown_as_an_empty_one(circle):
+    c, db, a, _ = circle
+    db.fail_reads = True
+    assert c.get("/exp2/bundle", headers=a).status_code == 503
+
+
+def test_failed_profit_calculation_is_reported(circle, monkeypatch):
+    c, _, a, _ = circle
+    monkeypatch.setattr(main, "_compute_user_live_profit_sync", lambda *args, **kw: 1 / 0)
+    assert c.get("/exp2/bundle", headers=a).json()["sync_error"] == "live_profit"
+
+
+def test_hq_decisions_and_circle_counts_survive_a_restart(circle):
+    c, db, a, b = circle
+    pid = c.post("/v2/circle/posts", headers=b, json={"title": "Kargo dersi", "body": "Kutuyu küçülttük"}).json()["post"]["id"]
+    c.post(f"/v2/circle/posts/{pid}/report", headers=a, json={})
+    task = ops_hq_v2.DEFAULT_HQ_TASKS[0]["task_id"]
+    ops_hq_v2.approve_hq_task(task, "founder", "Approved", db=db)
+    ops_hq_v2._MEM_STATE.clear()
+    ops_hq_v2._MEM_CIRCLE_EVENTS.clear()
+    snap = ops_hq_v2.build_ops_hq_v2_snapshot(main._collect_hq_real_metrics(db), db=db)
+    assert next(t for t in snap["tasks"] if t["task_id"] == task)["founder_approval_status"] == "Approved"
+    assert snap["circle_telemetry"]["open_moderation_reports"] == 1
+    assert snap["circle_telemetry"]["active_contributors"] == 1
+
+
+@pytest.mark.parametrize("lang,expected", [("tr", "62.410"), ("de", "62.410"), ("en", "62,410")])
+def test_numbers_in_sentences_follow_the_language(lang, expected):
+    from commerce_model import fmt_num
+    assert fmt_num(62410.4, lang) == expected
+    assert fmt_num(12.5, lang) == ("12.50" if lang == "en" else "12,50")

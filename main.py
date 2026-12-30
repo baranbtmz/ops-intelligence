@@ -6704,21 +6704,30 @@ def report_community_item(req: CommunityReportRequest, payload: dict = Depends(v
     target_type = (req.target_type or "").strip().lower()
     if target_type not in ("question", "answer", "template"):
         raise HTTPException(status_code=400, detail="Unsupported report target.")
-    db = get_supabase()
-    try:
-        db.table("feedback_submissions").insert({
-            "user_email": email,
-            "user_name": "",
-            "kind": "feedback",
-            "category": "moderation",
-            "task_id": f"report:{target_type}:{req.target_id}",
-            "title": f"İçerik Bildirimi ({target_type} #{req.target_id})",
-            "message": (req.reason or "Topluluk kural ihlali bildirimi")[:400],
-            "bonus_awarded": 0,
-        }).execute()
-    except Exception:
-        pass
-    ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=f"report:{target_type}:{req.target_id}")
+    return _store_moderation_report(email, target_type, req.target_id, req.reason)
+
+
+def _store_moderation_report(email: str, target_type: str, target_id: Any, reason: str) -> dict:
+    """Say "sent" only when the report is stored: a lost report used to be confirmed to the member."""
+    ref = f"report:{target_type}:{target_id}"
+    db = _effective_db(email)
+    if db is not None:
+        try:
+            known = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", ref).limit(1).execute().data
+            if not known:
+                db.table("feedback_submissions").insert({
+                    "user_email": email,
+                    "user_name": "",
+                    "kind": "feedback",
+                    "category": "moderation",
+                    "task_id": ref,
+                    "title": f"İçerik Bildirimi ({target_type} #{target_id})",
+                    "message": (reason or "Topluluk kural ihlali bildirimi")[:400],
+                    "bonus_awarded": 0,
+                }).execute()
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Moderation report not stored: {exc}") from exc
+    ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=ref)
     return {"success": True, "message": "Bildiriminiz moderasyon ekibine iletildi."}
 
 
@@ -9344,6 +9353,34 @@ def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depe
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _collect_circle_metrics(db: Any) -> Dict[str, Any]:
+    """Circle figures from stored rows. In-process counters went back to zero at every deploy."""
+    try:
+        fb = db.table("feedback_submissions").select("user_email,kind,category,peer_status,bonus_awarded").execute().data or []
+        answers = db.table("community_answers").select("author_email,is_accepted").execute().data or []
+        posts = db.table("ops_circle_posts").select("user_email").execute().data or []
+    except Exception as exc:
+        logger.warning("Circle metrics unavailable: %s", type(exc).__name__)
+        return {}
+    missions = [r for r in fb if r.get("kind") == "task"]
+    circle = {
+        "submitted": len(missions),
+        "approved": sum(1 for r in missions if r.get("peer_status") == "approved"),
+        "reports": sum(1 for r in fb if r.get("category") == "moderation"),
+        "credits": sum(int(r.get("bonus_awarded") or 0) for r in fb),
+        "answers": len(answers),
+        "accepted": sum(1 for r in answers if r.get("is_accepted")),
+        "contributors": len({str(e).lower() for e in [r.get("user_email") for r in missions + posts] + [r.get("author_email") for r in answers] if e}),
+    }
+    try:
+        states = db.table("ops_user_state").select("state_key,value_json").eq("state_key", "mission_claims").execute().data or []
+        claims = [c for s in states for c in (s.get("value_json") or {}).values() if isinstance(c, dict)]
+        circle["claimed"] = len(claims)
+    except Exception:
+        pass  # table arrives with migration 007
+    return {"circle": circle}
+
+
 def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
     real_accounts = 0
     test_accounts = 0
@@ -9384,6 +9421,7 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
     except Exception:
         circle_opt_in_count = None
     return {
+        **_collect_circle_metrics(db),
         "real_accounts": real_accounts,
         "test_accounts": test_accounts,
         "demo_accounts": demo_accounts,
@@ -9416,14 +9454,16 @@ def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
     except Exception:
         db = None
     rm = _collect_hq_real_metrics(db)
-    return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm)})
+    return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm, db=db)})
 
 
 @app.post("/ops-hq/tasks/{task_id}")
 def update_ops_hq_task(task_id: str, req: V2HQTaskRequest, admin_payload: dict = Depends(require_admin)):
     try:
-        res = ops_hq_v2.approve_hq_task(task_id, req.actor_role, req.status or "", req.feedback or "")
+        res = ops_hq_v2.approve_hq_task(task_id, req.actor_role, req.status or "", req.feedback or "", db=_effective_db(str(admin_payload.get("sub") or "")))
         return {"success": True, "task": res}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Unknown HQ task")
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
 
@@ -9434,7 +9474,7 @@ def export_ops_hq_review(admin_payload: dict = Depends(require_admin)):
         db = get_supabase()
     except Exception:
         db = None
-    snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db))
+    snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db), db=db)
     return {"success": True, "markdown": ops_hq_v2.export_hq_review_markdown(snap), "snapshot": snap}
 
 
@@ -9606,33 +9646,36 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
     upcoming_dates: List[Dict[str, Any]] = []
     ads_summary: Dict[str, Any] = {}
     ledger_items: List[Dict[str, Any]] = list(ops_hq_v2._MEM_MEMORY.get(f"__ledger::{email}", []))
+    sync_error = ""
     if db is not None:
+        # A failed read raises (503). Swallowing it told a connected merchant that they had no store, tax or ads.
         try:
             ures = db.table("users").select("name,stores").eq("email", email).limit(1).execute()
             urow = (ures.data or [{}])[0] if ures.data else {}
             user_name = str(urow.get("name") or "")
             stores = urow.get("stores") or []
             shopify_stores = [public_store(s) for s in stores if isinstance(s, dict) and s.get("platform") == "shopify"]
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             live_profit = _compute_user_live_profit_sync(db, email, None, False)
-        except Exception:
-            live_profit = {"connected": False}
+        except Exception as exc:
+            logger.exception("Live profit failed: %s", type(exc).__name__)
+            sync_error = "live_profit"
         try:
             tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
             if tres.data:
                 tprof = tres.data[0]
                 tax_summary = _compute_tax_summary(tprof)
                 upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"))
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             ares = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
             if ares.data:
                 ads_summary = _build_ads_overview(ares.data)
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             lres = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute()
             if lres.data is not None:
@@ -9647,8 +9690,8 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
                     }
                     for r in lres.data
                 ]
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
     return {
         "db": db,
         "user_name": user_name,
@@ -9658,6 +9701,7 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
         "upcoming_dates": upcoming_dates,
         "ads_summary": ads_summary,
         "ledger_items": ledger_items,
+        "sync_error": sync_error,
     }
 
 
@@ -9677,7 +9721,7 @@ async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token
         upcoming_tax_dates=ctx["upcoming_dates"],
         lang=lang,
     )
-    return make_json_safe({"success": True, **bundle})
+    return make_json_safe({"success": True, **bundle, "sync_error": ctx.get("sync_error", "")})
 
 
 @app.post("/exp2/ask")
@@ -9979,6 +10023,11 @@ class CircleProfileUpdateRequest(BaseModel):
     challenge_opt_in: Optional[bool] = None
     toggle_follow: Optional[str] = None
     toggle_sector: Optional[str] = None
+    toggle_challenge_id: Optional[str] = None
+
+
+class CirclePostReportRequest(BaseModel):
+    reason: str = ""
 
 
 @app.get("/v2/circle")
@@ -10014,6 +10063,30 @@ def react_v2_circle_post_endpoint(post_id: str, req: CirclePostReactRequest, pay
         raise HTTPException(status_code=404, detail="Post not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/v2/circle/posts/{post_id}/report")
+def report_v2_circle_post_endpoint(post_id: str, req: CirclePostReportRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        post = ops_hq_v2.get_circle_post(_effective_db(email), email, post_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if post["is_mine"]:
+        raise HTTPException(status_code=400, detail="Kendi paylaşımınızı bildiremezsiniz; dilerseniz silebilirsiniz.")
+    return _store_moderation_report(email, "post", post_id, req.reason)
+
+
+@app.delete("/v2/circle/posts/{post_id}")
+def delete_v2_circle_post_endpoint(post_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_circle_post(_effective_db(email), email, post_id)
+        return {"success": True}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 
 @app.post("/v2/circle/posts/{post_id}/comment")

@@ -8,6 +8,7 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import analytics_ie_engine as ie
+from commerce_model import _num
 
 Answer = Tuple[str, str]
 
@@ -31,11 +32,6 @@ def detect_intent(question_lower: str) -> Optional[str]:
         if any(re.search(r"(?<!\w)" + re.escape(w), padded) for w in words):
             return name
     return None
-
-
-def _num(v: Any, lang: str, digits: int = 0) -> str:
-    s = f"{float(v or 0):,.{digits}f}"
-    return s if lang == "en" else s.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
 def answer_from_figures(

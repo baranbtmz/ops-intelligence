@@ -19,6 +19,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import commerce_model
+from commerce_model import fmt_num
 
 
 FRIENDLY_LABELS: Dict[str, Dict[str, str]] = {
@@ -552,9 +553,9 @@ def build_domain_insight_interpretation(
                 "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
                 "data_state": "live" if est_skus == 0 else "estimated",
                 "what_happened": pick(
-                    f"Canlı mağazada {net_sales} {cur} net satış ve {net_profit} {cur} net kâr (marj %{margin_pct}) hesaplandı.",
-                    f"Live store calculated {net_sales} {cur} net sales and {net_profit} {cur} contribution/net profit ({margin_pct}% margin).",
-                    f"Im Live-Shop wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Nettogewinn ({margin_pct}% Marge) berechnet.",
+                    f"Canlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
+                    f"Live store calculated {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution/net profit ({fmt_num(margin_pct, lang, 1)}% margin).",
+                    f"Im Live-Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Nettogewinn ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
                 ),
                 "why_it_matters": pick(
                     "Gerçek katkı kârı, yalnızca brüt ciro değil; iade, indirim, COGS, kargo ve ödeme komisyonları düşüldükten sonra kalan tutardır.",
@@ -697,9 +698,9 @@ def build_domain_insight_interpretation(
             "title": pick("Vergi & Nakit Planlama", "Tax and Cash Planning", "Steuer- & Liquiditätsplanung"),
             "data_state": "estimated" if due > 0 else "unavailable",
             "what_happened": pick(
-                f"Tahmini vergi hedefi {due:,.2f} {cur}, ayrılan tutar {saved:,.2f} {cur} (kalan açık: {gap:,.2f} {cur})." if due > 0 else "Seçili vergi bölgesi için henüz tahmini vergi yükümlülüğü hesaplanmadı.",
-                f"Estimated tax reserve target {due:,.2f} {cur}, reserved {saved:,.2f} {cur} (remaining gap: {gap:,.2f} {cur})." if due > 0 else "No estimated tax obligation computed for the active jurisdiction yet.",
-                f"Geschätztes Steuerziel {due:,.2f} {cur}, reserviert {saved:,.2f} {cur} (offene Lücke: {gap:,.2f} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
+                f"Tahmini vergi hedefi {fmt_num(due, lang)} {cur}, ayrılan tutar {fmt_num(saved, lang)} {cur} (kalan açık: {fmt_num(gap, lang)} {cur})." if due > 0 else "Seçili vergi bölgesi için henüz tahmini vergi yükümlülüğü hesaplanmadı.",
+                f"Estimated tax reserve target {fmt_num(due, lang)} {cur}, reserved {fmt_num(saved, lang)} {cur} (remaining gap: {fmt_num(gap, lang)} {cur})." if due > 0 else "No estimated tax obligation computed for the active jurisdiction yet.",
+                f"Geschätztes Steuerziel {fmt_num(due, lang)} {cur}, reserviert {fmt_num(saved, lang)} {cur} (offene Lücke: {fmt_num(gap, lang)} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
             ),
             "why_it_matters": pick(
                 "Satışlardan gelen brüt nakdin vergi ve KDV/income tax payı ayrılmadığında kasa yanılsaması oluşur (kesin mali müşavirlik tavsiyesi değildir).",
@@ -707,9 +708,9 @@ def build_domain_insight_interpretation(
                 "Steuerrücklagen verhindern Cashflow-Engpässe bei Fälligkeit (Schätzung auf Basis Ihrer Angaben, keine Steuerberatung).",
             ),
             "recommended_action": pick(
-                f"Kasaya {gap:,.2f} {cur} ek rezerv ayırın ve vergi takvimini doğrulayın." if gap > 0 else "Vergi bölgenizi ve efektif oranınızı profilinizden güncel tutun.",
-                f"Allocate {gap:,.2f} {cur} into your Tax Vault reserve and confirm jurisdiction filings." if gap > 0 else "Review jurisdiction, tax year, and effective rate assumptions.",
-                f"Legen Sie {gap:,.2f} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
+                f"Kasaya {fmt_num(gap, lang)} {cur} ek rezerv ayırın ve vergi takvimini doğrulayın." if gap > 0 else "Vergi bölgenizi ve efektif oranınızı profilinizden güncel tutun.",
+                f"Allocate {fmt_num(gap, lang)} {cur} into your Tax Vault reserve and confirm jurisdiction filings." if gap > 0 else "Review jurisdiction, tax year, and effective rate assumptions.",
+                f"Legen Sie {fmt_num(gap, lang)} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
             ),
             "how_calculated": {
                 "jurisdiction": tx_prof.get("country") or tx_prof.get("jurisdiction") or "TR",
@@ -736,9 +737,9 @@ def build_domain_insight_interpretation(
         "title": title,
         "data_state": "live" if (domain == "marketing" and total_ad > 0) or connected else "manual",
         "what_happened": pick(
-            f"Reklam harcaması {total_ad:,.2f} {cur} | Ortalama ROAS: {roas if roas is not None else 'Hesaplanamıyor'}." if domain == "marketing" else pick("Karar simülasyonu ve yönetici dışa aktarım araçları aktif verinizle çalışmaya hazır.", "Deterministic decision models and export tools are ready.", "Deterministische Entscheidungsmodelle und Berichte stehen bereit."),
-            f"Tracked ad spend {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Unavailable'}." if domain == "marketing" else "Deterministic decision engines and executive exports run directly on your verified store & ledger state.",
-            f"Erfasste Werbeausgaben {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Nicht verfügbar'}." if domain == "marketing" else "Deterministische Entscheidungsmodelle und Berichte arbeiten direkt auf Ihrem verifizierten Datenstand.",
+            f"Reklam harcaması {fmt_num(total_ad, lang)} {cur} | Ortalama ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Hesaplanamıyor'}." if domain == "marketing" else pick("Karar simülasyonu ve yönetici dışa aktarım araçları aktif verinizle çalışmaya hazır.", "Deterministic decision models and export tools are ready.", "Deterministische Entscheidungsmodelle und Berichte stehen bereit."),
+            f"Tracked ad spend {fmt_num(total_ad, lang)} {cur} | Blended ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Unavailable'}." if domain == "marketing" else "Deterministic decision engines and executive exports run directly on your verified store & ledger state.",
+            f"Erfasste Werbeausgaben {fmt_num(total_ad, lang)} {cur} | Blended ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Nicht verfügbar'}." if domain == "marketing" else "Deterministische Entscheidungsmodelle und Berichte arbeiten direkt auf Ihrem verifizierten Datenstand.",
         ),
         "why_it_matters": pick(
             "Hesaplamalar yapay zekâ tahmini değil, deterministik birim ekonomi formülleri kullanır.",
@@ -866,7 +867,7 @@ def compute_multi_horizon_projections(
         "validation_metrics": f30.get("validation_metrics", {}),
         "data_sources": srcs,
         "assumptions": [
-            f"Son dönem günlük ortalama ciro ({daily_avg:,.2f} {currency}) ve geri-test sapma bandı (±%{round(spread * 100.0, 1)}) baz alındı.",
+            f"Son dönem günlük ortalama ciro ({fmt_num(daily_avg, "tr")} {currency}) ve geri-test sapma bandı (±%{fmt_num(spread * 100, "tr", 1)}) baz alındı.",
             "Enflasyon/kur/kampanya şoku için Senaryo Simülatörü parametreleri ayrıca uygulanabilir.",
         ],
         "horizons": horizons,
