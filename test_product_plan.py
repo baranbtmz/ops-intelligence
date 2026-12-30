@@ -97,3 +97,52 @@ def test_the_limit_refuses_instead_of_dropping_an_older_plan(env):
     with pytest.raises(ValueError):
         ops_hq_v2.save_scenario(db, A, scenario_id="", name="one more", sku_key="x", title="", plan={}, seen={})
     assert len(ops_hq_v2.list_scenarios(db, A)) == ops_hq_v2.MAX_SCENARIOS
+
+
+def test_a_saved_plan_is_compared_with_the_full_days_after_it():
+    from datetime import date
+    item = {"updated_at": "2026-12-10T21:00:00Z", "plan": {"ads_month": 100.0}, "seen": {"currency": "TRY", "planned_profit": 900.0, "planned_units": 40.0}}
+    sku = {**SKU, "recent_sales": {"2026-12-10": [9, 900.0], "2026-12-11": [2, 50.0], "2026-12-20": [3, 100.0], "2026-12-21": [7, 700.0]}}
+    look = lambda i=item, s=sku, cur="TRY", w=60, day=date(2026, 12, 21): ie.plan_outcome(i, s, currency=cur, window_days=w, today=day)
+    # 11 to 20 December: ten full days; the day of saving and today do not count.
+    assert look() == {"days": 10, "early": True, "units": 5, "units_month": 15.0, "kept_month": 450.0, "planned_units": 40.0, "planned_kept": 1000.0}
+    assert look(w=5)["days"] == 5  # orders are only known for the last five days
+    assert look(day=date(2026, 12, 11)) is None and look(cur="EUR") is None and look(s=None) is None
+
+
+def test_daily_product_sales_add_up_to_the_products_own_figures():
+    import pandas as pd
+    import profit_digest
+    now = pd.Timestamp.now(tz="UTC")
+    orders = pd.DataFrame([{"id": str(i), "created_at": now - pd.Timedelta(days=d), "total_price": 200.0, "financial_status": "paid",
+                            "line_items": [{"sku": "SER-1", "title": "Serum", "quantity": 2, "price": 100.0}]} for i, d in enumerate((1, 1, 5))])
+    out = profit_digest.compute_live_profit_and_cohorts(orders, None, [], [], shop_domain="x.myshopify.com")
+    s = out["skus"][0]
+    assert sum(v[0] for v in s["recent_sales"].values()) == s["units_sold"] == 6 and len(s["recent_sales"]) == 2
+    assert abs(sum(v[1] for v in s["recent_sales"].values()) - s["net_profit"]) < 0.05
+
+
+def test_alert_rules_use_own_figures_skip_unknown_ones_and_never_claim_a_mail_that_failed(env, monkeypatch):
+    import main
+    c, _, ctx = env
+    rules = [{"id": i, "user_email": A, "name": f"r{i}", "metric": m, "operator": op, "threshold": 20, "action_type": "email_alert", "is_active": True}
+             for i, (m, op) in enumerate((("profit_margin", "<"), ("orders_count", "<"), ("customer_count", "<")))]
+
+    class Q:
+        def __getattr__(self, _):
+            return lambda *a, **k: self
+        def execute(self):
+            return type("R", (), {"data": rules})()
+    monkeypatch.setattr(main, "get_supabase", lambda: type("D", (), {"table": lambda self, n: Q()})())
+
+    async def failed(*a, **k):
+        return False
+    monkeypatch.setattr(main, "send_email", failed)
+    monkeypatch.setattr(main, "_compute_user_live_profit_sync", lambda *a, **k: ctx["live"])
+    ctx["live"] = {**LIVE, "pnl": {**LIVE["pnl"], "net_profit": None, "net_margin_pct": None}}
+    r = c.post("/cobuild/automations/evaluate", headers=_hdr(A), json={"profit_margin": 1, "customer_count": 1}).json()
+    assert [x["metric"] for x in r["triggered"]] == ["orders_count"] and r["triggered"][0]["value"] == 12 and r["triggered"][0]["email_sent"] is False
+    assert "gönderilemedi" in r["triggered"][0]["result"] and {x["metric"] for x in r["unknown"]} == {"profit_margin", "customer_count"}
+    ctx["live"] = {"connected": False}
+    r = c.post("/cobuild/automations/evaluate", headers=_hdr(A), json={}).json()
+    assert r["triggered"] == [] and r["evaluated"] == 0 and len(r["unknown"]) == 3
