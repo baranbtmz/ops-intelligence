@@ -1589,7 +1589,7 @@ def test_meta_oauth_one_click_connect_sync_and_disconnect(monkeypatch):
     r_login = client.get("/ads/meta/login", headers={"Authorization": f"Bearer {tok}"})
     assert r_login.status_code == 200
     auth_url = r_login.json()["auth_url"]
-    assert "facebook.com/v20.0/dialog/oauth" in auth_url
+    assert f"facebook.com/{main.ad_daily.META_VERSION}/dialog/oauth" in auth_url
     state_param = parse_qs(urlparse(auth_url).query)["state"][0]
 
     def _fake_meta_get(url, params=None, **_kw):

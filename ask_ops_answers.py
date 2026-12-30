@@ -224,7 +224,7 @@ def _change(c: _Ctx) -> Optional[Answer]:
     if cur.get("net_profit") is None or prev.get("net_profit") is None:
         return (
             c.pick(f"Önceki döneme göre ciro %{c.n(ds, 1)} değişti.", f"Revenue changed by {c.n(ds, 1)}% against the previous period.", f"Der Umsatz änderte sich um {c.n(ds, 1)}% zur Vorperiode."),
-            c.pick("Net kâr değişimi hesaplanamıyor, çünkü reklam hesabı harcamayı gün gün değil tek toplam olarak veriyor.", "The change in net profit cannot be calculated because the ad account reports one total, not spend by day.", "Die Änderung des Nettogewinns ist nicht berechenbar, weil das Werbekonto nur eine Gesamtsumme und keine Tageswerte liefert."),
+            c.pick("Net kâr değişimi hesaplanamıyor, çünkü bu dönemin günlük reklam harcaması henüz alınmadı.", "The change in net profit cannot be calculated because daily ad spend for this period has not arrived yet.", "Die Änderung des Nettogewinns ist nicht berechenbar, weil die täglichen Werbekosten für diesen Zeitraum noch fehlen."),
         )
     dp = float(cur["net_profit"]) - float(prev["net_profit"])
     margin = c.pick("", "", "")
