@@ -2250,11 +2250,25 @@
     }
   }
 
+  // A redraw must not take the keyboard away from whoever is on a button: go back to the same element, or to its twin in the new drawing.
+  function holdFocus(root) {
+    var a = document.activeElement;
+    if (!a || a === document.body || !root.contains(a) || /^(INPUT|TEXTAREA)$/.test(a.tagName)) return function () {};
+    var attrs = Array.prototype.filter.call(a.attributes, function (x) { return x.name.indexOf('data-') === 0 && x.name !== 'data-fam'; });
+    var sel = a.id ? '#' + CSS.escape(a.id) : (attrs.length ? a.tagName.toLowerCase() + attrs.map(function (x) { return '[' + x.name + '="' + CSS.escape(x.value) + '"]'; }).join('') : '');
+    var nth = sel ? Array.prototype.indexOf.call(root.querySelectorAll(sel), a) : -1;
+    return function () {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      var again = a.isConnected ? a : (nth >= 0 ? root.querySelectorAll(sel)[nth] : null);
+      if (again) again.focus({ preventScroll: true });
+    };
+  }
+
   function renderMain(keepTyped) {
     ensureShellDOM();
     var root = document.getElementById('exp2-root');
     if (!root) return;
-    var typed = keepTyped === true ? captureTyped(root) : null;
+    var typed = keepTyped === true ? captureTyped(root) : null, backToFocus = holdFocus(root);
     // CRITICAL: Rescue any mounted legacy <section> & 3D card back into <main>/#overview BEFORE overwriting root.innerHTML
     var mainEl = document.querySelector('main');
     var existing3d = document.getElementById('ops-3d-cockpit') || document.getElementById('ops-3d-card');
@@ -2317,6 +2331,7 @@
     watchSlot();
     bindViewEvents();
     if (typed) restoreTyped(typed);
+    backToFocus();
   }
 
   async function safeRun(fn, okMsg) {
