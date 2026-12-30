@@ -36,6 +36,12 @@ TRACKED_FILES = [
     "ops-hq.js",
     "analytics_ie_engine.py",
     "commerce_model.py",
+    "tax_model.py",
+    "fx_rates.py",
+    "ad_daily.py",
+    "profit_digest.py",
+    "ads-tax.js",
+    "report.js",
 ]
 
 
