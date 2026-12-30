@@ -918,26 +918,26 @@ _REMINDER_LABELS = {
     "monthly": ("Aylık hatırlatıcı", "Monthly reminder", "Monatliche Erinnerung"),
 }
 _MEMORY_BENEFITS = {
-    "financial_targets": ("Kâr marjı ve indirim uyarılarını sizin hedef eşiklerinize göre kişiselleştirir.", "Tunes margin and discount alerts to the thresholds you set.", "Passt Margen- und Rabattwarnungen an Ihre Zielwerte an."),
-    "supplier_lead_times": ("Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürenize göre zamanlar.", "Times stockout and reorder advice to your real supplier lead time.", "Richtet Nachbestellungen nach Ihrer echten Lieferzeit aus."),
-    "campaign_history": ("Reklam bütçesi önerilerinde geçmiş ROAS veriminizi referans alır.", "Uses your past ROAS as the reference for ad budget advice.", "Nutzt Ihren bisherigen ROAS als Maßstab für Budgetempfehlungen."),
+    "financial_targets": ("Kâr marjı ve indirim uyarılarını koyduğun hedeflere göre ayarlar.", "Tunes margin and discount alerts to the thresholds you set.", "Passt Margen- und Rabattwarnungen an Ihre Zielwerte an."),
+    "supplier_lead_times": ("Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürene göre zamanlar.", "Times stockout and reorder advice to your real supplier lead time.", "Richtet Nachbestellungen nach Ihrer echten Lieferzeit aus."),
+    "campaign_history": ("Reklam bütçesi önerilerinde geçmiş reklam getirini ölçü alır.", "Uses your past ROAS as the reference for ad budget advice.", "Nutzt Ihren bisherigen ROAS als Maßstab für Budgetempfehlungen."),
     "seasonal_patterns": ("Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.", "Adjusts demand and cash planning to your seasonal pattern.", "Passt Nachfrage- und Liquiditätsplanung an Ihre Saison an."),
-    "decision_history": ("Geçmiş kararlarınız ile gerçekleşen sonuçları yan yana kıyaslamanızı sağlar.", "Lets you compare past decisions with what actually happened.", "Stellt frühere Entscheidungen den tatsächlichen Ergebnissen gegenüber."),
-    "action_history": ("Benzer operasyonel önerileri tekrar etmeden öncelik sıralamasını geliştirir.", "Improves priorities without repeating similar advice.", "Verbessert die Priorisierung, ohne ähnliche Tipps zu wiederholen."),
+    "decision_history": ("Geçmiş kararlarını gerçekleşen sonuçlarla yan yana gösterir.", "Lets you compare past decisions with what actually happened.", "Stellt frühere Entscheidungen den tatsächlichen Ergebnissen gegenüber."),
+    "action_history": ("Aynı öneriyi tekrar etmeden öncelikleri iyileştirir.", "Improves priorities without repeating similar advice.", "Verbessert die Priorisierung, ohne ähnliche Tipps zu wiederholen."),
     "verified_outcomes": ("Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.", "Moves proven actions to the top of future advice.", "Setzt bewährte Maßnahmen bei künftigen Empfehlungen nach oben."),
-    "operational_constraints": ("Günlük brifing ve asistan önerilerini çalışma kurallarınıza göre sınırlar.", "Keeps the daily brief and assistant advice within your operating rules.", "Hält Briefing und Empfehlungen innerhalb Ihrer Arbeitsregeln."),
-    "business_goals": ("Haftalık başarı özetini odaklandığınız hedeflere hizalar.", "Aligns the weekly summary with the goals you focus on.", "Richtet die Wochenübersicht an Ihren Zielen aus."),
+    "operational_constraints": ("Günlük özeti ve önerileri çalışma kurallarının içinde tutar.", "Keeps the daily brief and assistant advice within your operating rules.", "Hält Briefing und Empfehlungen innerhalb Ihrer Arbeitsregeln."),
+    "business_goals": ("Haftalık başarı özetini odaklandığın hedeflere göre hazırlar.", "Aligns the weekly summary with the goals you focus on.", "Richtet die Wochenübersicht an Ihren Zielen aus."),
 }
-_MEMORY_BENEFIT_DEFAULT = ("Günlük özet ve karar önerilerini işletmenize özel hâle getirir.", "Makes the daily summary and advice specific to your business.", "Macht Tagesübersicht und Empfehlungen passend für Ihr Unternehmen.")
+_MEMORY_BENEFIT_DEFAULT = ("Günlük özet ve karar önerilerini işletmene özel yapar.", "Makes the daily summary and advice specific to your business.", "Macht Tagesübersicht und Empfehlungen passend für Ihr Unternehmen.")
 _MEMORY_SURFACES = {
-    "brief": ("Günlük Brifing", "Daily Brief", "Tagesbriefing"),
-    "ask": ("Ask OPS", "Ask OPS", "Ask OPS"),
+    "brief": ("Günlük özet", "Daily Brief", "Tagesbriefing"),
+    "ask": ("OPS'a Sor", "Ask OPS", "Ask OPS"),
     "actions": ("Aksiyon Merkezi", "Action Center", "Aktionszentrum"),
-    "whatif": ("What-if Simülatör", "What-if Simulator", "What-if-Simulator"),
-    "inventory": ("Stok Zekâsı", "Inventory Intelligence", "Bestandsanalyse"),
+    "whatif": ("Senaryo Simülatörü", "Scenario simulator", "Szenario-Simulator"),
+    "inventory": ("Stok önerileri", "Stock advice", "Bestandstipps"),
     "journal": ("İşletme Günlüğü", "Business Journal", "Business Journal"),
-    "ads": ("Reklam & ROAS", "Ads & ROAS", "Werbung & ROAS"),
-    "marketing": ("Pazarlama Önerileri", "Marketing advice", "Marketing-Empfehlungen"),
+    "ads": ("Reklam önerileri", "Ad advice", "Werbetipps"),
+    "marketing": ("Pazarlama önerileri", "Marketing advice", "Marketing-Empfehlungen"),
     "progress": ("Gelişimim", "My Progress", "Mein Fortschritt"),
 }
 _MEMORY_AFFECTS = {
@@ -947,9 +947,9 @@ _MEMORY_AFFECTS = {
     "decision_history": ["journal", "progress", "ask"],
 }
 _MEMORY_SOURCES = {
-    "merchant_provided": ("Sizin paylaştığınız işletme kuralı", "A business rule you shared", "Von Ihnen geteilte Regel"),
-    "observed": ("Doğrulanmış aksiyon ve veriden gözlendi", "Observed in verified actions and data", "Aus geprüften Aktionen und Daten beobachtet"),
-    "inferred": ("İşletme deseninden OPS çıkarımı", "Inferred by OPS from your business pattern", "Von OPS aus Ihrem Geschäftsmuster abgeleitet"),
+    "merchant_provided": ("Bunu sen söyledin", "You told OPS", "Von Ihnen mitgeteilt"),
+    "observed": ("Verinde görüldü", "Seen in your data", "In Ihren Daten gesehen"),
+    "inferred": ("OPS verinden çıkardı", "OPS worked this out from your data", "Von OPS aus Ihren Daten abgeleitet"),
 }
 
 

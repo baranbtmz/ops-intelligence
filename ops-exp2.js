@@ -819,6 +819,8 @@
   function profitLabel(k) {
     return k.profit_basis === 'contribution' ? t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') : t3('Net kâr', 'Net profit', 'Nettogewinn');
   }
+  // The same label inside a sentence; German nouns keep their capital.
+  function profitWord(k) { return lang() === 'de' ? profitLabel(k) : profitLabel(k).toLocaleLowerCase(lang()); }
   function profitNote(k) {
     return k.profit_basis === 'contribution' ? t3('Kira, maaş ve vergi hariç', 'Before rent, salaries and tax', 'Vor Miete, Gehältern und Steuern') : t3('Girilen giderler düşüldü', 'After the costs you entered', 'Nach Ihren erfassten Kosten');
   }
@@ -1330,109 +1332,104 @@
   }
 
   // ── UX-206 & UX-207: MY PROGRESS (OPS MOMENTUM + GROWTH TIMELINE) ──
-  function renderProgress(b) {
-    var mom = b.momentum || {};
-    var tl = b.timeline || [];
-    var k = b.kpis || {};
-    var pct = mom.progress_pct;
-    var tab = STATE.progressTab || 'momentum';
+  // The week as a path: finished steps behind you, one step in front of you, the flag at the end.
+  function weekPath(mom) {
+    var goals = (mom.goals || []).slice().sort(function (x, y) { return (y.status === 'completed') - (x.status === 'completed'); });
+    var left = goals.filter(function (g) { return g.status !== 'completed'; }), all = goals.length > 0 && !left.length;
+    var title = !goals.length ? t3('Bu haftanın ilk adımını seç', 'Choose this week’s first step', 'Wählen Sie den ersten Schritt der Woche')
+      : all ? t3('Bu haftanın bütün adımları tamam', 'Every step of this week is done', 'Alle Schritte dieser Woche sind erledigt')
+      : t3('Bu hafta ' + left.length + ' adımın kaldı', left.length + (left.length === 1 ? ' step' : ' steps') + ' left this week', left.length === 1 ? 'Noch 1 Schritt diese Woche' : 'Noch ' + left.length + ' Schritte diese Woche');
+    var note = all ? t3('Eline sağlık. Yeni bir adım eklersen yol uzar.', 'Well done. Add another step to extend the path.', 'Gut gemacht. Ein weiterer Schritt verlängert den Weg.')
+      : goals.length ? t3(goals.length + ' adımın ' + (goals.length - left.length) + ' tanesi bitti.', (goals.length - left.length) + ' of ' + goals.length + ' done.', (goals.length - left.length) + ' von ' + goals.length + ' erledigt.') : t3('Küçük ve bitirilebilir bir şey yaz.', 'Write something small that you can finish.', 'Etwas Kleines, das Sie abschließen können.');
+    return '<section class="exp2-card od-week' + (all ? ' all' : '') + '" data-fam="future">' +
+      '<div class="od-week-head"><div class="od-grow"><h2>' + esc(title) + '</h2><p>' + esc(note) + '</p></div>' +
+        '<div class="od-week-add"><input id="exp2-new-goal-input" class="exp2-input" aria-label="' + esc(t3('Yeni adım', 'New step', 'Neuer Schritt')) + '" placeholder="' + esc(t3('Kendi adımını yaz', 'Write your own step', 'Eigener Schritt')) + '" />' +
+        '<button type="button" class="exp2-btn" id="exp2-add-goal-btn">' + OD.icon('plus') + esc(t3('Ekle', 'Add', 'Hinzufügen')) + '</button></div></div>' +
+      (goals.length ? '<ol class="od-path' + (goals.length > 4 ? ' long' : '') + '">' + goals.map(function (g) {
+        var done = g.status === 'completed', next = g === left[0], proven = g.evidence_type === 'observed' || g.evidence_type === 'system_verified';
+        return '<li class="' + (done ? 'done' : next ? 'next' : '') + '"><span class="od-step">' + (done ? OD.icon('check') : '') + '</span><div>' +
+          '<b>' + esc(humanText(String(g.title || '').replace(/\s*\(COGS\)/, ''))) + '</b>' +
+          '<small>' + esc(done ? (proven ? t3('Verinden doğrulandı', 'Confirmed by your data', 'Durch Ihre Daten bestätigt') : t3('Sen işaretledin', 'Marked by you', 'Von Ihnen markiert')) : next ? t3('Sıradaki adım', 'Your next step', 'Ihr nächster Schritt') : t3('Sonra', 'Later', 'Später')) + '</small>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm' + (next ? ' exp2-btn-primary' : '') + '" data-toggle-goal="' + esc(g.id) + '" data-next-st="' + (done ? 'active' : 'completed') + '">' + esc(done ? t3('Geri al', 'Undo', 'Zurücknehmen') : t3('Tamamladım', 'I did this', 'Erledigt')) + '</button>' +
+        '</div></li>';
+      }).join('') + '<li class="od-finish"><span class="od-step">' + OD.icon('flag') + '</span><div><b>' + esc(t3('Hafta tamam', 'Week complete', 'Woche geschafft')) + '</b></div></li></ol>' : '') +
+    '</section>';
+  }
 
-    var subnav = '<div class="exp2-subtabs">' +
-      '<button type="button" class="exp2-subtab' + (tab === 'momentum' ? ' active' : '') + '" data-prog-tab="momentum">' + esc(t3('Bu hafta ve bu ay', 'This week and month', 'Woche und Monat')) + '</button>' +
-      '<button type="button" class="exp2-subtab' + (tab === 'timeline' ? ' active' : '') + '" data-prog-tab="timeline">' + esc(t3('Gelişim Zaman Çizelgesi', 'Growth Timeline', 'Wachstums-Timeline')) + '</button>' +
-    '</div>';
+  // What the work brought. Measured results and finished-but-unmeasured work never share a list.
+  function impactBoard(b) {
+    var acts = b.actions || [], ver = acts.filter(function (a) { return a.status === 'Verified'; }), wait = acts.filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring'; });
+    var list = function (rows, line, empty) {
+      return rows.length ? '<ul>' + rows.slice(0, 4).map(function (a) {
+        return '<li><button type="button" data-open-action="' + esc(a.id) + '"><span class="od-grow"><b>' + esc(humanText(a.title)) + '</b><small>' + esc(humanText(line(a))) + '</small></span>' + OD.icon('chevron') + '</button></li>';
+      }).join('') + '</ul>' : '<p>' + esc(empty) + '</p>';
+    };
+    var open = acts.filter(function (a) { return a.status === 'New' || a.status === 'Planned' || a.status === 'In Progress'; })[0];
+    return '<section class="od-impact"><div class="od-impact-col proven"><h2><em>' + ver.length + '</em>' + esc(t3('Ölçülen sonuç', 'Measured results', 'Gemessene Ergebnisse')) + '</h2>' +
+        list(ver, function (a) { return a.actual_outcome || t3('Etkisi verinle doğrulandı', 'Effect confirmed by your data', 'Wirkung durch Daten bestätigt'); }, t3('Henüz ölçülen bir sonuç yok. Bir aksiyonu bitirip sonucunu ölçtüğünde burada görünür.', 'No measured result yet. It appears here once you finish an action and measure it.', 'Noch kein gemessenes Ergebnis. Es erscheint, sobald Sie eine Aktion abschließen und messen.')) + '</div>' +
+      '<div class="od-impact-col"><h2><em>' + wait.length + '</em>' + esc(t3('Bitti, ölçülmeyi bekliyor', 'Done, waiting to be measured', 'Erledigt, Messung offen')) + '</h2>' +
+        list(wait, function () { return t3('Etkisi henüz bilinmiyor', 'Effect not known yet', 'Wirkung noch unbekannt'); }, t3('Bekleyen iş yok. OPS ölçülmemiş bir etkiyi kazanç olarak yazmaz.', 'Nothing waiting. OPS never writes an unmeasured effect as a gain.', 'Nichts offen. OPS schreibt keine ungemessene Wirkung als Gewinn.')) + '</div>' +
+      '<div class="od-impact-col next"><h2>' + esc(t3('Senin için önerilen', 'Suggested for you', 'Für Sie empfohlen')) + '</h2><ul>' +
+        (open ? '<li><button type="button" data-open-action="' + esc(open.id) + '"><span class="od-badge" data-fam="' + OD.category(open.category).family + '">' + OD.icon(famIcon(OD.category(open.category).family)) + '</span><span class="od-grow"><b>' + esc(humanText(open.title)) + '</b><small>' + esc(t3('En öncelikli açık aksiyonun', 'Your top open action', 'Ihre wichtigste offene Aktion')) + '</small></span>' + OD.icon('chevron') + '</button></li>' : '') +
+        '<li><button type="button" data-nav="community"><span class="od-badge" data-fam="customers">' + OD.icon('gift') + '</span><span class="od-grow"><b>' + esc(t3('Ek analiz hakkı kazan', 'Earn extra analyses', 'Zusätzliche Analysen verdienen')) + '</b><small>' + esc(t3('OPS Circle görevlerine katıl', 'Join a mission in OPS Circle', 'Bei einer Mission im OPS Circle mitmachen')) + '</small></span>' + OD.icon('chevron') + '</button></li></ul></div></section>';
+  }
+
+  function renderProgress(b) {
+    var mom = b.momentum || {}, k = b.kpis || {}, tab = STATE.progressTab || 'momentum';
+    var has = function (v) { return v !== null && v !== undefined; };
+    var subnav = '<div class="exp2-subtabs">' + [['momentum', t3('Bu hafta', 'This week', 'Diese Woche')], ['timeline', t3('Büyüme hikâyen', 'Your growth story', 'Ihre Wachstumsgeschichte')]].map(function (x) {
+      return '<button type="button" class="exp2-subtab' + (tab === x[0] ? ' active' : '') + '" data-prog-tab="' + x[0] + '">' + esc(x[1]) + '</button>';
+    }).join('') + '</div>';
 
     if (tab === 'timeline') {
-      return pageHead('progress', 'future', t3('Gelişim yolculuğun', 'Your growth journey', 'Ihre Wachstumsreise'), t3('Aldığın kararlar, dönüm noktaları ve kanıtlanan sonuçlar.', 'The decisions you made, milestones and proven results.', 'Entscheidungen, Meilensteine und belegte Ergebnisse.')) + subnav +
-        '<div class="exp2-card-soft-gold exp2-row">' +
-          '<div><div class="exp2-eyebrow">' + esc(t3('Bugün buradasın', 'Where you are today', 'Ihr Stand heute')) + '</div>' +
-          '<div style="font-size:14px">' + esc('') + '<b>' + esc(fmtMoney(k.revenue)) + '</b> ' + esc(t3('gelir', 'revenue', 'Umsatz')) + ' · <b>' + esc(fmtMoney(k.net_profit)) + '</b> ' + esc(t3('katkı kârı', 'contribution profit', 'Deckungsbeitrag')) + '</div></div>' +
-          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-tl-btn">' + esc(t3('JSON Dışa Aktar', 'Export Timeline JSON', 'JSON Export')) + '</button>' +
-        '</div>' +
-        '<div class="exp2-grid-2">' +
-          '<div class="exp2-card exp2-stack-sm">' +
-            '<h3 style="margin:0;font-size:16px">' + esc(t3('Önemli Karar veya Dönüm Noktası Ekle', 'Log Decision or Milestone', 'Entscheidung erfassen')) + '</h3>' +
-            '<input id="exp2-tl-title" class="exp2-input" placeholder="' + esc(t3('Karar başlığı (ör: Kargo sözleşmesi yenilendi)', 'Decision title (e.g. Renegotiated shipping rates)', 'Titel der Entscheidung')) + '" />' +
-            '<div class="exp2-grid-2" style="gap:8px"><input id="exp2-tl-before" class="exp2-input" placeholder="' + esc(t3('Önceki metrik', 'Before', 'Vorher')) + '" /><input id="exp2-tl-after" class="exp2-input" placeholder="' + esc(t3('Sonraki metrik', 'After', 'Nachher')) + '" /></div>' +
-            '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-tl-add-btn">+ ' + esc(t3('Zaman Çizelgesine Ekle', 'Add to Growth Timeline', 'Zur Timeline hinzufügen')) + '</button>' +
-          '</div>' +
-          '<div class="exp2-card-obsidian">' +
-            
-            '<h3 style="margin:4px 0 8px;font-family:var(--od-font-display);font-size:24px;font-weight:var(--od-weight-display)">' + esc(t3('OPS Büyüme Hikâyen', 'Your Growth Story', 'Ihre Wachstumsgeschichte')) + '</h3>' +
-            '<p style="margin:0;color:#D6CEBD;font-size:13.5px">' + esc(t3(
-              'Kayıtlı ' + tl.length + ' kilometre taşı ve karar üzerinden performansınız takip ediliyor. OPS yalnızca doğrulanan verileri hikâyeye dahil eder; tahminleri gerçek sonuç gibi yazmaz.',
-              'Tracking ' + tl.length + ' verified baseline & milestone record(s). OPS only narrates verified events and separates observed progress from causal proof.',
-              tl.length + ' verifizierte Meilensteine erfasst. OPS trennt beobachteten Fortschritt sauber von Kausalitätsbehauptungen.'
-            )) + '</p>' +
-          '</div>' +
-        '</div>' +
-        '<div class="exp2-card exp2-stack-sm">' +
-          '<h3 style="margin:0;font-size:16px">' + esc(t3('Gelişim Zaman Çizelgesi', 'Growth Timeline', 'Wachstums-Timeline')) + '</h3>' +
+      var tl = (b.timeline || []).slice().sort(function (x, y) { return String(y.event_date || '').localeCompare(String(x.event_date || '')); });
+      var today = [has(k.revenue) ? fmtMoney(k.revenue) + ' ' + t3('gelir', 'revenue', 'Umsatz') : '', has(k.net_profit) ? fmtMoney(k.net_profit) + ' ' + profitWord(k) : ''].filter(Boolean);
+      return pageHead('progress', 'future', t3('Büyüme hikâyen', 'Your growth story', 'Ihre Wachstumsgeschichte'), t3('Başladığın günden bugüne kararların ve dönüm noktaların.', 'Your decisions and milestones, from day one to today.', 'Ihre Entscheidungen und Meilensteine vom ersten Tag bis heute.'),
+          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-tl-btn">' + esc(t3('Kayıtlarımı indir', 'Download my records', 'Einträge herunterladen')) + '</button>') + subnav +
+        '<div class="od-story"><ol class="od-trail">' +
+          '<li class="now"><time>' + esc(t3('Bugün', 'Today', 'Heute')) + '</time><div><b>' + esc(today.length ? today.join(', ') : t3('Mağaza verisi gelince bugünkü durumun burada yazar', 'Your position today appears once store data arrives', 'Ihr Stand erscheint, sobald Shop-Daten vorliegen')) + '</b>' + (today.length ? '<p>' + esc(t3('Eşitlenen dönemin toplamı', 'Total of the synced period', 'Summe des synchronisierten Zeitraums')) + '</p>' : '') + '</div></li>' +
           tl.map(function (ev) {
-            return '<div class="exp2-action-row" style="cursor:default">' +
-              '<div><div class="exp2-eyebrow">' + esc(shortDay(ev.event_date)) + '</div>' +
-              '<div style="font-weight:600">' + esc(ev.id === 'tl-baseline-init' ? t3('OPS ile başlangıç noktan', 'Your starting point with OPS', 'Ihr Startpunkt mit OPS') : ev.title) + '</div>' +
-              '<div style="font-size:12px;color:var(--ops-muted)">' + esc(ev.id === 'tl-baseline-init' ? t3('Sonraki gelişmeler bu güne göre karşılaştırılır.', 'Later progress is compared with this day.', 'Spätere Fortschritte werden mit diesem Tag verglichen.') : humanText(ev.summary || ev.evidence_text)) + (ev.metric_before || ev.metric_after ? (' (' + esc(ev.metric_before) + ' › ' + esc(ev.metric_after) + ')') : '') + '</div></div>' +
-              '<div style="display:flex;gap:6px;align-items:center"><span class="exp2-pill">' + esc({ verified: t3('Doğrulandı', 'Verified', 'Verifiziert'), observed: t3('Gözlendi', 'Observed', 'Beobachtet'), self_reported: t3('Senin notun', 'Your note', 'Ihre Notiz') }[String(ev.verification_status || '').toLowerCase()] || ev.verification_status || '') + '</span>' +
-              (ev.id !== 'tl-baseline-init' ? '<button type="button" class="exp2-btn exp2-btn-sm" data-del-tl="' + esc(ev.id) + '">×</button>' : '') + '</div>' +
-            '</div>';
-          }).join('') +
-        '</div>';
+            var start = ev.id === 'tl-baseline-init', st = String(ev.verification_status || '').toLowerCase();
+            var word = { verified: t3('Doğrulandı', 'Verified', 'Verifiziert'), observed: t3('Verinde görüldü', 'Seen in your data', 'In Ihren Daten gesehen'), self_reported: t3('Senin notun', 'Your note', 'Ihre Notiz') }[st] || '';
+            return '<li class="' + (start ? 'start' : esc(st)) + '"><time datetime="' + esc(String(ev.event_date || '').slice(0, 10)) + '">' + esc(longDate(ev.event_date)) + '</time><div>' +
+              '<b>' + esc(start ? t3('OPS ile başladın', 'You started with OPS', 'Ihr Start mit OPS') : humanText(ev.title)) + '</b>' +
+              (ev.metric_before || ev.metric_after ? '<p class="od-change"><span>' + esc(ev.metric_before || t3('Bilinmiyor', 'Unknown', 'Unbekannt')) + '</span>' + OD.icon('chevron') + '<strong>' + esc(ev.metric_after || t3('Bilinmiyor', 'Unknown', 'Unbekannt')) + '</strong></p>' : '') +
+              '<p>' + esc(start ? t3('Sonraki gelişmeler bu günle karşılaştırılır.', 'Later progress is compared with this day.', 'Spätere Fortschritte werden mit diesem Tag verglichen.') : [humanText(ev.summary || ''), word].filter(Boolean).join('. ')) + '</p>' +
+              (start ? '' : '<button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-del-tl="' + esc(ev.id) + '">' + esc(t3('Sil', 'Delete', 'Löschen')) + '</button>') + '</div></li>';
+          }).join('') + '</ol>' +
+          '<section class="exp2-card od-story-add"><h2>' + esc(t3('Bir dönüm noktası ekle', 'Add a milestone', 'Meilenstein hinzufügen')) + '</h2><p>' + esc(t3('Önce ve sonra değerlerini yazarsan değişimi yan yana görürsün.', 'Fill in before and after to see the change side by side.', 'Mit Vorher und Nachher sehen Sie die Veränderung nebeneinander.')) + '</p>' +
+            '<label>' + esc(t3('Ne oldu?', 'What happened?', 'Was ist passiert?')) + '<input id="exp2-tl-title" class="exp2-input" placeholder="' + esc(t3('Kargo sözleşmesi yenilendi', 'Renegotiated shipping rates', 'Versandvertrag erneuert')) + '" /></label>' +
+            '<div class="od-two"><label>' + esc(t3('Önce', 'Before', 'Vorher')) + '<input id="exp2-tl-before" class="exp2-input" /></label><label>' + esc(t3('Sonra', 'After', 'Nachher')) + '<input id="exp2-tl-after" class="exp2-input" /></label></div>' +
+            '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-tl-add-btn">' + esc(t3('Hikâyeme ekle', 'Add to my story', 'Zur Geschichte hinzufügen')) + '</button></section></div>';
     }
 
-    // OPS Momentum — Automatic Weekly & Monthly Progress Digest
-    var change = periodChange(k);
-    var series = Array.isArray(b.monthly_series) ? b.monthly_series : [];
-    var completedActs = (b.actions || []).filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring'; });
-    var verifiedActs = (b.actions || []).filter(function (a) { return a.status === 'Verified'; });
+    // Months: pick one to read its figures. Without a pick, the strongest full month speaks.
+    var series = (Array.isArray(b.monthly_series) ? b.monthly_series : []).slice(-12), change = periodChange(k), monthsHtml = '';
+    var full = series.filter(function (r) { return !r.partial && OD.num(r.revenue) > 0; });
+    var best = full.slice().sort(function (x, y) { return y.revenue - x.revenue; })[0] || null, picked = series.filter(function (r) { return r.month === STATE.progressMonth; })[0] || best;
+    var bars = OD.months(series, fmtMoney, picked && picked.month);
+    if (bars) {
+      var line = picked ? t3('Gelir ', 'Revenue ', 'Umsatz ') + fmtMoney(picked.revenue) + (has(picked.net_profit) ? ', ' + profitWord(k) + ' ' + fmtMoney(picked.net_profit) : t3(', kârı bilinmiyor', ', profit unknown', ', Gewinn unbekannt')) + '. ' + (picked.partial ? t3('Ay henüz bitmedi.', 'The month is not over yet.', 'Der Monat läuft noch.') : picked === best && full.length > 1 ? t3('Gelirde en güçlü ayın.', 'Your strongest month by revenue.', 'Ihr umsatzstärkster Monat.') : '') : '';
+      monthsHtml = '<section class="exp2-card od-months"><div class="od-section-head"><div class="od-grow"><h2>' + esc(t3('Ay ay ilerlemen', 'Your progress month by month', 'Ihr Fortschritt Monat für Monat')) + '</h2><p>' + esc(series.some(function (r) { return has(r.net_profit); }) ? t3('Koyu kısım satıştan kalan kâr. Bir aya dokun.', 'The dark part is the profit kept from sales. Tap a month.', 'Der dunkle Teil ist der Gewinn. Monat antippen.') : t3('Bir aya dokun, rakamını gör.', 'Tap a month to see its figures.', 'Monat antippen, um die Zahlen zu sehen.')) + '</p></div>' + sourceBadge(b.is_demo ? 'demo' : (b.connected ? 'live' : 'manual')) + '</div>' +
+        '<div class="exp2-progress-bars">' + bars + '</div>' + (picked ? '<p class="od-month-read" aria-live="polite"><b>' + esc(monthTitle(picked.month)) + '</b> ' + esc(line) + '</p>' : '') + '</section>';
+    }
+    return pageHead('progress', 'future', t3('Gelişimim', 'My progress', 'Mein Fortschritt'), t3('Bu hafta ne yaptın, ne değişti, hangisi ölçüldü.', 'What you did this week, what changed and what was measured.', 'Was Sie taten, was sich änderte, was gemessen wurde.')) + subnav +
+      weekPath(mom) + impactBoard(b) +
+      '<section class="od-since"><h2>' + esc(t3('Önceki döneme göre', 'Compared with last period', 'Zum Vorzeitraum')) + '</h2><p><b>' + esc(change.title) + '</b> ' + esc(change.detail) + '</p></section>' + monthsHtml;
+  }
 
-    var barsHtml = series.length
-      ? '<div class="exp2-card exp2-stack-sm">' +
-          '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(series.some(function (r) { return r.net_profit !== null && r.net_profit !== undefined; }) ? t3('Aylara göre gelir, içinde kâr', 'Revenue by month, with profit inside', 'Umsatz nach Monat, darin der Gewinn') : t3('Aylara göre gelir', 'Revenue by month', 'Umsatz nach Monat')) + '</h3>' +
-            '<span class="exp2-pill ' + (b.is_demo ? 'demo' : 'live') + '">' + esc(b.is_demo ? t3('Demo 12 Ay', 'Demo 12-Mo', 'Demo 12M') : t3('Gerçek Tarihçe', 'Observed History', 'Beobachtet')) + '</span></div>' +
-          '<div class="exp2-progress-bars">' +
-            OD.months(series, fmtMoney) +
-          '</div>' +
-        '</div>'
-      : '';
-
-    return pageHead('progress', 'future', t3('Gelişimim', 'My progress', 'Mein Fortschritt'), t3('Ne yaptın, ne değişti ve hangisi gerçekten kanıtlandı.', 'What you did, what changed, and what was actually proven.', 'Was Sie taten, was sich änderte, was belegt ist.')) + subnav +
-      '<div class="exp2-grid-3">' +
-        '<div class="exp2-card-obsidian od-momentum" data-fam="finance">' + OD.ring(pct, pct !== null && pct !== undefined ? OD.pct(pct, 0) : '—') +
-          '<div class="od-grow"><strong>' + esc(t3('Bu haftaki hedeflerin', 'This week’s goals', 'Wochenziele')) + '</strong>' +
-          '<div style="color:var(--ops-muted);font-size:14px;margin-top:4px">' + esc((mom.weekly_objectives_total || 0) + t3(' hedeften ', ' planned, ', ' geplant, ') + (mom.weekly_objectives_completed || 0) + t3(' tanesi tamam', ' done', ' erledigt')) + '</div></div>' +
-        '</div>' +
-        '<div class="exp2-card exp2-stack-sm">' +
-          '<div class="exp2-eyebrow">' + esc(t3('Önceki döneme göre', 'Compared with last period', 'Zum Vorzeitraum')) + '</div>' +
-          '<strong style="font-size:20px" class="tabular-nums">' + esc(change.title) + '</strong>' +
-          '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(change.detail) + '</div>' +
-        '</div>' +
-        '<div class="exp2-card exp2-stack-sm">' +
-          '<div class="exp2-eyebrow">' + esc(t3('Yaptıkların ne getirdi?', 'What your work brought', 'Was es gebracht hat')) + '</div>' +
-          '<div style="font-size:13px;line-height:1.5">' +
-            '<div><b>' + verifiedActs.length + '</b> ' + esc(t3('Doğrulanmış Etki (ölçüldü)', 'Verified Impact (measured)', 'Verifizierte Effekte')) + '</div>' +
-            '<div><b>' + completedActs.length + '</b> ' + esc(t3('Tamamlandı (ölçüm bekleniyor)', 'Completed (awaiting measurement)', 'Erledigt (Messung offen)')) + '</div>' +
-            '<div style="color:var(--ops-muted);font-size:12px;margin-top:4px">' + esc(t3('Ölçülmemiş finansal artış uydurulmaz.', 'Unmeasured financial uplift is never fabricated.', 'Ungemessene Zuwächse werden nie erfunden.')) + '</div>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      barsHtml +
-      '<div class="exp2-card exp2-stack-sm">' +
-        '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Bu haftanın hedefleri', 'Goals for this week', 'Ziele dieser Woche')) + '</h3></div>' +
-        '<div style="display:flex;gap:8px">' +
-          '<input id="exp2-new-goal-input" class="exp2-input" placeholder="' + esc(t3('İsteğe bağlı kişisel hedef ekle...', 'Optional personal objective...', 'Optionales persönliches Ziel...')) + '" />' +
-          '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-add-goal-btn">' + esc(t3('Ekle', 'Add', 'Hinzufügen')) + '</button>' +
-        '</div>' +
-        '<div class="exp2-stack-sm">' +
-        (mom.goals || []).map(function (g) {
-          var done = g.status === 'completed';
-          return '<div class="exp2-action-row" style="cursor:default">' +
-            '<div><div style="font-weight:600;font-size:13px">' + esc(g.title) + '</div><div style="font-size:11.5px;color:var(--ops-muted)">' + esc(g.evidence_type === 'system_verified' ? t3('Sistem Verisinden Doğrulandı', 'System Verified', 'Systemverifiziert') : t3('Kendi Takibiniz', 'Self Tracked', 'Eigene Verfolgung')) + '</div></div>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-toggle-goal="' + esc(g.id) + '" data-next-st="' + (done ? 'active' : 'completed') + '">' + esc(done ? t3('Tamamlandı', 'Done', 'Erledigt') : t3('Tamamla', 'Complete', 'Abschließen')) + '</button>' +
-          '</div>';
-        }).join('') +
-        '</div>' +
-      '</div>';
+  function dateWords(iso, opts) {
+    var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(String(iso || ''));
+    if (!m) return '';
+    return new Date(+m[1], +m[2] - 1, +(m[3] || 1)).toLocaleDateString(lang() === 'en' ? 'en-GB' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), opts);
+  }
+  function longDate(iso) { return dateWords(iso, { day: 'numeric', month: 'long', year: 'numeric' }); }
+  function monthTitle(ym) { return dateWords(ym, { month: 'long', year: 'numeric' }); }
+  // The calendar day of a stored moment, in the reader's own time zone.
+  function localDay(v) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))) return v;
+    var d = v ? new Date(v) : null;
+    return d && isFinite(d) ? jrnFmtIso(d) : '';
   }
 
   // Business Memory: 3-question Living Memory UX; zero technical tokens on merchant UI.
@@ -1454,90 +1451,89 @@
       merchant_provided: ['Doğrudan Paylaştığın','Shared by you','Von dir geteilt'],
       observed: ['Mağaza Verisinden Öğrenildi','Observed in store data','Aus Shop-Daten gelernt'],
       inferred: ['OPS Gözlem Önerisi','OPS suggestion','OPS-Vorschlag'],
-      high: ['Veri Desteği: Yüksek','Evidence: Strong','Beleg: Stark'],
-      medium: ['Veri Desteği: Orta','Evidence: Moderate','Beleg: Mittel'],
-      low: ['Veri Desteği: Sınırlı','Evidence: Limited','Beleg: Begrenzt']
+      high: ['Dayanağı güçlü','Strong evidence','Gut belegt'],
+      medium: ['Dayanağı orta','Moderate evidence','Mäßig belegt'],
+      low: ['Dayanağı zayıf','Limited evidence','Schwach belegt']
     };
-    var label = labels[value] || (kind === 'confidence' ? ['Veri Desteği: Değerlendiriliyor','Evidence: Evaluating','Beleg: Offen'] : ['Diğer Bilgi','Other note','Sonstiges']);
+    var label = labels[value] || (kind === 'confidence' ? ['Dayanağı bilinmiyor','Evidence unknown','Beleg unbekannt'] : ['Diğer Bilgi','Other note','Sonstiges']);
     return t3(label[0], label[1], label[2]);
   }
+  // What OPS can know about a business. Known topics open their notes, unknown ones open the form with the topic chosen.
+  var MEMORY_TOPICS = [
+    ['financial_targets', 'finance', 'financial', 'Kâr hedefin', 'Profit goals', 'Gewinnziele'],
+    ['supplier_lead_times', 'inventory', 'inventory', 'Tedarik süren', 'Lead times', 'Lieferzeiten'],
+    ['campaign_history', 'marketing', 'marketing', 'Reklam geçmişin', 'Campaigns', 'Kampagnen'],
+    ['seasonal_patterns', 'future', 'forecasting', 'Sezonların', 'Seasons', 'Saison'],
+    ['operational_constraints', 'tax', 'shield', 'Çalışma kuralların', 'House rules', 'Arbeitsregeln'],
+    ['business_goals', 'products', 'flag', 'Hedeflerin', 'Your aims', 'Ihre Ziele'],
+    ['business_profile', 'reports', 'reports', 'İşletmenin kimliği', 'Who you are', 'Ihr Profil'],
+    ['decision_history', 'market', 'journal', 'Kararların', 'Your decisions', 'Entscheidungen'],
+    ['verified_outcomes', 'inventory', 'check', 'İşe yarayanlar', 'What worked', 'Was half'],
+  ];
+  function memoryTopic(cat) {
+    var alias = { action_history: 'decision_history', model_performance: 'seasonal_patterns', communication_preferences: 'business_profile' };
+    return MEMORY_TOPICS.filter(function (x) { return x[0] === (alias[cat] || cat); })[0] || MEMORY_TOPICS[6];
+  }
+  function memoryEditor(m) {
+    return '<div class="od-mem-edit"><label for="exp2-mem-edit-input">' + esc(t3('Doğrusu ne?', 'What is correct?', 'Was ist richtig?')) + '</label><textarea id="exp2-mem-edit-input" class="exp2-textarea" rows="2">' + esc(m.value_text) + '</textarea>' +
+      '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-mem-save="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-mem-cancel>' + esc(t3('Vazgeç', 'Cancel', 'Abbrechen')) + '</button></div></div>';
+  }
   function renderMemory(b) {
-    var lm = b.living_memory || {};
-    var mem = lm.visible_records || b.memory || [];
+    var lm = b.living_memory || {}, mem = lm.visible_records || b.memory || [];
     var pending = lm.pending_suggestions || mem.filter(function (m) { return m.approval_status === 'pending_review'; });
-    var approvedFacts = mem.filter(function (m) { return m.approval_status !== 'pending_review'; });
-    var recentChanges = lm.recent_changes || [];
-    var impactChanges = lm.impact_changes || [];
-    var autoOn = lm.auto_learn_enabled !== false;
+    var facts = mem.filter(function (m) { return m.approval_status !== 'pending_review'; });
+    var changes = lm.recent_changes || [], autoOn = lm.auto_learn_enabled !== false;
     var cats = ['all','business_profile','business_goals','communication_preferences','operational_constraints','supplier_lead_times','financial_targets','campaign_history','seasonal_patterns','decision_history','action_history','verified_outcomes','model_performance'];
-    var filtered = approvedFacts.filter(function (m) { return STATE.memoryCategoryFilter === 'all' || m.category === STATE.memoryCategoryFilter; });
+    var when = function (m) { return m.updated_at || m.created_at || ''; };
+    var shown = facts.filter(function (m) { return STATE.memoryCategoryFilter === 'all' || m.category === STATE.memoryCategoryFilter; }).sort(function (x, y) { return String(when(y)).localeCompare(String(when(x))); });
+    var known = {};
+    facts.forEach(function (m) { known[memoryTopic(m.category)[0]] = m.category; });
+    var knownN = Object.keys(known).length, mine = facts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length;
+    var editBtn = function (m) { return '<button type="button" class="exp2-btn exp2-btn-sm" data-mem-edit="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '" data-mem-val="' + esc(m.value_text) + '">' + esc(t3('Düzelt', 'Correct', 'Korrigieren')) + '</button>'; };
+    var affects = function (m) { return (Array.isArray(m.affects_recommendations) ? m.affects_recommendations : []).join(', '); };
 
-    var memSide = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-        '<button type="button" class="exp2-btn exp2-btn-sm ' + (autoOn ? 'exp2-btn-primary' : '') + '" id="exp2-autolearn-toggle">' + esc(autoOn ? t3('Otomatik Öğrenme: Açık', 'Auto-Learn: On', 'Auto-Lernen: Ein') : t3('Otomatik Öğrenme: Kapalı', 'Auto-Learn: Off', 'Auto-Lernen: Aus')) + '</button>' +
-        '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-mem-sync-btn">' + esc(t3('Veriden Güncelle', 'Sync from Data', 'Daten prüfen')) + '</button>' +
-        '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-mem-btn">' + esc(t3('Bilgilerimi İndir', 'Download My Data', 'Daten laden')) + '</button>' +
-    '</div>';
-    return pageHead('memory', 'future', t3('OPS işletmeni nasıl tanıyor?', 'How OPS knows your business', 'Wie OPS Ihr Geschäft kennt'), t3('Form doldurmana gerek yok. OPS verinden kendisi öğrenir, sen sadece onaylarsın.', 'No forms to fill in. OPS learns from your data and you just approve.', 'Keine Formulare. OPS lernt aus Ihren Daten, Sie bestätigen nur.'), memSide) +
+    var html = pageHead('memory', 'future', t3('OPS seni ne kadar tanıyor?', 'How well does OPS know you?', 'Wie gut kennt OPS Sie?'), t3('OPS verinden öğrenir, sen onaylarsın. Onayladıkların önerilerini sana göre değiştirir.', 'OPS learns from your data and you approve. What you approve shapes its advice.', 'OPS lernt aus Ihren Daten, Sie bestätigen. Das prägt die Empfehlungen.')) +
+    '<section class="exp2-card od-know"><div class="od-know-head"><h2>' + esc(knownN ? t3(MEMORY_TOPICS.length + ' konunun ' + knownN + ' tanesini biliyor', 'Knows ' + knownN + ' of ' + MEMORY_TOPICS.length + ' topics', 'Kennt ' + knownN + ' von ' + MEMORY_TOPICS.length + ' Themen') : t3('Henüz tanışma aşamasında', 'Just getting to know you', 'Lernt Sie gerade kennen')) + '</h2><p>' + esc(t3('Boş bir konuya dokunursan anlatabilirsin.', 'Tap an empty topic to tell OPS about it.', 'Leeres Thema antippen und OPS davon erzählen.')) + '</p></div>' +
+      '<ul class="od-topics">' + MEMORY_TOPICS.map(function (x) {
+        var on = known[x[0]], sel = on && STATE.memoryCategoryFilter === on;
+        return '<li><button type="button" data-fam="' + x[1] + '" class="' + (on ? 'on' : '') + '" ' + (on ? 'data-mem-topic="' + esc(sel ? 'all' : on) + '" aria-pressed="' + (sel ? 'true' : 'false') + '"' : 'data-mem-teach="' + x[0] + '"') + '><span class="od-badge">' + OD.icon(on ? x[2] : 'plus') + '</span><b>' + esc(t3(x[3], x[4], x[5])) + '</b><small>' + esc(on ? t3('Biliyor', 'Known', 'Bekannt') : t3('Bilmiyor', 'Not yet', 'Noch nicht')) + '</small></button></li>';
+      }).join('') + '</ul></section>' +
 
-    // Core 3 Questions (#18)
-    '<div class="exp2-mem-q-grid">' +
-      '<div class="exp2-mem-q-card">' +
-        
-        '<div class="ops-memory-number">' + approvedFacts.length + '</div>' +
-        '<strong>' + esc(t3('OPS işletmem hakkında ne öğrendi?', 'What has OPS learned about my business?', 'Was hat OPS gelernt?')) + '</strong>' +
-        '<p style="margin:0;font-size:12.5px;color:var(--ops-muted)">' + esc(t3(approvedFacts.filter(function (m) { return m.provenance !== 'merchant_provided'; }).length + ' kural mağaza verisinden otomatik çıkarıldı; ' + approvedFacts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length + ' kural sizin tarafınızdan eklendi.', approvedFacts.filter(function (m) { return m.provenance !== 'merchant_provided'; }).length + ' learned automatically; ' + approvedFacts.filter(function (m) { return m.provenance === 'merchant_provided'; }).length + ' added by you.', 'Automatische und eigene Regeln kombiniert.')) + '</p>' +
-      '</div>' +
-      '<div class="exp2-mem-q-card">' +
-        
-        '<strong>' + esc(t3('Bu bilgi bana nasıl fayda sağlıyor?', 'How does this memory benefit me?', 'Welchen Nutzen bringt das?')) + '</strong>' +
-        '<p style="margin:0;font-size:12.5px;color:var(--ops-muted)">' + esc(approvedFacts.length ? (approvedFacts[0].benefit_summary || t3('Sipariş, reklam bütçesi ve kâr uyarılarını şirketinizin gerçek marj ve tedarik sınırlarına göre uyarlar.', 'Tailors restock, ad budget and profit advice to your exact margin & lead-time constraints.', 'Passt Empfehlungen exakt an Ihre Margen und Lieferzeiten an.')) : t3('İlk öğrenim onaylandığında tüm öneriler işletmenize özel kalibre edilir.', 'Once approved, recommendations calibrate directly to your store rules.', 'Nach Freigabe werden alle Tipps kalibriert.')) + '</p>' +
-      '</div>' +
-      '<div class="exp2-mem-q-card" style="border-color:var(--ops-gold)">' +
-        
-        '<strong>' + esc(t3('OPS bundan sonra hangi önerilerini değiştirecek?', 'What will OPS adjust next?', 'Was passt OPS als Nächstes an?')) + '</strong>' +
-        '<div style="font-size:12.5px;color:var(--ops-muted);display:grid;gap:5px">' +
-          (impactChanges.length
-            ? impactChanges.slice(0, 3).map(function (ic) { return '<div><b>' + esc(ic.rule) + ':</b> ' + esc(ic.next_adjustment) + '</div>'; }).join('')
-            : esc(t3('Onaylanan kurallar Daily Brief, Stok Koruması ve OPS Asistan yanıtlarına anında yansır.', 'Approved rules shape Daily Brief, Inventory Alerts & Ask OPS advice immediately.', 'Freigegebene Regeln fließen direkt in Briefings ein.'))) +
-        '</div>' +
-      '</div>' +
-    '</div>' +
+    (pending.length ? '<section class="od-noticed"><h2>' + esc(t3('OPS bunları fark etti, doğru mu?', 'OPS noticed this. Is it right?', 'Das ist OPS aufgefallen. Stimmt es?')) + '</h2><div class="od-noticed-list">' + pending.map(function (m, i) {
+      var tp = memoryTopic(m.category);
+      return '<article data-fam="' + tp[1] + '"><span class="od-badge">' + OD.icon(tp[2]) + '</span><div class="od-grow"><h3>' + esc(humanText(m.title)) + '</h3>' +
+        (STATE.memEditId === m.id ? memoryEditor(m) : '<p class="od-say">' + esc(humanText(m.value_text)) + '</p>' +
+        '<p class="od-src">' + esc((m.source_friendly || memoryLabel('source', m.provenance)) + '. ' + memoryLabel('confidence', m.confidence) + '.') + (affects(m) ? ' ' + esc(t3('Onaylarsan şunları etkiler: ', 'If approved it shapes: ', 'Nach Freigabe wirkt es auf: ') + affects(m) + '.') : '') + '</p>' +
+        '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-sm' + (i ? '' : ' exp2-btn-primary') + '" data-mem-dec="approve" data-mem-id="' + esc(m.id) + '">' + OD.icon('check') + esc(t3('Doğru', 'That’s right', 'Stimmt')) + '</button>' + editBtn(m) +
+          '<button type="button" class="exp2-btn exp2-btn-sm" data-mem-dec="reject" data-mem-id="' + esc(m.id) + '">' + esc(t3('Doğru değil', 'Not right', 'Stimmt nicht')) + '</button></div>') + '</div></article>';
+    }).join('') + '</div></section>' : '');
 
-    (pending.length ? '<div class="exp2-card-soft-gold exp2-stack-sm">' +
-      '<div class="exp2-row"><h3 style="margin:0;font-size:16px">' + esc(t3('Onayını Bekleyen Öğrenimler (' + pending.length + ')', 'Pending OPS Suggestions (' + pending.length + ')', 'Offene Vorschläge (' + pending.length + ')')) + '</h3><span class="exp2-pill warning">' + esc(t3('Kararın Bekleniyor', 'Needs Review', 'Prüfung nötig')) + '</span></div>' +
-      pending.map(function (m) {
-        return '<div class="exp2-action-row" style="cursor:default;background:var(--ops-surface)">' +
-          '<div style="min-width:0;flex:1"><small style="color:var(--ops-gold);font-weight:700">' + esc(m.source_friendly || memoryLabel('source', m.provenance)) + ' · ' + esc(memoryLabel('category', m.category)) + '</small>' +
-            '<div style="font-weight:600;margin-top:2px">' + esc(m.title) + '</div>' +
-            '<div style="font-size:13px;color:var(--ops-muted)">' + esc(humanText(m.value_text)) + '</div>' +
-            (m.benefit_summary ? '<div style="font-size:12px;color:var(--ops-positive);margin-top:4px">' + esc(m.benefit_summary) + '</div>' : '') +
-          '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-mem-dec="approve" data-mem-id="' + esc(m.id) + '">' + esc(t3('Onayla', 'Approve', 'Freigeben')) + '</button>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm" data-mem-dec="reject" data-mem-id="' + esc(m.id) + '">' + esc(t3('Reddet', 'Dismiss', 'Ablehnen')) + '</button>' +
-          '</div>' +
-        '</div>';
-      }).join('') +
-    '</div>' : '') +
+    var day = '';
+    var trail = shown.map(function (m) {
+      var tp = memoryTopic(m.category), d = localDay(when(m)), head = d && d !== day ? '<h3 class="od-day">' + esc(longDate(d)) + '</h3>' : '';
+      day = d || day;
+      return head + '<article data-fam="' + tp[1] + '"><span class="od-badge">' + OD.icon(tp[2]) + '</span><div class="od-grow"><h4>' + esc(humanText(m.title)) + '</h4>' +
+        (STATE.memEditId === m.id ? memoryEditor(m) : '<p class="od-say">' + esc(humanText(m.value_text)) + '</p><p class="od-src">' + esc((m.source_friendly || memoryLabel('source', m.provenance)) + '. ' + (m.benefit_summary || '')) + '</p>') + '</div>' +
+        (STATE.memEditId === m.id ? '' : '<div class="od-btns">' + editBtn(m) + '<button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-del-mem="' + esc(m.id) + '">' + esc(t3('Unut', 'Forget', 'Vergessen')) + '</button></div>') + '</article>';
+    }).join('');
+    changes = changes.filter(function (ch) { return !/^(auto_learn_|deleted)/.test(ch.action || ''); });
+    var verb = { learned_suggestion: t3('Fark etti', 'Noticed', 'Bemerkt'), saved: t3('Kaydedildi', 'Saved', 'Gespeichert'), approve: t3('Onayladın', 'You approved', 'Bestätigt'), reject: t3('Reddettin', 'You rejected', 'Abgelehnt'), edit: t3('Düzelttin', 'You corrected', 'Korrigiert'), updated: t3('Güncelledin', 'You updated', 'Aktualisiert'), updated_from_data: t3('Verinden güncellendi', 'Updated from your data', 'Aus Daten aktualisiert') };
+    var uses = {};
+    facts.forEach(function (m) { (m.affects_recommendations || []).forEach(function (a) { uses[a] = (uses[a] || 0) + 1; }); });
+    uses = Object.keys(uses).sort(function (x, y) { return uses[y] - uses[x]; }).slice(0, 4);
 
-    '<div class="exp2-card"><div class="exp2-row" style="margin-bottom:16px"><h3 style="margin:0">' + esc(t3('Onaylı İşletme Bilgileri', 'Approved Business Knowledge', 'Bestätigtes Geschäftswissen')) + ' (' + filtered.length + ')</h3><select aria-label="' + esc(t3('Bilgi kategorisi','Information category','Informationskategorie')) + '" id="exp2-mem-filter" class="exp2-select" style="width:auto">' + cats.map(function (c) { return '<option value="' + c + '"' + (STATE.memoryCategoryFilter === c ? ' selected' : '') + '>' + esc(memoryLabel('category',c)) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="exp2-stack-sm">' + (filtered.length ? filtered.map(function (m) {
-      var aff = Array.isArray(m.affects_recommendations) ? m.affects_recommendations : [];
-      return '<div class="exp2-action-row" style="cursor:default">' +
-        '<div style="min-width:0;flex:1">' +
-          '<small style="color:var(--ops-muted)">' + esc(memoryLabel('category', m.category)) + ' · ' + esc(m.source_friendly || memoryLabel('source', m.provenance)) + '</small>' +
-          '<div style="font-weight:600">' + esc(m.title) + '</div>' +
-          '<div style="font-size:13px;color:var(--ops-muted)">' + esc(humanText(m.value_text)) + '</div>' +
-          (m.benefit_summary ? '<div style="font-size:12px;color:var(--ops-gold);margin-top:4px">' + esc(m.benefit_summary) + '</div>' : '') +
-          (aff.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + aff.map(function (a) { return '<span class="exp2-pill info">' + esc(a) + '</span>'; }).join('') + '</div>' : '') +
-        '</div>' +
-        '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-mem-edit="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '" data-mem-val="' + esc(m.value_text) + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-del-mem="' + esc(m.id) + '">' + esc(t3('Unut', 'Forget', 'Vergessen')) + '</button></div>' +
-      '</div>';
-    }).join('') : '<p style="color:var(--ops-muted)">' + esc(t3('Henüz bu kategoride bilgi yok. Mağazanı bağladığında OPS ilk verilerini öğrenecek veya aşağıdan bir hedef paylaşabilirsin.', 'No records in this category yet. Connect a store so OPS can learn safely, or add a goal below.', 'Noch keine Einträge in dieser Kategorie.')) + '</p>') + '</div></div>' +
-
-    (recentChanges.length ? '<details class="exp2-card"><summary style="font-weight:600;cursor:pointer">' + esc(t3('Son Değişen Bilgiler (' + recentChanges.length + ')', 'Recent Memory Changes (' + recentChanges.length + ')', 'Letzte Änderungen (' + recentChanges.length + ')')) + '</summary><div class="exp2-stack-sm" style="margin-top:12px">' + recentChanges.slice(0, 6).map(function (ch) { return '<div style="font-size:12.5px;color:var(--ops-muted)"><b>' + esc(ch.title || ch.action) + '</b> — ' + esc(String(ch.at || '').slice(0, 16).replace('T', ' ')) + '</div>'; }).join('') + '</div></details>' : '') +
-
-    '<details id="exp2-mem-teach" class="exp2-card"><summary style="font-weight:600;cursor:pointer">' + esc(t3('OPS’a yeni bir bilgi veya hedef öğret (İsteğe Bağlı)', 'Teach OPS something new (Optional)', 'OPS etwas Neues beibringen')) + '</summary><div class="exp2-stack-sm" style="margin-top:16px"><div class="exp2-grid-3"><select id="exp2-mem-cat" class="exp2-select" aria-label="' + esc(t3('Bilgi türü','Information type','Informationstyp')) + '">' + cats.filter(function(c){return c !== 'all';}).map(function(c){return '<option value="' + c + '">' + esc(memoryLabel('category',c)) + '</option>';}).join('') + '</select><input id="exp2-mem-title" class="exp2-input" aria-label="' + esc(t3('Başlık','Title','Titel')) + '" placeholder="' + esc(t3('Örn. Minimum kâr marjım','e.g. Minimum net margin','z. B. Mindestmarge')) + '"><input id="exp2-mem-val" class="exp2-input" aria-label="' + esc(t3('Bilgi','Information','Information')) + '" placeholder="' + esc(t3('Örn. En az %25','e.g. At least 25%','z. B. Mindestens 25%')) + '"></div><div><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-mem-add-btn">' + esc(t3('Kaydet','Save','Speichern')) + '</button></div></div></details>';
+    return html + '<div class="od-mem"><section class="od-learned"><div class="od-section-head"><h2 class="od-grow">' + esc(t3('Senin hakkında bildikleri', 'What it knows about you', 'Was OPS über Sie weiß')) + '</h2><select aria-label="' + esc(t3('Konuya göre göster', 'Show by topic', 'Nach Thema')) + '" id="exp2-mem-filter" class="exp2-select">' + cats.map(function (c) { return '<option value="' + c + '"' + (STATE.memoryCategoryFilter === c ? ' selected' : '') + '>' + esc(memoryLabel('category', c)) + '</option>'; }).join('') + '</select></div>' +
+        (trail || '<p class="od-empty">' + esc(STATE.memoryCategoryFilter !== 'all' ? t3('Bu konuda onaylı bilgi yok.', 'Nothing approved on this topic yet.', 'Zu diesem Thema ist nichts bestätigt.') : t3('Onaylı bilgi yok. Mağazanı bağladığında OPS öğrenmeye başlar, istersen aşağıdan sen de anlatabilirsin.', 'Nothing approved yet. OPS starts learning when you connect a store, or tell it something below.', 'Noch nichts bestätigt. OPS lernt, sobald ein Shop verbunden ist, oder Sie erzählen unten etwas.')) + '</p>') +
+        '<details id="exp2-mem-teach" class="exp2-card"><summary>' + esc(t3('OPS’a kendin anlat', 'Tell OPS yourself', 'OPS selbst etwas erzählen')) + '</summary><div class="od-teach"><label>' + esc(t3('Konu', 'Topic', 'Thema')) + '<select id="exp2-mem-cat" class="exp2-select">' + cats.filter(function (c) { return c !== 'all'; }).map(function (c) { return '<option value="' + c + '">' + esc(memoryLabel('category', c)) + '</option>'; }).join('') + '</select></label><label>' + esc(t3('Başlık', 'Title', 'Titel')) + '<input id="exp2-mem-title" class="exp2-input" placeholder="' + esc(t3('En düşük kâr marjım', 'My lowest margin', 'Meine Mindestmarge')) + '"></label><label>' + esc(t3('Bilgi', 'Information', 'Information')) + '<input id="exp2-mem-val" class="exp2-input" placeholder="' + esc(t3('En az %25', 'At least 25%', 'Mindestens 25 %')) + '"></label><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-mem-add-btn">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button></div></details>' +
+      '</section>' +
+      '<aside class="exp2-mem-q-grid">' +
+        '<div class="exp2-mem-q-card"><strong>' + esc(t3('OPS ne öğrendi?', 'What has OPS learned?', 'Was hat OPS gelernt?')) + '</strong><p>' + esc(facts.length ? t3(facts.length + ' bilgi. ' + (mine === facts.length ? 'Hepsini sen anlattın.' : !mine ? 'Hepsini verinden öğrendi.' : (facts.length - mine) + ' tanesini verinden öğrendi, ' + mine + ' tanesini sen anlattın.'), facts.length + ' facts: ' + (facts.length - mine) + ' from your data, ' + mine + ' from you.', facts.length + ' Fakten: ' + (facts.length - mine) + ' aus Daten, ' + mine + ' von Ihnen.') : t3('Onayladığın bir bilgi henüz yok.', 'You have not approved anything yet.', 'Sie haben noch nichts bestätigt.')) + '</p></div>' +
+        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Bana ne faydası var?', 'How does it help me?', 'Was habe ich davon?')) + '</strong><p>' + esc((shown[0] && shown[0].benefit_summary) || t3('İlk bilgiyi onayladığında öneriler genel kurallara göre değil, senin işletmene göre hazırlanır.', 'Once you approve something, advice follows your business instead of general rules.', 'Nach der ersten Bestätigung richten sich Tipps nach Ihrem Geschäft.')) + '</p></div>' +
+        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Hangi öneriler değişecek?', 'Which advice will change?', 'Welche Tipps ändern sich?')) + '</strong><p>' + esc(uses.length ? uses.join(', ') + '.' : t3('Onayladıkça burada yazacak.', 'Listed here as you approve.', 'Erscheint hier nach Bestätigung.')) + '</p></div>' +
+        '<div class="od-mem-ctrl"><button type="button" role="switch" aria-checked="' + (autoOn ? 'true' : 'false') + '" class="od-switch" id="exp2-autolearn-toggle"><span class="od-grow"><b>' + esc(t3('Verimden öğrensin', 'Learn from my data', 'Aus meinen Daten lernen')) + '</b><small>' + esc(autoOn ? t3('Açık. Yeni şeyler fark ettiğinde sana sorar.', 'On. It asks you when it notices something.', 'An. Bei Neuem werden Sie gefragt.') : t3('Kapalı. Onayladıkların kalır, yeni bir şey öğrenmez.', 'Off. Approved facts stay, nothing new is learned.', 'Aus. Bestätigtes bleibt, Neues kommt nicht dazu.')) + '</small></span><i></i></button>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-mem-sync-btn">' + esc(t3('Verime şimdi bak', 'Check my data now', 'Daten jetzt prüfen')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-mem-btn">' + esc(t3('Bilgilerimi indir', 'Download my data', 'Daten herunterladen')) + '</button></div>' +
+        (changes.length ? '<details class="od-mem-log" id="exp2-mem-log"><summary>' + esc(t3('Son değişiklikler', 'Recent changes', 'Letzte Änderungen')) + '</summary><ul>' + changes.slice(0, 8).map(function (ch) { return '<li><b>' + esc(verb[ch.action] || t3('Değişti', 'Changed', 'Geändert')) + '</b> ' + esc(humanText(ch.title || '')) + ' <time>' + esc(shortDate(ch.at)) + '</time></li>'; }).join('') + '</ul></details>' : '') +
+      '</aside></div>';
   }
 
   // ── OPS BUSINESS JOURNAL (UX-223) ──
@@ -1554,197 +1550,114 @@
   }
   function jrnCatLabel(c) {
     var map = {
-      all: ['Tüm Kategoriler', 'All Categories', 'Alle Kategorien'],
-      general: ['Genel Not', 'General Note', 'Allgemeine Notiz'],
+      all: ['Bütün konular', 'All topics', 'Alle Themen'],
+      general: ['Not', 'Note', 'Notiz'],
       decision: ['Karar', 'Decision', 'Entscheidung'],
       reminder: ['Hatırlatıcı', 'Reminder', 'Erinnerung'],
-      finance: ['Finans & Nakit', 'Finance', 'Finanzen'],
-      product: ['Ürün & Maliyet', 'Product', 'Produkt'],
-      marketing: ['Pazarlama & ROAS', 'Marketing', 'Marketing'],
-      inventory: ['Stok & Tedarik', 'Inventory', 'Bestand'],
-      tax: ['Vergi & Kasa', 'Tax Vault', 'Steuertresor'],
+      finance: ['Finans', 'Finance', 'Finanzen'],
+      product: ['Ürün', 'Product', 'Produkt'],
+      marketing: ['Pazarlama', 'Marketing', 'Marketing'],
+      inventory: ['Stok', 'Inventory', 'Bestand'],
+      tax: ['Vergi', 'Tax', 'Steuern'],
     };
     var row = map[c] || map.general;
     return t3(row[0], row[1], row[2]);
   }
+  // Everything the workspace knows about a day besides notes: milestones, actions that ended, things OPS learned.
+  function dayHistory(b) {
+    var out = {}, add = function (day, icon, fam, title, kind) { if (day) (out[day] = out[day] || []).push({ icon: icon, fam: fam, title: title, kind: kind }); };
+    (b.timeline || []).forEach(function (e) { add(localDay(String(e.event_date || '').slice(0, 10)), 'progress', 'future', e.id === 'tl-baseline-init' ? t3('OPS ile başladın', 'You started with OPS', 'Ihr Start mit OPS') : e.title, t3('Dönüm noktası', 'Milestone', 'Meilenstein')); });
+    (b.actions || []).forEach(function (a) { if (a.status === 'Completed' || a.status === 'Verified') add(localDay(a.updated_at), 'check', OD.category(a.category).family, a.title, a.status === 'Verified' ? t3('Sonucu ölçülen aksiyon', 'Action with a measured result', 'Aktion mit gemessenem Ergebnis') : t3('Tamamlanan aksiyon', 'Finished action', 'Erledigte Aktion')); });
+    ((b.living_memory && b.living_memory.visible_records) || []).forEach(function (m) { if (m.approval_status !== 'pending_review') add(localDay(m.updated_at || m.created_at), 'memory', 'reports', m.title, t3('Hafızaya eklendi', 'Added to memory', 'Ins Gedächtnis')); });
+    (b.upcoming_events || []).forEach(function (e) { if (!e.note_id) add(String(e.date || '').slice(0, 10), 'tax', 'tax', e.title, e.category); });
+    return out;
+  }
+  function jrnFam(c) { return { decision: 'market', reminder: 'marketing', finance: 'finance', product: 'products', marketing: 'marketing', inventory: 'inventory', tax: 'tax' }[c] || 'reports'; }
+  function jrnIcon(c) { return { decision: 'flag', reminder: 'clock', finance: 'financial', product: 'product', marketing: 'marketing', inventory: 'inventory', tax: 'tax' }[c] || 'note'; }
+
   function renderJournal(b) {
-    var jrn = b.journal || { notes: [], due_reminders: [], decision_comparisons: [] };
-    var allNotes = Array.isArray(jrn.notes) ? jrn.notes : [];
-    var selIso = STATE.journalSelectedDate || jrnFmtIso(new Date());
-    var selDt = jrnParseIso(selIso);
-    var curMonthIso = STATE.journalMonth || selIso.slice(0, 7);
-    var ym = curMonthIso.split('-');
-    var yr = Number(ym[0]) || selDt.getFullYear();
-    var mo = (Number(ym[1]) || (selDt.getMonth() + 1)) - 1;
+    var jrn = b.journal || {}, allNotes = Array.isArray(jrn.notes) ? jrn.notes : [];
+    var todayIso = jrnFmtIso(new Date()), selIso = STATE.journalSelectedDate || todayIso, selDt = jrnParseIso(selIso);
+    var ym = (STATE.journalMonth || selIso.slice(0, 7)).split('-'), yr = Number(ym[0]) || selDt.getFullYear(), mo = (Number(ym[1]) || (selDt.getMonth() + 1)) - 1;
+    var byDate = {}, history = dayHistory(b);
+    allNotes.forEach(function (n) { var td = String(n.target_date || '').slice(0, 10); if (td) (byDate[td] = byDate[td] || []).push(n); });
 
-    var countByDate = {};
-    allNotes.forEach(function (n) {
+    var q = String(STATE.journalSearch || '').toLowerCase().trim(), cat = STATE.journalCategory || 'all', dFrom = String(STATE.journalDateFrom || '').trim(), dTo = String(STATE.journalDateTo || '').trim();
+    var filtering = Boolean(q || cat !== 'all' || dFrom || dTo);
+    var notes = allNotes.filter(function (n) {
       var td = String(n.target_date || '').slice(0, 10);
-      if (td) countByDate[td] = (countByDate[td] || 0) + 1;
+      if (!filtering) return td === selIso;
+      return !((cat !== 'all' && n.category !== cat) || (dFrom && td < dFrom) || (dTo && td > dTo) || (q && (String(n.title || '') + ' ' + String(n.body || '') + ' ' + String(n.linked_entity_label || '')).toLowerCase().indexOf(q) < 0));
     });
 
-    var q = String(STATE.journalSearch || '').toLowerCase().trim();
-    var catFilter = STATE.journalCategory || 'all';
-    var dFrom = String(STATE.journalDateFrom || '').trim();
-    var dTo = String(STATE.journalDateTo || '').trim();
-    var hasGlobalFilter = Boolean(q || catFilter !== 'all' || dFrom || dTo);
-
-    var filteredNotes = allNotes.filter(function (n) {
-      var td = String(n.target_date || '').slice(0, 10);
-      if (catFilter !== 'all' && n.category !== catFilter) return false;
-      if (dFrom && td < dFrom) return false;
-      if (dTo && td > dTo) return false;
-      if (q) {
-        var hay = (String(n.title || '') + ' ' + String(n.body || '') + ' ' + String(n.linked_entity_label || '')).toLowerCase();
-        if (hay.indexOf(q) < 0) return false;
-      }
-      if (!hasGlobalFilter && td !== selIso) return false;
-      return true;
-    });
-
-    var modeTabs = '<div class="exp2-subtabs" style="margin-bottom:0">' +
-      [
-        { id: 'month', label: t3('Aylık Takvim', 'Month', 'Monat') },
-        { id: 'week', label: t3('Haftalık', 'Week', 'Woche') },
-        { id: 'day', label: t3('Günlük', 'Day', 'Tag') },
-      ].map(function (m) {
-        return '<button type="button" class="exp2-subtab' + (STATE.journalMode === m.id ? ' active' : '') + '" data-jrn-mode="' + m.id + '">' + esc(m.label) + '</button>';
-      }).join('') +
-    '</div>';
-
-    var calendarHtml = '';
-    var todayIso = jrnFmtIso(new Date());
-    if (STATE.journalMode === 'month') {
-      var firstDay = new Date(yr, mo, 1);
-      var startOffset = (firstDay.getDay() + 6) % 7; // Mon=0..Sun=6
-      var daysInMonth = new Date(yr, mo + 1, 0).getDate();
-      var weekHeaders = [t3('Pzt','Mon','Mo'), t3('Sal','Tue','Di'), t3('Çar','Wed','Mi'), t3('Per','Thu','Do'), t3('Cum','Fri','Fr'), t3('Cmt','Sat','Sa'), t3('Paz','Sun','So')];
-      var cells = '';
-      for (var blank = 0; blank < startOffset; blank++) cells += '<div style="min-height:46px"></div>';
-      for (var dnum = 1; dnum <= daysInMonth; dnum++) {
-        var cellIso = yr + '-' + String(mo + 1).padStart(2, '0') + '-' + String(dnum).padStart(2, '0');
-        var cnt = countByDate[cellIso] || 0;
-        var isSel = cellIso === selIso;
-        var isToday = cellIso === todayIso;
-        cells += '<button type="button" data-jrn-day="' + cellIso + '" style="min-height:46px;border-radius:12px;border:1px solid ' + (isSel ? 'var(--ops-gold)' : (isToday ? 'var(--ops-ink)' : 'var(--ops-border)')) + ';background:' + (isSel ? 'var(--ops-soft-gold)' : 'var(--ops-surface)') + ';color:var(--ops-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 13px/1 var(--ops-font-sans);position:relative" aria-label="' + esc(cellIso + ' (' + cnt + ' not)') + '">' +
-          '<span>' + dnum + '</span>' +
-          (cnt > 0 ? '<span class="ops-jrn-dot" style="width:6px;height:6px;border-radius:50%;background:var(--ops-gold);display:inline-block"></span>' : '<span style="height:6px"></span>') +
-        '</button>';
-      }
-      var monthLabel = firstDay.toLocaleDateString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { month: 'long', year: 'numeric' });
-      calendarHtml = '<div class="exp2-card exp2-stack-sm">' +
-        '<div class="exp2-row"><strong style="font-size:15px;text-transform:capitalize">' + esc(monthLabel) + '</strong>' +
-          '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">›</button></div>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:11px;color:var(--ops-muted);font-weight:700">' + weekHeaders.map(function (h) { return '<div>' + esc(h) + '</div>'; }).join('') + '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">' + cells + '</div>' +
-      '</div>';
-    } else if (STATE.journalMode === 'week') {
-      var wOffset = (selDt.getDay() + 6) % 7;
-      var monDt = new Date(selDt.getFullYear(), selDt.getMonth(), selDt.getDate() - wOffset);
-      var wCells = '';
-      for (var wi = 0; wi < 7; wi++) {
-        var wd = new Date(monDt.getFullYear(), monDt.getMonth(), monDt.getDate() + wi);
-        var wIso = jrnFmtIso(wd);
-        var wCnt = countByDate[wIso] || 0;
-        var wSel = wIso === selIso;
-        wCells += '<button type="button" data-jrn-day="' + wIso + '" style="padding:12px 8px;border-radius:14px;border:1px solid ' + (wSel ? 'var(--ops-gold)' : 'var(--ops-border)') + ';background:' + (wSel ? 'var(--ops-soft-gold)' : 'var(--ops-surface)') + ';color:var(--ops-ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px">' +
-          '<span style="font-size:11px;color:var(--ops-muted)">' + esc(wd.toLocaleDateString(lang() === 'en' ? 'en-US' : 'tr-TR', { weekday: 'short' })) + '</span>' +
-          '<strong style="font-size:16px">' + wd.getDate() + '</strong>' +
-          (wCnt > 0 ? '<span class="ops-jrn-dot" style="width:7px;height:7px;border-radius:50%;background:var(--ops-gold)"></span>' : '<span style="font-size:10px;color:var(--ops-muted)">—</span>') +
-        '</button>';
-      }
-      calendarHtml = '<div class="exp2-card exp2-stack-sm">' +
-        '<div class="exp2-row"><strong>' + esc(t3('Haftalık Görünüm', 'Weekly Schedule', 'Wochenansicht')) + '</strong>' +
-          '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">›</button></div>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px">' + wCells + '</div>' +
-      '</div>';
+    var dayBtn = function (iso, label, extra) {
+      var list = byDate[iso] || [], ev = history[iso] || [], n = list.length;
+      var says = dateWords(iso, { weekday: 'long', day: 'numeric', month: 'long' }) + (n ? ', ' + t3(n + ' not', n + (n === 1 ? ' note' : ' notes'), n + (n === 1 ? ' Notiz' : ' Notizen')) : '') + (ev.length ? ', ' + t3(ev.length + ' olay', ev.length + (ev.length === 1 ? ' event' : ' events'), ev.length + (ev.length === 1 ? ' Ereignis' : ' Ereignisse')) : '');
+      return '<button type="button" data-jrn-day="' + iso + '" class="' + (iso === selIso ? 'sel' : '') + (iso === todayIso ? ' today' : '') + '"' + (iso === selIso ? ' aria-pressed="true"' : '') + ' aria-label="' + esc(says) + '">' + (extra || '') + '<span>' + label + '</span><span class="od-dots">' +
+        list.slice(0, 3).map(function (x) { return '<i class="ops-jrn-dot" data-fam="' + jrnFam(x.category) + '"></i>'; }).join('') + (ev.length ? '<i class="ev"></i>' : '') + '</span></button>';
+    };
+    var weekday = function (d, len) { return d.toLocaleDateString(lang() === 'en' ? 'en-GB' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { weekday: len }); };
+    var mode = STATE.journalMode, title, grid = '';
+    if (mode === 'month') {
+      title = monthTitle(yr + '-' + String(mo + 1).padStart(2, '0'));
+      for (var h = 0; h < 7; h++) grid += '<b>' + esc(weekday(new Date(2024, 0, 1 + h), 'short')) + '</b>';
+      for (var blank = (new Date(yr, mo, 1).getDay() + 6) % 7; blank > 0; blank--) grid += '<span></span>';
+      for (var d = 1, last = new Date(yr, mo + 1, 0).getDate(); d <= last; d++) grid += dayBtn(yr + '-' + String(mo + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'), d);
+    } else if (mode === 'week') {
+      var mon = new Date(selDt.getFullYear(), selDt.getMonth(), selDt.getDate() - (selDt.getDay() + 6) % 7);
+      title = dateWords(jrnFmtIso(mon), { day: 'numeric', month: 'long' }) + t3(' haftası', ' week', ' (Woche)');
+      for (var wi = 0; wi < 7; wi++) { var wd = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + wi); grid += dayBtn(jrnFmtIso(wd), wd.getDate(), '<small>' + esc(weekday(wd, 'short')) + '</small>'); }
     } else {
-      calendarHtml = '<div class="exp2-card exp2-row">' +
-        '<div><div class="exp2-eyebrow">' + esc(t3('Seçili gün', 'Selected day', 'Gewählter Tag')) + '</div><strong style="font-size:18px">' + esc(selIso) + '</strong></div>' +
-        '<div style="display:flex;gap:6px"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="-1">‹ ' + esc(t3('Önceki Gün', 'Prev Day', 'Vortag')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1">' + esc(t3('Sonraki Gün', 'Next Day', 'Nächster Tag')) + ' ›</button></div>' +
-      '</div>';
+      title = longDate(selIso);
     }
+    var step = { month: [t3('Önceki ay', 'Previous month', 'Voriger Monat'), t3('Sonraki ay', 'Next month', 'Nächster Monat')], week: [t3('Önceki hafta', 'Previous week', 'Vorige Woche'), t3('Sonraki hafta', 'Next week', 'Nächste Woche')] }[mode] || [t3('Önceki gün', 'Previous day', 'Vortag'), t3('Sonraki gün', 'Next day', 'Nächster Tag')];
+    var soon = (b.upcoming_events || []).filter(function (e) { return String(e.date || '').slice(0, 10) >= todayIso; }).slice(0, 4);
+    var calendar = '<section class="exp2-card od-cal ' + mode + '"><div class="od-cal-head"><h2 class="od-grow">' + esc(title) + '</h2><div class="od-btns"><button type="button" class="exp2-btn exp2-btn-sm od-back" data-jrn-shift="-1" aria-label="' + esc(step[0]) + '">' + OD.icon('chevron') + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-today-btn">' + esc(t3('Bugün', 'Today', 'Heute')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-shift="1" aria-label="' + esc(step[1]) + '">' + OD.icon('chevron') + '</button></div></div>' +
+      (grid ? '<div class="od-days">' + grid + '</div>' : '') +
+      '<div class="od-cal-foot"><div class="exp2-subtabs">' + [['month', t3('Ay', 'Month', 'Monat')], ['week', t3('Hafta', 'Week', 'Woche')], ['day', t3('Gün', 'Day', 'Tag')]].map(function (m) { return '<button type="button" class="exp2-subtab' + (mode === m[0] ? ' active' : '') + '" data-jrn-mode="' + m[0] + '">' + esc(m[1]) + '</button>'; }).join('') + '</div>' +
+        '<label>' + esc(t3('Tarihe git', 'Go to date', 'Datum öffnen')) + '<input type="date" id="exp2-jrn-goto" class="exp2-input" value="' + esc(selIso) + '"></label></div>' +
+      (soon.length ? '<div class="od-soon"><h3>' + esc(t3('Yaklaşanlar', 'Coming up', 'Demnächst')) + '</h3><ul>' + soon.map(function (e) {
+        return '<li><button type="button" data-jrn-day="' + esc(String(e.date).slice(0, 10)) + '" data-fam="' + (e.note_id ? 'marketing' : 'tax') + '"><time>' + esc(dateWords(e.date, { day: 'numeric', month: 'short' })) + '</time><span class="od-grow"><b>' + esc(e.title) + '</b><small>' + esc(e.category || '') + '</small></span></button></li>';
+      }).join('') + '</ul></div>' : '') + '</section>';
 
-    var notesHtml = filteredNotes.length
-      ? filteredNotes.map(function (n) {
-          var isRem = Boolean(n.reminder_at) || n.category === 'reminder';
-          return '<div class="exp2-card exp2-card-compact exp2-stack-sm" data-jrn-note-id="' + esc(n.id) + '" style="border-left:3px solid ' + (n.pinned ? 'var(--ops-gold)' : 'var(--ops-border)') + '">' +
-            '<div class="exp2-row">' +
-              '<div>' +
-                '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-                  '<span class="exp2-pill info">' + esc(jrnCatLabel(n.category)) + '</span>' +
-                  '<span style="font-size:11.5px;color:var(--ops-muted)">' + esc(n.target_date || '') + (n.target_time ? (' · ' + n.target_time) : '') + '</span>' +
-                  (n.recurrence && n.recurrence !== 'none' ? '<span class="exp2-pill warning">' + esc(n.recurrence) + '</span>' : '') +
-                  (n.pinned ? '<span class="exp2-pill verified">' + esc(t3('Sabit', 'Pinned', 'Fixiert')) + '</span>' : '') +
-                  (n.allow_ai_context ? '<span class="exp2-pill verified">AI: ' + esc(t3('Açık', 'Opt-in', 'Aktiv')) + '</span>' : '<span class="exp2-pill" style="background:rgba(120,120,120,.1);color:var(--ops-muted)">' + esc(t3('Özel Not', 'Private', 'Privat')) + '</span>') +
-                '</div>' +
-                '<div style="font-weight:700;font-size:15px;margin-top:6px">' + esc(n.title || '(Başlıksız)') + '</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-edit="' + esc(n.id) + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button>' +
-                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-toggle-pin="' + esc(n.id) + '" data-next-pin="' + (n.pinned ? '0' : '1') + '">' + (n.pinned ? t3('Kaldır', 'Unpin', 'Lösen') : t3('Sabitle', 'Pin', 'Anheften')) + '</button>' +
-                '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-del="' + esc(n.id) + '">×</button>' +
-              '</div>' +
-            '</div>' +
-            (n.body ? '<p style="margin:0;font-size:13px;line-height:1.55;white-space:pre-wrap">' + esc(n.body) + '</p>' : '') +
-            '<div style="font-size:11px;color:var(--ops-muted);display:flex;gap:12px;flex-wrap:wrap">' +
-              '<span>' + esc(t3('Oluşturma:', 'Created:', 'Erstellt:')) + ' ' + esc(String(n.created_at || '').slice(0, 16).replace('T', ' ')) + '</span>' +
-              (n.linked_entity_label ? '<span>' + esc(n.linked_entity_label) + '</span>' : '') +
-            '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px">' +
-              (isRem && !n.reminder_completed ? '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-jrn-complete-rem="' + esc(n.id) + '">' + OD.icon('check') + esc(t3('Hatırlatıcıyı Tamamla', 'Complete Reminder', 'Erledigen')) + '</button>' : '') +
-              '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-toggle-ai="' + esc(n.id) + '" data-next-ai="' + (n.allow_ai_context ? '0' : '1') + '">' + esc(n.allow_ai_context ? t3('AI İznini Kapat', 'Revoke AI Access', 'KI-Zugriff entziehen') : t3('OPS Asistanına İzin Ver', 'Allow OPS AI Access', 'Für KI freigeben')) + '</button>' +
-              (!n.converted_action_id ? '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="action" data-note-id="' + esc(n.id) + '">' + esc(t3('Aksiyon Merkezine Aktar', 'Send to Action Center', 'Ins Aktionszentrum')) + '</button>' : '<span class="exp2-pill verified">' + esc(t3('Aksiyona eklendi', 'Added to actions', 'Als Aktion')) + '</span>') +
-              (!n.converted_memory_id ? '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="memory" data-note-id="' + esc(n.id) + '">' + esc(t3('İşletme Hafızasına Aktar', 'Save to Business Memory', 'In Business Memory')) + '</button>' : '<span class="exp2-pill verified">' + esc(t3('Hafızaya eklendi', 'Added to memory', 'Im Gedächtnis')) + '</span>') +
-            '</div>' +
-          '</div>';
-        }).join('')
-      : '<div class="exp2-card"><p style="margin:0;color:var(--ops-muted);font-size:13px">' + esc(hasGlobalFilter
-          ? t3('Arama veya tarih aralığı filtresine uyan kayıt bulunamadı.', 'No notes matched your filter.', 'Keine passenden Einträge.')
-          : t3(selIso + ' tarihi için henüz not veya hatırlatıcı yok. Sağ alttan Hızlı Not veya yukarıdaki butonla geçmiş/gelecek bir tarihe kayıt ekleyebilirsiniz.', 'No journal notes for ' + selIso + ' yet. Use Quick Note or "+ Add Note for Date" for any past or future date.', 'Noch keine Einträge für ' + selIso + '.')) + '</p></div>';
+    var note = function (n) {
+      var due = (Boolean(n.reminder_at) || n.category === 'reminder') && !n.reminder_completed, id = esc(n.id);
+      var rec = { daily: t3('her gün', 'every day', 'täglich'), weekly: t3('her hafta', 'every week', 'wöchentlich'), monthly: t3('her ay', 'every month', 'monatlich') }[n.recurrence] || '';
+      var meta = [jrnCatLabel(n.category), filtering ? longDate(n.target_date) : '', n.target_time ? t3('saat ' + n.target_time, 'at ' + n.target_time, n.target_time + ' Uhr') : '', rec, n.linked_entity_label || '', n.reminder_completed ? t3('tamamlandı', 'done', 'erledigt') : ''].filter(Boolean).join(', ');
+      return '<article class="od-note-card' + (n.pinned ? ' pinned' : '') + '" data-jrn-note-id="' + id + '" data-fam="' + jrnFam(n.category) + '"><span class="od-badge">' + OD.icon(jrnIcon(n.category)) + '</span><div class="od-grow">' +
+        '<h3>' + esc(n.title || String(n.body || '').slice(0, 60) || t3('Başlıksız not', 'Untitled note', 'Notiz ohne Titel')) + '</h3><p class="od-src">' + esc(meta) + '</p>' + (n.body && n.body !== n.title ? '<p class="od-say">' + esc(n.body) + '</p>' : '') +
+        (due ? '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-jrn-complete-rem="' + id + '">' + OD.icon('check') + esc(t3('Tamamladım', 'Done', 'Erledigt')) + '</button>' : '') +
+        '<button type="button" role="switch" aria-checked="' + (n.allow_ai_context ? 'true' : 'false') + '" class="od-switch" data-jrn-toggle-ai="' + id + '" data-next-ai="' + (n.allow_ai_context ? '0' : '1') + '"><span class="od-grow">' + esc(n.allow_ai_context ? t3('OPS bu notu önerilerinde kullanabilir', 'OPS may use this note in its advice', 'OPS darf diese Notiz nutzen') : t3('Özel not, OPS okumuyor', 'Private, OPS does not read it', 'Privat, OPS liest sie nicht')) + '</span><i></i></button>' +
+        '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-sm" data-jrn-edit="' + id + '">' + esc(t3('Düzenle', 'Edit', 'Bearbeiten')) + '</button>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-toggle-pin="' + id + '" data-next-pin="' + (n.pinned ? '0' : '1') + '">' + OD.icon('pin') + esc(n.pinned ? t3('Sabitten kaldır', 'Unpin', 'Lösen') : t3('Sabitle', 'Pin', 'Anheften')) + '</button>' +
+          (n.converted_action_id ? '<span class="exp2-pill verified">' + esc(t3('Aksiyonlarında', 'In your actions', 'In Ihren Aktionen')) + '</span>' : '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="action" data-note-id="' + id + '">' + esc(t3('Aksiyona çevir', 'Make it an action', 'Als Aktion')) + '</button>') +
+          (n.converted_memory_id ? '<span class="exp2-pill verified">' + esc(t3('Hafızada', 'In memory', 'Im Gedächtnis')) + '</span>' : '<button type="button" class="exp2-btn exp2-btn-sm" data-jrn-promote="memory" data-note-id="' + id + '">' + esc(t3('Hafızaya ekle', 'Add to memory', 'Ins Gedächtnis')) + '</button>') +
+          '<button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-jrn-del="' + id + '">' + esc(t3('Sil', 'Delete', 'Löschen')) + '</button></div></div></article>';
+    };
+    var past = history[selIso] || [];
+    var ahead = selIso > todayIso;
+    var dayPanel = '<section class="od-daybook"><h2>' + esc(filtering ? t3('Bulunan notlar: ' + notes.length, 'Notes found: ' + notes.length, 'Gefundene Notizen: ' + notes.length) : (selIso === todayIso ? t3('Bugün, ', 'Today, ', 'Heute, ') : '') + dateWords(selIso, { weekday: 'long', day: 'numeric', month: 'long' })) + '</h2>' +
+      (filtering ? '' : '<div class="od-jot"><textarea id="exp2-jrn-quick" class="exp2-textarea" rows="2" aria-label="' + esc(t3('Hızlı not', 'Quick note', 'Schnelle Notiz')) + '" placeholder="' + esc(ahead ? t3('O gün ne yapılacak?', 'What needs doing that day?', 'Was steht an dem Tag an?') : t3('Ne oldu, neye karar verdin?', 'What happened, what did you decide?', 'Was ist passiert, was haben Sie entschieden?')) + '"></textarea><div class="od-btns">' +
+        (ahead ? '<label class="od-check"><input type="checkbox" id="exp2-jrn-remind"> ' + esc(t3('O sabah 09:00’da hatırlat', 'Remind me at 09:00 that morning', 'Um 09:00 Uhr erinnern')) + '</label>' : '') +
+        '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-jrn-quick-save">' + esc(t3('Notu kaydet', 'Save note', 'Notiz speichern')) + '</button><button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" id="exp2-jrn-new-btn">' + esc(t3('Ayrıntılı yaz', 'Write in detail', 'Ausführlich schreiben')) + '</button></div></div>') +
+      notes.map(note).join('') +
+      (!notes.length && (filtering || !past.length) ? '<p class="od-empty">' + esc(filtering ? t3('Bu aramaya uyan not yok.', 'No note matches this search.', 'Keine Notiz passt zu dieser Suche.') : t3('Bu gün için kayıt yok.', 'Nothing recorded for this day.', 'Für diesen Tag gibt es keinen Eintrag.')) + '</p>' : '') +
+      (!filtering && past.length ? '<div class="od-thatday"><h3>' + esc(ahead ? t3('Takvimde', 'On the calendar', 'Im Kalender') : t3('O gün ne oldu', 'What happened that day', 'Was an dem Tag geschah')) + '</h3><ul>' + past.slice(0, 8).map(function (e) { return '<li data-fam="' + e.fam + '"><span class="od-badge">' + OD.icon(e.icon) + '</span><span class="od-grow"><b>' + esc(humanText(e.title)) + '</b><small>' + esc(e.kind || '') + '</small></span></li>'; }).join('') + '</ul></div>' : '') + '</section>';
 
-    var comps = Array.isArray(jrn.decision_comparisons) ? jrn.decision_comparisons : [];
-    var compHtml = comps.length
-      ? '<div class="exp2-card exp2-stack-sm">' +
-          '<h3 style="margin:0;font-size:15.5px">' + esc(t3('Geçmiş Kararlar & Gerçekleşen Sonuç Karşılaştırması', 'Past Decisions vs. Realized Business Snapshot', 'Vergangene Entscheidungen vs. Ergebnisse')) + '</h3>' +
-          comps.slice(0, 6).map(function (c) {
-            var snap = c.realized_snapshot || {};
-            return '<div class="exp2-action-row" style="cursor:default">' +
-              '<div><div class="exp2-eyebrow">' + esc(c.decision_date + ' · ' + jrnCatLabel(c.category)) + (c.linked_entity ? (' · ' + esc(c.linked_entity)) : '') + '</div><strong>' + esc(c.decision_title) + '</strong></div>' +
-              '<div style="text-align:right;font-size:12.5px">' +
-                (snap.connected
-                  ? '<div>' + esc(t3('Güncel Gelir:', 'Current Revenue:', 'Aktueller Umsatz:')) + ' <b>' + esc(fmtMoney(snap.revenue, snap.currency)) + '</b></div>' +
-                    '<div style="color:var(--ops-muted)">' + esc(t3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:')) + ' ' + esc(fmtMoney(snap.net_profit, snap.currency)) + (snap.margin_pct !== null ? (' (%' + snap.margin_pct + ')') : '') + '</div>'
-                  : '<span style="color:var(--ops-muted)">' + esc(t3('Mağaza bağlı değil (finansal kıyas beklemede)', 'Connect store to compare realized metrics', 'Shop verbinden für Ergebnisvergleich')) + '</span>') +
-              '</div>' +
-            '</div>';
-          }).join('') +
-        '</div>'
-      : '';
+    var comps = Array.isArray(jrn.decision_comparisons) ? jrn.decision_comparisons : [], has = function (v) { return v !== null && v !== undefined; };
+    var decisions = comps.length ? '<section class="exp2-card od-decided"><h2>' + esc(t3('Kararların ve bugün', 'Your decisions and today', 'Ihre Entscheidungen und heute')) + '</h2><p>' + esc(t3('Rakamlar eşitlenen dönemin bugünkü toplamıdır. Değişimin tek nedeni bu karar olmayabilir.', 'Figures are today’s totals for the synced period. A decision may not be the only cause of a change.', 'Die Zahlen sind aktuelle Summen. Eine Entscheidung ist nicht unbedingt die einzige Ursache.')) + '</p><ul>' + comps.slice(0, 6).map(function (c) {
+      var x = c.realized_snapshot || {};
+      return '<li><time>' + esc(longDate(c.decision_date)) + '</time><b>' + esc(c.decision_title) + (c.linked_entity ? ' (' + esc(c.linked_entity) + ')' : '') + '</b>' + (x.connected
+        ? '<span>' + esc([has(x.revenue) ? t3('Gelir ', 'Revenue ', 'Umsatz ') + fmtMoney(x.revenue, x.currency) : t3('Gelir bilinmiyor', 'Revenue unknown', 'Umsatz unbekannt'), has(x.net_profit) ? t3('katkı kârı ', 'contribution profit ', 'Deckungsbeitrag ') + fmtMoney(x.net_profit, x.currency) : '', has(x.margin_pct) ? t3('marj ', 'margin ', 'Marge ') + OD.pct(x.margin_pct) : ''].filter(Boolean).join(', ')) + '</span>'
+        : '<span>' + esc(t3('Karşılaştırmak için mağazanı bağla', 'Connect a store to compare', 'Zum Vergleichen Shop verbinden')) + '</span>') + '</li>';
+    }).join('') + '</ul></section>' : '';
 
-    return pageHead('journal', 'tax', t3('İşletme Günlüğü', 'Business Journal', 'Business-Journal'), t3('Kararların, notların ve hatırlatıcıların. Sen izin vermedikçe OPS okumaz.', 'Your decisions, notes and reminders. OPS cannot read them unless you allow it.', 'Ihre Entscheidungen, Notizen und Erinnerungen. OPS liest sie nur mit Ihrer Erlaubnis.')) +
-      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + modeTabs +
-        '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-jrn-new-btn">+ ' + esc(t3('Tarihe Not Ekle', 'Add Note for Date', 'Notiz hinzufügen')) + '</button>' +
-      '</div>' +
-      '<div class="exp2-card exp2-card-compact exp2-grid-4">' +
-        '<input id="exp2-jrn-search" class="exp2-input" value="' + esc(STATE.journalSearch) + '" placeholder="' + esc(t3('Not veya bağlantılı ürün ara...', 'Search notes or linked entity...', 'Notizen durchsuchen...')) + '">' +
-        '<select id="exp2-jrn-cat" class="exp2-select">' +
-          ['all','general','decision','reminder','finance','product','marketing','inventory','tax'].map(function (c) {
-            return '<option value="' + c + '"' + (catFilter === c ? ' selected' : '') + '>' + esc(jrnCatLabel(c)) + '</option>';
-          }).join('') +
-        '</select>' +
-        '<input id="exp2-jrn-from" type="date" class="exp2-input" value="' + esc(dFrom) + '" title="' + esc(t3('Başlangıç tarihi', 'From date', 'Von')) + '">' +
-        '<input id="exp2-jrn-to" type="date" class="exp2-input" value="' + esc(dTo) + '" title="' + esc(t3('Bitiş tarihi', 'To date', 'Bis')) + '">' +
-      '</div>' +
-      '<div class="exp2-grid-2">' + calendarHtml +
-        '<div class="exp2-stack-sm">' +
-          '<div class="exp2-row"><strong style="font-size:15px">' + esc(hasGlobalFilter ? t3('Filtrelenen Kayıtlar (' + filteredNotes.length + ')', 'Filtered Notes (' + filteredNotes.length + ')', 'Gefilterte Notizen') : (selIso + ' · ' + t3('Günün Kayıtları', 'Entries for Day', 'Tageseinträge'))) + '</strong></div>' +
-          notesHtml +
-        '</div>' +
-      '</div>' +
-      compHtml;
+    return pageHead('journal', 'tax', t3('İşletme Günlüğü', 'Business journal', 'Geschäftsjournal'), t3('Kararların, notların ve hatırlatıcıların. Sen izin vermedikçe OPS okumaz.', 'Your decisions, notes and reminders. OPS cannot read them unless you allow it.', 'Ihre Entscheidungen, Notizen und Erinnerungen. OPS liest sie nur mit Ihrer Erlaubnis.')) +
+      '<div class="od-find"><input id="exp2-jrn-search" class="exp2-input" aria-label="' + esc(t3('Notlarda ara', 'Search notes', 'Notizen durchsuchen')) + '" value="' + esc(STATE.journalSearch) + '" placeholder="' + esc(t3('Notlarda ara', 'Search notes', 'Notizen durchsuchen')) + '">' +
+        '<select id="exp2-jrn-cat" class="exp2-select" aria-label="' + esc(t3('Konu', 'Topic', 'Thema')) + '">' + ['all','general','decision','reminder','finance','product','marketing','inventory','tax'].map(function (c) { return '<option value="' + c + '"' + (cat === c ? ' selected' : '') + '>' + esc(jrnCatLabel(c)) + '</option>'; }).join('') + '</select>' +
+        '<label>' + esc(t3('Başlangıç', 'From', 'Von')) + '<input id="exp2-jrn-from" type="date" class="exp2-input" value="' + esc(dFrom) + '"></label><label>' + esc(t3('Bitiş', 'To', 'Bis')) + '<input id="exp2-jrn-to" type="date" class="exp2-input" value="' + esc(dTo) + '"></label>' +
+        (filtering ? '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-clear">' + esc(t3('Aramayı temizle', 'Clear search', 'Suche löschen')) + '</button>' : '') + '</div>' +
+      '<div class="od-journal">' + calendar + dayPanel + '</div>' + decisions;
   }
 
   // ── UX-209 .. UX-218: INSIGHTS HUB (4-Group Category Explorer + Preserved All 11 Modules) ──
@@ -2519,20 +2432,36 @@
     });
     root.querySelectorAll('[data-mem-edit]').forEach(function (btn) {
       btn.onclick = function () {
-        var mid = btn.getAttribute('data-mem-edit');
-        var curV = btn.getAttribute('data-mem-val') || '';
-        var nextV = window.prompt(t3('Hafıza kuralını düzenleyin:', 'Edit memory rule:', 'Regel bearbeiten:'), curV);
-        if (!nextV || !nextV.trim()) return;
-        safeRun(async function () {
-          await apiSend('POST', '/v2/coo/memory/' + encodeURIComponent(mid) + '/decision', {
-            decision: 'edit',
-            title: btn.getAttribute('data-mem-title') || '',
-            value_text: nextV.trim(),
-          });
-          await refreshBundle();
-        }, t3('Hafıza kuralı güncellendi.', 'Memory rule updated.', 'Regel aktualisiert.'));
+        STATE.memEditId = btn.getAttribute('data-mem-edit');
+        renderMain();
+        var box = document.getElementById('exp2-mem-edit-input');
+        if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
       };
     });
+    root.querySelectorAll('[data-mem-cancel]').forEach(function (btn) { btn.onclick = function () { STATE.memEditId = ''; renderMain(); }; });
+    root.querySelectorAll('[data-mem-save]').forEach(function (btn) {
+      btn.onclick = function () {
+        var box = document.getElementById('exp2-mem-edit-input'), v = box ? box.value.trim() : '';
+        if (!v) { if (box) box.focus(); return; }
+        safeRun(async function () {
+          await apiSend('POST', '/v2/coo/memory/' + encodeURIComponent(btn.getAttribute('data-mem-save')) + '/decision', { decision: 'edit', title: btn.getAttribute('data-mem-title') || '', value_text: v });
+          STATE.memEditId = '';
+          await refreshBundle();
+        }, t3('Düzeltildi. OPS bundan sonra bunu kullanır.', 'Corrected. OPS uses this from now on.', 'Korrigiert. OPS nutzt das ab jetzt.'));
+      };
+    });
+    root.querySelectorAll('[data-mem-topic]').forEach(function (btn) { btn.onclick = function () { STATE.memoryCategoryFilter = btn.getAttribute('data-mem-topic'); renderMain(); }; });
+    root.querySelectorAll('[data-mem-teach]').forEach(function (btn) {
+      btn.onclick = function () {
+        var box = document.getElementById('exp2-mem-teach'), sel = document.getElementById('exp2-mem-cat');
+        if (!box) return;
+        box.open = true;
+        if (sel) sel.value = btn.getAttribute('data-mem-teach');
+        box.scrollIntoView({ block: 'center' });
+        document.getElementById('exp2-mem-title').focus({ preventScroll: true });
+      };
+    });
+    root.querySelectorAll('[data-month]').forEach(function (btn) { btn.onclick = function () { STATE.progressMonth = btn.getAttribute('data-month'); renderMain(true); }; });
 
     root.querySelectorAll('[data-ins-tab]').forEach(function (btn) {
       btn.onclick = function () {
@@ -2656,6 +2585,40 @@
     var jrnTo = document.getElementById('exp2-jrn-to');
     if (jrnTo) jrnTo.onchange = function () { STATE.journalDateTo = jrnTo.value; renderMain(); };
 
+    var openDay = function (d) {
+      STATE.journalSelectedDate = d;
+      STATE.journalMonth = d.slice(0, 7);
+      renderMain();
+    };
+    var jrnGoto = document.getElementById('exp2-jrn-goto');
+    if (jrnGoto) jrnGoto.onchange = function () { if (/^\d{4}-\d{2}-\d{2}$/.test(jrnGoto.value) && jrnGoto.value > '1990') openDay(jrnGoto.value); };
+    var jrnClear = document.getElementById('exp2-jrn-clear');
+    if (jrnClear) jrnClear.onclick = function () {
+      STATE.journalSearch = STATE.journalDateFrom = STATE.journalDateTo = '';
+      STATE.journalCategory = 'all';
+      renderMain();
+    };
+    var jot = document.getElementById('exp2-jrn-quick-save');
+    if (jot) jot.onclick = function () {
+      var box = document.getElementById('exp2-jrn-quick'), rem = document.getElementById('exp2-jrn-remind'), text = box ? box.value.trim() : '';
+      if (!text) { if (box) box.focus(); return; }
+      var day = STATE.journalSelectedDate || jrnFmtIso(new Date()), remind = Boolean(rem && rem.checked), first = text.split('\n')[0];
+      var draftKey = day + '|' + remind + '|' + text;
+      if (!STATE.jotRequest || STATE.jotRequest.key !== draftKey) STATE.jotRequest = { key: draftKey, id: 'jot-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+      jot.disabled = true;
+      safeRun(async function () {
+        await apiSend('POST', '/v2/coo/journal', {
+          title: first.length > 80 ? first.slice(0, 79) + '…' : first, body: text === first && first.length <= 80 ? '' : text,
+          category: remind ? 'reminder' : 'general', target_date: day, target_time: remind ? '09:00' : '', reminder_at: remind ? day + 'T09:00' : '',
+          timezone_name: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Istanbul', allow_ai_context: false, client_request_id: STATE.jotRequest.id,
+        });
+        STATE.jotRequest = null;
+        var now = document.getElementById('exp2-jrn-quick'), chk = document.getElementById('exp2-jrn-remind');
+        if (now) now.value = '';
+        if (chk) chk.checked = false;
+        await refreshBundle();
+      }, remind ? t3('Hatırlatıcı kaydedildi.', 'Reminder saved.', 'Erinnerung gespeichert.') : t3('Not kaydedildi.', 'Note saved.', 'Notiz gespeichert.'));
+    };
     var jrnNewBtn = document.getElementById('exp2-jrn-new-btn');
     if (jrnNewBtn) jrnNewBtn.onclick = function () {
       if (window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.open) {
@@ -2698,7 +2661,7 @@
         safeRun(async function () {
           await apiSend('POST', '/v2/coo/journal', { id: nid, allow_ai_context: nextAi });
           await refreshBundle();
-        }, nextAi ? t3('OPS Asistanı izni açıldı.', 'OPS AI opt-in enabled.', 'KI-Zugriff aktiviert.') : t3('Not gizlendi (AI kapalı).', 'Note set private.', 'Notiz privat.'));
+        }, nextAi ? t3('OPS bu notu artık kullanabilir.', 'OPS may use this note now.', 'OPS darf diese Notiz jetzt nutzen.') : t3('Not özel yapıldı.', 'Note made private.', 'Notiz ist privat.'));
       };
     });
     document.querySelectorAll('[data-jrn-promote]').forEach(function (el) {
