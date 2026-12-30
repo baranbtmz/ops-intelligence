@@ -60,7 +60,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .is-flat .stage:not([data-ch="0"]) .stage-poster { padding: 84px 24px 84px var(--col); }
 .is-flat .stage[data-ch="1"] .stage-poster { background-image: url('/assets/home/scene-1.webp'); } .is-flat .stage[data-ch="2"] .stage-poster { background-image: url('/assets/home/scene-2.webp'); }
 .is-flat .stage[data-ch="3"] .stage-poster { background-image: url('/assets/home/scene-3.webp'); } .is-flat .stage[data-ch="4"] .stage-poster { background-image: url('/assets/home/scene-4.webp'); }
-.sample { position: absolute; z-index: 2; left: 0; top: 0; transform: translate(calc(var(--col) + 80px), 88px); padding: 5px 13px; border-radius: 99px; background: #fff; color: var(--ink-2); font-size: 15px; font-weight: 500; }
+.sample { transition: none; position: absolute; z-index: 2; left: 0; top: 0; transform: translate(calc(var(--col) + 80px), 88px); padding: 5px 13px; border-radius: 99px; background: #fff; color: var(--ink-2); font-size: 15px; font-weight: 500; }
 .stage[data-ch="0"] .sample { transform: translate(var(--pad), calc(var(--copy-h, 380px) + 44px)); }
 
 .tags { position: absolute; overflow: hidden; z-index: 2; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s .3s; } .is-live .tags { opacity: 1; }
