@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 import fs from 'node:fs';
 
 const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// Lets a sandbox or CI image reuse a preinstalled Chromium instead of downloading one.
+const customChromium = process.env.OPS_CHROMIUM_PATH || '';
 const useMacChrome = !process.env.CI && fs.existsSync(macChrome);
 
 export default defineConfig({
@@ -21,6 +23,6 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
-    launchOptions: useMacChrome ? { executablePath: macChrome } : {},
+    launchOptions: customChromium ? { executablePath: customChromium } : useMacChrome ? { executablePath: macChrome } : {},
   },
 });

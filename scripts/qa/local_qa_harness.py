@@ -11,7 +11,8 @@ import sys
 import threading
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-os.environ.setdefault("JWT_SECRET", "ops-qa-isolated-local-secret-minimum-32-bytes")
+if not os.environ.get("JWT_SECRET"):
+    os.environ["JWT_SECRET"] = "ops-qa-isolated-local-secret-minimum-32-bytes"
 sys.path.insert(0, REPO_DIR)
 
 import main
@@ -25,7 +26,9 @@ QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-ver
 QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
-os.environ.setdefault("OPS_QA_INGEST_KEY", QA_INGEST_KEY)
+# CI exports an empty string when the secret is absent; setdefault() would keep it and the API
+# would answer 401 to the key the Playwright spec sends (root cause of #16).
+os.environ["OPS_QA_INGEST_KEY"] = QA_INGEST_KEY
 
 _QA_DB_FILE = os.path.join(tempfile.gettempdir(), "ops_local_qa_harness.sqlite3")
 if os.path.exists(_QA_DB_FILE):
@@ -116,9 +119,16 @@ def qa_isolated_login(body: _LoginBody):
 # Force our /auth/login handler to the front of routes
 main.app.router.routes.insert(0, main.app.router.routes.pop())
 
+_ORIG_AUTH_ME = main.me
+
+
 @main.app.get("/auth/me")
-def qa_isolated_me():
-    user = {"email": QA_REVIEWER_EMAIL, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}]}
+def qa_isolated_me(payload: dict = main.Depends(main.verify_read_or_owner_token)):
+    # Answer for the identity in the token: a fixed reviewer here hid demo/tenant mix-ups.
+    em = str(payload.get("sub") or "").lower()
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower()):
+        return _ORIG_AUTH_ME(payload)
+    user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}]}
     return {"user": user, **user}
 
 main.app.router.routes.insert(0, main.app.router.routes.pop())

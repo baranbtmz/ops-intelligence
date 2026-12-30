@@ -5,21 +5,22 @@ isolated QA & restart-durability integration tests (never touches production Sup
 from __future__ import annotations
 
 import json
+import os
+import re
 import sqlite3
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 
-_JSON_COLS = {"messages", "related_metrics", "tags", "metadata", "summary", "defects", "screenshots", "stores", "liked_emails_json", "saved_emails_json", "comments_json", "following_handles", "joined_sectors", "pinned_modules_json"}
-_BOOL_COLS = {"onboarding_completed", "is_admin", "reminder_completed", "pinned", "allow_ai_context", "hide_financials", "challenge_opt_in", "hot_corner_enabled"}
-
-_SCHEMA_SQL = """
+# Tables that predate the versioned migrations (created straight in Supabase). Everything else is built
+# from migrations/*.sql, so this double can never drift from the schema the product really ships with.
+_LEGACY_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
   email TEXT PRIMARY KEY,
   name TEXT NOT NULL DEFAULT '',
   plan TEXT NOT NULL DEFAULT 'growth',
-  is_admin INTEGER NOT NULL DEFAULT 0,
-  stores TEXT NOT NULL DEFAULT '[]'
+  is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  stores JSONB NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS profit_sku_configs (
   id TEXT PRIMARY KEY,
@@ -38,201 +39,55 @@ CREATE TABLE IF NOT EXISTS tax_profiles (
   expenses_ytd REAL NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS ops_qa_runs (
-  id TEXT PRIMARY KEY,
-  commit_sha TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'passed',
-  summary TEXT NOT NULL DEFAULT '{}',
-  defects TEXT NOT NULL DEFAULT '[]',
-  screenshots TEXT NOT NULL DEFAULT '[]',
-  created_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_qa_defects (
-  id TEXT PRIMARY KEY,
-  run_id TEXT NOT NULL DEFAULT '',
-  defect_key TEXT NOT NULL DEFAULT '',
-  category TEXT NOT NULL DEFAULT '',
-  severity TEXT NOT NULL DEFAULT 'medium',
-  title TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'open',
-  created_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ledger_entries (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  description TEXT NOT NULL,
-  entry_type TEXT NOT NULL,
-  amount REAL NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'TRY',
-  entry_date TEXT NOT NULL DEFAULT '',
-  source TEXT NOT NULL DEFAULT 'manual',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_actions (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  category TEXT NOT NULL,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  evidence_text TEXT NOT NULL DEFAULT '',
-  suggested_action TEXT NOT NULL DEFAULT '',
-  impact_score REAL NOT NULL DEFAULT 50,
-  urgency_score REAL NOT NULL DEFAULT 50,
-  confidence_score REAL NOT NULL DEFAULT 50,
-  ease_score REAL NOT NULL DEFAULT 50,
-  priority_score REAL NOT NULL DEFAULT 50,
-  status TEXT NOT NULL DEFAULT 'New',
-  owner TEXT NOT NULL DEFAULT 'Founder',
-  due_date TEXT NOT NULL DEFAULT '',
-  estimated_impact TEXT NOT NULL DEFAULT '',
-  actual_outcome TEXT NOT NULL DEFAULT '',
-  measurement_plan TEXT NOT NULL DEFAULT '',
-  dismissal_reason TEXT NOT NULL DEFAULT '',
-  snoozed_until TEXT NOT NULL DEFAULT '',
-  target_page TEXT NOT NULL DEFAULT 'insights',
-  client_request_id TEXT NOT NULL DEFAULT '',
-  measurement_source TEXT NOT NULL DEFAULT 'self_reported',
-  verified_measurement TEXT NOT NULL DEFAULT '',
-  evidence_type TEXT NOT NULL DEFAULT 'self_reported',
-  verified_at TEXT,
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_sqlite_actions_idem ON ops_actions(user_email, client_request_id) WHERE client_request_id <> '';
-CREATE TABLE IF NOT EXISTS ops_business_memory (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  category TEXT NOT NULL,
-  title TEXT NOT NULL,
-  value_text TEXT NOT NULL,
-  provenance TEXT NOT NULL DEFAULT 'merchant_provided',
-  confidence TEXT NOT NULL DEFAULT 'high',
-  retention_days INTEGER NOT NULL DEFAULT 365,
-  relevance REAL NOT NULL DEFAULT 1.0,
-  tags TEXT NOT NULL DEFAULT '[]',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_momentum_goals (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  title TEXT NOT NULL,
-  target_value REAL,
-  current_value REAL,
-  unit TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'active',
-  evidence_type TEXT NOT NULL DEFAULT 'self_reported',
-  week_key TEXT NOT NULL DEFAULT '',
-  weight REAL NOT NULL DEFAULT 1.0,
-  due_date TEXT NOT NULL DEFAULT '',
-  period_label TEXT NOT NULL DEFAULT '',
-  measurement_source TEXT NOT NULL DEFAULT 'manual',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_conversations (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  title TEXT NOT NULL,
-  messages TEXT NOT NULL DEFAULT '[]',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_growth_timeline (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  event_type TEXT NOT NULL,
-  title TEXT NOT NULL,
-  summary TEXT NOT NULL DEFAULT '',
-  evidence_text TEXT NOT NULL DEFAULT '',
-  metric_before TEXT NOT NULL DEFAULT '',
-  metric_after TEXT NOT NULL DEFAULT '',
-  verification_status TEXT NOT NULL DEFAULT 'observed',
-  causal_attribution TEXT NOT NULL DEFAULT 'observed_only',
-  event_date TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_notification_prefs (
-  user_email TEXT PRIMARY KEY,
-  brief_frequency TEXT NOT NULL DEFAULT 'daily',
-  timezone_name TEXT NOT NULL DEFAULT 'Europe/Istanbul',
-  motivation_tone TEXT NOT NULL DEFAULT 'analytical_supportive',
-  onboarding_step INTEGER NOT NULL DEFAULT 1,
-  onboarding_completed INTEGER NOT NULL DEFAULT 0,
-  pinned_modules_json TEXT NOT NULL DEFAULT '["stage3d","financial","tax","marketing"]',
-  preferred_language TEXT NOT NULL DEFAULT 'tr',
-  preferred_theme TEXT NOT NULL DEFAULT 'system',
-  hot_corner_enabled INTEGER NOT NULL DEFAULT 1,
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_circle_posts (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  author_name TEXT NOT NULL DEFAULT 'OPS Üyesi',
-  author_handle TEXT NOT NULL DEFAULT '@member',
-  sector TEXT NOT NULL DEFAULT 'Genel E-Ticaret',
-  title TEXT NOT NULL,
-  body TEXT NOT NULL DEFAULT '',
-  tag TEXT NOT NULL DEFAULT 'Paylaşım',
-  challenge_id TEXT NOT NULL DEFAULT '',
-  metric_badge TEXT NOT NULL DEFAULT '',
-  hide_financials INTEGER NOT NULL DEFAULT 1,
-  likes_count INTEGER NOT NULL DEFAULT 0,
-  liked_emails_json TEXT NOT NULL DEFAULT '[]',
-  saved_emails_json TEXT NOT NULL DEFAULT '[]',
-  comments_json TEXT NOT NULL DEFAULT '[]',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_circle_profiles (
-  user_email TEXT PRIMARY KEY,
-  display_name TEXT NOT NULL DEFAULT 'OPS Kurucu',
-  handle TEXT NOT NULL DEFAULT '',
-  sector TEXT NOT NULL DEFAULT 'Genel E-Ticaret',
-  bio TEXT NOT NULL DEFAULT '',
-  hide_financials INTEGER NOT NULL DEFAULT 1,
-  challenge_opt_in INTEGER NOT NULL DEFAULT 0,
-  following_handles TEXT NOT NULL DEFAULT '[]',
-  joined_sectors TEXT NOT NULL DEFAULT '[]',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS ops_journal_notes (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  title TEXT NOT NULL DEFAULT '',
-  body TEXT NOT NULL DEFAULT '',
-  category TEXT NOT NULL DEFAULT 'general',
-  target_date TEXT NOT NULL,
-  target_time TEXT NOT NULL DEFAULT '',
-  timezone_name TEXT NOT NULL DEFAULT 'Europe/Istanbul',
-  reminder_at TEXT NOT NULL DEFAULT '',
-  recurrence TEXT NOT NULL DEFAULT 'none',
-  reminder_completed INTEGER NOT NULL DEFAULT 0,
-  pinned INTEGER NOT NULL DEFAULT 0,
-  allow_ai_context INTEGER NOT NULL DEFAULT 0,
-  linked_entity_type TEXT NOT NULL DEFAULT '',
-  linked_entity_id TEXT NOT NULL DEFAULT '',
-  linked_entity_label TEXT NOT NULL DEFAULT '',
-  converted_action_id TEXT NOT NULL DEFAULT '',
-  converted_memory_id TEXT NOT NULL DEFAULT '',
-  client_request_id TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
-);
 """
 
+MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "migrations")
 
-def _coerce_out(row: Dict[str, Any]) -> Dict[str, Any]:
+
+def _statements(sql: str) -> List[str]:
+    sql = re.sub(r"--[^\n]*", "", sql)
+    return [st.strip() for st in sql.split(";") if st.strip()]
+
+
+def _to_sqlite(fragment: str) -> str:
+    out = fragment.replace("public.", "")
+    out = re.sub(r"::jsonb", "", out, flags=re.I)
+    return re.sub(r"\bNOW\(\)", "CURRENT_TIMESTAMP", out, flags=re.I)
+
+
+def apply_migrations(conn: sqlite3.Connection, migrations_dir: str = MIGRATIONS_DIR) -> None:
+    """Replay the product's own Postgres migrations on SQLite (additive DDL subset). Unknown DDL fails loudly."""
+    for name in sorted(f for f in os.listdir(migrations_dir) if f.endswith(".sql")):
+        with open(os.path.join(migrations_dir, name), encoding="utf-8") as fh:
+            for st in _statements(fh.read()):
+                head = " ".join(st.split()[:3]).upper()
+                if head.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX")):
+                    conn.execute(_to_sqlite(st))
+                elif "ROW LEVEL SECURITY" in st.upper():
+                    continue
+                elif head.startswith("ALTER TABLE"):
+                    m = re.match(r"ALTER TABLE\s+(?:IF EXISTS\s+)?public\.(\w+)\s+(.*)", st, flags=re.I | re.S)
+                    table, clauses = m.group(1), re.split(r",\s*(?=ADD COLUMN)", m.group(2), flags=re.I)
+                    have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+                    for cl in clauses:
+                        cm = re.match(r"ADD COLUMN\s+(?:IF NOT EXISTS\s+)?(\w+)\s+(.*)", cl.strip(), flags=re.I | re.S)
+                        if not cm:
+                            raise ValueError(f"Unsupported migration clause in {name}: {cl[:80]}")
+                        if cm.group(1) not in have:
+                            conn.execute(f"ALTER TABLE {table} ADD COLUMN {cm.group(1)} {_to_sqlite(cm.group(2))}")
+                else:
+                    raise ValueError(f"Unsupported migration statement in {name}: {st[:80]}")
+
+
+def _coerce_out(row: Dict[str, Any], types: Dict[str, str]) -> Dict[str, Any]:
     out = {}
     for k, v in row.items():
-        if k in _JSON_COLS and isinstance(v, str):
+        if types.get(k) == "JSONB" and isinstance(v, str):
             try:
                 out[k] = json.loads(v)
             except Exception:
                 out[k] = v
-        elif k in _BOOL_COLS and v is not None:
+        elif types.get(k) == "BOOLEAN" and v is not None:
             out[k] = bool(v)
         else:
             out[k] = v
@@ -250,6 +105,7 @@ class SQLiteTableQuery:
         self._order_col: Optional[str] = None
         self._order_desc: bool = False
         self._limit_n: Optional[int] = None
+        self._on_conflict: Optional[str] = None
 
     def select(self, cols: str = "*"):
         self._op = "select"
@@ -264,6 +120,7 @@ class SQLiteTableQuery:
     def upsert(self, payload: Dict[str, Any], on_conflict: Optional[str] = None):
         self._op = "upsert"
         self._payload = dict(payload)
+        self._on_conflict = on_conflict
         return self
 
     def update(self, payload: Dict[str, Any]):
@@ -296,25 +153,41 @@ class SQLiteTableQuery:
 
         conn = self.db._conn()
         cur = conn.cursor()
-        known_cols = [r[1] for r in cur.execute(f"PRAGMA table_info({self.table})").fetchall()]
+        info = cur.execute(f"PRAGMA table_info({self.table})").fetchall()
+        known_cols = [r[1] for r in info]
+        types = {r[1]: str(r[2]).upper() for r in info}
+        pk_cols = [r[1] for r in info if r[5]]
         if not known_cols:
             return SimpleNamespace(data=[])
 
         def _prep_val(k: str, v: Any) -> Any:
-            if k in _JSON_COLS and not isinstance(v, str):
+            if types.get(k) == "JSONB" and not isinstance(v, str):
                 return json.dumps(v)
-            if k in _BOOL_COLS and isinstance(v, bool):
+            if isinstance(v, bool):
                 return 1 if v else 0
             return v
 
+        # PostgREST rejects unknown columns (PGRST204). Dropping them silently here is what hid the
+        # missing ops_actions.target_page column from every earlier test run.
+        if self._op in ("insert", "upsert", "update"):
+            unknown = sorted(set(self._payload or {}) - set(known_cols))
+            if unknown:
+                raise sqlite3.OperationalError(f"PGRST204: column(s) {unknown} not found in table '{self.table}'")
+
         if self._op in ("insert", "upsert"):
-            row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items() if k in known_cols}
+            row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items()}
             cols = ", ".join(row.keys())
             phs = ", ".join(["?"] * len(row))
-            verb = "INSERT OR REPLACE" if self._op == "upsert" else "INSERT"
-            cur.execute(f"{verb} INTO {self.table} ({cols}) VALUES ({phs})", list(row.values()))
+            sql = f"INSERT INTO {self.table} ({cols}) VALUES ({phs})"
+            if self._op == "upsert":
+                # Same semantics as PostgREST merge-duplicates: columns left out of the payload survive.
+                target = self._on_conflict or ", ".join(pk_cols)
+                keys = {c.strip() for c in target.split(",")}
+                sets = ", ".join(f"{k} = excluded.{k}" for k in row if k not in keys)
+                sql += f" ON CONFLICT({target}) DO " + (f"UPDATE SET {sets}" if sets else "NOTHING")
+            cur.execute(sql, list(row.values()))
             conn.commit()
-            return SimpleNamespace(data=[_coerce_out(self._payload)])
+            return SimpleNamespace(data=[_coerce_out(self._payload, types)])
 
         where_sql = ""
         where_vals: list[Any] = []
@@ -323,18 +196,18 @@ class SQLiteTableQuery:
             where_vals = [v for _, v in self._filters]
 
         if self._op == "update":
-            row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items() if k in known_cols}
+            row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items()}
             sets = ", ".join(f"{k} = ?" for k in row.keys())
             cur.execute(f"UPDATE {self.table} SET {sets}{where_sql}", list(row.values()) + where_vals)
             conn.commit()
             rows = cur.execute(f"SELECT * FROM {self.table}{where_sql}", where_vals).fetchall()
-            return SimpleNamespace(data=[_coerce_out(dict(r)) for r in rows])
+            return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
         if self._op == "delete":
             rows = cur.execute(f"SELECT * FROM {self.table}{where_sql}", where_vals).fetchall()
             cur.execute(f"DELETE FROM {self.table}{where_sql}", where_vals)
             conn.commit()
-            return SimpleNamespace(data=[_coerce_out(dict(r)) for r in rows])
+            return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
         # select
         sql = f"SELECT * FROM {self.table}{where_sql}"
@@ -343,7 +216,7 @@ class SQLiteTableQuery:
         if self._limit_n is not None:
             sql += f" LIMIT {int(self._limit_n)}"
         rows = cur.execute(sql, where_vals).fetchall()
-        return SimpleNamespace(data=[_coerce_out(dict(r)) for r in rows])
+        return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
 
 class SQLiteSupabaseDB:
@@ -352,7 +225,8 @@ class SQLiteSupabaseDB:
         self.fail_writes = False
         self.fail_reads = False
         conn = self._conn()
-        conn.executescript(_SCHEMA_SQL)
+        conn.executescript(_LEGACY_SCHEMA_SQL)
+        apply_migrations(conn)
         conn.commit()
         conn.close()
 

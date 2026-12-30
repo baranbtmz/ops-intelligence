@@ -207,6 +207,8 @@ test('EXP 2.1 Design Recovery: Homepage, Auth Gate form/lang preservation, 8-wid
       expect(boxes3d[i].midY - boxes3d[i - 1].midY, '3D floor midpoints collapsed vertically').toBeGreaterThanOrEqual(28);
     }
   }
+  // The building floats continuously and rests under the pointer (:hover pauses it), as it does for a visitor.
+  await page.locator('.ops-3d-stage').hover({ position: { x: 12, y: 12 } });
   await page.locator('.ops-iso-floor[data-3d-pick="4"]').click();
   await expect(page.locator('.ops-iso-floor[data-3d-pick="4"]')).toHaveClass(/active/);
   await page.locator('.ops-iso-floor[data-3d-pick="0"]').click();
