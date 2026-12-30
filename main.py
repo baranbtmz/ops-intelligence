@@ -49,6 +49,7 @@ from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
 import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.gzip import GZipMiddleware
 from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
@@ -273,6 +274,8 @@ def _demo_email_from_scope(scope) -> str:
 
 
 app.add_middleware(DemoIsolationMiddleware)
+
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
 # ── CORS
 app.add_middleware(

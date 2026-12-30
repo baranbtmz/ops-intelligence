@@ -1059,12 +1059,12 @@
     token=(e.detail&&e.detail.token)||'';
     currentEmail=(e.detail&&e.detail.user&&e.detail.user.email)||'';
     if(!token){stores=[];marketplaces=[];summary.textContent='';result.textContent='';storeBox.replaceChildren();setStatus('',false);text();}
-    else{text();refresh();}
+    else{text();window.opsAfterSummary('connections',refresh);}
   });
   document.addEventListener('ops-language-change',text);
   document.addEventListener('ops-report-data-changed',()=>{ if(token) displayStores(); });
 
   text();
   if(callbackError)setStatus(w().failedReturn,true);
-  else if(token&&!document.documentElement.classList.contains('ops-auth-locked'))refresh();
+  else if(token&&!document.documentElement.classList.contains('ops-auth-locked'))window.opsAfterSummary('connections',refresh);
 })();

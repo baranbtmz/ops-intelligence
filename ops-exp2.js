@@ -79,14 +79,15 @@
     return h;
   }
 
-  async function apiGet(path) {
+  async function apiGet(path, signal) {
     var r, asked = token();
     try {
-      r = await fetch(API + path, { headers: apiHeaders() });
-    } catch (_) {
+      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
+    } catch (err) {
+      if (signal && signal.aborted) throw err;
       // A dropped connection is common on phones; reading again is safe, so try once more before saying it failed.
       await new Promise(function (res) { setTimeout(res, 600); });
-      r = await fetch(API + path, { headers: apiHeaders() });
+      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
     }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     var d = await r.json();
@@ -529,6 +530,7 @@
     renderTabbar();
   }
 
+  var openSection = '';
   function syncLegacyContainers() {
     var mainEl = document.querySelector('main');
     var slot = document.getElementById('exp2-legacy-slot');
@@ -548,6 +550,12 @@
       ? ('insights:' + STATE.insightDomain)
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'templates' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
+
+    // Older modules load their data when their screen opens instead of all at sign-in.
+    if (mountedLegacyId !== openSection) {
+      openSection = mountedLegacyId;
+      if (openSection) setTimeout(function () { document.dispatchEvent(new CustomEvent('ops-section-open', { detail: { id: openSection } })); }, 0);
+    }
 
     var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
     adopted.forEach(function (id) {
@@ -633,8 +641,32 @@
 
   var serverTheme = null;       // the account's theme as last received
   var themeChosenHere = false;  // a theme was picked on this page
-  async function refreshBundle(throwOnError, background) {
-    if (!token()) return;
+  var bundleFlight = null;      // { key, promise, stop } of the bundle that is on its way
+  function bundleKey() { return (window.opsAccountOf ? window.opsAccountOf(token()) : token()) + '|' + lang(); }
+  function dropBundleFlight() {
+    bundleSeq++;
+    if (bundleFlight && bundleFlight.stop) bundleFlight.stop.abort();
+    bundleFlight = null;
+  }
+  // Figures are wanted, but nothing was changed here: an answer already on its way for this account and language will do.
+  function wantBundle(background) {
+    if (!token()) return Promise.resolve();
+    // After 20 seconds the connection has probably died without saying so (phones do this), so ask again.
+    if (bundleFlight && bundleFlight.key === bundleKey() && Date.now() - bundleFlight.at < 20000) return bundleFlight.promise;
+    return refreshBundle(false, background);
+  }
+  // Always asks again, because the caller has just saved something an older answer cannot contain.
+  function refreshBundle(throwOnError, background) {
+    if (!token()) return Promise.resolve();
+    dropBundleFlight();
+    var flight = { key: bundleKey(), at: Date.now(), stop: typeof AbortController === 'undefined' ? null : new AbortController(), promise: null };
+    bundleFlight = flight;
+    var load = loadBundle(background, flight.stop && flight.stop.signal);
+    // Whoever joins must not get an error meant for the caller that asked to hear about it.
+    flight.promise = load.catch(function () {});
+    return throwOnError ? load : flight.promise;
+  }
+  async function loadBundle(background, signal) {
     // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
     // otherwise a slow older one brings back the state from before the last save.
     var seq = ++bundleSeq;
@@ -642,7 +674,7 @@
     if (firstLoad()) syncHeaderUtilities();
     if (!background) renderMain(); // the form that was just sent is empty again; anything typed from here on is kept
     try {
-      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
+      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()), signal);
       if (seq !== bundleSeq) return;
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
@@ -691,13 +723,15 @@
           onboarding: { steps: [], completed_count: 0, total_steps: 6, all_done: false },
         };
       }
-      if (throwOnError) throw err;
+      throw err;
     } finally {
       if (seq === bundleSeq) {
+        bundleFlight = null;
         STATE.loading = false;
         syncHeaderUtilities();
         renderSidebar();
         renderMain(true);
+        document.dispatchEvent(new CustomEvent('ops-summary-settled'));
       }
     }
   }
@@ -2810,7 +2844,7 @@
     ensureShellDOM();
     hookLegacyRouter();
     renderMain();
-    refreshBundle();
+    wantBundle();
 
     function onLangChange(ev) {
       if (ev && ev.detail && ev.detail.language) _explicitLang = String(ev.detail.language).toLowerCase();
@@ -2823,10 +2857,9 @@
       syncHeaderUtilities();
       updateCrumb();
       renderMain();
-      refreshBundle();
+      wantBundle(); // the key holds the language, so an answer in the old one is dropped
     }
     document.addEventListener('ops-language-change', onLangChange);
-    window.addEventListener('ops-language-change', onLangChange);
     document.addEventListener('ops-fx-change', function () { renderMain(); });
     window.addEventListener('ops-fx-change', function () { renderMain(); });
     document.addEventListener('ops-journal-changed', function (ev) {
@@ -2844,7 +2877,7 @@
       if (document.visibilityState === 'hidden') return;
       if (!token() || document.documentElement.classList.contains('ops-auth-locked')) return;
       lastSyncAt = now;
-      refreshBundle(false, true);
+      wantBundle(true);
       if (STATE.view === 'community') window.OPS_CIRCLE.load();
     }
     window.addEventListener('focus', maybeSyncWorkspace);
@@ -2857,7 +2890,7 @@
       var u = ev && ev.detail && ev.detail.user;
       if (u && u.email) window.OPS_AUTH_EMAIL = u.email;
       // Never show one account's figures to the next one while (or if) its own data is still loading.
-      bundleSeq++;
+      dropBundleFlight();
       STATE.bundle = null;
       STATE.activeConvId = null;
       STATE.selectedActionId = null;
@@ -2873,12 +2906,12 @@
       }
     }
     document.addEventListener('ops-auth-changed', onAuthChanged);
-    window.addEventListener('ops-auth-changed', onAuthChanged);
-    // Observe unlock of auth gate to fetch real merchant data immediately after login
+    // The gate can also open without that event. Only locked to unlocked counts: other class changes are no reason to reload.
+    var wasLocked = document.documentElement.classList.contains('ops-auth-locked');
     var obs = new MutationObserver(function () {
-      if (!document.documentElement.classList.contains('ops-auth-locked') && token()) {
-        refreshBundle();
-      }
+      var locked = document.documentElement.classList.contains('ops-auth-locked');
+      if (wasLocked && !locked && !STATE.bundle) wantBundle();
+      wasLocked = locked;
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   }

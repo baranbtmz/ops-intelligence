@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ops-pwa-v6-exp24-design10-home2';
+const CACHE_NAME = 'ops-pwa-v6-exp24-design10-home2-speed1';
 const SHELL_ASSETS = [
   '/app.html',
   '/index.html',
@@ -61,7 +61,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request, { cache: 'no-store' })
+    fetch(event.request) // _headers decide: pages are always fetched, scripts and styles are checked for changes
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();

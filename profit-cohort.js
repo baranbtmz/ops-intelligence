@@ -1462,7 +1462,7 @@
       const trg = e.target && e.target.closest ? e.target.closest('[data-page="customers"],[data-go="customers"],[data-ch-go="customers"]') : null;
       if (trg && getToken()) refreshProfit(true);
     });
-    if (getToken() && !document.documentElement.classList.contains('ops-auth-locked')) refreshProfit(false);
+    if (getToken() && !document.documentElement.classList.contains('ops-auth-locked')) window.opsAfterSummary('profit', () => refreshProfit(false));
   }
 
   document.addEventListener('ops-auth-changed', (e) => {
@@ -1470,7 +1470,7 @@
     st.refreshPromise = null; // still belongs to the previous account; the next one must ask for itself
     st.loadError = '';
     st.shopFilter = '';
-    if (e && e.detail && e.detail.token && getToken()) setTimeout(() => refreshProfit(false), 120);
+    if (e && e.detail && e.detail.token && getToken()) window.opsAfterSummary('profit', () => refreshProfit(false));
     else renderProfit();
   });
   document.addEventListener('ops-stores-changed', () => {
