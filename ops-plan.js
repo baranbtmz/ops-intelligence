@@ -388,3 +388,197 @@
   document.addEventListener('ops-stores-changed', () => { S.asked = false; if (X) bind(); });
   window.OPS_STATEMENT = { render, bind };
 })();
+
+// "Ne sipariş etmeliyim?": suppliers, order rules, a budget and the purchase plan. OPS plans; it sends no order and no payment.
+(function () {
+  'use strict';
+  const BLANK = { name: '', lead_days: '', min_amount: '', order_cost: '', default: true };
+  const fresh = () => ({ d: null, busy: false, failed: false, asked: false, at: 0, edit: '', draft: null, sku: '', rule: null, set: null, confirm: '', note: '', bad: false, open: {} });
+  let S = fresh(), X = null;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s), $ = (id) => document.getElementById(id);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const num = (n) => Number(n).toLocaleString(locale(), { maximumFractionDigits: 1 });
+  const money = (n) => { const c = S.d.plan.currency; if (n === null || n === undefined) return t('maliyet bilinmiyor', 'cost unknown', 'Kosten unbekannt'); try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n); } catch (_) { return Math.round(n).toLocaleString(locale()) + ' ' + c; } };
+  const supplier = (id) => S.d.supply.suppliers.find((s) => s.id === id) || {};
+  const draft = () => S.draft || (S.draft = Object.assign({}, BLANK, { default: !S.d.supply.suppliers.some((s) => s.default) }));
+  const settings = () => S.set || (S.set = Object.assign({ budget: '', holding_pct: '', service_level: 95 }, S.d.supply.settings));
+  const input = (id, group, key, label, value, attrs) => '<label class="od-field"><span>' + esc(label) + '</span><input id="' + id + '" data-sup-f="' + group + '.' + key + '" class="exp2-input"' + (attrs || ' type="number" inputmode="decimal" min="0" step="any"') + ' value="' + esc(value === undefined || value === null ? '' : value) + '"></label>';
+  const btn = (act, label, kind, id, aria) => '<button type="button" class="exp2-btn ' + (kind || '') + ' exp2-btn-sm" data-sup="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (aria ? ' aria-label="' + esc(aria) + '"' : '') + '>' + esc(label) + '</button>';
+  const fold = (id, title, body) => '<details class="od-plan-why od-plan-saved" id="od-sup-' + id + '"' + (S.open[id] ? ' open' : '') + '><summary>' + esc(title) + '</summary>' + body + '</details>';
+
+  function ruleForm(row) {
+    const r = S.rule, title = row.title || row.sku_key;
+    return '<form class="od-plan-fields od-sup-rule" data-sup-form="rule" aria-label="' + esc(title) + '"><label class="od-field"><span>' + esc(t('Tedarikçi', 'Supplier', 'Lieferant')) + '</span><select id="od-sup-r-supplier" data-sup-f="rule.supplier" class="exp2-select"><option value="">' + esc(t('Genel tedarikçi', 'Usual supplier', 'Üblicher Lieferant')) + '</option>' +
+      S.d.supply.suppliers.map((s) => '<option value="' + esc(s.id) + '"' + (r.supplier === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
+      input('od-sup-r-way', 'rule', 'on_order', t('Yolda olan adet', 'Already on the way', 'Bereits unterwegs'), r.on_order) + input('od-sup-r-min', 'rule', 'min_order', t('En az sipariş adedi', 'Smallest order', 'Mindestbestellung'), r.min_order) + input('od-sup-r-pack', 'rule', 'pack_size', t('Koli içi adet', 'Units per box', 'Stück pro Karton'), r.pack_size) +
+      '<div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary exp2-btn-sm">' + esc(t('Kaydet', 'Save', 'Speichern')) + '</button>' + btn('close', t('Vazgeç', 'Cancel', 'Abbrechen'), 'exp2-btn-tertiary') + '</div></form>';
+  }
+
+  function line(r, now) {
+    const P = S.d.plan, cut = now && r.buy_qty < r.order_qty, bits = [];
+    bits.push(t('Stokta ' + num(r.on_hand) + ', ' + num(r.days_left) + ' gün yeter', num(r.on_hand) + ' in stock, enough for ' + num(r.days_left) + ' days', num(r.on_hand) + ' auf Lager, reicht ' + num(r.days_left) + ' Tage'));
+    bits.push((supplier(r.supplier).name || '') + ', ' + t('teslim ' + num(r.lead_days) + ' gün', num(r.lead_days) + ' days to deliver', 'Lieferzeit ' + num(r.lead_days) + ' Tage'));
+    if (r.on_order) bits.push(t('yolda ' + num(r.on_order), num(r.on_order) + ' on the way', num(r.on_order) + ' unterwegs'));
+    const warn = [];
+    if (now && r.runs_out_before_delivery) warn.push(t('Teslimattan önce bitebilir' + (r.lost_sales ? ', yaklaşık ' + num(r.lost_sales) + ' satış kaçabilir' : ''), 'May run out before the delivery' + (r.lost_sales ? ', about ' + num(r.lost_sales) + ' sales at risk' : ''), 'Kann vor der Lieferung ausgehen' + (r.lost_sales ? ', etwa ' + num(r.lost_sales) + ' Verkäufe gefährdet' : '')) + '.');
+    if (r.on_order_late) warn.push(t('Yoldaki ürünün teslim tarihi geçti, hesaba katılmadı. Geldiyse adedi sil.', 'The goods on the way are overdue and were not counted. Clear the number if they arrived.', 'Die Lieferung ist überfällig und nicht eingerechnet. Falls sie da ist, Menge löschen.'));
+    if (cut) warn.push(r.unit_cost === null ? t('Maliyeti bilinmediği için bütçeye alınamadı.', 'Left out of the budget because its cost is unknown.', 'Ohne bekannte Kosten nicht im Budget.')
+      : r.kept_per_unit !== null && r.kept_per_unit <= 0 ? t('Her satışta zarar ettiği için bütçeden pay almadı.', 'Gets no budget because every sale loses money.', 'Kein Budget, weil jeder Verkauf Verlust bringt.')
+      : t('Bütçe yetmediği için ' + num(r.order_qty) + ' yerine.', 'Instead of ' + num(r.order_qty) + ', because the budget is short.', 'Statt ' + num(r.order_qty) + ', weil das Budget nicht reicht.'));
+    const qty = now ? r.buy_qty : r.order_qty, cost = now ? r.buy_cost : r.order_cost, key = r.sku_key;
+    return '<li data-sup-row="' + esc(key) + '"><div class="od-grow"><b>' + esc(r.title || key) + '</b><small>' + esc(bits.join('. ') + '.') + '</small>' + warn.map((w) => '<small class="od-sup-warn">' + esc(w) + '</small>').join('') + '</div>' +
+      '<div class="od-sup-qty"><b>' + esc(t(num(qty) + ' adet', num(qty) + ' units', num(qty) + ' Stück')) + '</b><small>' + esc((now ? '' : t(num(r.order_in_days) + ' gün sonra, ', 'in ' + num(r.order_in_days) + ' days, ', 'in ' + num(r.order_in_days) + ' Tagen, ')) + money(cost) + (r.cost_estimated && cost !== null ? t(' (tahmini)', ' (estimate)', ' (geschätzt)') : '')) + '</small></div>' +
+      btn('rule', t('Kurallar', 'Rules', 'Regeln'), '', key, t('Sipariş kuralları: ', 'Order rules: ', 'Bestellregeln: ') + (r.title || key)) + (S.sku === key ? ruleForm(r) : '') + '</li>';
+  }
+
+  function notes(P) {
+    const L = P.left_out;
+    return [
+      L.no_supplier && t(L.no_supplier + ' üründe tedarikçi seçilmedi, plana girmedi.', L.no_supplier + ' products have no supplier and are not in the plan.', L.no_supplier + ' Produkte ohne Lieferant fehlen im Plan.'),
+      L.stock_unknown && t(L.stock_unknown + ' üründe stok bilinmiyor.', 'Stock is unknown for ' + L.stock_unknown + ' products.', 'Bei ' + L.stock_unknown + ' Produkten ist der Bestand unbekannt.'),
+      L.short_history && t(L.short_history + ' üründe satış geçmişi yetersiz.', L.short_history + ' products have too little sales history.', L.short_history + ' Produkte haben zu wenig Verlauf.'),
+      P.cost_unknown && t(P.cost_unknown + ' ürünün maliyeti bilinmiyor, toplam tutara girmedi.', 'The cost of ' + P.cost_unknown + ' products is unknown and not in the total.', 'Bei ' + P.cost_unknown + ' Produkten fehlen die Kosten, sie sind nicht in der Summe.'),
+      P.shelf_cost_unknown && t('Raftaki ' + P.shelf_cost_unknown + ' ürünün maliyeti bilinmiyor.', P.shelf_cost_unknown + ' products on the shelf have no known cost.', P.shelf_cost_unknown + ' Produkte im Regal ohne bekannte Kosten.'),
+      P.budget_other_currency && t('Bütçe başka bir para biriminde girilmiş, kullanılmadı.', 'The budget was entered in another currency and is not used.', 'Das Budget ist in einer anderen Währung und wird nicht verwendet.'),
+      P.only_first && t('Yalnızca ilk ' + P.only_first + ' ürün hesaplandı.', 'Only the first ' + P.only_first + ' products are planned.', 'Nur die ersten ' + P.only_first + ' Produkte sind geplant.'),
+      t('Adet; teslim süresindeki satışı, bir yedek payı ve sonraki 30 günü (sipariş ve saklama maliyeti girildiyse en ucuz parti büyüklüğünü) kapsar. Sezon, kampanya ve raf ömrü dahil değildir.', 'Quantities cover sales during delivery, a reserve and the next 30 days (or the cheapest lot, once order and storage costs are entered). Season, campaigns and shelf life are not included.', 'Die Menge deckt Verkäufe während der Lieferzeit, eine Reserve und die nächsten 30 Tage (oder die günstigste Losgröße, wenn Bestell- und Lagerkosten bekannt sind). Saison, Aktionen und Haltbarkeit fehlen.'),
+      P.over_budget && t('Bütçe önce, harcanan paraya göre en çok kazandıran ürünlere verilir.', 'The budget goes first to the products that earn most for each unit of money spent.', 'Das Budget geht zuerst an Produkte mit dem höchsten Ertrag je eingesetztem Betrag.'),
+    ].filter(Boolean);
+  }
+
+  function supplierForm() {
+    const D = draft(), c = S.d.plan.currency;
+    return '<form class="od-plan-fields" data-sup-form="supplier">' + input('od-sup-name', 'draft', 'name', t('Tedarikçi adı', 'Supplier name', 'Name des Lieferanten'), D.name, ' maxlength="60" required autocomplete="off"') +
+      input('od-sup-lead', 'draft', 'lead_days', t('Teslim süresi (gün)', 'Delivery time (days)', 'Lieferzeit (Tage)'), D.lead_days, ' type="number" inputmode="decimal" min="1" max="365" step="any" required') +
+      input('od-sup-min', 'draft', 'min_amount', t('En az sipariş tutarı', 'Smallest order value', 'Mindestbestellwert') + ' (' + c + ')', D.min_amount) + input('od-sup-cost', 'draft', 'order_cost', t('Sipariş başına kargo ve işlem', 'Shipping and handling per order', 'Versand und Aufwand je Bestellung') + ' (' + c + ')', D.order_cost) +
+      '<label class="od-sup-check"><input type="checkbox" id="od-sup-default" data-sup-f="draft.default"' + (D.default ? ' checked' : '') + '><span>' + esc(t('Başka tedarikçisi olmayan ürünler bundan gelir', 'Products without another supplier come from here', 'Produkte ohne anderen Lieferanten kommen von hier')) + '</span></label>' +
+      '<div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary"' + (S.busy ? ' disabled' : '') + '>' + esc(S.edit ? t('Kaydet', 'Save', 'Speichern') : t('Tedarikçiyi ekle', 'Add supplier', 'Lieferant hinzufügen')) + '</button>' + (S.edit ? btn('cancel', t('Vazgeç', 'Cancel', 'Abbrechen'), 'exp2-btn-tertiary') : '') + '</div></form>';
+  }
+
+  function settingsForm() {
+    const V = settings(), c = S.d.plan.currency;
+    return '<form class="od-plan-fields" data-sup-form="settings">' + input('od-sup-budget', 'set', 'budget', t('Bu sipariş için bütçem', 'My budget for this order', 'Mein Budget für diese Bestellung') + ' (' + c + ')', V.budget) +
+      input('od-sup-hold', 'set', 'holding_pct', t('Stok tutmanın yıllık maliyeti (%)', 'Yearly cost of keeping stock (%)', 'Jährliche Lagerkosten (%)'), V.holding_pct) +
+      '<label class="od-field"><span>' + esc(t('Stoksuz kalmama hedefi', 'How often stock should last', 'Wie oft der Bestand reichen soll')) + '</span><select id="od-sup-level" data-sup-f="set.service_level" class="exp2-select">' + [90, 95, 98].map((v) => '<option value="' + v + '"' + (Number(V.service_level) === v ? ' selected' : '') + '>' + esc(t('100 teslimatın ' + v + ' tanesinde', 'in ' + v + ' of 100 deliveries', 'bei ' + v + ' von 100 Lieferungen')) + '</option>').join('') + '</select></label>' +
+      '<div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary"' + (S.busy ? ' disabled' : '') + '>' + esc(t('Uygula', 'Apply', 'Anwenden')) + '</button></div></form>';
+  }
+
+  function body() {
+    if (S.failed) return '<div role="alert" class="od-plan-bad"><p>' + esc(t('Sipariş planı şu anda okunamadı.', 'The purchase plan could not be read right now.', 'Der Bestellplan ist gerade nicht lesbar.')) + '</p>' + btn('retry', t('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</div>';
+    if (!S.d) return '<div aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:50%"></div></div>';
+    const P = S.d.plan, list = S.d.supply.suppliers, buying = P.order_now.filter((r) => r.buy_qty > 0).length;
+    if (!P.available) return '<p class="od-note">' + esc(t('Mağazanı bağladığında sipariş planın burada açılır.', 'Your purchase plan opens here once a store is connected.', 'Der Bestellplan erscheint, sobald ein Shop verbunden ist.')) + '</p>';
+    const said = '<p class="od-plan-note' + (S.bad ? ' bad' : '') + '" role="' + (S.bad ? 'alert' : 'status') + '">' + esc(S.note) + '</p>';
+    if (!list.length) return '<p class="od-plan-line">' + esc(t('Ürünlerin ne kadar sürede geldiğini yaz; OPS ne zaman, kaç adet ve ne kadarlık sipariş gerektiğini hesaplasın.', 'Enter how long your goods take to arrive, and OPS works out when to order, how many and for how much.', 'Geben Sie die Lieferzeit ein, und OPS berechnet Zeitpunkt, Menge und Betrag der Bestellung.')) + '</p>' + supplierForm() + said;
+    const head = P.order_now.length ? t('Bugün ' + buying + ' ürün için ' + money(P.total) + ' sipariş', 'Order ' + buying + ' products today for ' + money(P.total), 'Heute ' + buying + ' Produkte für ' + money(P.total) + ' bestellen') : t('Bugün sipariş gerekmiyor', 'Nothing to order today', 'Heute ist keine Bestellung nötig');
+    const facts = [
+      P.over_budget && [t('Gereken toplam', 'Needed in total', 'Insgesamt nötig'), money(P.needed)], P.budget !== null && [t('Bütçen', 'Your budget', 'Ihr Budget'), money(P.budget)],
+      [t('Raftaki ürünlerin maliyeti', 'Cost of goods on the shelf', 'Warenwert im Regal'), money(P.cash_on_shelf)], P.total > 0 && [t('Sipariş sonrası bağlı para', 'Tied up after this order', 'Gebunden nach der Bestellung'), money(P.cash_on_shelf + P.total)],
+      P.days_tied !== null && [t('Siparişin yarısı satılana kadar', 'Until half of it is sold', 'Bis die Hälfte verkauft ist'), t('yaklaşık ' + num(P.days_tied) + ' gün', 'about ' + num(P.days_tied) + ' days', 'etwa ' + num(P.days_tied) + ' Tage')],
+    ].filter(Boolean);
+    const short = P.suppliers.filter((s) => s.missing_to_minimum).map((s) => '<p class="od-plan-line od-sup-warn">' + esc(t(supplier(s.id).name + ': en az sipariş tutarına ' + money(s.missing_to_minimum) + ' eksik.', supplier(s.id).name + ': ' + money(s.missing_to_minimum) + ' short of the smallest order value.', supplier(s.id).name + ': ' + money(s.missing_to_minimum) + ' unter dem Mindestbestellwert.')) + '</p>').join('');
+    const planned = P.order_now.concat(P.order_later).map((r) => r.sku_key), rest = X.live().filter((s) => s.units_sold > 0 && !planned.includes(s.sku_key));
+    return '<h3 class="od-plan-verdict" role="status">' + esc(head) + '</h3><dl class="od-sup-facts">' + facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>' + short +
+      (P.order_now.length ? '<div class="od-plan-saved"><ul>' + P.order_now.map((r) => line(r, true)).join('') + '</ul></div>' : '') +
+      (P.later_count ? fold('later', t('Sırada bekleyenler', 'Coming up next', 'Als Nächstes') + ': ' + P.later_count, '<ul>' + P.order_later.map((r) => line(r, false)).join('') + '</ul>') : '') +
+      (rest.length ? fold('rest', t('Diğer ürünlerin kuralları', 'Rules of other products', 'Regeln anderer Produkte') + ': ' + rest.length, '<ul>' + rest.map((r) => '<li data-sup-row="' + esc(r.sku_key) + '"><div class="od-grow"><b>' + esc(r.title || r.sku_key) + '</b></div>' + btn('rule', t('Kurallar', 'Rules', 'Regeln'), '', r.sku_key, t('Sipariş kuralları: ', 'Order rules: ', 'Bestellregeln: ') + (r.title || r.sku_key)) + (S.sku === r.sku_key ? ruleForm(r) : '') + '</li>').join('') + '</ul>') : '') +
+      fold('settings', t('Bütçe ve hedefler', 'Budget and targets', 'Budget und Ziele'), settingsForm()) +
+      fold('suppliers', t('Tedarikçilerin', 'Your suppliers', 'Ihre Lieferanten') + ': ' + list.length, '<ul>' + list.map((s) => '<li><div class="od-grow"><b>' + esc(s.name) + '</b><small>' + esc(t(num(s.lead_days) + ' günde teslim', num(s.lead_days) + ' days to deliver', num(s.lead_days) + ' Tage Lieferzeit') + (s.default ? '. ' + t('Genel tedarikçin', 'Your usual supplier', 'Ihr üblicher Lieferant') : '') + '.') + '</small></div>' +
+        btn('edit', t('Düzelt', 'Edit', 'Ändern'), '', s.id, t('Düzelt: ', 'Edit: ', 'Ändern: ') + s.name) + btn('delete', S.confirm === s.id ? t('Evet, sil', 'Yes, delete', 'Ja, löschen') : t('Sil', 'Delete', 'Löschen'), 'exp2-btn-tertiary', s.id, (S.confirm === s.id ? t('Evet, sil: ', 'Yes, delete: ', 'Ja, löschen: ') : t('Sil: ', 'Delete: ', 'Löschen: ')) + s.name) + '</li>').join('') + '</ul>' + supplierForm()) +
+      said + '<ul class="od-st-notes">' + notes(P).map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>';
+  }
+
+  function render(x) {
+    X = x;
+    return '<section class="exp2-card od-plan od-st od-sup" id="od-sup" aria-labelledby="od-sup-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-sup-h">' + esc(t('Ne sipariş etmeliyim?', 'What should I order?', 'Was soll ich bestellen?')) + '</h2><p>' + esc(t('OPS yalnızca plan yapar, tedarikçine hiçbir şey göndermez.', 'OPS only plans. Nothing is sent to your supplier.', 'OPS plant nur. An Ihren Lieferanten wird nichts gesendet.')) + '</p></div>' + btn('file', t('Taslağı indir', 'Download draft', 'Entwurf laden')) + '</div><div id="od-sup-body">' + body() + '</div></section>';
+  }
+  function paint() {
+    const el = $('od-sup-body');
+    if (!el) return;
+    const act = document.activeElement, id = act && el.contains(act) ? act.id : '';
+    el.innerHTML = body();
+    const file = document.querySelector('#od-sup [data-sup="file"]');
+    if (file) file.hidden = !(S.d && S.d.plan.order_now.length);
+    if (id && $(id)) $(id).focus({ preventScroll: true });
+  }
+  const say = (text, bad) => { S.note = text; S.bad = Boolean(bad); };
+
+  async function load() {
+    const mine = S;
+    try { const d = await X.apiGet('/exp2/supply'); if (mine !== S) return; S.d = d; S.failed = false; } catch (e) { if (mine !== S) return; if (e && e.code === 'cancelled') { S.asked = false; return; } S.failed = true; }
+    paint();
+  }
+  async function send(method, path, data, done, after) {
+    if (S.busy) return;
+    const mine = S;
+    S.busy = true;
+    try {
+      const d = await X.apiSend(method, '/exp2/supply/' + path, data);
+      if (mine !== S) return;
+      S.d = d; after(); say(done);
+      if (window.opsRefreshProfit) window.opsRefreshProfit(); // the same quantity on every other screen
+    } catch (e) {
+      if (mine !== S || (e && e.code === 'cancelled')) return;
+      say(e && e.status === 400 ? t('Bir değer eksik ya da olamayacak kadar büyük veya küçük.', 'A value is missing, too large or too small.', 'Ein Wert fehlt oder ist zu groß oder zu klein.')
+        : e && e.status === 409 ? t('Daha fazla kayıt saklanamıyor.', 'No more entries can be kept.', 'Mehr Einträge sind nicht möglich.')
+        : t('Kaydedilemedi. Yazdıkların duruyor, yeniden deneyebilirsin.', 'Not saved. What you typed is kept, you can try again.', 'Nicht gespeichert. Ihre Eingaben bleiben, versuchen Sie es erneut.'), true);
+      if (e && e.code === 'unconfirmed') load();
+    }
+    S.busy = false;
+    paint();
+  }
+  const saved = () => t('Kaydedildi, plan yenilendi.', 'Saved. The plan is up to date.', 'Gespeichert. Der Plan ist aktuell.');
+  const FORM = {
+    supplier: () => send('POST', 'suppliers', Object.assign({ id: S.edit }, draft()), saved(), () => { S.edit = ''; S.draft = null; }),
+    settings: () => send('POST', 'settings', settings(), saved(), () => { S.set = null; }),
+    rule: () => send('POST', 'products', Object.assign({ sku_key: S.sku }, S.rule), saved(), () => { S.sku = ''; S.rule = null; }),
+  };
+  const DO = {
+    retry: () => { S.failed = false; paint(); load(); },
+    close: () => { S.sku = ''; S.rule = null; paint(); },
+    cancel: () => { S.edit = ''; S.draft = null; paint(); },
+    rule: (key) => { if (S.sku === key) return DO.close(); S.sku = key; S.rule = Object.assign({ supplier: '', on_order: '', min_order: '', pack_size: '' }, S.d.supply.products[key]); paint(); $('od-sup-r-supplier').focus(); },
+    edit: (id) => { S.edit = id; S.draft = Object.assign({}, BLANK, supplier(id)); say(''); paint(); $('od-sup-name').focus(); },
+    delete: (id) => {
+      if (S.confirm !== id) { S.confirm = id; paint(); const b = document.querySelector('#od-sup [data-sup="delete"][data-id="' + id + '"]'); if (b) b.focus(); return; }
+      S.confirm = '';
+      send('DELETE', 'suppliers/' + encodeURIComponent(id), undefined, t('Tedarikçi silindi.', 'Supplier deleted.', 'Lieferant gelöscht.'), () => { if (S.edit === id) { S.edit = ''; } S.draft = null; });
+    },
+    // One file, grouped by supplier, for the owner to check and send.
+    file: () => {
+      if (!S.d) return;
+      const P = S.d.plan, comma = X.lang() !== 'en', n = (v) => (v === null || v === undefined ? t('Bilinmiyor', 'Unknown', 'Unbekannt') : comma ? String(v).replace('.', ',') : String(v));
+      const cell = (v) => { const x = String(v); return '"' + (/^[=+\-@\t\r]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+      const rows = [[t('Sipariş taslağı', 'Order draft', 'Bestellentwurf'), t('Gönderilmedi, önce kontrol et', 'Not sent, check it first', 'Nicht gesendet, bitte zuerst prüfen'), new Date().toLocaleDateString(locale())]];
+      P.suppliers.forEach((s) => {
+        rows.push([''], [t('Tedarikçi', 'Supplier', 'Lieferant'), supplier(s.id).name || ''], [t('Ürün', 'Product', 'Produkt'), t('Stok kodu', 'Stock code', 'Artikelnummer'), t('Adet', 'Units', 'Menge'), t('Birim maliyet', 'Unit cost', 'Stückkosten') + ' (' + P.currency + ')', t('Toplam', 'Total', 'Summe') + ' (' + P.currency + ')']);
+        P.order_now.filter((r) => r.supplier === s.id && r.buy_qty > 0).forEach((r) => rows.push([r.title, r.sku || '', n(r.buy_qty), n(r.unit_cost), n(r.buy_cost)]));
+        rows.push([t('Toplam', 'Total', 'Summe'), '', '', '', n(s.amount)]);
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((x) => x.map(cell).join(comma ? ';' : ',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = t('ops-siparis-plani-', 'ops-purchase-plan-', 'ops-bestellplan-') + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+  };
+  function bind() {
+    const root = $('od-sup');
+    if (!root) return;
+    const file = root.querySelector('[data-sup="file"]');
+    file.hidden = !(S.d && S.d.plan.order_now.length);
+    if (!S.asked || Date.now() - S.at > 300000) { S.asked = true; S.at = Date.now(); load(); }
+    if (root.dataset.wired) return;
+    root.dataset.wired = '1';
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-sup]'); if (b) DO[b.dataset.sup](b.dataset.id); });
+    root.addEventListener('toggle', (e) => { if (e.target.id.startsWith('od-sup-')) S.open[e.target.id.slice(7)] = e.target.open; }, true);
+    const typed = (e) => { const f = e.target.dataset && e.target.dataset.supF; if (!f) return; const [group, key] = f.split('.'); ({ draft: draft, set: settings, rule: () => S.rule || {} })[group]()[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
+    root.addEventListener('input', typed);
+    root.addEventListener('change', typed);
+    root.addEventListener('submit', (e) => { e.preventDefault(); FORM[e.target.dataset.supForm](); });
+  }
+  document.addEventListener('ops-auth-changed', () => { S = fresh(); });
+  document.addEventListener('ops-stores-changed', () => { S.asked = false; if (X) bind(); });
+  document.addEventListener('ops-language-change', () => { S.asked = false; });
+  window.OPS_SUPPLY = { render, bind };
+})();

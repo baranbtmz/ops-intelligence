@@ -180,7 +180,7 @@ def forecast_demand(daily: List[float], horizon_days: int = 30) -> Dict[str, Any
     confidence = "low" if not weeks or share is None or share > 0.5 else "medium" if share > 0.25 else "high"
     return {"status": "tested" if weeks else "untested", "days": n, "horizon_days": h, "daily": daily_pace, "expected": expected,
             "low": low, "high": high, "method": method, "tested_weeks": weeks,
-            "error_pct": error, "baseline_error_pct": base_error, "confidence": confidence}
+            "error_pct": error, "baseline_error_pct": base_error, "confidence": confidence, "day_sd": math.sqrt(day_var)}
 
 
 def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, window: int = 7) -> Dict[str, Any]:
@@ -1002,6 +1002,37 @@ def clean_plan(raw: Any) -> Dict[str, Any]:
     return out
 
 
+def order_advice(*, daily: float, day_sd: float, on_hand: float, on_order: float = 0.0, lead_days: float, service_level: int = 95,
+                 min_order: float = 0.0, pack_size: float = 1.0, unit_cost: Optional[float] = None,
+                 order_cost: Optional[float] = None, holding_pct: Optional[float] = None) -> Dict[str, Any]:
+    """When and how many to order of one product. Every screen that names a quantity for a known delivery time uses this.
+
+    Order when stock plus goods on the way reach the reorder point (sales during delivery plus a reserve); order up to that point plus
+    one lot. A lot is 30 days of sales, or the cheapest lot (EOQ) when the cost per order and of keeping stock are known, held between
+    one week and half a year of sales."""
+    sd = max(day_sd, math.sqrt(daily))  # few sales make a product look steadier than it is
+    eoq_in = {"annual_demand": daily * 365, "order_setup_cost": order_cost, "holding_cost_per_unit_year": unit_cost * holding_pct / 100} if order_cost and holding_pct and unit_cost else {}
+    ctrl = compute_inventory_controls(avg_daily_demand=daily, demand_std_daily=sd, lead_time_days=lead_days, service_level_z=SERVICE_LEVEL_Z[service_level], **eoq_in)
+    safety, point = ctrl["inventory_protection_safety_stock"], ctrl["smart_restock_reorder_point"]
+    lot = min(max(ctrl["eoq"], daily * 7), daily * 182) if ctrl["eoq"] else daily * 30.0
+    on_hand = max(0.0, on_hand)
+    position = on_hand + on_order
+    short = max(0.0, point + lot - position)
+    qty = short
+    if qty > 0:
+        qty = math.ceil(max(qty, min_order) / pack_size - 1e-9) * pack_size
+    qty = math.ceil(qty)
+    return {
+        "status": "ok", "on_hand": on_hand, "on_order": on_order, "daily_sales": round(daily, 2), "lead_days": lead_days, "service_level": service_level,
+        "safety_stock": math.ceil(safety), "reorder_point": math.ceil(point), "days_left": round(on_hand / daily, 1),
+        "order_in_days": max(0, math.floor((position - point) / daily)),
+        "runs_out_before_delivery": on_hand / daily < lead_days and on_order <= 0,
+        "order_qty": qty, "order_cost": None if unit_cost is None else round(qty * unit_cost, 2),
+        "lot_basis": "cheapest" if ctrl["eoq"] else "30_days", "sure_qty": math.ceil(max(0.0, short - safety) - 1e-9),
+        "min_order": min_order, "pack_size": pack_size,
+    }
+
+
 def compute_product_plan(sku: Dict[str, Any], *, window_days: float, currency: str, plan: Dict[str, Any]) -> Dict[str, Any]:
     """
     A 30-day comparison built from the same product figures the profit screens show.
@@ -1052,24 +1083,14 @@ def compute_product_plan(sku: Dict[str, Any], *, window_days: float, currency: s
     if daily is None or daily <= 0:
         stock = {"status": "needs_sales"}
     elif "lead_days" in plan:
-        lead, level = plan["lead_days"], plan.get("service_level", 95)
-        # Daily sales of one product are not stored, so their spread is taken from the average (Poisson).
-        ctrl = compute_inventory_controls(avg_daily_demand=daily, demand_std_daily=math.sqrt(daily), lead_time_days=lead, service_level_z=SERVICE_LEVEL_Z[level])
-        safety, point = ctrl["inventory_protection_safety_stock"], ctrl["smart_restock_reorder_point"]
-        on_hand, on_order = max(0.0, float(sku.get("inventory") or 0)), plan.get("on_order", 0.0)
-        position = on_hand + on_order
-        qty = max(0.0, point + daily * 30.0 - position)
-        if qty > 0:
-            qty = max(qty, plan.get("min_order", 0.0))
-            pack = plan.get("pack_size", 1.0)
-            qty = math.ceil(qty / pack - 1e-9) * pack
-        stock = {
-            "status": "ok", "on_hand": on_hand, "on_order": on_order, "daily_sales": round(daily, 2), "lead_days": lead, "service_level": level,
-            "safety_stock": math.ceil(safety), "reorder_point": math.ceil(point), "days_left": round(on_hand / daily, 1),
-            "order_in_days": max(0, math.floor((position - point) / daily)),
-            "runs_out_before_delivery": on_hand / daily < lead and on_order <= 0,
-            "order_qty": math.ceil(qty), "order_cost": None if planned["unit_cost"] is None else round(math.ceil(qty) * planned["unit_cost"], 2),
-        }
+        # Unless the owner expects other sales, the pace and its spread are those of the demand forecast.
+        demand, sd = sku.get("demand") or {}, 0.0
+        if "units_month" not in plan and demand.get("daily"):
+            daily, sd = float(demand["daily"]), float(demand.get("day_sd") or 0.0)
+        stock = order_advice(
+            daily=daily, day_sd=sd, on_hand=float(sku.get("inventory") or 0), on_order=plan.get("on_order", 0.0), lead_days=plan["lead_days"],
+            service_level=plan.get("service_level", 95), min_order=plan.get("min_order", 0.0), pack_size=plan.get("pack_size", 1.0), unit_cost=planned["unit_cost"],
+        )
 
     limits = [code for code, hit in (
         ("no_sales", not has_sales),

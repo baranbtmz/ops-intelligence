@@ -144,7 +144,8 @@ def _stock(c: _Ctx) -> Optional[Answer]:
     return (
         c.pick(f"Önce {low[0].get('title')} için sipariş ver.", f"Reorder {low[0].get('title')} first.", f"Bestellen Sie zuerst {low[0].get('title')} nach."),
         c.pick("Kârına katkısına göre sıraladım: ", "Ranked by what each earns you: ", "Nach Gewinnbeitrag sortiert: ") + "; ".join(line(s) for s in low[:3]) + ". "
-        + (c.pick("Öneri, son satış hızıyla 30 günlük ihtiyaca göredir.", "Quantities cover 30 days at the recent sales pace.", "Die Mengen decken 30 Tage beim aktuellen Absatz.") if any(int(s.get("suggested_reorder_qty") or 0) for s in low[:3]) else _no_quantity(c)),
+        + ((c.pick("Öneri, son satış hızıyla 30 günlük ihtiyaca göredir.", "Quantities cover 30 days at the recent sales pace.", "Die Mengen decken 30 Tage beim aktuellen Absatz.") if not any(s.get("supply") for s in low[:3])
+           else c.pick("Tedarikçisi seçili ürünlerde öneri teslim süresini, bir yedek payı ve sonraki 30 günü kapsar; diğerlerinde 30 günlük satışı.", "Where a supplier is set, quantities cover the delivery time, a reserve and the next 30 days; elsewhere 30 days of sales.", "Mit hinterlegtem Lieferanten decken die Mengen Lieferzeit, Reserve und die nächsten 30 Tage, sonst 30 Verkaufstage.")) if any(int(s.get("suggested_reorder_qty") or 0) for s in low[:3]) else _no_quantity(c)),
     )
 
 

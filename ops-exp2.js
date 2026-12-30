@@ -1384,7 +1384,7 @@
     return '<ul class="od-brief-skus">' + rows.map(function (p) {
       var left = OD.num(p.inventory), days = OD.num(p.days_of_stock_left), qty = OD.num(p.suggested_reorder_qty), num = function (n) { return Number(n).toLocaleString({ tr: 'tr-TR', de: 'de-DE' }[lang()] || 'en-US', { maximumFractionDigits: 0 }); };
       var state = left !== null && left <= 0 ? t3('Stok bitti', 'Out of stock', 'Ausverkauft') : t3(num(left) + ' adet, yaklaşık ' + num(days) + ' gün', num(left) + ' left, about ' + num(days) + ' days', num(left) + ' Stück, etwa ' + num(days) + ' Tage');
-      var hint = p.pace_basis !== 'ok' ? t3('Adet önermek için yeterli geçmiş yok', 'Not enough history to suggest a quantity', 'Zu wenig Verlauf für eine Menge') : (qty > 0 ? t3('30 gün için yaklaşık ' + num(qty) + ' adet', 'About ' + num(qty) + ' for 30 days', 'Etwa ' + num(qty) + ' für 30 Tage') : '');
+      var hint = p.pace_basis !== 'ok' ? t3('Adet önermek için yeterli geçmiş yok', 'Not enough history to suggest a quantity', 'Zu wenig Verlauf für eine Menge') : (qty > 0 ? p.delivery_days ? t3('Teslim süresi dahil yaklaşık ' + num(qty) + ' adet', 'About ' + num(qty) + ', delivery time included', 'Etwa ' + num(qty) + ', Lieferzeit eingerechnet') : t3('30 gün için yaklaşık ' + num(qty) + ' adet', 'About ' + num(qty) + ' for 30 days', 'Etwa ' + num(qty) + ' für 30 Tage') : '');
       return '<li><button type="button" data-brief-sku="' + esc(p.sku_key) + '">' + (/^https:\/\//.test(p.image_url || '') ? '<img src="' + esc(p.image_url) + '" alt="" loading="lazy" width="44" height="44">' : '<span class="od-badge">' + OD.icon('product') + '</span>') +
         '<span class="od-grow"><b>' + esc(p.title || p.sku) + '</b><small>' + esc(state + (hint ? '. ' + hint : '')) + '</small></span>' + OD.icon('chevron') + '</button></li>';
     }).join('') + '</ul>';
@@ -2327,7 +2327,7 @@
         var when = o.d === null ? N(o.x.inventory) === null ? t3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst') : t3('Satış hızı bilinmiyor', 'Pace unknown', 'Tempo unbekannt') : (o.d <= 0 ? t3('Tükendi', 'Sold out', 'Ausverkauft') : t3(Math.round(o.d) + ' gün', Math.round(o.d) + ' days', Math.round(o.d) + ' Tage'));
         return '<li class="' + tone + '"><button type="button" data-ask-q="' + esc(t3(nm + ' stoku için ne yapmalıyım?', 'What should I do about the stock of ' + nm + '?', 'Was soll ich beim Bestand von ' + nm + ' tun?')) + '"><b>' + esc(nm) + '</b><i aria-hidden="true"><u style="width:' + (o.d === null ? 0 : Math.min(100, o.d / SPAN * 100)).toFixed(1) + '%"></u></i><span>' + esc(when) + '</span><em>' + (qty > 0 ? esc(t3('≈ ' + qty + ' adet sipariş', 'order ≈ ' + qty, '≈ ' + qty + ' bestellen')) : '') + '</em></button></li>';
       }).join('') + '</ul>' + (list.length > 8 ? '<button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-stock-all" aria-expanded="' + Boolean(STATE.stockAll) + '">' + esc(STATE.stockAll ? t3('Daha az göster', 'Show fewer', 'Weniger zeigen') : t3('Tüm ürünleri göster (' + list.length + ')', 'Show all products (' + list.length + ')', 'Alle Produkte zeigen (' + list.length + ')')) + '</button>' : ''),
-      note: t3('Önerilen adet 30 günlük satışa göredir ve en az 3 sipariş ile 2 haftalık geçmiş ister.', 'Suggested quantities cover 30 days of sales and need at least 3 orders and 2 weeks of history.', 'Vorschläge decken 30 Verkaufstage und brauchen mindestens 3 Bestellungen und 2 Wochen Verlauf.'),
+      note: t3('Önerilen adet 30 günlük satışa göredir (tedarikçi seçiliyse teslim süresi ve yedek pay da eklenir) ve en az 3 sipariş ile 2 haftalık geçmiş ister.', 'Suggested quantities cover 30 days of sales (plus delivery time and a reserve once a supplier is set) and need at least 3 orders and 2 weeks of history.', 'Vorschläge decken 30 Verkaufstage (mit Lieferant zusätzlich Lieferzeit und Reserve) und brauchen mindestens 3 Bestellungen und 2 Wochen Verlauf.'),
     });
   }
 
@@ -2466,7 +2466,8 @@
       apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, renderMain: renderMain, live: function () { return liveNumbers().profit; },
       addAction: function (a) { safeRun(async function () { var made = await apiSend('POST', '/exp2/actions', a); await refreshBundle(); navigate('actions', { actionId: made.action && made.action.id }); }, t3('Aksiyon eklendi.', 'Action added.', 'Aktion hinzugefügt.')); },
     }) : '';
-    var statement = dom === 'financial' && window.OPS_STATEMENT ? window.OPS_STATEMENT.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang }) : '';
+    var statement = dom === 'financial' && window.OPS_STATEMENT ? window.OPS_STATEMENT.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang })
+      : dom === 'inventory' && window.OPS_SUPPLY ? window.OPS_SUPPLY.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, live: liveSkus }) : '';
     return explorerHtml + head + plan + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' + statement +
       (LEGACY_MOUNT_MAP['insights:' + dom] ? '<nav id="exp2-page-parts" class="od-parts" aria-label="' + esc(t3('Bu sayfada', 'On this page', 'Auf dieser Seite')) + '" hidden><h2>' + esc(t3('Ayrıntılar ve araçlar', 'Details and tools', 'Details und Werkzeuge')) + '</h2><div></div></nav>' : '') +
       '<div id="exp2-legacy-slot" data-fam="' + fam + '"></div>';
@@ -3563,6 +3564,7 @@
     if (STATE.view === 'community') window.OPS_CIRCLE.bind();
     if (window.OPS_PLAN) window.OPS_PLAN.bind();
     if (window.OPS_STATEMENT) window.OPS_STATEMENT.bind();
+    if (window.OPS_SUPPLY) window.OPS_SUPPLY.bind();
   }
 
   // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0

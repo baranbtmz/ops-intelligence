@@ -17,6 +17,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, logo, focus, brief sections; alerts in the bell and their topics | `test_exp24_persistence.py`, `test_alerts_and_logo.py` | `my_ops`, `two_devices` |
+| Suppliers, purchase plan, order quantities | `test_supply_plan.py`, `test_product_plan.py`, `test_stock_and_shares.py` | `supply_plan`, `product_plan` |
 | Demand forecast, range, same advice on every screen | `test_demand_forecast.py`, `test_stock_and_shares.py`, `test_product_plan.py` | `forecast`, `insights_modules` |
 | Stock advice, shares, variants, daily brief stock line | `test_stock_and_shares.py`, `test_ask_evidence.py` | `settings_brief_3d` |
 | What Shopify sends: tax, discounts, refunds, limits | `test_shopify_reconciliation.py`, `test_exp24_engine_contract.py` | none |
@@ -38,6 +39,8 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-30 | `supply_plan` (new), file button | Product defect | The button's own display rule beat the `hidden` attribute, so an empty plan still offered a download | 1: `[hidden]` rule for the section | Solved |
+| 2026-12-30 | `responsive_demo` 320, 390, 768 px | Slow start under load, likely cause | Demo figures were not there within 20 s while three demos started at once late in a 37-test run. Measured alone: 1.6 s for one demo, 5 s for three, 11 s for six, same as the version before. The 20 s itself was not reproduced | 1: the profit calculation reads rows 40% faster, same answer byte for byte | Passed on the next run, watch it |
 | 2026-12-30 | `demo_experience` "no Turkish left" (de) | Product defect | Language switched while `/profit/overview` was still loading: the newer request joined the older one, so product names stayed in the old language. A new step switches twice during loading | 1: the older request is dropped | Solved, CI green on `864ad1b` |
 | 2026-12-30 | `my_ops` name, focus and brief (320 px) | Wrong test scenario | Buttons were found, then a redraw about 1 s after the load replaced them, so they measured 0; the same redraw exists without the change | 1: found and measured in one step, count checked too | Solved, CI green on `864ad1b` |
 | 2026-12-30 | `ops_circle` sharing a result (WebKit) | Product defect, older | A press on "Win" opened nothing. Trace of job 163594794894: `/profit/overview` answered at the moment of the click, the shell drew the whole page again between press and click and the click was lost. Circle guarded only its own redraw. Reproduced in Chromium by a new test, which failed before the fix | 1: `ops-exp2.js` waits with a redraw until the press is over, on every screen | Solved, CI green on `e5ca1f4` |
