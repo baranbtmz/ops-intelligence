@@ -98,3 +98,25 @@ def test_orders_that_may_not_be_read_are_not_zero_sales(live):
     report["orders_df"], report["sync_status"] = report["orders_df"].iloc[0:0], {"warnings": [{"resource": "orders", "status": 403}]}
     lp = main._compute_user_live_profit_sync(None, "o@example.test", force_refresh=True)
     assert lp["connected"] is False and lp["data_source"] == "unavailable" and "read_orders" in lp["sync_error"]
+
+
+def test_the_shelf_counts_what_shopify_sells_from_a_shelf():
+    """The shape of a new Shopify development store, where OPS read five items at zero and Shopify had one."""
+    gift = {**product("", 0, cost=None, pid="gift", variants=[("", 0, "g10"), ("", 0, "g25")]), "isGiftCard": True, "status": "ACTIVE"}
+    typed_in = order(2, 0.1, "", price=50)
+    typed_in["lineItems"]["nodes"][0].update(title="Typed in by hand", sku=None, variant=None, product=None)
+    lp = store([order(1, 0.2, "A", qty=4), typed_in], [
+        product("A", 6, cost=None), product("SOLD-OUT", 0, cost=None), product("UNTRACKED", 0, tracked=False, cost=None), gift,
+        {**product("DRAFT", 0, cost=None), "status": "DRAFT"}, {**product("OLD", 0, cost=None), "status": "ARCHIVED"}])
+    w, facts = lp["stock_watch"], main._store_facts(lp)
+    assert (lp["out_of_stock_skus"], w["out_idle"], w["unknown"], w["low"], w["stocked"]) == (1, 1, 1, 1, 3)
+    assert facts["products"] == 6 and (facts["stock_out"], facts["stock_low"], facts["stock_unknown"]) == (1, 1, 1)
+    assert facts["cost_items"] == facts["estimated_costs"] == 4  # three on sale and the typed-in line that was sold
+    by = {s["title"]: s["reorder_status"] for s in lp["skus"]}
+    assert by["Item DRAFT — v-DRAFT"] == by["Item OLD — v-OLD"] == "not_needed" and lp["pnl"]["net_sales"] == 90.0
+
+
+def test_the_quick_check_leaves_gift_cards_and_drafts_out_of_critical_stock():
+    products = [product("A", 3), {**product("G", 0), "isGiftCard": True}, {**product("D", 0), "status": "DRAFT"}]
+    engine = MetricsEngine(DataTransformer.orders_to_dataframe([ShopifyClient._map_order(order(1, 1))]), DataTransformer.products_to_dataframe([ShopifyClient._map_product(p) for p in products]))
+    assert list(engine.full_report()["inventory"]["critical_items"]["sku"]) == ["A"]

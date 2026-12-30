@@ -2242,7 +2242,7 @@
 
   // How long each product lasts at today's pace, against the two weeks a reorder needs.
   function stockDays() {
-    var N = OD.num, SPAN = 60, list = liveSkus().map(function (x) { return { x: x, d: N(x.inventory) !== null && x.inventory <= 0 ? 0 : N(x.days_of_stock_left) }; }).sort(function (a, b) { return (a.d === null ? 1e9 : a.d) - (b.d === null ? 1e9 : b.d); });
+    var N = OD.num, SPAN = 60, list = liveSkus().filter(function (x) { return x.reorder_status !== 'not_needed' && x.stock_basis !== 'not_in_catalogue'; }).map(function (x) { return { x: x, d: N(x.inventory) !== null && x.inventory <= 0 ? 0 : N(x.days_of_stock_left) }; }).sort(function (a, b) { return (a.d === null ? 1e9 : a.d) - (b.d === null ? 1e9 : b.d); });
     if (!list.length) return '';
     var shown = STATE.stockAll ? list : list.slice(0, 8);
     return vizCard({

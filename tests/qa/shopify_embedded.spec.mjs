@@ -53,6 +53,25 @@ test('A language the merchant chose in OPS is not replaced on the next opening',
   await context.close();
 });
 
+test('A language newly picked on the Shopify page is followed, and the sample link opens in the language it names', async ({ browser }) => {
+  const { context, page, frame } = await openInFrame(browser, 'en');
+  const next = frame.url().replace('lang=en', 'lang=de');
+  await frame.evaluate((u) => { location.replace(u); location.reload(); }, next.includes('lang=de') ? next : `${BASE_URL}/app.html#embedded=1&shop=${SHOP}&lang=de`);
+  await expect(page.frameLocator('iframe[name="ops"]').locator('html')).toHaveAttribute('lang', 'de');
+  await context.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.close();
+
+  const visitor = await browser.newContext({ serviceWorkers: 'block' });
+  await visitor.route(`${LIVE_API}/**`, async (route) => { const res = await route.fetch({ url: route.request().url().replace(LIVE_API, API_BASE) }); return route.fulfill({ response: res }).catch(() => {}); });
+  const demo = await visitor.newPage();
+  await demo.goto(`${BASE_URL}/app.html?demo=1&lang=en`, { waitUntil: 'domcontentloaded' });
+  await expect(demo.locator('html')).toHaveAttribute('lang', 'en');
+  await demo.waitForFunction(() => window.OPS_EXP2 && !document.documentElement.classList.contains('ops-auth-locked'));
+  expect(await demo.evaluate(() => localStorage.getItem('ops-language'))).toBe('en');
+  await visitor.unrouteAll({ behavior: 'ignoreErrors' });
+  await visitor.close();
+});
+
 test('The plan window on the public site asks for no store address', async ({ page }) => {
   await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-checkout-plan="growth"]').first().click();

@@ -1070,6 +1070,7 @@
               const stockBadge = (s) => {
                 const qty = Number(s.suggested_reorder_qty || 0), bad = (text) => `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${text}</span>`;
                 const more = qty > 0 ? ` · +${qty} ${tr3('öneri', 'suggested', 'empfohlen')}` : '';
+                if (s.reorder_status === 'not_needed') return `<span class="ops-at-badge manual">${s.stock_basis === 'gift_card' ? tr3('Hediye kartı', 'Gift card', 'Geschenkkarte') : tr3('Satışta değil', 'Not on sale', 'Nicht im Verkauf')}</span>`;
                 if (s.reorder_status === 'unknown') return `<span class="ops-at-badge manual">${tr3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst')}</span>`;
                 if (s.reorder_status === 'out_of_stock') return bad(tr3('Stokta yok', 'Out of stock', 'Ausverkauft') + more);
                 if (s.reorder_status === 'critical') return bad(`${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}${more}`);

@@ -645,7 +645,8 @@ def build_domain_insight_interpretation(
         }
 
     if domain in ("product", "inventory"):
-        return _stock_or_product_insight(domain, skus, abc, crit_skus, oos_skus, est_skus, total=int(lp.get("sku_count") or 0), products=int(lp.get("product_count") or 0), unknown=int((lp.get("stock_watch") or {}).get("unknown") or 0), lang=lang, pick=pick)
+        shelf = (lp.get("stock_watch") or {}).get("stocked") if domain == "inventory" else None  # gift cards, drafts and typed-in lines stand on no shelf
+        return _stock_or_product_insight(domain, skus, abc, crit_skus, oos_skus, est_skus, total=int(shelf or lp.get("sku_count") or 0), products=int(lp.get("product_count") or 0), unknown=int((lp.get("stock_watch") or {}).get("unknown") or 0), lang=lang, pick=pick)
 
     if domain == "customer":
         return {
