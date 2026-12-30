@@ -19,6 +19,7 @@ for (const [width, lang, theme] of [[1440, 'tr', 'light'], [320, 'de', 'dark']])
     await page.waitForFunction(() => window.OPS_EXP2?.state.bundle, null, { timeout: 30_000 });
     await page.evaluate(() => window.OPS_EXP2.navigate('insights', { insightDomain: 'financial' }));
     await expect(page.locator('[data-line="fixed_costs"] td').first()).toHaveText(lang === 'tr' ? 'Girilmedi' : 'Nicht erfasst');
+    await page.waitForFunction(() => window.opsGetLiveProfitSnapshot?.()?.pnl); // the figures arrive separately from the statement
     const pnl = await page.evaluate(() => window.opsGetLiveProfitSnapshot().pnl);
     await page.locator('#od-st-costs summary').click();
     await page.fill('#od-st-name', '=1+1 Kira');
