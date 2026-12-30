@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -123,6 +124,13 @@ def test_backup_and_restore_between_two_databases(live):
     for readable in (b"example.invalid", b"SYNTHETIC-TOKEN", b"manifest", b"users", b"PK\x03\x04"):
         assert readable not in blob
 
+    shown = ob.drill(store, SECRET)
+    assert shown["rows"] == result["rows"] and shown["tables"] == 45
+    assert not glob.glob(os.path.join(tempfile.gettempdir(), "ops-drill-*")), "the throwaway copy is gone"
+    with pytest.raises(ob.BackupError, match="previous backup"):
+        ob.run(requests.Session(), url, SECRET + "another", store, T0 + timedelta(days=1))
+    assert list(s3.files) == [result["name"]]
+
     recovery = _database()
     try:
         ob.restore(recovery.sql, blob, SECRET)
@@ -155,11 +163,13 @@ def test_seven_days_stay_and_a_failed_backup_deletes_nothing(live, monkeypatch):
     for d in (0, 1, 2, 3, 4, 5, 6, 9):
         s3.files[f"daily/ops-{T0 + timedelta(days=d):%Y%m%dT%H%M%SZ}.opsbak"] = small
     held = dict(s3.files)
-    monkeypatch.setattr(s3, "get_object", lambda **k: {"Body": __import__("io").BytesIO(b"broken")})
-    with pytest.raises(ob.BackupError):
+    real = s3.get_object
+    monkeypatch.setattr(s3, "get_object", lambda **k: real(**k) if k["Key"] in held else {"Body": __import__("io").BytesIO(b"broken")})
+    with pytest.raises(ob.BackupError, match="nothing was deleted"):
         ob.run(requests.Session(), url, SECRET, store, T0 + timedelta(days=10))
     assert set(held) <= set(s3.files)
     monkeypatch.undo()
+    s3.files = dict(held)
     assert ob.run(requests.Session(), url, SECRET, store, T0 + timedelta(days=10))["kept"] == 7
     assert [n[10:18] for n in store.names()] == ["20270103", "20270104", "20270105", "20270106", "20270107", "20270110", "20270111"]
     assert "daily/not-ours.txt" in s3.files

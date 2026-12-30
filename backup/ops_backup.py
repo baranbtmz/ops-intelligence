@@ -1,7 +1,9 @@
 """Encrypted daily backup of the OPS database, kept apart from the database itself.
 
+  python ops_backup.py daily     run, then drill (what the schedule starts)
   python ops_backup.py run       copy, encrypt, store, read back, then keep the newest 7 days
   python ops_backup.py check     fail when the newest backup is older than 26 hours or cannot be opened
+  python ops_backup.py drill     restore the newest backup into a throwaway PostgreSQL inside this machine, then discard it
   python ops_backup.py restore   load the newest backup into an EMPTY recovery database (RESTORE_DATABASE_URL)
 
 It only ever READS the live database (HTTP GET). Settings come from the environment and are never printed:
@@ -13,13 +15,16 @@ Database functions and indexes are not in the backup; they come from base_schema
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List
@@ -61,6 +66,12 @@ def encrypt(plain: bytes, secret: str) -> bytes:
     salt, nonce = os.urandom(16), os.urandom(12)
     head = MAGIC + salt + nonce
     return head + AESGCM(_file_key(secret, salt)).encrypt(nonce, plain, head)
+
+
+def key_id(secret: str) -> str:
+    """Tells keys apart in the log without giving anything of the key away."""
+    _file_key(secret, b"")
+    return HKDF(algorithm=hashes.SHA256(), length=4, salt=b"", info=b"ops-backup-key-id").derive(secret.encode()).hex()
 
 
 def decrypt(blob: bytes, secret: str) -> bytes:
@@ -187,6 +198,12 @@ def prune(store: Any) -> List[str]:
 
 def run(session: Any, url: str, secret: str, store: Any, now: datetime | None = None) -> Dict[str, Any]:
     now = now or datetime.now(timezone.utc)
+    before = store.names()
+    if before:
+        try:
+            decrypt(store.get(before[-1]), secret)
+        except BackupError:
+            raise BackupError("the encryption key does not open the previous backup; nothing was written or deleted") from None
     blob = encrypt(export(session, url), secret)
     name = f"daily/ops-{now:%Y%m%dT%H%M%SZ}.opsbak"
     store.put(name, blob)
@@ -196,7 +213,7 @@ def run(session: Any, url: str, secret: str, store: Any, now: datetime | None = 
         raise BackupError("the stored file differs from the one sent; nothing was deleted")
     tables = open_archive(back, secret)["manifest"]["tables"]
     removed = prune(store)
-    return {"name": name, "bytes": len(blob), "tables": len(tables), "rows": sum(t["rows"] for t in tables.values()), "removed": len(removed), "kept": len(store.names())}
+    return {"name": name, "key_id": key_id(secret), "bytes": len(blob), "tables": len(tables), "rows": sum(t["rows"] for t in tables.values()), "removed": len(removed), "kept": len(store.names())}
 
 
 def check(store: Any, secret: str, now: datetime | None = None) -> Dict[str, Any]:
@@ -244,6 +261,53 @@ def restore(sql: Callable[[str], str], blob: bytes, secret: str) -> Dict[str, in
     return {t: archive["manifest"]["tables"][t]["rows"] for t in tables}
 
 
+def _psql(command: List[str]) -> Callable[[str], str]:
+    def sql(text: str) -> str:
+        r = subprocess.run([*command, "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=sqlstate"], input=text, capture_output=True, text=True, encoding="utf-8")
+        if r.returncode:  # the error code only; the full text could quote a row
+            code = re.search(r"ERROR:\s+(\w{5})\b", r.stderr)
+            raise BackupError(f"the recovery database refused a statement ({code.group(1) if code else 'no code'})")
+        return r.stdout.strip()
+    return sql
+
+
+def drill(store: Any, secret: str) -> Dict[str, Any]:
+    """Prove that the newest stored backup can be restored. The server has no network address and is deleted afterwards."""
+    names = store.names()
+    if not names:
+        raise BackupError("there is no backup")
+    blob = store.get(names[-1])
+    here = os.path.dirname(os.path.abspath(__file__))
+    found = sorted(glob.glob("/usr/lib/postgresql/*/bin"), key=lambda p: int(p.split("/")[4]))
+    if not found:
+        raise BackupError("PostgreSQL is not installed here")
+    folder = tempfile.mkdtemp(prefix="ops-drill-")
+    owner = ["runuser", "-u", "postgres", "--"] if os.geteuid() == 0 else []
+    if owner:
+        shutil.chown(folder, "postgres")
+    data = os.path.join(folder, "data")
+
+    def tool(name: str, *args: str) -> None:
+        if subprocess.run([*owner, os.path.join(found[-1], name), "-D", data, *args], cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            raise BackupError(f"the throwaway database did not start or stop ({name})")
+    try:
+        tool("initdb", "-U", "postgres", "-A", "trust", "-E", "UTF8", "--no-locale", "--no-sync")
+        tool("pg_ctl", "-w", "-l", os.path.join(folder, "log"), "-o", f"-k {folder} -c listen_addresses='' -c fsync=off", "start")
+        try:
+            sql = _psql([os.path.join(found[-1], "psql"), "-h", folder, "-U", "postgres", "-d", "postgres"])
+            sql("create role anon; create role authenticated; create role service_role bypassrls;")  # Supabase has these
+            for path in [os.path.join(here, "base_schema.sql"), *sorted(glob.glob(os.path.join(here, "..", "migrations", "*.sql")))]:
+                with open(path, encoding="utf-8") as fh:
+                    sql("begin;\n" + fh.read() + "\ncommit;")
+            rows = restore(sql, blob, secret)
+            version = sql("show server_version").split()[0]
+        finally:
+            tool("pg_ctl", "-m", "immediate", "stop")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return {"name": names[-1], "postgres": version, "tables": len(rows), "rows": sum(rows.values()), "contents": "identical to the backup"}
+
+
 # ── Command line ────────────────────────────────────────────────────────────
 
 def _env(name: str) -> str:
@@ -265,17 +329,14 @@ def _recovery_sql() -> Callable[[str], str]:
     if live and live in target:
         raise BackupError("RESTORE_DATABASE_URL is the live database; a restore there is refused")
 
-    def sql(text: str) -> str:
-        r = subprocess.run(["psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", target], input=text, capture_output=True, text=True)
-        if r.returncode:
-            raise BackupError("the recovery database refused a statement; the transaction was undone")
-        return r.stdout.strip()
-    return sql
+    return _psql(["psql", "-d", target])
 
 
 def main(argv: List[str]) -> int:
     command = argv[0] if argv else ""
     try:
+        if command == "daily":
+            return main(["run"]) or main(["drill"])
         if command == "run":
             import requests
             key, session = _env("SUPABASE_KEY"), requests.Session()
@@ -285,21 +346,23 @@ def main(argv: List[str]) -> int:
             result: Any = run(session, _env("SUPABASE_URL"), _env("BACKUP_ENCRYPTION_KEY"), _store())
         elif command == "check":
             result = check(_store(), _env("BACKUP_ENCRYPTION_KEY"))
+        elif command == "drill":
+            result = drill(_store(), _env("BACKUP_ENCRYPTION_KEY"))
         elif command == "restore":
             store, sql = _store(), _recovery_sql()
             check(store, _env("BACKUP_ENCRYPTION_KEY"))
             rows = restore(sql, store.get(store.names()[-1]), _env("BACKUP_ENCRYPTION_KEY"))
             result = {"tables": len(rows), "rows": sum(rows.values())}
         else:
-            print("use: run | check | restore")
+            print("use: daily | run | check | drill | restore")
             return 2
     except BackupError as exc:
-        print(f"OPS_BACKUP {command} FAILED: {exc}")
+        print(f"OPS_BACKUP {command} FAILED: {exc}", flush=True)
         return 1
     except Exception as exc:  # the text of an unknown error may hold an address or a key
-        print(f"OPS_BACKUP {command} FAILED: {type(exc).__name__}")
+        print(f"OPS_BACKUP {command} FAILED: {type(exc).__name__}", flush=True)
         return 1
-    print(f"OPS_BACKUP {command} ok {json.dumps(result)}")
+    print(f"OPS_BACKUP {command} ok {json.dumps(result)}", flush=True)
     return 0
 
 
