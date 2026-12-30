@@ -113,6 +113,10 @@
     return C_I18N[localStorage.getItem('ops-language') || 'tr'] || C_I18N.tr;
   }
 
+  const word = (tr, en, de) => ({ en, de })[localStorage.getItem('ops-language')] || tr;
+  const plain = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const say = (x, n) => plain((window.opsLedgerText ? window.opsLedgerText(x.description) : String(x.description || '')).slice(0, n));
+
   function injectStyles() {
     if (document.getElementById('ops-charts-css')) return;
     const s = document.createElement('style');
@@ -243,7 +247,7 @@
     const dispCur = (f.live && f.liveSnap?.currency) || (window.opsFx?.currency ? window.opsFx.currency() : 'TRY');
     host.innerHTML = `
       <div class="ops-ch-card">
-        <div><h3>${f.live ? w.ovTitle1 : `${w.ovTitle1.replace(/^Canlı |^Live /, '')} (${dispCur} · Örnek)`}</h3><p class="ops-ch-sub">${w.ovSub1}</p></div>
+        <div><h3>${f.live ? w.ovTitle1 : `${w.ovTitle1.replace(/^Canlı |^Live[ -]/, '')} (${dispCur} · ${word('Örnek', 'Sample', 'Beispiel')})`}</h3><p class="ops-ch-sub">${w.ovSub1}</p></div>
         <div class="ops-ch-donut-wrap">
           ${svgDonut(
             [
@@ -267,16 +271,16 @@
           ${recent.map((x) => {
             const h = Math.max(12, Math.round((x.convertedVal / maxBar) * 86));
             const bg = x.type === 'income' ? 'linear-gradient(180deg,#2f6b3e,#6aa97a)' : 'linear-gradient(180deg,#c9963a,#e9ca85)';
-            return `<div title="${String(x.description || '').replace(/"/g, '&quot;')} · ${f.fmt(x.convertedVal)}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
+            return `<div title="${say(x)} · ${f.fmt(x.convertedVal)}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
               <div style="width:100%;max-width:34px;height:${h}px;background:${bg};border-radius:6px 6px 2px 2px"></div>
-              <span style="font-size:10px;color:var(--ops-muted,#7c7365);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44px">${String(x.description || '').slice(0, 6)}</span>
+              <span style="font-size:10px;color:var(--ops-muted,#7c7365);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44px">${say(x, 6)}</span>
             </div>`;
           }).join('')}
         </div>
       </div>
 
       <div class="ops-ch-card">
-        <div><h3>${w.ovTitle3}</h3><p class="ops-ch-sub">${w.ovSub3} (${f.live ? 'Canlı' : 'Örnek'})</p></div>
+        <div><h3>${w.ovTitle3}</h3><p class="ops-ch-sub">${w.ovSub3} (${f.live ? word('Canlı', 'Live', 'Live') : word('Örnek', 'Sample', 'Beispiel')})</p></div>
         <div class="ops-ch-rings">
           <button type="button" class="ops-ch-ring-btn" data-ch-go="finance">
             ${svgRing(healthScore, '#2f6b3e', f.live ? `${healthScore}` : `${healthScore}*`)}
@@ -346,7 +350,7 @@
           ${recent.map((x) => {
             const h = Math.max(10, Math.round((x.convertedVal / maxV) * 68));
             const color = x.type === 'income' ? '#2f6b3e' : '#b8685c';
-            return `<div title="${String(x.description || '').replace(/"/g, '&quot;')} · ${f.fmt(x.convertedVal)}" style="flex:1;height:${h}px;background:${color};border-radius:5px 5px 1px 1px;opacity:.9"></div>`;
+            return `<div title="${say(x)} · ${f.fmt(x.convertedVal)}" style="flex:1;height:${h}px;background:${color};border-radius:5px 5px 1px 1px;opacity:.9"></div>`;
           }).join('')}
         </div>
       </div>
@@ -452,8 +456,11 @@
     const retReadiness = custAvail ? Math.round(Number(f.liveSnap.ltv_summary.repeat_rate_pct)) : null;
     const dashLen = Math.round((score / 100) * 157);
     const evidenceNote = hasConnected
-      ? `Kaynak: ${f.liveSnap?.shop_domain || 'Canlı Mağaza'} (${Number(f.liveSnap?.pnl?.orders || 0)} sipariş · Marj ${opsPct(Math.round(f.marginPct))})`
-      : `Kaynak: Örnek / Manuel Defter (Doğrulama için mağaza bağlayın)`;
+      ? (() => {
+          const shop = plain(f.liveSnap?.shop_domain || word('Canlı mağaza', 'Live store', 'Live-Shop')), n = Number(f.liveSnap?.pnl?.orders || 0), m = opsPct(Math.round(f.marginPct));
+          return word(`Kaynak: ${shop} (${n} sipariş · Marj ${m})`, `Source: ${shop} (${n} orders · Margin ${m})`, `Quelle: ${shop} (${n} Bestellungen · Marge ${m})`);
+        })()
+      : word('Kaynak: Örnek ya da elle girilen kayıtlar (doğrulamak için mağaza bağlayın)', 'Source: Sample or hand-entered records (connect a store to verify)', 'Quelle: Beispiel oder eigene Einträge (zum Prüfen Shop verbinden)');
 
     host.innerHTML = `
       <div class="ops-ch-card">

@@ -3,13 +3,14 @@
 ## Current app config
 
 - App name: OPS Intelligence
-- App handle: ops-intelligence
+- App handle: ops-intelligence-aurellia
 - App URL: https://ops-intelligence-production.up.railway.app/shopify/app
 - OAuth callback: https://ops-intelligence-production.up.railway.app/shopify/callback
 - Uninstall webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/app-uninstalled
 - Privacy webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/privacy
 - API version: 2026-10
-- Scopes: read_orders, read_products, read_inventory, read_fulfillments, read_locations
+- Scopes: read_orders, read_products, read_inventory, read_fulfillments, read_locations, read_customers
+- State of every rule: `docs/SHOPIFY_COMPLIANCE_MATRIX.md`. Steps for the reviewer: `SHOPIFY_REVIEWER_INSTRUCTIONS.md`.
 
 ## Shopify Dev Dashboard
 
@@ -45,16 +46,16 @@
 - Approve OAuth scopes.
 - Confirm `/shopify/callback` redirects back to `/shopify/app`.
 - Confirm the embedded Shopify app renders inside Shopify admin.
-- Click Reinstall permissions and verify OAuth opens again.
-- Click Analyze Shopify data and verify live store metrics return.
+- Click "Refresh permissions" and verify OAuth opens again.
+- Click "Quick store check" and verify live store metrics return.
 - Click paid plan buttons and verify Shopify plan selection opens.
 - Uninstall the app and verify the store is marked uninstalled.
 - Trigger privacy webhooks or test with signed webhook requests before App Store submission.
 
 ## App Store submission notes
 
-- Explain `read_orders`, `read_products`, `read_inventory`, `read_fulfillments`, and `read_locations` as required for operational analysis, inventory health, fulfillment delay detection, and store-level KPI reporting.
-- `read_all_orders` is intentionally not requested in the first public submission to avoid unnecessary historical order access. Add it only if OPS later needs historical analysis beyond Shopify's standard order access window and after Shopify approves the protected scope.
+- Explain `read_orders`, `read_products`, `read_inventory`, `read_fulfillments`, `read_locations` and `read_customers` with the table in `SHOPIFY_REVIEWER_INSTRUCTIONS.md`.
+- `read_all_orders` was requested on 2026-12-30 and is not approved. Until then OPS reads the standard 60 days and the scope stays out of `shopify.app.toml`.
 - State that OPS stores Shopify access tokens, store connection metadata, and aggregate analysis output, but does not persist Shopify customer profiles.
 - Provide reviewer instructions with a development store that has orders, products, inventory, and fulfillment data.
 - Include privacy policy, terms, support email, and support URL in the listing.

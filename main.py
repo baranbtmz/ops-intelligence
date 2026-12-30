@@ -262,11 +262,38 @@ class DemoIsolationMiddleware:
             })(scope, receive, send)
         ctx = ops_demo.current_demo_email.set(email)
         try:
-            await self.app(scope, receive, send)
+            if scope["method"] == "OPTIONS":
+                return await self.app(scope, receive, send)
+            named = bool(parse_qs((scope.get("query_string") or b"").decode("latin-1")).get("lang")) or scope["path"] == "/demo/session"
+            lang = await run_in_threadpool(ops_demo.reader_language, email, _request_lang(scope) if named else "")
+            await self.app(scope, receive, _sample_words_in(lang, send) if lang != "tr" else send)
         finally:
             ops_demo.current_demo_email.reset(ctx)
             if scope["method"] != "OPTIONS":
                 await run_in_threadpool(ops_demo.flush, email)
+
+
+def _sample_words_in(lang: str, send):
+    """Hold a JSON answer until it is complete, then send it with the sample store's words in `lang`. Files pass untouched."""
+    start, chunks = None, []
+
+    async def out(message):
+        nonlocal start
+        if message["type"] == "http.response.start":
+            if dict(message.get("headers") or []).get(b"content-type", b"").startswith(b"application/json"):
+                start = message
+                return
+        elif message["type"] == "http.response.body" and start is not None:
+            chunks.append(message.get("body", b""))
+            if message.get("more_body"):
+                return
+            body = ops_demo.in_reader_language(b"".join(chunks).decode("utf-8"), lang).encode("utf-8")
+            head, start = start, None
+            await send({**head, "headers": [(k, v) for k, v in head["headers"] if k != b"content-length"] + [(b"content-length", str(len(body)).encode())]})
+            message = {"type": "http.response.body", "body": body}
+        await send(message)
+
+    return out
 
 
 def _request_lang(scope) -> str:
@@ -9533,10 +9560,12 @@ def create_demo_session_endpoint(request: Request):
         if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"demo:{caller}", MAX_DEMO_STARTS_PER_HOUR)]):
             raise HTTPException(status_code=429, detail="Kısa sürede çok fazla demo başlatıldı. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
         demo_email = ops_demo.new_demo_email()
-        ops_demo.seed_demo_workspace(demo_email)
+        ops_demo.reader_language(demo_email, _request_lang(request.scope))
         ops_demo.flush(demo_email)
         _purge_expired_demos()
     name = ops_demo.db_for(demo_email).table("users").select("name").execute().data[0]["name"]
+    if not resumed:
+        name = ops_demo.in_reader_language(name, _request_lang(request.scope))  # the token that names the visitor comes with this answer
     return {
         "success": True, "demo": True, "resumed": resumed, "token": create_token(demo_email, "scale"),
         "user": {"email": demo_email, "name": name, "plan": "demo", "is_demo": True, "is_admin": False},
@@ -9548,7 +9577,9 @@ def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     if not ops_demo.is_demo_email(email):
         raise HTTPException(status_code=403, detail="Reset is available only inside the isolated Demo workspace.")
+    lang = ops_demo.reader_language(email)
     ops_demo.seed_demo_workspace(email, reset=True)
+    ops_demo.reader_language(email, lang)
     return {"success": True, "demo": True, "reset": True, "demo_email": email}
 
 

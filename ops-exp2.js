@@ -1151,7 +1151,7 @@
     var onboardHtml = b.unavailable ? '' : !ob.all_done
       ? '<div class="od-setup">' +
           '<div class="od-setup-bar" role="img" aria-label="' + esc(ob.completed_count + ' / ' + steps) + '">' + Array.apply(null, { length: steps }).map(function (_, i) { return '<i' + (i < Number(ob.completed_count) ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
-          '<div class="od-grow">' + esc(t3('Kurulumda ' + (steps - ob.completed_count) + ' adım kaldı. Tamamladıkça OPS daha kesin konuşur.', (steps - ob.completed_count) + ' setup steps left. Each one makes OPS more precise.', 'Noch ' + (steps - ob.completed_count) + ' Schritte. Jeder macht OPS genauer.')) + '</div>' +
+          '<div class="od-grow">' + esc(t3('Kurulumda ' + (steps - ob.completed_count) + ' adım kaldı. Tamamladıkça OPS daha kesin konuşur.', (steps - ob.completed_count) + (steps - ob.completed_count === 1 ? ' setup step left. It makes OPS more precise.' : ' setup steps left. Each one makes OPS more precise.'), (steps - ob.completed_count === 1 ? 'Noch 1 Schritt. Er macht OPS genauer.' : 'Noch ' + (steps - ob.completed_count) + ' Schritte. Jeder macht OPS genauer.'))) + '</div>' +
           '<div class="exp2-demo-actions">' + demoBtn + '<button type="button" class="exp2-btn exp2-btn-sm" data-nav="onboarding">' + esc(t3('Kuruluma devam et', 'Continue setup', 'Setup fortsetzen')) + '</button></div>' +
         '</div>'
       : (demoBtn ? '<div class="od-setup"><div class="od-grow">' + esc(t3('Mağazanı bağlamadan önce her şeyi örnek veriyle deneyebilirsin.', 'Try everything with sample data before you connect a store.', 'Testen Sie alles mit Beispieldaten, bevor Sie einen Shop verbinden.')) + '</div>' + demoBtn + '</div>' : '');

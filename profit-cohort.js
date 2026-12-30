@@ -1451,7 +1451,7 @@
     st.loadError = '';
     const custSecNow = document.getElementById('customers');
     if (custSecNow) ensureCustomerSyncButton(custSecNow);
-    const qs = `refresh=${forceRefresh ? 1 : 0}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
+    const qs = `refresh=${forceRefresh ? 1 : 0}&lang=${encodeURIComponent(localStorage.getItem('ops-language') || 'tr')}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
     const job = (async () => {
       try {
         await Promise.all([
@@ -1497,6 +1497,8 @@
     if (getToken()) refreshProfit(false);
   });
   document.addEventListener('ops-language-change', () => {
+    // The sample store's product names are written by the server in the reader's language.
+    if (/@ops-demo\.local$/i.test(String(window.OPS_AUTH_EMAIL || ''))) refreshProfit(false);
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();
