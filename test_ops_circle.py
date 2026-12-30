@@ -12,6 +12,7 @@ os.environ.setdefault("JWT_SECRET", "local-test-secret-minimum-32-characters-lon
 
 import main
 import ops_circle
+import ops_credit
 import ops_demo
 import ops_hq_v2
 from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
@@ -219,45 +220,42 @@ def test_a_mission_pays_once_and_only_for_a_real_answer(circle):
 
 def test_a_reward_that_could_not_be_paid_is_paid_later_and_not_twice(circle, monkeypatch):
     a = circle.add("ayse")
-    real = ops_circle._add_to_balance
-    monkeypatch.setattr(ops_circle, "_add_to_balance", lambda *x: (_ for _ in ()).throw(ops_hq_v2.DurablePersistenceError("down")))
+    real = ops_credit._LOCAL["ops_credit_grant"]
+    monkeypatch.setitem(ops_credit._LOCAL, "ops_credit_grant", lambda *x, **k: (_ for _ in ()).throw(RuntimeError("down")))
     circle.post(a, "/feedback", {"kind": "task", "task_id": "mt_layout_template", "message": ANSWER}, 503)
     assert circle.balance("ayse") == 0
-    monkeypatch.setattr(ops_circle, "_add_to_balance", real)
-    for _ in range(3):
-        circle.get(a)
-    assert circle.balance("ayse") == 5
+    monkeypatch.setitem(ops_credit._LOCAL, "ops_credit_grant", real)
+    again = circle.post(a, "/feedback", {"kind": "task", "task_id": "mt_layout_template", "message": ANSWER})
+    assert again["bonus_awarded"] == 5 and circle.balance("ayse") == 5  # the answer was stored; the retry pays it
     assert circle.post(a, "/feedback", {"kind": "task", "task_id": "mt_layout_template", "message": ANSWER})["bonus_awarded"] == 0
-    assert circle.balance("ayse") == 5
+    assert circle.balance("ayse") == 5 and ops_credit.check(circle.db) == []
 
 
-def test_two_credits_at_the_same_moment_both_count(circle, monkeypatch):
-    circle.add("ayse")
-    raced, real = [], ops_circle._run
-
-    def racing(db, table, build):
-        rows = real(db, table, build)
-        if table == "users" and not raced:
-            raced.append(1)
-            circle.db.table("users").update({"bonus_analyses": 7}).eq("email", "ayse@shop.test").execute()  # another payment lands in between
-        return rows
-    monkeypatch.setattr(ops_circle, "_run", racing)
-    ops_circle._add_to_balance(circle.db, "ayse@shop.test", 5)
-    assert circle.balance("ayse") == 12
+def test_an_answer_accepted_without_payment_is_paid_by_the_retry(circle, monkeypatch):
+    a, b = circle.add("ayse"), circle.add("burak")
+    pid = circle.share(a, "Soru", "Stok sayımını ne sıklıkta yapıyorsunuz?", kind="question")["id"]
+    cid = circle.post(b, f"/v2/circle/posts/{pid}/comment", {"body": "Haftada bir sayıyoruz"})["post"]["comments"][0]["id"]
+    real = ops_credit._LOCAL["ops_credit_grant"]
+    monkeypatch.setitem(ops_credit._LOCAL, "ops_credit_grant", lambda *x, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    circle.post(a, f"/v2/circle/posts/{pid}/accept", {"comment_id": cid}, 503)
+    monkeypatch.setitem(ops_credit._LOCAL, "ops_credit_grant", real)
+    for _ in range(2):
+        circle.post(a, f"/v2/circle/posts/{pid}/accept", {"comment_id": cid}, 400)
+    assert circle.balance("burak") == 5
 
 
 def test_daily_weekly_and_monthly_limits_queue_instead_of_losing(circle, monkeypatch):
-    circle.add("ayse")
+    a = circle.add("ayse")
     states = [ops_circle.grant_reward(circle.db, "ayse@shop.test", 10, "answer", f"k{i}")["status"] for i in range(3)]
     assert states == ["applied", "applied", "queued"] and circle.balance("ayse") == 20
+    assert circle.get(a)["rewards"]["queued"] == 10
     yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-    circle.db.table("ops_reward_ledger").update({"updated_at": yesterday, "created_at": yesterday}).eq("status", "applied").execute()
+    circle.db.table("ops_reward_ledger").update({"applied_at": yesterday}).eq("status", "applied").execute()
     monkeypatch.setenv("OPS_CIRCLE_MONTHLY_BUDGET", "0")
-    ops_circle._settle(circle.db, "ayse@shop.test")
-    assert circle.balance("ayse") == 20
+    assert circle.get(a)["rewards"]["queued"] == 10 and circle.balance("ayse") == 20
     monkeypatch.delenv("OPS_CIRCLE_MONTHLY_BUDGET")
-    ops_circle._settle(circle.db, "ayse@shop.test")
-    assert circle.balance("ayse") == 30
+    after = circle.get(a)["rewards"]
+    assert after["queued"] == 0 and after["balance"] == 30 and circle.balance("ayse") == 30
 
 
 def _submission(circle, name):

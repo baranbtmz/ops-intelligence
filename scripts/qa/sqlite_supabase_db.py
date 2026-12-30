@@ -120,6 +120,8 @@ MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", 
 
 def _statements(sql: str) -> List[str]:
     sql = re.sub(r"--[^\n]*", "", sql)
+    # Function bodies hold semicolons of their own. SQLite has no such functions: ops_credit.py runs the same rules in Python.
+    sql = re.sub(r"\$\$.*?\$\$", "$$body$$", sql, flags=re.S)
     return [st.strip() for st in sql.split(";") if st.strip()]
 
 
@@ -134,11 +136,13 @@ def apply_migrations(conn: sqlite3.Connection, migrations_dir: str = MIGRATIONS_
     for name in sorted(f for f in os.listdir(migrations_dir) if f.endswith(".sql")):
         with open(os.path.join(migrations_dir, name), encoding="utf-8") as fh:
             for st in _statements(fh.read()):
-                head = " ".join(st.split()[:3]).upper()
+                head = " ".join(st.split()[:4]).upper()
                 if head.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX")):
                     conn.execute(_to_sqlite(st))
                 elif "ROW LEVEL SECURITY" in st.upper():
                     continue
+                elif name >= "012" and head.startswith(("CREATE OR REPLACE FUNCTION", "REVOKE ALL ON", "GRANT EXECUTE ON", "UPDATE PUBLIC.", "INSERT INTO PUBLIC.")):
+                    continue  # functions have a Python twin; the data steps have nothing to do in an empty database
                 elif head.startswith("ALTER TABLE"):
                     m = re.match(r"ALTER TABLE\s+(?:IF EXISTS\s+)?public\.(\w+)\s+(.*)", st, flags=re.I | re.S)
                     table, clauses = m.group(1), re.split(r",\s*(?=ADD COLUMN)", m.group(2), flags=re.I)

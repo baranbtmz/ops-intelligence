@@ -791,7 +791,7 @@
     const t=w();
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
     try{
-      const d=await call('/analysis/run',{method:'POST',body:{use_mock:false,platform:'shopify',connected_shop:domain,language:getLang()}});
+      const d=await call('/analysis/run',{method:'POST',body:{use_mock:false,platform:'shopify',connected_shop:domain,language:getLang(),request_id:crypto.randomUUID()}});
       if(d.analysis_mode!=='live'||d.data_source!=='shopify')throw Error(t.notLive);
       const savedPayload={kind:'shopify',shop:domain,data:d,at:new Date().toISOString()};
       saveLastAnalysis(savedPayload);

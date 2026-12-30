@@ -639,7 +639,7 @@
     var on = selected.is_active;
     (on ? ask('Hesap askıya alınsın mı?', selected.email + ' panelini kullanamaz. Hesabı buradan yeniden açabilirsiniz; aboneliği bu işlemle iptal olmaz.', 'Askıya al') : Promise.resolve(true)).then(function (yes) { if (yes) manage({ is_active: !on }, on ? 'Hesap askıya alındı.' : 'Hesap yeniden açıldı.'); });
   });
-  all('[data-delta]').forEach(function (b) { b.addEventListener('click', function () { manage({ bonus_delta: Number(b.dataset.delta) }, 'Ek analiz hakkı güncellendi.'); }); });
+  all('[data-delta]').forEach(function (b) { b.addEventListener('click', function () { manage({ bonus_delta: Number(b.dataset.delta), request_id: crypto.randomUUID() }, 'Ek analiz hakkı güncellendi.'); }); });
   $('drawerSendMailBtn').addEventListener('click', function (e) {
     var s = $('drawerMailSubject').value.trim(), m = $('drawerMailBody').value.trim(), b = e.currentTarget, tell = function (t, k) { notice('drawerNotice', t, k); $('drawerNotice').scrollIntoView({ block: 'nearest' }); };
     if (!s || !m) { tell('Konu ve mesajı yazın.', 'error'); return; }

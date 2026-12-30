@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import hashlib
 import math
-import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import ops_credit
 import ops_demo
 import ops_hq_v2 as hq
 from ops_hq_v2 import DurablePersistenceError, _lang_pick, _member_code, contains_pii_or_secret, state_get, state_put
@@ -624,6 +624,8 @@ def accept_circle_answer(db: Any, email: str, post_id: str, comment_id: str, *, 
         raise CircleInput("Bu yorum çözüm olarak seçilemez.", "This comment cannot be picked as the solution.", "Dieser Kommentar kann nicht als Lösung gewählt werden.")
     done = _run(db, "ops_circle_posts", lambda t: t.update({"accepted_comment_id": comment_id, "updated_at": _iso()}).eq("id", post_id).eq("accepted_comment_id", ""))
     if not done:
+        if row.get("accepted_comment_id") == comment_id:  # the first request may have stored the choice and lost the payment
+            grant_reward(db, comment["user_email"], ANSWER_REWARD, "answer", f"answer:{post_id}", counterpart=clean)
         raise CircleInput("Bu soru için çözüm zaten seçildi.", "A solution was already picked for this question.", "Für diese Frage wurde bereits eine Lösung gewählt.")
     _notify(db, comment["user_email"], "accepted", get_circle_profile(db, clean), post_id)
     reward = grant_reward(db, comment["user_email"], ANSWER_REWARD, "answer", f"answer:{post_id}", counterpart=clean)
@@ -748,9 +750,8 @@ def _challenge_rows(db: Any, email: str, lang: str, only: str = "") -> List[Row]
 
 
 # ── Reward ledger ──────────────────────────────────────────────────────────────────────────────────
-MAX_DAILY_CREDITS = 25
-MAX_WEEKLY_CREDITS = 60
 MAX_PAID_REVIEWS_PER_DAY = 5
+REVIEW_REWARD = 2
 MAX_PAID_MEMORIES_PER_DAY = 3
 _REASONS: Dict[str, Text3] = {
     "mission": ("Görev ilk kontrolden geçti", "Mission passed the first check", "Mission hat die erste Prüfung bestanden"),
@@ -760,25 +761,22 @@ _REASONS: Dict[str, Text3] = {
     "clone": ("Şablonun bir üyenin işine yaradı", "Your template helped a member", "Deine Vorlage hat jemandem geholfen"),
     "memory": ("OPS'a işinle ilgili bir kural öğrettin", "You taught OPS a rule about your business", "Du hast OPS eine Regel beigebracht"),
     "manual": ("OPS ekibi ekledi", "Added by the OPS team", "Vom OPS-Team hinzugefügt"),
+    "adjust": ("OPS ekibi hakkını düzenledi", "The OPS team adjusted your credits", "Das OPS-Team hat dein Guthaben angepasst"),
+    "award": ("Geri bildirimin için teşekkür", "A thank-you for your feedback", "Ein Dankeschön für dein Feedback"),
+    "referral": ("Davet ettiğin kişi OPS'a katıldı", "Someone you invited joined OPS", "Jemand ist deiner Einladung gefolgt"),
+    "benchmark": ("Anonim sektör karşılaştırmasına katıldın", "You joined the anonymous sector comparison", "Du nimmst am anonymen Branchenvergleich teil"),
+    "opening": ("Önceki bakiyen", "Your earlier balance", "Dein früheres Guthaben"),
 }
-
-
-def monthly_budget() -> int:
-    """Credits the whole community may earn in a calendar month. OPS_CIRCLE_MONTHLY_BUDGET changes it."""
-    try:
-        return max(0, int(os.getenv("OPS_CIRCLE_MONTHLY_BUDGET", "2000")))
-    except ValueError:
-        return 2000
 
 
 def _month_spent(db: Any) -> int:
     start, before, total = _now().replace(day=1, hour=0, minute=0, second=0, microsecond=0), None, 0
     while True:
-        rows = _read(db, "ops_reward_ledger", lambda q: (q.gte("created_at", _iso(start)) if before is None else q.gte("created_at", _iso(start)).lt("created_at", before)).order("created_at", desc=True).limit(500))
-        total += sum(int(r["amount"]) for r in rows if r.get("status") in ("pending", "applied"))
+        rows = _read(db, "ops_reward_ledger", lambda q: (q.gte("applied_at", _iso(start)) if before is None else q.gte("applied_at", _iso(start)).lt("applied_at", before)).order("applied_at", desc=True).limit(500))
+        total += sum(int(r["amount"]) for r in rows if r.get("status") == "applied" and r.get("limited", True))
         if len(rows) < 500:
             return total
-        before = rows[-1]["created_at"]
+        before = rows[-1]["applied_at"]
 
 
 def _own_ledger(db: Any, email: str) -> List[Row]:
@@ -787,7 +785,7 @@ def _own_ledger(db: Any, email: str) -> List[Row]:
 
 def _spent(rows: List[Row], days: int) -> int:
     first = (_now() - timedelta(days=days - 1)).date()
-    return sum(int(r["amount"]) for r in rows if r.get("status") in ("pending", "applied") and _dt(r.get("updated_at") or r.get("created_at")).date() >= first)
+    return sum(int(r["amount"]) for r in rows if r.get("status") == "applied" and r.get("limited", True) and _dt(r.get("applied_at")).date() >= first)
 
 
 def _balance(db: Any, email: str) -> Optional[int]:
@@ -797,94 +795,43 @@ def _balance(db: Any, email: str) -> Optional[int]:
     return int(rows[0].get("bonus_analyses") or 0) if rows else None
 
 
-def _add_to_balance(db: Any, email: str, delta: int) -> None:
-    """Compare and set, so two credits at the same moment both count."""
-    if db is None or email.endswith(".invalid"):
-        return  # without a database the ledger itself is the balance; sample members of the demo have no account
-    for _ in range(6):
-        rows = _run(db, "users", lambda t: t.select("bonus_analyses").eq("email", email).limit(1))
-        if not rows:
-            raise DurablePersistenceError("Reward account not found")
-        have = rows[0].get("bonus_analyses")
-        after = max(0, int(have or 0) + delta)
-        done = _run(db, "users", lambda t: t.update({"bonus_analyses": after}).eq("email", email) if have is None else t.update({"bonus_analyses": after}).eq("email", email).eq("bonus_analyses", have))
-        if done:
-            return
-    raise DurablePersistenceError("Reward balance changed too often to update")
+def _announce(db: Any, email: str, paid: List[Row]) -> None:
+    for r in paid or []:
+        _notify(db, email, "reward", None, r["id"], amount=int(r["amount"]), key=f"reward:{r['id']}")
 
 
-def _move(db: Any, row_id: str, before: str, after: str, note: str = "") -> bool:
-    changes = {"status": after, "updated_at": _iso(), **({"note": note} if note else {})}
-    return bool(_run(db, "ops_reward_ledger", lambda t: t.update(changes).eq("id", row_id).eq("status", before)))
-
-
-def _settle(db: Any, email: str) -> None:
-    """Pay what is queued, oldest first, as far as the limits allow. Whoever moves a row out of 'queued' pays it."""
-    rows = _own_ledger(db, email)
-    queued = [r for r in reversed(rows) if r.get("status") == "queued"]
-    if not queued:
-        return
-    today, week, month = _spent(rows, 1), _spent(rows, 7), _month_spent(db)
-    for r in queued:
-        n = int(r["amount"])
-        if today + n > MAX_DAILY_CREDITS or week + n > MAX_WEEKLY_CREDITS or month + n > monthly_budget():
-            return
-        if not _move(db, r["id"], "queued", "pending"):
-            continue
-        try:
-            _add_to_balance(db, email, n)
-        except Exception:
-            _move(db, r["id"], "pending", "queued")
-            raise
-        _move(db, r["id"], "pending", "applied")
-        today, week, month = today + n, week + n, month + n
-        _notify(db, email, "reward", None, r["id"], amount=n, key=f"reward:{r['id']}")
-
-
-def _paid_because_of(db: Any, email: str, other: str, reason: str) -> bool:
-    since = _now() - timedelta(days=30)
-    return any(r.get("counterpart") == other and r["reason"] == reason and r.get("status") != "reversed" and _dt(r.get("created_at")) > since for r in _own_ledger(db, email))
-
-
-def grant_reward(db: Any, email: str, amount: int, reason: str, key: str, *, counterpart: str = "") -> Dict[str, Any]:
+def grant_reward(db: Any, email: str, amount: int, reason: str, key: str, *, counterpart: str = "", per_day: int = 0) -> Dict[str, Any]:
     """Pay a verified contribution once. `key` names the contribution; a repeat of the same key pays nothing.
-
-    status: applied (paid now), queued (a limit is reached, paid later), repeat, mutual (two members reward each
-    other in turn for the same kind of thing, which is not paid)."""
-    clean, other = _clean(email), _clean(counterpart)
+    Ledger row, balance and limits change in one step: see ops_credit.grant for the possible answers."""
+    clean = _clean(email)
     if not clean or amount <= 0:
         return {"granted": 0, "status": "repeat", "balance": 0}
-    if other and _paid_because_of(db, other, clean, reason):
-        return {"granted": 0, "status": "mutual", "balance": _balance(db, clean) or 0}
-    row_id = f"rw-{_key(key)}"
-    fresh = _insert(db, "ops_reward_ledger", {"id": row_id, "user_email": clean, "amount": int(amount), "reason": reason, "counterpart": other, "status": "queued", "note": "", "created_at": _iso(), "updated_at": _iso()})
-    _settle(db, clean)
-    if not fresh:
-        return {"granted": 0, "status": "repeat", "balance": _balance(db, clean) or 0}
-    rows = _read(db, "ops_reward_ledger", lambda q: q.eq("id", row_id).limit(1))
-    status = rows[0]["status"] if rows else "queued"
-    return {"granted": int(amount) if status == "applied" else 0, "status": status, "balance": _balance(db, clean) or 0}
+    out = ops_credit.grant(db, clean, amount, reason, key, counterpart=counterpart, per_day=per_day)
+    _announce(db, clean, out["paid"])
+    return {k: out[k] for k in ("granted", "status", "balance")}
 
 
 def reverse_reward(db: Any, ledger_id: str, actor: str, note: str) -> Row:
-    row = _find(db, "ops_reward_ledger", ledger_id)
     if len((note or "").strip()) < 5:
         raise CircleInput("Geri alma nedenini yaz.", "Write why it is reversed.", "Bitte den Grund angeben.")
-    if row["status"] == "applied" and _move(db, ledger_id, "applied", "reversed", note.strip()[:300]):
-        _add_to_balance(db, row["user_email"], -int(row["amount"]))
-    elif not (row["status"] in ("queued", "pending") and _move(db, ledger_id, row["status"], "reversed", note.strip()[:300])):
+    out = ops_credit.reverse(db, ledger_id, actor, note)
+    if out["status"] == "missing":
+        raise CircleMissing()
+    if out["status"] == "already":
         raise CircleInput("Bu ödül zaten geri alınmış.", "This reward was already reversed.", "Diese Gutschrift wurde bereits zurückgenommen.")
-    _audit(db, actor, "reward_reversed", ledger_id, note)
-    return {"id": ledger_id, "status": "reversed"}
+    return {"id": ledger_id, "status": "reversed", "amount": out["amount"], "recovered": out["recovered"]}
 
 
 def reward_summary(db: Any, email: str, lang: str) -> Dict[str, Any]:
     clean = _clean(email)
-    _settle(db, clean)
     rows = _own_ledger(db, clean)
+    if any(r["status"] == "queued" for r in rows):
+        paid = ops_credit.settle(db, clean)
+        _announce(db, clean, paid)
+        rows = _own_ledger(db, clean) if paid else rows
     return {
-        "balance": _balance(db, clean), "earned_today": _spent(rows, 1), "earned_week": _spent(rows, 7), "daily_limit": MAX_DAILY_CREDITS, "weekly_limit": MAX_WEEKLY_CREDITS,
-        "earned_total": sum(int(r["amount"]) for r in rows if r["status"] == "applied"), "queued": sum(int(r["amount"]) for r in rows if r["status"] == "queued"),
+        "balance": _balance(db, clean), "earned_today": _spent(rows, 1), "earned_week": _spent(rows, 7), "daily_limit": ops_credit.MAX_DAILY_CREDITS, "weekly_limit": ops_credit.MAX_WEEKLY_CREDITS,
+        "earned_total": sum(int(r["amount"]) for r in rows if r["status"] == "applied" and r["reason"] not in ("opening", "adjust")), "queued": sum(int(r["amount"]) for r in rows if r["status"] == "queued"),
         "history": [{"amount": int(r["amount"]), "status": r["status"], "at": r["created_at"], "label": _lang_pick(lang, *_REASONS.get(r["reason"], _REASONS["manual"]))} for r in rows[:12]],
     }
 
@@ -911,10 +858,10 @@ def submit_mission(db: Any, email: str, task_id: str, title: str, message: str, 
         if any(_norm(r.get("message")) == _norm(message) for r in answers):
             raise CircleInput("Bu yanıt başka bir üyeninkiyle aynı. Kendi deneyimini yaz.", "This answer is the same as another member's. Write your own experience.", "Diese Antwort gleicht der eines anderen Mitglieds. Schreibe deine eigene Erfahrung.")
         _member(db, clean)
-        _run(db, "feedback_submissions", lambda t: t.insert({
+        _insert(db, "feedback_submissions", {
             "user_email": clean, "user_name": "", "kind": "task", "category": (category or "mission")[:40], "task_id": task_id, "rating": rating,
             "title": title, "message": message, "bonus_awarded": TASK_REWARDS[task_id],
-        }))
+        })  # the same answer sent twice at once is stored once
     # Also after a repeat: when the first request stored the answer but could not pay, this pays it. The key keeps it to once.
     reward = grant_reward(db, clean, TASK_REWARDS[task_id], "mission", key)
     return {"already_claimed": mine is not None, **reward}
@@ -950,34 +897,28 @@ def review_mission(db: Any, email: str, submission_id: Any, decision: str) -> Di
     if decision not in ("helpful", "needs_work"):
         raise CircleInput("Bu karar desteklenmiyor.", "This decision is not supported.", "Diese Entscheidung wird nicht unterstützt.")
     row = _find(db, "feedback_submissions", submission_id)
-    author, voters = _clean(row.get("user_email")), [_clean(v) for v in row.get("peer_voters") or []]
+    author = _clean(row.get("user_email"))
     if row.get("kind", "task") != "task":
         raise CircleMissing()
     if author == clean:
         raise CircleInput("Kendi katkını onaylayamazsın.", "You cannot review your own contribution.", "Du kannst deinen eigenen Beitrag nicht prüfen.")
-    if clean in voters:
-        err = CircleInput("Bu katkıyı zaten değerlendirdin.", "You already reviewed this contribution.", "Du hast diesen Beitrag schon geprüft.")
-        err.status = 409
-        raise err
     # Two members who approve each other in turn, or a brand-new account, do not move the decision.
     mutual = any(author in [_clean(v) for v in r.get("peer_voters") or []] for r in _read(db, "feedback_submissions", lambda q: q.eq("user_email", clean).eq("kind", "task").limit(100)))
     counted = not mutual and not _account_too_new(db, clean)
-    helpful = int(row.get("helpful_votes") or 0) + (1 if counted and decision == "helpful" else 0)
-    unhelpful = int(row.get("unhelpful_votes") or 0) + (1 if counted and decision == "needs_work" else 0)
-    status, was = row.get("peer_status") or "pending", row.get("peer_status") or "pending"
-    if was == "pending":
-        status = "approved" if helpful >= 2 else "rejected" if unhelpful >= 2 and helpful == 0 else "pending"
-    _run(db, "feedback_submissions", lambda t: t.update({"peer_voters": voters + [clean], "helpful_votes": helpful, "unhelpful_votes": unhelpful, "peer_status": status, "peer_reward_granted": status == "approved" or bool(row.get("peer_reward_granted"))}).eq("id", submission_id))
-    author_paid = 0
-    if status == "approved" and was != "approved":
-        author_paid = _approve_mission(db, author, row, "mission_approved")
-    elif status == "rejected" and was != "rejected":
-        _notify(db, author, "mission_rejected", None, str(row.get("task_id") or ""), key=f"mission_rejected:{submission_id}")
-    mine = _own_ledger(db, clean)
-    today = _now().date()
-    paid_today = sum(1 for r in mine if r["reason"] == "review" and _dt(r["created_at"]).date() == today)
-    reward = grant_reward(db, clean, 2, "review", f"review:{submission_id}:{clean}") if counted and paid_today < MAX_PAID_REVIEWS_PER_DAY else {"granted": 0, "balance": _balance(db, clean) or 0}
-    return {"peer_status": status, "counted": counted, "reviewer_bonus": reward["granted"], "author_bonus_granted": author_paid, "bonus_analyses": reward["balance"]}
+    out = ops_credit.vote(db, submission_id, clean, decision == "helpful", counted, author_amount=PEER_BONUS, voter_amount=REVIEW_REWARD, per_day=MAX_PAID_REVIEWS_PER_DAY)
+    if out["status"] == "missing":
+        raise CircleMissing()
+    if out["status"] == "repeat":
+        err = CircleInput("Bu katkıyı zaten değerlendirdin.", "You already reviewed this contribution.", "Du hast diesen Beitrag schon geprüft.")
+        err.status = 409
+        raise err
+    status, paid_author, paid_voter = out["peer_status"], out.get("author") or {}, out.get("voter") or {}
+    if status != out["was"] and status != "pending":
+        _notify(db, author, f"mission_{status}", None, str(row.get("task_id") or ""), key=f"mission_{status}:{submission_id}")
+    _announce(db, author, paid_author.get("paid") or [])
+    _announce(db, clean, paid_voter.get("paid") or [])
+    return {"peer_status": status, "counted": counted, "reviewer_bonus": int(paid_voter.get("granted") or 0), "author_bonus_granted": int(paid_author.get("granted") or 0),
+            "bonus_analyses": paid_voter["balance"] if paid_voter else _balance(db, clean) or 0}
 
 
 def _approve_mission(db: Any, author: str, row: Row, note: str) -> int:
@@ -1341,7 +1282,7 @@ def hq_queue(db: Any) -> Dict[str, Any]:
                                 "reason": a["reason"], "answer": row[0].get("message") if row else "", "at": a.get("at")})
     ledger = _read(db, "ops_reward_ledger", lambda q: q.order("created_at", desc=True).limit(100))
     return {
-        "reports": sorted(reports, key=lambda r: -r["reporters"]), "appeals": appeals, "budget": {"month_limit": monthly_budget(), "month_spent": _month_spent(db)},
+        "reports": sorted(reports, key=lambda r: -r["reporters"]), "appeals": appeals, "budget": {"month_limit": ops_credit.monthly_budget(), "month_spent": _month_spent(db)},
         "ledger": [{"id": r["id"], "member": _default_circle_handle(r["user_email"]), "amount": r["amount"], "kind": r["reason"], "reason": _lang_pick("tr", *_REASONS.get(r["reason"], _REASONS["manual"])), "status": r["status"], "note": r.get("note") or "", "at": r["created_at"]} for r in ledger],
         "audit": [{k: r.get(k) for k in ("action", "target", "note", "created_at")} for r in _read(db, "ops_circle_audit", lambda q: q.order("created_at", desc=True).limit(50))],
     }
