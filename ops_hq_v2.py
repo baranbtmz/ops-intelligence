@@ -440,6 +440,7 @@ def get_coo_v2_state(
     tax_summary: Optional[Dict[str, Any]] = None,
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
     lang: str = "tr",
+    learn: bool = True,
 ) -> Dict[str, Any]:
     brief = build_daily_brief(email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
 
@@ -490,7 +491,8 @@ def get_coo_v2_state(
             _MEM_MEMORY[email] = raw_mem
 
     auto_learn_on = is_auto_learn_enabled(db, email, raw_mem=raw_mem)
-    if auto_learn_on:
+    # One store of several is not what OPS learns about the business, so a single-store view stores nothing (`learn=False`).
+    if auto_learn_on and learn:
         raw_mem = sync_living_memory_from_context(
             db,
             email,
@@ -2235,9 +2237,10 @@ def build_experience_2_bundle(
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
     upcoming_tax_dates: Optional[List[Dict[str, Any]]] = None,
     lang: str = "en",
+    learn: bool = True,
 ) -> Dict[str, Any]:
     """Unified Experience 2.0 payload powering Overview, Daily Brief, Momentum, Timeline & Onboarding."""
-    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
+    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang, learn=learn)
     prefs = get_notification_prefs(db, email)
     lp = live_profit or {}
     pnl = lp.get("pnl") or {}
