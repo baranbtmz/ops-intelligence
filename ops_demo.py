@@ -46,7 +46,6 @@ _BLOCKED = [(m, re.compile(p)) for m, p in (
     ("*", r"^/ads/(meta|google|tiktok)/(login|connect|sync|disconnect|callback)"),
     ("*", r"^/analysis/run$"),
     ("*", r"^/ai/ask$"),
-    ("*", r"^/api/ai/workspace$"),
     ("POST", r"^/marketplaces/"),
     ("DELETE", r"^/marketplaces/"),
     ("POST", r"^/(digest/send-now|alerts/dispatch|finance/scan-invoice|referrals/claim|team/invite)$"),
@@ -193,7 +192,8 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
         }],
         "marketplace_connections": [{
             "id": "demo-mp-trendyol", "user_email": email, "channel": "trendyol", "store_label": "Aurellia Trendyol (Örnek)", "store_identifier": "000000",
-            "region": "TR", "currency": "TRY", "status": "connected", "credentials_json": {}, "created_at": ago(300), "updated_at": ago(1),
+            "region": "TR", "currency": "TRY", "status": "connected", "credentials_json": {},
+            "last_orders_count": sum(o["channel"] == "trendyol" for o in sample_orders()), "last_products_count": len(PRODUCTS), "last_synced_at": now.isoformat(), "created_at": ago(300), "updated_at": ago(1),
         }],
         "profit_sku_configs": [{
             "id": "demo-defaults", "user_email": email, "shop_domain": "", "sku_key": "__STORE_DEFAULTS__", "currency": "TRY", "shipping_per_order": 48,

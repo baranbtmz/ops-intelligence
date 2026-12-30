@@ -196,7 +196,7 @@
     .ops-conn-inline-kpis{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .ops-conn-kpi-pill{display:inline-flex;align-items:center;gap:6px;background:var(--od-well,#faf7f0);border:1px solid var(--od-line,#e6decb);border-radius:99px;padding:5px 11px;font-size:12px;color:var(--ops-muted,#665c4c)}
     .ops-conn-kpi-pill b{color:var(--ops-ink,#171510);font-weight:700}
-    .ops-conn-stack{display:grid;gap:16px}
+    .ops-conn-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
     .ops-conn-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:20px 22px;box-shadow:0 8px 26px rgba(68,53,27,.05)}
     .ops-connect-hub{display:grid;grid-template-columns:300px minmax(0,1fr);background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;overflow:hidden;box-shadow:0 8px 26px rgba(68,53,27,.05)}
     .ops-mp-rail{background:var(--od-well,#fbfaf6);border-right:1px solid var(--od-line,#ebe3d5);padding:16px;display:grid;gap:8px;align-content:start}
@@ -222,7 +222,7 @@
     .ops-account-stores{display:grid;grid-template-columns:1fr;gap:10px;margin:0}
     .ops-store-card{display:flex;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 20px;border:1px solid var(--od-line,#e4ddd2);border-radius:14px;background:linear-gradient(180deg,#fffdf9 0%,#f9f5eb 100%);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;animation:opsFadeSlide .38s ease both}
     .ops-store-card:hover{transform:translateY(-2px);border-color:#d5b474;box-shadow:0 12px 26px rgba(68,53,27,.08)}
-    .ops-store-info{display:grid;gap:6px;min-width:240px;flex:1}
+    .ops-store-info{display:grid;gap:6px;min-width:min(240px,100%);flex:1}
     .ops-store-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .ops-store-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--ops-ink,#171510)}
     .ops-store-pill{background:var(--od-wash-positive,#e8f5eb);color:var(--ops-positive,#2f6b3e);padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700}
@@ -920,7 +920,7 @@
     }else if(saved&&saved.kind==='ledger'&&saved.answer){
       bodyHtml=`<div style="margin-top:16px"><span class="tag">${esc(t.aiLedgerTag)}</span>${formatAiStructured(saved.answer)}</div>`;
     }else{
-      bodyHtml=`<p class="muted" style="margin-top:14px">${esc(t.aiNeedStore)}</p>`;
+      bodyHtml=`<p class="muted" style="margin-top:14px">${esc(hasLiveStore?({en:'Your store is connected. Start an analysis to see findings and quick wins here.',de:'Ihr Shop ist verbunden. Starten Sie eine Analyse, um Erkenntnisse und schnelle Erfolge zu sehen.'}[localStorage.getItem('ops-language')]||'Mağazanız bağlı. Analizi başlattığınızda bulgular ve hızlı kazanımlar burada görünür.'):t.aiNeedStore)}</p>`;
     }
 
     root.innerHTML=`

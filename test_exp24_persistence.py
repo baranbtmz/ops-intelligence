@@ -27,7 +27,7 @@ def env(tmp_path, monkeypatch):
     db = SQLiteSupabaseDB(str(tmp_path / "exp24.db"))
     ctx = {"live": LIVE, "ledger": []}
     monkeypatch.setattr(main, "get_supabase", lambda: db)
-    monkeypatch.setattr(main, "_collect_exp2_context_sync", lambda email: {
+    monkeypatch.setattr(main, "_collect_exp2_context_sync", lambda email, lang="tr": {
         "db": db, "user_name": "T", "shopify_stores": [], "live_profit": ctx["live"], "tax_summary": {},
         "upcoming_dates": [], "ads_summary": {}, "ledger_items": ctx["ledger"],
     })

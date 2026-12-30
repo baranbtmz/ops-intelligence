@@ -39,6 +39,11 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
+def _order_ref(order: Dict[str, Any]) -> str:
+    # Shopify order names already start with "#"; other channels send a bare number.
+    return "#" + str(order.get("order_number") or order.get("order_id") or "").lstrip("#")
+
+
 def extract_store_profit_defaults(
     sku_configs: List[Dict[str, Any]],
 ) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
@@ -314,7 +319,7 @@ def compute_live_profit_and_cohorts(
                     y_refunds += order_total
                 if len(transactions) < 35:
                     transactions.append({
-                        "description": f"İade / İptal ({o_ch.title()}) · #{o.get('order_number') or o.get('order_id')}",
+                        "description": f"İade / İptal ({o_ch.title()}) · {_order_ref(o)}",
                         "type": "expense",
                         "amount": round(order_total, 2),
                         "currency": currency,
@@ -429,7 +434,7 @@ def compute_live_profit_and_cohorts(
 
             if len(transactions) < 35:
                 prod_lbl = str(o.get("product_title") or o.get("product_titles") or "").strip()
-                desc = f"{o_ch.title()} Sipariş #{o.get('order_number') or o.get('order_id')}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
+                desc = f"{o_ch.title()} Sipariş {_order_ref(o)}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
                 transactions.append({
                     "description": desc,
                     "type": "income",
@@ -496,7 +501,7 @@ def compute_live_profit_and_cohorts(
                 "type": "expense",
                 "amount": round(sp, 2),
                 "currency": str(ad.get("currency") or currency)[:6],
-                "date": str(ad.get("period_date") or today_utc.strftime("%Y-%m-%d")),
+                "date": (_iso_day(ad.get("period_date")) or today_utc.date()).strftime("%d.%m.%Y"),
                 "source": "ads",
             })
 
@@ -854,7 +859,7 @@ def compute_live_profit_and_cohorts(
 
     # Demand-Based Sales & Inventory Forecast
     momentum_pct = 0.0
-    peak_day_label = "Cumartesi"
+    peak_day_label = ""  # unknown until there are orders
     peak_day_orders = 0
     if orders_df is not None and not orders_df.empty and "created_at" in orders_df.columns:
         valid_ts = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce").dropna().sort_values()
@@ -872,7 +877,7 @@ def compute_live_profit_and_cohorts(
             counts = valid_ts.dt.weekday.value_counts()
             if not counts.empty:
                 top_wd = int(counts.index[0])
-                peak_day_label = day_names[top_wd] if 0 <= top_wd < 7 else "Cumartesi"
+                peak_day_label = day_names[top_wd] if 0 <= top_wd < 7 else ""
                 peak_day_orders = int(counts.iloc[0])
 
     damped_mult = 1.0 + (momentum_pct / 100.0) * 0.5

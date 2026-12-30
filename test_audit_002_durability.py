@@ -21,7 +21,7 @@ def _wire_isolated_db(monkeypatch, db: SQLiteSupabaseDB):
     monkeypatch.setattr(
         main,
         "_collect_exp2_context_sync",
-        lambda email: {
+        lambda email, lang="tr": {
             "db": db,
             "user_name": email.split("@")[0],
             "shopify_stores": [],

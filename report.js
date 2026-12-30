@@ -161,7 +161,7 @@
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? window.opsGetAdsSnapshot() : null;
     const hasLiveStore = Boolean(liveProfit && liveProfit.connected);
     const rawItems = hasLiveStore
-      ? (Array.isArray(liveProfit.transactions) ? liveProfit.transactions : [])
+      ? (Array.isArray(liveProfit.transactions) ? liveProfit.transactions : []).map((x) => ({ ...x, description: window.opsLedgerText ? window.opsLedgerText(x.description) : x.description }))
       : items;
 
     const mapped = rawItems.map((a) => ({

@@ -241,6 +241,7 @@
       const r = await fetch(`${API_BASE}/alerts/live`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
+      if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) return;
       state.alerts = Array.isArray(d.alerts) ? d.alerts : [];
       state.counts = d.counts || { critical: 0, warning: 0, opportunity: 0, total: state.alerts.length };
       renderBell();

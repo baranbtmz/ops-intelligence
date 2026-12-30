@@ -53,6 +53,8 @@ import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
 import ops_demo
+from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
+import workspace_rules
 import analytics_ie_engine
 
 
@@ -4729,7 +4731,7 @@ async def get_public_fx_rates():
 
 
 @app.post("/api/chat")
-async def public_assistant_chat(req: PublicChatRequest):
+async def public_assistant_chat(req: PublicChatRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Assistant is not configured.")
@@ -4758,6 +4760,7 @@ async def public_assistant_chat(req: PublicChatRequest):
             cleaned.append({"role": role, "content": text})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    _guard_ai_usage(request, "")
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4788,11 +4791,28 @@ class WorkspaceAIRequest(BaseModel):
     language: Optional[str] = "tr"
 
 
+_AI_CALLS: Dict[str, List[float]] = {}
+
+
+def _guard_ai_usage(request: Request, user_email: str) -> None:
+    """Every call costs money, and these endpoints also answer visitors without an account."""
+    caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    # The address header can be forged, so visitors also share one ceiling.
+    limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
+    now = time.time()
+    if len(_AI_CALLS) > 5000:
+        for key in [k for k, v in _AI_CALLS.items() if not v or now - v[-1] >= 3600]:
+            _AI_CALLS.pop(key, None)
+    recent = {key: [t for t in _AI_CALLS.get(key, []) if now - t < 3600] for key, _ in limits}
+    if any(len(recent[key]) >= cap for key, cap in limits):
+        raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+    for key, _ in limits:
+        _AI_CALLS[key] = recent[key] + [now]
+
+
 @app.post("/api/ai/workspace")
 async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
 
     mode = (req.mode or "").strip().lower()
     lang_code = (req.language or "tr").lower()
@@ -4801,6 +4821,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     data = make_json_safe(req.payload or {})
 
     memory_notes: List[str] = []
+    u_email = ""
     auth_hdr = (request.headers.get("authorization") or "").strip()
     if auth_hdr.lower().startswith("bearer "):
         tok_raw = auth_hdr[7:].strip()
@@ -4874,6 +4895,28 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     system_prompt = prompts.get(mode)
     if not system_prompt:
         raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+
+    figures: Dict[str, Any] = {}
+    if u_email and mode not in ("parse_entry", "pricing_optimizer", "customer_outreach", "cohort_campaign"):
+        try:
+            figures = workspace_rules.store_figures(await run_in_threadpool(_compute_user_live_profit_sync, get_supabase(), u_email))
+        except Exception as exc:
+            logger.warning("Workspace AI store figures unavailable: %s", type(exc).__name__)
+
+    def _computed(unavailable: str, status: int) -> Dict[str, Any]:
+        result = workspace_rules.answer(mode, figures, data, lang_code)
+        if not result:
+            raise HTTPException(status_code=status, detail=unavailable)
+        return {"success": True, "mode": mode, "source": "computed", "result": result}
+
+    # The demo never reaches a paid service; its answers come from the sample store's own figures.
+    if not api_key or ops_demo.is_demo_email(u_email):
+        return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
+    _guard_ai_usage(request, u_email)
+
+    if figures:
+        data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
+        system_prompt += " Base every number on verified_store_figures; never state a figure that is not in it or derived from it."
     if memory_notes:
         system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
 
@@ -4899,10 +4942,9 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         if not isinstance(parsed, dict):
             raise ValueError("AI response must be a JSON object")
         return {"success": True, "mode": mode, "result": parsed}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=502, detail="Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.")
+    except Exception as exc:
+        logger.warning("Workspace AI fallback: %s", type(exc).__name__)
+        return _computed("Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.", 502)
 
 
 def require_admin(payload: dict = Depends(verify_token)) -> dict:
@@ -7243,231 +7285,16 @@ class TaxProfileRequest(BaseModel):
     currency: str = "TRY"
 
 
-def _upcoming_tax_dates(country: str, business_type: str = "sole") -> List[Dict[str, Any]]:
-    from datetime import date as _date
-    today = _date.today()
-    y = today.year
-    btype = (business_type or "sole").lower()
-
-    def _next_monthly(day: int, title: str, kind: str) -> Dict[str, Any]:
-        m = today.month
-        yr = y
-        if today.day > day:
-            m += 1
-            if m > 12:
-                m = 1
-                yr += 1
-        dt = _date(yr, m, day)
-        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
-
-    def _next_quarterly(months_days: List[tuple], title: str, kind: str) -> Dict[str, Any]:
-        cands = []
-        for yr in (y, y + 1):
-            for mo, dy in months_days:
-                dt = _date(yr, mo, dy)
-                if dt >= today:
-                    cands.append(dt)
-        dt = min(cands)
-        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
-
-    if country == "DE":
-        return sorted([
-            _next_monthly(10, "Umsatzsteuer-Voranmeldung (USt)", "Aylık / Çeyreklik"),
-            _next_quarterly([(3, 10), (6, 10), (9, 10), (12, 10)], "Einkommensteuer / Körperschaftsteuer / Gewerbesteuer", "Üç Aylık Peşin"),
-            _next_quarterly([(7, 31)], "Yıllık Steuererklärung (ESt / KSt)", "Yıllık Beyan"),
-        ], key=lambda x: x["days_left"])
-    if country == "UK":
-        if btype == "ltd":
-            return sorted([
-                _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "HMRC UK VAT Return", "Çeyreklik"),
-                _next_quarterly([(10, 1)], "Corporation Tax Payment (9 months + 1 day post FYE)", "Yıllık"),
-                _next_quarterly([(12, 31)], "Companies House Confirmation & CT600 Filing", "Yıllık"),
-            ], key=lambda x: x["days_left"])
-        return sorted([
-            _next_quarterly([(1, 31), (7, 31)], "HMRC Self Assessment / Payment on Account", "Dönemsel"),
-            _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "UK VAT Return", "Çeyreklik"),
-        ], key=lambda x: x["days_left"])
-    if country == "US":
-        if btype == "llc_single":
-            return sorted([
-                _next_quarterly([(4, 15)], "IRS Form 5472 + Pro-Forma 1120 (Foreign-Owned Single-Member LLC)", "Yıllık (Yabancı Ortaklı)"),
-                _next_quarterly([(6, 1)], "State Annual Report & Registered Agent Renewal (WY / DE)", "Eyalet Yıllık"),
-                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS 1040-ES Estimated Tax (Yalnızca ABD Mukimi / ECI Varsa)", "Koşullu Çeyreklik"),
-            ], key=lambda x: x["days_left"])
-        if btype in ("llc_multi", "s_corp"):
-            return sorted([
-                _next_quarterly([(3, 15)], "IRS Form 1065 / 1120-S & Schedule K-1 Filing", "Yıllık"),
-                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax", "Çeyreklik"),
-                _next_quarterly([(6, 1)], "State Annual Report & Franchise Fee", "Eyalet Yıllık"),
-            ], key=lambda x: x["days_left"])
-        if btype == "c_corp":
-            return sorted([
-                _next_quarterly([(4, 15)], "IRS Form 1120 Corporate Income Tax Return", "Yıllık"),
-                _next_quarterly([(4, 15), (6, 15), (9, 15), (12, 15)], "IRS Corporate Quarterly Estimated Tax (Form 1120-W)", "Çeyreklik"),
-                _next_quarterly([(3, 1)], "State Franchise Tax & Annual Report (DE / WY)", "Eyalet Yıllık"),
-            ], key=lambda x: x["days_left"])
-        return sorted([
-            _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax (Schedule C / 1040-ES)", "Çeyreklik"),
-            _next_quarterly([(4, 15)], "Annual Federal Tax Filing (Form 1040)", "Yıllık"),
-        ], key=lambda x: x["days_left"])
-    return sorted([
-        _next_monthly(26, "Muhtasar ve Prim Hizmet Beyannamesi (Stopaj)", "Aylık"),
-        _next_monthly(28, "KDV Beyannamesi & Ödemesi", "Aylık"),
-        _next_quarterly([(2, 17), (5, 17), (8, 17), (11, 17)], "Geçici Vergi Beyannamesi & Ödemesi", "Üç Aylık"),
-        _next_quarterly([(3, 31)], "Yıllık Gelir / Kurumlar Vergisi Beyanı", "Yıllık"),
-    ], key=lambda x: x["days_left"])
-
-
-def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
-    country = (profile.get("country") or "TR").upper()
-    if country not in ("TR", "DE", "US", "UK"):
-        country = "TR"
-    raw_btype = (profile.get("business_type") or "sole").lower()
-    allowed_types = ("sole", "ltd", "ecommerce_micro", "llc_single", "llc_multi", "c_corp", "s_corp")
-    btype = raw_btype if raw_btype in allowed_types else "sole"
-    if country == "US" and btype == "ltd":
-        btype = "llc_single"
-    elif country != "US" and btype in ("llc_single", "llc_multi", "c_corp", "s_corp"):
-        btype = "ltd"
-    rev = max(0.0, float(profile.get("revenue_ytd") or 0.0))
-    exp = max(0.0, float(profile.get("expenses_ytd") or 0.0))
-    saved = max(0.0, float(profile.get("reserve_saved") or 0.0))
-    default_cur = "TRY" if country == "TR" else "EUR" if country == "DE" else "GBP" if country == "UK" else "USD"
-    currency = (profile.get("currency") or default_cur).upper()
-    net_profit = max(0.0, rev - exp)
-
-    exemption_limit = 0.0
-    effective_rate = 0.20
-    vat_note = ""
-    guidance: List[str] = []
-
-    if country == "TR":
-        if btype == "ecommerce_micro":
-            exemption_limit = 330000.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.15 if taxable_profit <= 158000 else (0.20 if taxable_profit <= 330000 else 0.27)
-            vat_note = "Genç Girişimci / mikro istisna sınırı rehberi (~330.000 TL kâr istisnası); KDV yükümlülüğü fatura türüne göre ayrıca takip edilmelidir."
-        elif btype == "ltd":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.25
-            vat_note = "Limited/A.Ş. şirketlerde %25 Kurumlar Vergisi + aylık KDV (%20) mahsuplaşması uygulanır."
-        else:
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.15 if net_profit <= 158000 else (0.20 if net_profit <= 330000 else (0.27 if net_profit <= 800000 else 0.35))
-            vat_note = "Şahıs işletmesinde artan oranlı gelir vergisi (%15'ten başlar) + aylık KDV ve 3 aylık geçici vergi geçerlidir."
-        guidance = [
-            f"Her satıştan gelen net kârın yaklaşık %{round(effective_rate * 100)}'ini vergi kasasına ayırmanız nakit sıkışmasını önler.",
-            "Reklam faturalarınızı (Meta/Google) ve kargo/tedarikçi giderlerinizi düzenli deftere işleyerek vergi matrahını düşürün.",
-            vat_note,
-        ]
-    elif country == "DE":
-        exemption_limit = 25000.0 if btype == "ecommerce_micro" else 24500.0
-        taxable_profit = max(0.0, (rev if btype == "ecommerce_micro" else net_profit) - exemption_limit)
-        effective_rate = 0.19 if btype == "ecommerce_micro" else (0.30 if btype == "ltd" else 0.24)
-        guidance = [
-            f"Kleinunternehmer / Gewerbesteuer referans eşiği (~€{int(exemption_limit):,}) takip ediliyor.",
-            "Meta/Google reklam faturalarında Reverse-Charge (USt-IdNr.) ve Vorsteuer indirimini muhasebecinizle doğrulayın.",
-        ]
-    elif country == "UK":
-        if btype == "ltd":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.19 if net_profit <= 50000 else 0.25
-            guidance = [
-                "UK Private Limited (Ltd): £50K kâr altında %19 Small Profits Rate, £250K üzerinde %25 Corporation Tax uygulanır.",
-                "£90.000 ciro eşiği geçildiğinde UK VAT kaydı zorunludur; Companies House & CT600 tarihlerini izleyin.",
-            ]
-        else:
-            exemption_limit = 12570.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.20 if taxable_profit <= 37700 else 0.40
-            guidance = [
-                "HMRC Personal Allowance (£12,570) üzerindeki kazançlar Income Tax + Class 4 NIC kapsamındadır.",
-                "31 Ocak ve 31 Temmuz Payment on Account tarihleri için düzenli nakit rezervi ayırın.",
-            ]
-    else:
-        if btype == "c_corp":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.21
-            guidance = [
-                "US C-Corporation: Net kurum kârı üzerinden sabit %21 Federal Kurumlar Vergisi (Form 1120) uygulanır.",
-                "Eyalet Franchise Tax (ör. Delaware / Wyoming) ve kâr dağıtımı stopajlarını CPA ile planlayın.",
-            ]
-        elif btype == "llc_single":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.20
-            guidance = [
-                "Single-Member LLC (Disregarded Entity): Yabancı ortaklı ABD LLC iseniz 15 Nisan'da Form 5472 + Pro-Forma 1120 beyanı zorunludur ($25.000 cezadan kaçınmak için süreyi kaçırmayın).",
-                "Pass-through kazançlar ikamet edilen ülkede (ör. Türkiye) vergilendirilebileceği için net kârın ~%20'sini vergi rezervi olarak ayırmanız önerilir.",
-                "Eyalet Annual Report (ör. Wyoming) ve eyalet bazlı Sales Tax Economic Nexus ($100K / 200 işlem) eşiklerini izleyin.",
-            ]
-        elif btype == "llc_multi":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.22
-            guidance = [
-                "Multi-Member LLC (Partnership): 15 Mart'ta Form 1065 + ortaklara Schedule K-1 düzenlenir; ABD bağlantılı gelirde Form 8804/8805 stopajı kontrol edilmelidir.",
-                "Eyalet yıllık raporu ve Sales Tax nexus yükümlülüklerini düzenli takip edin.",
-            ]
-        elif btype == "s_corp":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.21
-            guidance = [
-                "S-Corporation (Form 1120-S · 15 Mart): Reasonable salary ve pass-through dağıtım dengesi CPA ile belirlenir.",
-                "Quarterly Estimated Tax ödemeleri için her dağıtımda %21 civarı nakit ayırın.",
-            ]
-        else:
-            exemption_limit = 14600.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.24
-            guidance = [
-                "Sole Proprietorship (Schedule C): Standart federal indirim sonrası net kâr gelir vergisi + Self-Employment vergisine tabidir.",
-                "IRS Quarterly Estimated Tax tarihleri (15 Oca / 15 Nis / 15 Haz / 15 Eyl) için her tahsilattan pay ayırın.",
-            ]
-
-    est_tax = round(taxable_profit * effective_rate, 2)
-    remaining_exemption = round(max(0.0, exemption_limit - (rev if (country == "DE" and btype == "ecommerce_micro") else net_profit)), 2)
-    reserve_gap = round(max(0.0, est_tax - saved), 2)
-    if est_tax > 0:
-        reserve_pct = round(min(100.0, (saved / est_tax) * 100.0), 1)
-        reserve_progress_status = "funded" if saved >= est_tax else ("partial" if saved > 0 else "empty")
-    else:
-        reserve_pct = None
-        reserve_progress_status = "no_tax_due"
-
-    return {
-        "profile": {
-            "country": country,
-            "business_type": btype,
-            "revenue_ytd": round(rev, 2),
-            "expenses_ytd": round(exp, 2),
-            "reserve_saved": round(saved, 2),
-            "currency": currency,
-        },
-        "calculations": {
-            "net_profit": round(net_profit, 2),
-            "exemption_limit": exemption_limit,
-            "remaining_until_taxable": remaining_exemption,
-            "taxable_profit": round(taxable_profit, 2),
-            "effective_rate_pct": round(effective_rate * 100, 1),
-            "estimated_tax_due": est_tax,
-            "reserve_gap": reserve_gap,
-            "reserve_progress_pct": reserve_pct,
-            "reserve_progress_status": reserve_progress_status,
-        },
-        "upcoming_dates": _upcoming_tax_dates(country, btype),
-        "guidance_notes": guidance,
-        "disclaimer": "Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci / CPA onayı esas alınmalıdır.",
-    }
+@app.post("/tax/preview")
+def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
+    """Same estimate as the saved profile, for figures not saved yet. Reads and stores nothing."""
+    profile = req.model_dump()
+    profile["currency"] = None  # the country decides; an unsaved form can still carry the old one
+    return _compute_tax_summary(profile, lang)
 
 
 @app.get("/tax/overview")
-def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
+def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     profile: Dict[str, Any] = {}
@@ -7477,11 +7304,11 @@ def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=F
             profile = res.data[0]
     except Exception:
         profile = {}
-    return _compute_tax_summary(profile)
+    return _compute_tax_summary(profile, lang)
 
 
 @app.post("/tax/profile")
-def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_module_access("tax", write=True))):
+def upsert_tax_profile(req: TaxProfileRequest, lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     existing_rows = []
@@ -7512,7 +7339,7 @@ def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_mo
     else:
         db.table("tax_profiles").insert(row_data).execute()
 
-    out = _compute_tax_summary(row_data)
+    out = _compute_tax_summary(row_data, lang)
     out["success"] = True
     return out
 
@@ -9637,7 +9464,7 @@ class Exp2PrefsRequest(BaseModel):
     hot_corner_enabled: Optional[bool] = None
 
 
-def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
+def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     db = _effective_db(email)
     user_name = ""
     shopify_stores: List[Dict[str, Any]] = []
@@ -9666,8 +9493,8 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
             tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
             if tres.data:
                 tprof = tres.data[0]
-                tax_summary = _compute_tax_summary(tprof)
-                upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"))
+                tax_summary = _compute_tax_summary(tprof, lang)
+                upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"), lang)
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
@@ -9708,7 +9535,7 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
 @app.get("/exp2/bundle")
 async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],
         email=email,
@@ -9730,7 +9557,7 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
     q = (req.question or "").strip()
     if len(q) < 2:
         raise HTTPException(status_code=400, detail="Question is too short.")
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, req.lang)
     out = ops_hq_v2.run_ask_ops_turn(
         ctx["db"],
         email=email,
@@ -9750,7 +9577,7 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
 @app.get("/exp2/insights/{domain}")
 async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],
@@ -10009,11 +9836,11 @@ class CirclePostReportRequest(BaseModel):
 
 
 @app.get("/v2/circle")
-def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", payload: dict = Depends(verify_token)):
+def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", lang: str = "tr", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     is_demo = ops_demo.is_demo_email(email)
     db = _effective_db(email)
-    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo)
+    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo, lang=lang)
     return make_json_safe({"success": True, **bundle})
 
 

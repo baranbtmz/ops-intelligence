@@ -185,6 +185,7 @@
     .ops-cust-kpi{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:18px;box-shadow:0 6px 20px rgba(68,53,27,.04)}
     .ops-cust-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--ops-muted,#8a8071)}
     .ops-cust-kpi strong{display:block;font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em;color:var(--ops-ink,#171510)}
+    #customers .card.panel{overflow-x:auto}
     .ops-cust-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px}
     .ops-seg-tabs{display:flex;gap:6px;flex-wrap:wrap}
     .ops-seg-pill{border:1px solid var(--od-line,#e2d9ca);background:var(--od-well,#faf8f4);color:var(--ops-muted,#5d5344);border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .16s ease}
@@ -258,6 +259,7 @@
       cache:'no-store'
     });
     const d=await r.json().catch(()=>({}));
+    if(window.opsSameAccount&&!window.opsSameAccount(tok,getToken()))throw Error('account_changed');
     if(!r.ok)throw Error(d.detail||d.message||w().err);
     return d;
   }
@@ -330,7 +332,7 @@
     }
 
     const ovSec=document.getElementById('overview');
-    if(!ovSec||ovSec.querySelector('#ops-ov-plan-box'))return;
+    if(!ovSec||document.getElementById('ops-ov-plan-box'))return;
     const planBox=document.createElement('div');
     planBox.id='ops-ov-plan-box';
     planBox.className='ops-ai-bar';
@@ -597,15 +599,20 @@
       const l=w();
       const loc=getLang();
       const curRows=liveRows();
-      const totalCount=curRows.length;
+      // The table lists the top spenders; the totals describe every customer when the server has summarised them.
+      const snap=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
+      const all=snap&&snap.ltv_summary&&snap.ltv_summary.data_available&&Number(snap.ltv_summary.total_unique_customers)>=curRows.length?snap.ltv_summary:null;
+      const numLoc=({en:'en-US',de:'de-DE'})[localStorage.getItem('ops-language')]||'tr-TR';
+      const totalCount=all?Number(all.total_unique_customers):curRows.length;
       const repeatCount=curRows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
-      const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
-      const avgOrders=totalCount?(curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
+      const repeatPct=all&&all.repeat_rate_pct!=null?all.repeat_rate_pct:(curRows.length?Math.round((repeatCount/curRows.length)*100):0);
+      const orderSum=curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0);
+      const avgOrders=totalCount?((all&&Number(snap.pnl?.orders)>0?Number(snap.pnl.orders):orderSum)/totalCount).toFixed(1):'0';
       const ltvVal=computeLtvLabel(curRows);
       kpiStrip.innerHTML=`
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${repeatPct}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${avgOrders}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount.toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${Number(repeatPct).toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${Number(avgOrders).toLocaleString(numLoc)}</strong></div>
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
       `;
 
