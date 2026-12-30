@@ -171,3 +171,24 @@ test('the report libraries arrive with the first download, not with the page', a
   }
   expect(files.length).toBe(4);
 });
+
+test('an ended session returns to the sign-in page once; one refused answer or a lost connection does not', async () => {
+  await signIn();
+  await loaded();
+  const locked = () => page.evaluate(() => document.documentElement.classList.contains('ops-auth-locked'));
+  const refuse = (part, how) => page.context().route((u) => u.href.startsWith(LIVE) && u.pathname.startsWith(part), how);
+  const ended = (r) => { seen.push(r.request().url()); return r.fulfill({ status: 401, json: { detail: 'Session expired.' }, headers: { 'access-control-allow-origin': '*' } }); };
+  await refuse('/exp2/bundle', ended);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ops-journal-changed')));
+  await page.waitForTimeout(800);
+  expect(await locked()).toBe(false); // the account check still says yes
+  await refuse('/auth/me', (r) => r.abort());
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ops-journal-changed')));
+  await page.waitForTimeout(800);
+  expect(await locked()).toBe(false);
+  await refuse('/auth/me', ended);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ops-journal-changed')));
+  await expect.poll(locked).toBe(true);
+  expect(await page.evaluate(() => [window.opsAuthToken(), window.OPS_EXP2.state.bundle])).toEqual(['', null]);
+  await expect(page.locator('#ops-form-login input[name="email"]')).toBeVisible();
+});

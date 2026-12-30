@@ -89,6 +89,7 @@
       await new Promise(function (res) { setTimeout(res, 600); });
       r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
     }
+    if (r.status === 401 && window.opsSessionRefused) window.opsSessionRefused(asked);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     var d = await r.json();
     if (window.opsSameAccount && !window.opsSameAccount(asked, token())) throw new Error('account_changed');
