@@ -176,6 +176,18 @@ _NOTES = {
         "{channel} siparişlerinde satış vergisi (KDV) ayrı gelmiyor. Bu siparişlerin satış ve kârı vergi içeriyor olabilir.",
         "{channel} orders do not state sales tax (VAT) separately. Sales and profit of these orders may include it.",
         "{channel}-Bestellungen weisen die Umsatzsteuer nicht aus. Umsatz und Gewinn daraus können sie enthalten."),
+    "gift_cards": (
+        "Satılan {amount} {cur} tutarındaki hediye kartları satış ve kâra dahil değil. Kart harcandığında o sipariş satış sayılır.",
+        "Gift cards sold for {amount} {cur} are not in sales or profit. When a card is spent, that order counts as a sale.",
+        "Verkaufte Geschenkgutscheine über {amount} {cur} sind nicht in Umsatz und Gewinn enthalten. Wird ein Gutschein eingelöst, zählt diese Bestellung als Umsatz."),
+    "shipping_income": (
+        "Satışların {amount} {cur} kadarı müşterilerin ödediği kargo ücretidir. Shopify bu tutarı “Net satış” içinde değil, ayrı gösterir.",
+        "{amount} {cur} of sales is shipping your customers paid. Shopify shows it separately, not in “Net sales”.",
+        "{amount} {cur} des Umsatzes sind Versandkosten, die Ihre Kunden bezahlt haben. Shopify zeigt sie getrennt, nicht im „Nettoumsatz“."),
+    "shipping_assumed": (
+        "Kargo maliyetinin {amount} {cur} kadarı tahmindir: müşterinin ödediği ücret maliyet sayıldı. Sipariş başına gerçek maliyetinizi kâr ayarlarında girerseniz o kullanılır.",
+        "{amount} {cur} of the shipping cost is an estimate: what the customer paid was taken as your cost. Enter your real cost per order in the profit settings to use that instead.",
+        "{amount} {cur} der Versandkosten sind geschätzt: Angesetzt wurde, was der Kunde bezahlt hat. Tragen Sie Ihre echten Kosten je Bestellung in den Gewinneinstellungen ein, dann zählen diese."),
     "sixty_days": (
         "Shopify şu an yalnız son 60 günün siparişlerini veriyor. Daha eski satışlar bu rakamlarda yok.",
         "Shopify currently shares only the last 60 days of orders. Older sales are not in these figures.",
@@ -360,6 +372,7 @@ def compute_live_profit_and_cohorts(
     return_bleed_by_sku: Dict[str, Dict[str, Any]] = {}
     customer_orders: Dict[str, List[Dict[str, Any]]] = {}
     sales_tax, tax_unknown = 0.0, set()
+    gift_cards, shipping_income, shipping_assumed, shipping_unknown = 0.0, None, 0.0, 0
     transactions: List[Dict[str, Any]] = []
 
     def _channel_bucket(ch_key: str) -> Dict[str, Any]:
@@ -425,8 +438,14 @@ def compute_live_profit_and_cohorts(
             is_yesterday = order_dt.date() == yesterday
 
             explicit_ship = _safe_float(o.get("shipping_cost"), 0.0)
-            order_ship_base = explicit_ship if explicit_ship > 0 else (_safe_float(ch_prof.get("shipping_per_order"), 0.0) or ship_default)
-            line_items = o.get("line_items") if isinstance(o.get("line_items"), list) else []
+            all_lines = o.get("line_items") if isinstance(o.get("line_items"), list) else []
+            line_items = [it for it in all_lines if it.get("gift_card") is not True]
+            shipped = not all_lines or any(it.get("requires_shipping") is not False for it in line_items)
+            # What the merchant entered beats what the buyer paid: the platforms send the price of shipping, never its cost.
+            profile_ship = _safe_float(ch_prof.get("shipping_per_order"), 0.0) or ship_default
+            entered_ship = profile_ship if ch_prof.get("customized") or o_ch not in _HOME_FEES else 0.0
+            order_ship_base = (entered_ship if shipped else 0.0) or explicit_ship or (profile_ship if shipped else 0.0)
+            ship_is_assumed = order_ship_base > 0 and order_ship_base == explicit_ship and not (entered_ship > 0 and shipped)
 
             is_refunded = fin_st in ("refunded", "voided") or ful_st in ("cancelled", "returned")
             # Tax collected for the state is neither a sale nor a profit; the payment fee is still charged on all that was paid.
@@ -440,14 +459,17 @@ def compute_live_profit_and_cohorts(
             tax_left = o.get("current_tax")
             tax_left = order_tax if tax_left is None or pd.isna(tax_left) else min(order_tax, max(0.0, _safe_float(tax_left, 0.0)))
             order_total -= order_tax
-            line_ex_tax = order_total / paid_total if order_tax > 0 and o.get("taxes_included") == True else 1.0  # noqa: E712 (numpy bool)
+            gift_sold = min(order_total, max(0.0, _safe_float(o.get("gift_card_sales"), 0.0)))
+            order_total -= gift_sold  # a debt to the buyer until the card is spent
+            goods_paid = paid_total - gift_sold
+            line_ex_tax = order_total / goods_paid if goods_paid > 0 and order_tax > 0 and o.get("taxes_included") == True else 1.0  # noqa: E712 (numpy bool)
             if is_refunded:
                 refunded_amt += order_total
                 refunded_orders_count += 1
                 ch_bucket["refunded_orders"] += 1
                 ch_bucket["refunded_amount"] += order_total
                 wasted_ship = round(order_ship_base * 2.0, 2) if order_ship_base > 0 else 0.0
-                if line_items:
+                if all_lines:
                     per_item_ship = wasted_ship / max(1, len(line_items))
                     for it in line_items:
                         qty = max(1, int(_safe_float(it.get("quantity"), 1)))
@@ -481,7 +503,9 @@ def compute_live_profit_and_cohorts(
 
             # A partly refunded order still shipped, so its costs stay; only the money returned leaves the sales.
             refund_paid = max(0.0, _safe_float(o.get("refunded_amount"), 0.0))
-            partial_refund = min(order_total, max(0.0, refund_paid - (order_tax - tax_left)))
+            gift_back = min(gift_sold, refund_paid, max(0.0, _safe_float(o.get("gift_card_refunded"), 0.0)))
+            gift_cards += gift_sold - gift_back
+            partial_refund = min(order_total, max(0.0, refund_paid - (order_tax - tax_left) - gift_back))
             sales_tax += tax_left if refund_paid > 0 else order_tax
             if partial_refund > 0:
                 refunded_amt += partial_refund
@@ -490,9 +514,17 @@ def compute_live_profit_and_cohorts(
             active_orders_count += 1
             gross_rev += order_total
             order_ship = order_ship_base
+            paid_ship = o.get("shipping_income")  # after refunds, inside order_total
+            ship_paid = 0.0
+            if paid_ship is not None and not pd.isna(paid_ship):
+                ship_paid = min(order_total, max(0.0, _safe_float(paid_ship, 0.0)) * line_ex_tax)
+                shipping_income = (shipping_income or 0.0) + ship_paid
+            if ship_is_assumed:
+                shipping_assumed += order_ship
+            shipping_unknown += int(shipped and order_ship <= 0)
             comm_rate = _safe_float(ch_prof.get("commission_pct"), defaults["gateway_fee_pct"]) / 100.0
             withhold_rate = _safe_float(ch_prof.get("withholding_pct"), 0.0) / 100.0
-            fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total > 0 else 0.0
+            fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total + gift_sold > 0 else 0.0
             order_withholding = round(order_total * withhold_rate, 2)
             fee_base = max(0.0, paid_total - refund_paid)
             order_gw = round((fee_base * comm_rate) + fixed_f + order_withholding, 2)
@@ -506,7 +538,10 @@ def compute_live_profit_and_cohorts(
             ch_bucket["total_withholding"] += order_withholding
 
             order_cogs = 0.0
-            if line_items:
+            # Products carry the shipping the buyer did not cover, and no fee for a gift card in the same order.
+            goods_ship = max(0.0, order_ship - ship_paid)
+            goods_gw = order_gw * order_total / (order_total + gift_sold) if gift_sold > 0 else order_gw
+            if all_lines:
                 item_grosses = []
                 for it in line_items:
                     qty = max(1, int(_safe_float(it.get("quantity"), 1)))
@@ -523,8 +558,8 @@ def compute_live_profit_and_cohorts(
                     unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
                     l_cogs = unit_cost * qty
                     share = l_gross / sum_l_gross
-                    l_ship = order_ship * share
-                    l_gw = order_gw * share
+                    l_ship = goods_ship * share
+                    l_gw = goods_gw * share
                     order_cogs += l_cogs
 
                     cat_match = catalog.get(s_key) or catalog_by_title.get(title.lower()) or {}
@@ -592,7 +627,7 @@ def compute_live_profit_and_cohorts(
                 y_ship += order_ship
                 y_gw += order_gw
 
-            if len(transactions) < 35:
+            if len(transactions) < 35 and (line_items or not all_lines):
                 prod_lbl = str(o.get("product_title") or o.get("product_titles") or "").strip()
                 desc = f"{o_ch.title()} Sipariş {_order_ref(o)}" + (f" · {prod_lbl[:32]}" if prod_lbl else "")
                 transactions.append({
@@ -616,6 +651,12 @@ def compute_live_profit_and_cohorts(
 
     if sales_tax > 0:
         data_notes.append(data_note("sales_tax", amount=f"{sales_tax:,.2f}", cur=currency))
+    if gift_cards > 0:
+        data_notes.append(data_note("gift_cards", amount=f"{gift_cards:,.2f}", cur=currency))
+    if shipping_income:
+        data_notes.append(data_note("shipping_income", amount=f"{shipping_income:,.2f}", cur=currency))
+    if shipping_assumed > 0:
+        data_notes.append(data_note("shipping_assumed", amount=f"{shipping_assumed:,.2f}", cur=currency))
     if tax_unknown:
         data_notes.append(data_note("sales_tax_unknown", channel=", ".join(sorted(c.title() for c in tax_unknown))))
 
@@ -1155,8 +1196,12 @@ def compute_live_profit_and_cohorts(
             "refunded_amount": round(refunded_amt, 2),
             "net_sales": net_sales,
             "sales_tax": round(sales_tax, 2) if not tax_unknown else None,  # collected, in neither sales nor profit
+            "shipping_income": None if shipping_income is None else round(shipping_income, 2),  # part of net_sales, None: not stated
+            "gift_card_sales": round(gift_cards, 2),  # in neither sales nor profit
             "total_cogs": round(total_cogs, 2),
             "total_shipping": round(total_shipping, 2),
+            "shipping_assumed": round(shipping_assumed, 2),  # part of total_shipping that is only what buyers paid
+            "shipping_unknown_orders": shipping_unknown,
             "total_gateway": round(total_gateway, 2),
             "ad_spend": ad_spend,
             "ad_revenue": ad_revenue,

@@ -925,6 +925,7 @@
           <div class="ops-cb-msg" id="ops-profit-basis" style="margin-top:0;background:var(--od-well,#fbf6e9);color:var(--od-accent-text,#6d572e);border:1px solid var(--od-line,#e5d3ad)">
             <div>${esc(tr3('Katkı kârı; ürün, kargo, ödeme ve reklam giderlerinden sonra kalan tutardır. Kira, maaş, yazılım ve vergi dahil değildir.', 'Contribution profit is what is left after product, shipping, payment and ad costs. Rent, salaries, software and tax are not included.', 'Der Deckungsbeitrag bleibt nach Produkt-, Versand-, Zahlungs- und Werbekosten. Miete, Gehälter, Software und Steuern sind nicht enthalten.'))}</div>
             ${(p.data_notes || []).map((n) => `<div style="margin-top:6px">${esc(tr3(n.tr, n.en, n.de))}</div>`).join('')}
+            ${Number(pnl.shipping_unknown_orders || 0) > 0 ? `<div style="margin-top:6px" id="ops-ship-unknown">${esc(tr3(`${pnl.shipping_unknown_orders} siparişte kargo maliyeti yok ve kârdan düşülmedi. Kargoyu siz ödüyorsanız gerçek kâr daha düşüktür; maliyeti ayarlardan girebilirsiniz.`, `${pnl.shipping_unknown_orders} orders have no shipping cost and none was deducted. If you pay for shipping, your real profit is lower; you can enter the cost in the settings.`, `Bei ${pnl.shipping_unknown_orders} Bestellungen fehlen Versandkosten, abgezogen wurde nichts. Zahlen Sie den Versand, ist Ihr Gewinn niedriger; die Kosten tragen Sie in den Einstellungen ein.`))}</div>` : ''}
           </div>` : ''}
 
         ${!p.connected ? `

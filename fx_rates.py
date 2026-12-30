@@ -59,7 +59,7 @@ def rate(source: str, target: str, day: date) -> Optional[float]:
     return None
 
 
-ORDER_AMOUNTS = ("total_price", "subtotal_price", "refunded_amount", "shipping_cost", "total_tax", "current_tax")
+ORDER_AMOUNTS = ("total_price", "subtotal_price", "refunded_amount", "shipping_cost", "shipping_income", "gift_card_sales", "gift_card_refunded", "total_tax", "current_tax")
 LINE_AMOUNTS = ("price", "total_discount")
 
 
@@ -80,6 +80,8 @@ def convert_orders(orders: pd.DataFrame, source: str, target: str, fx: Rate = ra
         if factor is None:
             continue
         for key in ORDER_AMOUNTS:
+            if key not in row:
+                continue
             row[key] = _scaled(row.get(key), factor)
         if isinstance(row.get("line_items"), list):
             row["line_items"] = [{**it, **{k: _scaled(it[k], factor) for k in LINE_AMOUNTS if it.get(k) is not None}} for it in row["line_items"]]
