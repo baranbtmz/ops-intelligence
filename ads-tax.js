@@ -1201,7 +1201,7 @@
                 <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Ad / Görev Etiketi', 'Name / Role Label', 'Name / Rollenlabel'))}</label><input id="ops-team-name" type="text" placeholder="${esc(tr3('Örn. Ayşe · Operasyon', 'e.g. Alex · Operations', 'z. B. Alex · Betrieb'))}"></div>
                 <div class="ops-cb-field" style="margin:0"><label>${esc(tr3('Hazır Rol Şablonu', 'Role Preset', 'Rollenvorlage'))}</label>
                   <select id="ops-team-role">
-                    <option value="ops">${esc(tr3('Operasyon Çalışanı (Ürün/COGS, Bağlantı · Düzenleme)', 'Operations Staff (SKU/COGS, Connections · Editor)', 'Betriebsmitarbeiter (SKU/COGS, Verbindungen · Bearbeiter)'))}</option>
+                    <option value="ops">${esc(tr3('Operasyon Çalışanı (Ürün ve maliyet, Bağlantı · Düzenleme)', 'Operations staff (products and costs, Connections · Editor)', 'Betriebsmitarbeiter (SKU/Kosten, Verbindungen · Bearbeiter)'))}</option>
                     <option value="marketing">${esc(tr3('Pazarlama Çalışanı (Reklamlar, Müşteriler · Düzenleme)', 'Marketing Staff (Ads, Customers · Editor)', 'Marketing-Mitarbeiter (Ads, Kunden · Bearbeiter)'))}</option>
                     <option value="accountant">${esc(tr3('Muhasebeci (Vergi, Raporlar, Kârlılık · Salt-Okunur)', 'Accountant (Tax, Reports, Profit · Read-Only)', 'Steuerberater (Steuern, Berichte · Lesezugriff)'))}</option>
                     <option value="viewer">${esc(tr3('Genel İzleyici (Salt-Okunur)', 'General Viewer (Read-Only)', 'Allgemeiner Betrachter (Lesezugriff)'))}</option>
@@ -1220,7 +1220,7 @@
                 <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px">
                   ${[
                     ['overview', tr3('Genel Bakış & Defter', 'Overview & Ledger', 'Übersicht & Buchungen')],
-                    ['profit', tr3('Ürünler, COGS & Tahmin', 'Products, COGS & Forecast', 'Produkte, COGS & Prognose')],
+                    ['profit', tr3('Ürünler, maliyet ve tahmin', 'Products, costs and forecast', 'Produkte, Kosten & Prognose')],
                     ['ads', l.navAds],
                     ['tax', l.navTax],
                     ['customers', tr3('Müşteriler', 'Customers', 'Kunden')],

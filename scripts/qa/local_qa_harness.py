@@ -52,6 +52,9 @@ QA_FOUNDER_EMAIL = "qa-founder@ops-verify.local"
 os.environ["ADMIN_EMAILS"] = QA_FOUNDER_EMAIL
 HQ_EMPTY = asyncio.run(main.admin_list_customers({"sub": QA_FOUNDER_EMAIL}))
 
+# Every spec is the same visitor here, so the hourly demo ceiling would refuse the last ones. test_exp24_demo.py tests the ceiling.
+main.MAX_DEMO_STARTS_PER_HOUR = 1000
+
 # The reviewer owns a connected store whose orders are generated. Everything after the Shopify download is
 # the production code path: figures, field names and rounding are the product's own, not a hand-written fixture.
 _REAL_SHOPIFY_FRAMES = main._get_live_shopify_dfs

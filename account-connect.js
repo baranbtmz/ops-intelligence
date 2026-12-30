@@ -34,11 +34,11 @@
         ['Hepsiburada','Aktif · Merchant API','Hepsiburada OMS siparişleri, teslimatlar ve stok/fiyat listelerini çeker.','active','hepsiburada'],
         ['WooCommerce','Aktif · REST v3','WordPress / WooCommerce mağaza sipariş ve ürünlerini canlı bağlar.','active','woocommerce']
       ],
-      scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
+      scopeNames:{read_orders:'Siparişler',read_all_orders:'Tüm siparişler',read_products:'Ürünler',read_inventory:'Stok',read_fulfillments:'Kargolar',read_locations:'Konumlar',read_customers:'Müşteriler',read_analytics:'Analizler'},
       statusLabels:{connected:'Canlı & Bağlı',disconnected:'Bağlantı Kesik'},
       addStoreTitle:'Yeni Mağaza / Pazaryeri Bağla',
       addStoreSub:'Platformu seçin, mağaza anahtarlarınızı bir kez girin; kârlılık ve AI analizi otomatik güncellensin.',
-      aiHeading:'Live AI Operations Brief',
+      aiHeading:'Mağazan için yapay zekâ analizi',
       aiSubReady:'Gerçek mağaza ve işlem verilerinize bağlı canlı yapay zekâ analizi hazır.',
       aiRunShopify:'Shopify Canlı AI Analizini Çalıştır',
       aiRunLedger:'Kayıtlı Verilerle AI İçgörüsü Üret',
@@ -676,7 +676,7 @@
       const head=document.createElement('div');
       head.className='ops-store-head';
       const statusTxt=(store.needs_reauth)?w().expiredAuth.split('.')[0]:((t.statusLabels&&t.statusLabels[store.status])||store.status);
-      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon" style="${store.needs_reauth?'background:#b45309':''}"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill" style="${store.needs_reauth?'background:var(--od-wash-negative,#fef2f2);color:var(--ops-negative,#991b1b)':''}">${esc(statusTxt)} · %${Number(store.connection_health_pct ?? (store.status==='connected'?100:0))}</span>`;
+      head.innerHTML=`<div class="ops-store-title"><span class="ops-beacon" style="${store.needs_reauth?'background:#b45309':''}"></span><span class="ops-ch-tag">Shopify</span><span>${esc(store.domain)}</span></div><span class="ops-store-pill" style="${store.needs_reauth?'background:var(--od-wash-negative,#fef2f2);color:var(--ops-negative,#991b1b)':''}">${esc(statusTxt)} · ${(v=>({en:v+'%',de:v+' %'})[localStorage.getItem('ops-language')]||'%'+v)(Number(store.connection_health_pct ?? (store.status==='connected'?100:0)))}</span>`;
       info.append(head);
 
       if(store.scope){
@@ -688,7 +688,7 @@
         }
         const det=document.createElement('details');
         det.style.cssText='font-size:13px;color:var(--ops-muted,#6e6556)';
-        det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${labels.length} API scope ✓</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
+        det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${({en:'What OPS can read',de:'Was OPS lesen darf'})[localStorage.getItem('ops-language')]||'OPS neleri okuyabiliyor?'} (${labels.length})</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
         info.append(det);
       }
       card.append(info);
@@ -926,7 +926,7 @@
     root.innerHTML=`
       <div class="ops-ins-head">
         <div>
-          <h2 style="margin:0 0 6px">✳ ${esc(t.aiHeading)}</h2>
+          <h2 style="margin:0 0 6px">${esc(t.aiHeading)}</h2>
           <p class="muted" style="margin:0">${esc(t.aiSubReady)}</p>
         </div>
         <div class="ops-ins-actions">

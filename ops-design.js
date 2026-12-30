@@ -330,15 +330,15 @@
   }
 
   /* Revenue columns with the profit share filled in. */
-  function months(series, fmt) {
+  function months(series, fmt, picked) {
     var rows = (series || []).slice(-12);
     var max = Math.max.apply(null, rows.map(function (r) { return num(r.revenue) || 0; }).concat([0]));
     if (!(max > 0)) return '';
     return rows.map(function (r) {
       var rev = num(r.revenue) || 0, pr = num(r.net_profit);
-      return '<div class="exp2-bar-col" title="' + esc(r.month + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') + ' ' + fmt(pr))) + '">' +
+      return '<button type="button" class="exp2-bar-col' + (r.month === picked ? ' on' : '') + '" data-month="' + esc(r.month) + '" aria-label="' + esc(monthLabel(r.month) + ' ' + String(r.month).slice(0, 4) + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') + ' ' + fmt(pr))) + '">' +
         '<div class="exp2-bar-track"><div class="exp2-bar-fill" style="height:' + ((rev / max) * 100).toFixed(1) + '%">' + (pr > 0 && rev > 0 ? '<i style="height:' + Math.min(100, (pr / rev) * 100).toFixed(1) + '%"></i>' : '') + '</div></div>' +
-        '<span class="exp2-bar-lbl">' + esc(monthLabel(r.month)) + '</span></div>';
+        '<span class="exp2-bar-lbl">' + esc(monthLabel(r.month)) + '</span></button>';
     }).join('');
   }
   function monthLabel(ym) {
