@@ -92,6 +92,8 @@ test('A floor, a step and a module open inside the frame, in the language on the
   const ops = await open(page);
   const asked = [];
   await page.route('**/shopify/app/launch?**', (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ status: 204, body: '' }); });
+  // The made-up launch leaves the page in place, and Safari cancels what is still loading: the figures must be in before the clicks.
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
   await expect(ops.locator('.ops-iso-floor')).toHaveCount(5);
   await ops.locator('#embLang').selectOption('de');
   await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
@@ -156,6 +158,21 @@ test('Figures that do not arrive are unknown, not zero, and can be asked for aga
   fail = false;
   await ops.getByRole('button', { name: 'Try again' }).click();
   await expect(ops.locator('#sh-kpis .od-kpi').first()).not.toContainText('No data');
+});
+
+test('Opening a module before the figures arrive shows no error on the way out', async ({ page }) => {
+  let cancel;
+  const held = new Promise((r) => { cancel = r; });
+  await page.route('**/shopify/app/overview', async (r) => { await held; await r.abort(); });
+  await page.route('**/shopify/app/launch?**', (r) => r.fulfill({ status: 204, body: '' }));
+  const ops = await open(page);
+  await ops.locator('.sh-mod').nth(3).click();
+  const gone = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/shopify/app/overview')).catch(() => {});
+  cancel();
+  await gone;
+  await page.waitForTimeout(300);
+  await expect(ops.locator('#sh-status')).toHaveText('Getting your store figures ready.');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('A refresh that fails keeps the figures and steps already read, and offers another try', async ({ page }) => {

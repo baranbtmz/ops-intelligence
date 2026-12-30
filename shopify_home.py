@@ -346,6 +346,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       if (section) u.searchParams.set('section', section);
       u.searchParams.set('embedded', '1');
       u.searchParams.set('lang', document.documentElement.lang);
+      window.OPS_LEAVING = true;
       window.location.assign(u.toString());
     }}
     function readApiError(data, fallback) {{

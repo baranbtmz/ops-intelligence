@@ -71,6 +71,7 @@
       mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
     } catch (e) {
       if (mine !== overviewRun || expired(e)) return;
+      if (window.OPS_LEAVING && !e.status && !e.message) return; // cancelled because a module is opening: no error on the way out
       // A refresh that fails (Safari also cancels it when a module is opened) does not take away figures already read.
       if (state.bundle && mode !== 'error') stale = true; else mode = 'error';
     }
@@ -187,6 +188,7 @@
     $('embLang').value = next;
     const sample = new URL($('sh-sample').href); sample.searchParams.set('lang', next); $('sh-sample').href = sample;
   }
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { window.OPS_LEAVING = false; loadOverview(); } }); // back from a module
   window.OPS_SHOPIFY_START = () => {
     try { sessionStorage.removeItem('ops-boot'); } catch (_) { /* only a counter */ }
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
