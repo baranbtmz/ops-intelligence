@@ -46,7 +46,7 @@ TEXTS = {
     "heroTitle": ("Mağazanda bugün.", "Your store today.", "Ihr Shop heute."),
     "heroLoading": ("Mağaza verilerin hazırlanıyor.", "Getting your store figures ready.", "Ihre Shopdaten werden vorbereitet."),
     "heroLive": ("Satıştan geriye ne kaldığını, nereye gittiğini ve sıradaki işini burada görürsün.", "See what is left from your sales, where the rest goes and what to do next.", "Sehen Sie, was vom Umsatz bleibt, wohin der Rest geht und was als Nächstes ansteht."),
-    "heroEmpty": ("Mağazanda henüz sipariş yok. İlk siparişle birlikte binanın ışıkları yanmaya başlar.", "Your store has no orders yet. The first order starts lighting up the building.", "Ihr Shop hat noch keine Bestellungen. Mit der ersten Bestellung gehen die Lichter an."),
+    "heroEmpty": ("Ürünlerin geldi, henüz sipariş yok. İlk siparişle birlikte satıştan sana ne kaldığını burada görürsün.", "Your products are in, but there are no orders yet. From the first order on, you see here what each sale leaves you.", "Ihre Produkte sind da, Bestellungen noch nicht. Ab der ersten Bestellung sehen Sie hier, was Ihnen vom Umsatz bleibt."),
     "heroError": ("Mağaza verileri şu an alınamadı. Ekranda eksik olan rakamlar sıfır değil, bilinmiyor.", "Store figures could not be read right now. Missing figures are unknown, not zero.", "Die Shopdaten sind gerade nicht abrufbar. Fehlende Werte sind unbekannt, nicht null."),
     "retry": ("Yeniden dene", "Try again", "Erneut versuchen"),
     "seeSample": ("Örnek mağazayı gez", "Explore a sample store", "Beispielshop ansehen"),
@@ -76,18 +76,15 @@ TEXTS = {
     "m6Title": ("Sektör Kıyası ve Şablonlar", "Peer Benchmarks & Templates", "Branchenvergleich & Vorlagen"),
     "m6Desc": ("İsteğe bağlı sektör kıyası, panel düzenin ve +15 ek analiz.", "Opt-in peer comparison, your own dashboard layout and +15 bonus analyses.", "Freiwilliger Branchenvergleich, eigenes Layout und +15 Bonus-Analysen."),
     "connHead": ("Mağaza bağlantısı", "Store connection", "Shop-Verbindung"),
-    "connSub": ("Son sipariş ve ürünleri buradan kontrol edebilirsin.", "Check your latest orders and products right here.", "Prüfen Sie hier aktuelle Bestellungen und Produkte."),
+    "connSub": ("OPS mağazandan yalnızca aşağıdakileri okur, hiçbir şeyi değiştirmez.", "OPS only reads the items below. It changes nothing in your store.", "OPS liest nur die folgenden Daten und ändert nichts in Ihrem Shop."),
     "connPill": ("Bağlı", "Connected", "Verbunden"),
-    "rowDomain": ("Mağaza", "Store", "Shop"),
-    "rowPerms": ("Okuyabildiği veriler", "Data it can read", "Lesbare Daten"),
     "read_orders": ("Siparişler", "Orders", "Bestellungen"), "read_products": ("Ürünler", "Products", "Produkte"),
     "read_inventory": ("Stok", "Inventory", "Bestand"), "read_fulfillments": ("Gönderim", "Fulfillment", "Versand"),
     "read_locations": ("Konumlar", "Locations", "Standorte"), "read_customers": ("Müşteriler", "Customers", "Kunden"),
     "analyzeBtn": ("Shopify verisini analiz et", "Analyze Shopify data", "Shopify-Daten analysieren"),
     "reinstallBtn": ("İzinleri yenile", "Refresh permissions", "Rechte erneuern"),
     "resTitle": ("Henüz kontrol yapılmadı", "No check yet", "Noch kein Check"),
-    "resCopy": ("Kontrol, son siparişleri ve ürünleri okur ve sonucu burada gösterir.", "The check reads recent orders and products and shows the result here.", "Der Check liest aktuelle Bestellungen und Produkte und zeigt das Ergebnis hier."),
-    "lastCheck": ("Son kontrolde sağlık puanı", "Health score at the last check", "Gesundheitswert beim letzten Check"),
+    "resCopy": ("Sipariş, ürün, stok ve gönderimleri okur, önemli olanı tek özette toplar. Yaklaşık bir dakika sürer.", "Reads orders, products, stock and shipping and sums up what matters. Takes about a minute.", "Liest Bestellungen, Produkte, Bestand und Versand und fasst das Wichtige zusammen. Dauert etwa eine Minute."),
     "checking": ("Shopify verileri okunuyor", "Reading your Shopify data", "Shopify-Daten werden gelesen"),
     "checkingCopy": ("Siparişler, ürünler, stok ve gönderimler kontrol ediliyor. Bu bir dakika sürebilir.", "Checking orders, products, stock and shipping. This can take a minute.", "Bestellungen, Produkte, Bestand und Versand werden geprüft. Das kann eine Minute dauern."),
     "health": ("Sağlık puanı", "Health score", "Gesundheitswert"),
@@ -101,12 +98,8 @@ TEXTS = {
     "timeout": ("Yanıt beklenenden uzun sürdü.", "The answer took longer than expected.", "Die Antwort hat zu lange gedauert."),
     "billHead": ("Plan ve faturalama", "Plan and billing", "Tarif und Abrechnung"),
     "billSub": ("Plan değişikliği, onay ve iptal Shopify App Pricing üzerinden yapılır.", "Plan changes, approvals and cancellations are handled through Shopify App Pricing.", "Tarifwechsel, Freigaben und Kündigungen laufen über Shopify App Pricing."),
-    "usage": ("Bu ay kullanılan analiz", "Analyses used this month", "Analysen in diesem Monat"),
-    "activeTag": ("Aktif", "Active", "Aktiv"),
-    "planFreeCopy": ("1 mağaza, örnek çalışma alanı ve temel kontrol.", "1 store, sample workspace and a basic check.", "1 Shop, Beispielbereich und Basis-Check."),
-    "planStarterCopy": ("1 mağaza veya pazaryeri, günlük özet, PDF ve ayda 10 analiz.", "1 store or marketplace, daily brief, PDF and 10 analyses a month.", "1 Shop oder Marktplatz, Tagesbriefing, PDF und 10 Analysen im Monat."),
-    "planGrowthCopy": ("3 mağaza veya pazaryeri, 50 analiz, kanal karşılaştırması, başabaş simülatörü, finans koçu ve 30 günlük tahmin.", "3 stores or marketplaces, 50 analyses, channel comparison, break-even simulator, finance coach and 30-day forecast.", "3 Shops oder Marktplätze, 50 Analysen, Kanalvergleich, Break-even-Simulator, Finanzcoach und 30-Tage-Prognose."),
-    "planScaleCopy": ("10 mağazaya kadar, 500 analiz, mali müşavir daveti, iade radarı, reklam koçu ve sektör kıyası.", "Up to 10 stores, 500 analyses, accountant invite, returns radar, ad coach and benchmarks.", "Bis zu 10 Shops, 500 Analysen, Steuerberater-Zugang, Retouren-Radar, Werbecoach und Branchenvergleich."),
+    "usage": ("Bu ay {n}/{m} kullanıldı. Hakkın her ayın 1’inde yenilenir.", "{n} of {m} used this month. Renews on the 1st of each month.", "{n} von {m} diesen Monat genutzt. Erneuert sich am 1. jedes Monats."),
+    "activeTag": ("Mevcut planın", "Your plan", "Ihr Tarif"),
     "btnStarter": ("Starter’ı Shopify’da gör", "View Starter in Shopify", "Starter in Shopify ansehen"),
     "btnGrowth": ("Growth’u Shopify’da gör", "View Growth in Shopify", "Growth in Shopify ansehen"),
     "btnScale": ("Scale’i Shopify’da gör", "View Scale in Shopify", "Scale in Shopify ansehen"),
@@ -115,7 +108,47 @@ TEXTS = {
     "billFailed": ("Plan sayfası açılamadı.", "The plan page could not be opened.", "Die Tarifseite konnte nicht geöffnet werden."),
     "billDeclined": ("Plan onaylanmadı veya iptal edildi. Dilediğinde yeniden bir plan seçebilirsin.", "The plan was declined or cancelled in Shopify. You can choose a plan again whenever you want.", "Der Tarif wurde abgelehnt oder abgebrochen. Sie können jederzeit neu wählen."),
     "billApproved": ("Planın Shopify üzerinden onaylandı ve aktif.", "Your plan is approved and active through Shopify.", "Ihr Tarif ist über Shopify freigegeben und aktiv."),
+    "pathHead": ("Kâr hesabın ne kadar hazır", "How ready your profit figure is", "So weit ist Ihre Gewinnrechnung"),
+    "pStore": ("Mağaza bağlı", "Store connected", "Shop verbunden"),
+    "pProducts": ("{n} ürün okundu", "{n} products read", "{n} Produkte gelesen"),
+    "pCosts": ("Gerçek maliyet: {n}/{m}", "Real costs: {n} of {m}", "Echte Kosten: {n} von {m}"),
+    "pOrders": ("{n} sipariş", "{n} orders", "{n} Bestellungen"),
+    "pFirst": ("İlk sipariş bekleniyor", "Waiting for the first order", "Erste Bestellung steht aus"),
+    "readAt": ("Son okuma: {t}", "Last read: {t}", "Zuletzt gelesen: {t}"),
+    "fOrders": ("Satış ve kâr hesabı", "Sales and profit", "Umsatz und Gewinn"),
+    "fProducts": ("Ürün başına kâr", "Profit per product", "Gewinn je Produkt"),
+    "fInventory": ("Yeniden sipariş zamanı", "When to reorder", "Wann nachbestellen"),
+    "fFulfill": ("Siparişlerin gönderim durumu", "Shipping status of orders", "Versandstatus der Bestellungen"),
+    "fLocations": ("Stok tuttuğun yerler", "Where you keep stock", "Ihre Lagerorte"),
+    "fCustomers": ("Geri gelen müşteriler", "Returning customers", "Wiederkehrende Kunden"),
+    "canRead": ("Okunabiliyor", "Can be read", "Lesbar"),
+    "notAllowed": ("İzin verilmedi", "Not allowed", "Nicht freigegeben"),
+    "stockOut": ("{n} ürün 0 adet", "{n} at zero", "{n} mit Bestand 0"),
+    "stockLow": ("{n} ürün azalıyor", "{n} running low", "{n} knapp"),
+    "stockBoth": ("{n} ürüne bak", "{n} to check", "{n} prüfen"),
+    "stockFine": ("Eksik görünmüyor", "Nothing missing", "Nichts fehlt"),
+    "checkHead": ("Hızlı kontrol", "Quick check", "Schnellcheck"),
+    "checkedAt": ("Son kontrol: {t}", "Last check: {t}", "Letzter Check: {t}"),
+    "noScore": ("Sağlık puanı ilk siparişten sonra", "Health score after the first order", "Gesundheitswert nach der ersten Bestellung"),
+    "noScoreCopy": ("Sipariş olmadan verilecek puan yanıltıcı olurdu.", "A score without orders would be misleading.", "Ein Wert ohne Bestellungen wäre irreführend."),
+    "left": ("analiz hakkın kaldı", "analyses left", "Analysen übrig"),
+    "manage": ("Planı Shopify’da yönet", "Manage plan in Shopify", "Tarif in Shopify verwalten"),
+    "plusStarter": ("Starter’daki her şey", "Everything in Starter", "Alles aus Starter"),
+    "plusGrowth": ("Growth’taki her şey", "Everything in Growth", "Alles aus Growth"),
+    "planFreeFor": ("Denemek için", "To try it out", "Zum Ausprobieren"),
+    "planStarterFor": ("Tek mağaza için", "For one store", "Für einen Shop"),
+    "planGrowthFor": ("Büyüyen mağaza için", "For a growing store", "Für wachsende Shops"),
+    "planScaleFor": ("Birden çok kanal ve ekip için", "For several channels and a team", "Für mehrere Kanäle und Teams"),
 }
+# What each plan holds, as shown on its card: (Turkish, English, German)
+PLAN_ITEMS = {
+    "free": (("1 mağaza", "1 store", "1 Shop"), ("Örnek çalışma alanı", "Sample workspace", "Beispielbereich"), ("Temel kontrol", "Basic check", "Basis-Check")),
+    "starter": (("1 mağaza veya pazaryeri", "1 store or marketplace", "1 Shop oder Marktplatz"), ("Ayda 10 analiz", "10 analyses a month", "10 Analysen im Monat"), ("Günlük özet", "Daily brief", "Tagesbriefing"), ("PDF rapor", "PDF report", "PDF-Bericht")),
+    "growth": (("3 mağaza veya pazaryeri", "3 stores or marketplaces", "3 Shops oder Marktplätze"), ("Ayda 50 analiz", "50 analyses a month", "50 Analysen im Monat"), ("Kanal karşılaştırması", "Channel comparison", "Kanalvergleich"), ("Başabaş simülatörü", "Break-even simulator", "Break-even-Simulator"), ("Finans koçu", "Finance coach", "Finanzcoach"), ("30 günlük tahmin", "30-day forecast", "30-Tage-Prognose")),
+    "scale": (("10 mağazaya kadar", "Up to 10 stores", "Bis zu 10 Shops"), ("Ayda 500 analiz", "500 analyses a month", "500 Analysen im Monat"), ("Mali müşavir daveti", "Accountant invite", "Steuerberater-Zugang"), ("İade radarı", "Returns radar", "Retouren-Radar"), ("Reklam koçu", "Ad coach", "Werbecoach"), ("Sektör kıyası", "Benchmarks", "Branchenvergleich")),
+}
+for _plan, _items in PLAN_ITEMS.items():
+    TEXTS.update({f"{_plan}{_i}": _v for _i, _v in enumerate(_items)})
 _COL = {"tr": 0, "en": 1, "de": 2}
 
 BOOT_TEXTS = {
@@ -208,8 +241,14 @@ _MODULES = (
 )
 
 
+_SOURCES = (
+    ("orders", "financial", "finance", "read_orders", "fOrders"), ("products", "product", "products", "read_products", "fProducts"), ("inventory", "inventory", "inventory", "read_inventory", "fInventory"),
+    ("fulfillments", "refresh", "future", "read_fulfillments", "fFulfill"), ("locations", "building", "market", "read_locations", "fLocations"), ("customers", "customer", "customers", "read_customers", "fCustomers"),
+)
+
+
 def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, launch_url: str, lang: str, plan_key: str,
-                used: int, limit: int, scope: str, billing: str = "", last_score=None) -> str:
+                used: int, limit: int, scope: str, billing: str = "", last_score=None, last_check_at: str = "") -> str:
     """`lang` is the admin's language. `billing` is "", "declined" or "approved" (coming back from Shopify's plan page)."""
     col = _COL[lang]
 
@@ -218,13 +257,23 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
 
     def plan(key, title):
         on = plan_key == key
-        tag = f'<span class="exp2-pill positive" {t("activeTag")}</span>' if on else ""
-        body = '<strong class="sh-price">$0</strong>' if key == "free" else ""
-        button = "" if key == "free" else f'<button type="button" class="exp2-btn exp2-btn-sm" onclick="startBilling(\'{key}\')" {t("btn" + title)}</button>'
-        return f'<li class="sh-plan{" on" if on else ""}"><div class="sh-plan-top"><b>{title}</b>{tag}</div>{body}<p {t("plan" + title + "Copy")}</p>{button}</li>'
+        tag = f'<span class="exp2-pill positive" {t("activeTag")}</span>' if on else f'<small {t("plan" + title + "For")}</small>'
+        plus = {"growth": "plusStarter", "scale": "plusGrowth"}.get(key)
+        rows = "".join(f'<li><span data-icon="check"></span><span {t(k)}</span></li>' for k in ([plus] if plus else []) + [f"{key}{i}" for i in range(len(PLAN_ITEMS[key]))])
+        if key == "free":
+            foot = '<strong class="sh-price">$0</strong>'
+        else:
+            foot = f'<button type="button" class="exp2-btn{" exp2-btn-primary" if on else ""}" onclick="startBilling(\'{key}\')" {t("manage" if on else "btn" + title)}</button>'
+        return f'<li class="sh-plan{" on" if on else ""}"><div class="sh-plan-top"><b>{title}</b>{tag}</div><ul>{rows}</ul>{foot}</li>'
 
     granted = {s.strip().replace("write_", "read_") for s in str(scope or "").split(",")}
-    scopes = "".join(f'<span class="exp2-pill" {t(s)}</span>' for s in ("read_orders", "read_products", "read_inventory", "read_fulfillments", "read_locations", "read_customers") if s in granted)
+
+    def source(name, icon, fam, scope_name, use):
+        ok = scope_name in granted
+        return (f'<li class="sh-src{"" if ok else " off"}" data-fam="{fam}"><span class="od-badge" data-icon="{icon}"></span><span class="od-grow"><b {t(scope_name)}</b><small {t(use)}</small></span>'
+                f'<strong id="sh-src-{name}" {t("canRead" if ok else "notAllowed")}</strong></li>')
+
+    sources = "".join(source(*x) for x in _SOURCES)
     modules = "".join(
         f'<button type="button" class="sh-mod" data-fam="{fam}" onclick="openOpsDashboard(\'{section}\')"><span class="od-badge" data-icon="{icon}"></span>'
         f'<span class="od-grow"><b {t(key + "Title")}</b><small {t(key + "Desc")}</small></span><span data-icon="chevron"></span></button>'
@@ -233,7 +282,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
     share = min(100, round(used / max(limit, 1) * 100))
     options = "".join(f'<option value="{code}"{" selected" if code == lang else ""}>{name}</option>' for code, name in (("en", "English"), ("tr", "Türkçe"), ("de", "Deutsch")))
     state = {
-        "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score,
+        "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score, "lastCheckAt": last_check_at, "used": used, "limit": limit,
         "texts": {code: {k: v[i] for k, v in TEXTS.items()} for code, i in _COL.items()},
     }
     return _head(api_key, "OPS Intelligence", lang, ("design-system.css", "ops-design.css", "shopify-home.css")) + f"""
@@ -256,6 +305,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
           <a class="exp2-btn" id="sh-sample" hidden href="https://opsintelligence.org/app.html?demo=1" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
+        <div class="sh-path" id="sh-path" hidden></div>
       </div>
       <div class="od-hero-next"><h2 class="exp2-h3" {t("nextHead")}</h2><div id="sh-next"><div class="sh-wait"></div><div class="sh-wait"></div><div class="sh-wait"></div></div>
         <button type="button" class="exp2-btn exp2-btn-tertiary" onclick="openOpsDashboard('actions')" {t("allActions")}</button></div>
@@ -267,22 +317,26 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       <h2 class="exp2-h2" {t("modHead")}</h2><p class="sh-sub" {t("modSub")}</p>
       <div class="sh-mods">{modules}</div>
     </section>
-    <div class="sh-two">
-      <section class="sh-block" id="sync-card">
+    <section class="sh-block sh-store-block" id="sync-card">
+      <div class="sh-store-main">
         <div class="sh-head"><h2 class="exp2-h2" {t("connHead")}</h2><span class="exp2-pill positive" {t("connPill")}</span></div>
         <p class="sh-sub" {t("connSub")}</p>
-        <dl class="sh-facts"><div><dt {t("rowDomain")}</dt><dd>{escape(shop)}</dd></div><div><dt {t("rowPerms")}</dt><dd class="sh-row">{scopes}</dd></div></dl>
-        <div class="sh-row"><button type="button" class="exp2-btn exp2-btn-primary" id="sh-check" onclick="runAnalysis()" {t("analyzeBtn")}</button>
-          <button type="button" class="exp2-btn" onclick="reinstallPermissions()" {t("reinstallBtn")}</button></div>
-        <div id="result" class="sh-result" aria-live="polite"></div>
-      </section>
-      <section class="sh-block" id="plans">
-        <h2 class="exp2-h2" {t("billHead")}</h2><p class="sh-sub" {t("billSub")}</p>
-        <div class="sh-usage"><span {t("usage")}</span><b>{used}/{limit}</b><i><u style="width:{share}%"></u></i></div>
-        <ul class="sh-plans">{plan("free", "Free")}{plan("starter", "Starter")}{plan("growth", "Growth")}{plan("scale", "Scale")}</ul>
-        <p class="od-note" id="sh-bill-note" role="status" {t("billFoot")}</p>
-      </section>
-    </div>
+        <ul class="sh-srcs">{sources}</ul>
+        <div class="sh-store-foot"><span class="sh-store-id"><b>{escape(shop)}</b><small id="sh-read-at"></small></span>
+          <button type="button" class="exp2-btn exp2-btn-sm" onclick="reinstallPermissions()" {t("reinstallBtn")}</button></div>
+      </div>
+      <div class="sh-check">
+        <h3 class="exp2-h3" {t("checkHead")}</h3>
+        <div id="result" aria-live="polite"></div>
+        <button type="button" class="exp2-btn exp2-btn-primary" id="sh-check" onclick="runAnalysis()" {t("analyzeBtn")}</button>
+      </div>
+    </section>
+    <section class="sh-block" id="plans">
+      <div class="sh-bill-head"><div><h2 class="exp2-h2" {t("billHead")}</h2><p class="sh-sub" {t("billSub")}</p></div>
+        <div class="sh-usage"><p><b id="sh-left"></b> <span {t("left")}</span></p><i><u style="width:{share}%"></u></i><small id="sh-used"></small></div></div>
+      <ul class="sh-plans">{plan("free", "Free")}{plan("starter", "Starter")}{plan("growth", "Growth")}{plan("scale", "Scale")}</ul>
+      <p class="od-note" id="sh-bill-note" role="status" {t("billFoot")}</p>
+    </section>
   </main>
   <script>
     window.OPS_SHOPIFY = {_json(state)};

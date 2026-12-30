@@ -83,7 +83,7 @@ for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EM
     _seed = ops_demo._seed_tables(_qa_mail)
     QA_DB.table("users").insert({
         "email": _qa_mail, "name": _qa_name, "plan": "growth",
-        "stores": [{**_seed["users"][0]["stores"][0], "domain": QA_SHOP, "is_demo": False}],
+        "stores": [{**_seed["users"][0]["stores"][0], "domain": QA_SHOP, "is_demo": False, "scope": main.SHOPIFY_SCOPES}],
     }).execute()
     for _table in ("profit_sku_configs", "ad_campaigns_expenses", "tax_profiles", "ledger_entries"):
         for _row in _seed[_table]:

@@ -62,6 +62,12 @@ for (const [width, locale, words] of [[1440, 'tr', ['Katkı kârı', 'Mağazanda
     expect(await frameOf(page).evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     expect(await ops.locator('main').innerText()).not.toMatch(/COGS|read_orders|undefined|NaN/);
     expect(errors).toEqual([]);
+    await expect(ops.locator('.sh-src')).toHaveCount(6);
+    await expect(ops.locator('#sh-src-orders')).toHaveText(await ops.locator('#sh-kpis .exp2-kpi-val').nth(3).innerText());
+    await expect(ops.locator('.sh-path li')).toHaveCount(4);
+    await expect(ops.locator('.sh-plan.on')).toHaveCount(1);
+    // Inside a store row nothing may lie over its neighbour.
+    expect(await ops.locator('.sh-src').evaluateAll((rows) => rows.filter((r) => { const a = document.createRange(); a.selectNodeContents(r.querySelector('.od-grow')); return a.getBoundingClientRect().right > r.querySelector('strong').getBoundingClientRect().left + 1; }).length)).toBe(0);
     if (process.env.OPS_SHOTS) {
       const h = await frameOf(page).evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width, height: h });
@@ -85,6 +91,38 @@ test('A floor, a step and a module open inside the frame, in the language on the
   expect(asked.map((p) => p.get('section'))).toEqual(['finance', expect.stringMatching(/^[a-z-]+$/), 'ads']);
   for (const p of asked) expect([p.get('embedded'), p.get('lang'), p.get('shop')]).toEqual(['1', 'de', SHOP]);
   expect(page.url()).toBe(ADMIN);
+});
+
+test('A store without orders is told what is known, without a sales pace or a score', async ({ page }) => {
+  await page.route('**/shopify/app/overview', async (r) => {
+    const res = await r.fetch(), d = await res.json();
+    Object.assign(d.bundle.kpis, { orders: 0, revenue: 0, net_profit: 0, margin_pct: 0, revenue_delta_pct: null, profit_delta_pct: null, margin_delta_pp: null });
+    d.bundle.facts = { products: 26, estimated_costs: 26, stock_out: 6, stock_low: 0, orders: 0, customers: null, read_at: d.bundle.facts.read_at };
+    d.bundle.steps = [{ title: 'Enter the real cost of 26 products', why: 'Your profit moves from an estimate to a real figure', page: 'sku-profit' }, { title: 'Check the stock of 6 products', why: 'Shopify shows 0 in stock', page: 'inventory' }];
+    d.ads = null;
+    await r.fulfill({ response: res, json: d });
+  });
+  await page.route('**/shopify/app/analyze', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ counted: true, analysis: { overall_health_score: 25, executive_summary: 'No orders yet.' }, metrics: { revenue: { total: 0, orders: 0, aov: 0 }, inventory: { critical_count: 6 } }, record_counts: { products: 26 } }) }));
+  const ops = await open(page);
+  await expect(ops.locator('#sh-src-products')).toHaveText('26');
+  await expect(ops.locator('#sh-src-inventory')).toHaveText('6 at zero');
+  await expect(ops.locator('#sh-src-customers')).toHaveText('Can be read');
+  await expect(ops.locator('.sh-path li.done')).toHaveCount(2);
+  await expect(ops.locator('#sh-kpis .od-kpi').nth(2)).toContainText('No data');
+  await expect(ops.locator('#ops-3d-cockpit')).toContainText('The margin is worked out from the first sale.');
+  await expect(ops.locator('.sh-path')).toContainText('Real costs: 0 of 26');
+  if (process.env.OPS_SHOTS) {
+    await page.waitForTimeout(1200);
+    const h = await frameOf(page).evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width: 1280, height: h }); await page.locator('iframe').evaluate((f, px) => { f.style.height = `${px}px`; }, h);
+    await page.screenshot({ path: `${process.env.OPS_SHOTS}/shopify-home-empty.png` });
+  }
+  const left = Number(await ops.locator('#sh-left').innerText());
+  await ops.locator('#sh-check').click();
+  await expect(ops.locator('#result')).toContainText('Health score after the first order');
+  await expect(ops.locator('#result')).not.toContainText('25/100');
+  await expect(ops.locator('#sh-left')).toHaveText(String(left - 1));
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Figures that do not arrive are unknown, not zero, and can be asked for again', async ({ page }) => {

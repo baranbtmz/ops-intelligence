@@ -2504,7 +2504,7 @@ async def shopify_app_home(request: Request):
         billing = "declined" if plan_key == "free" else "approved"
     plan = PLANS.get(plan_key, PLANS["free"])
     app_token = create_shopify_embedded_token(user["email"], shop)
-    last_score = None
+    last_score, last_check_at = None, ""
     try:
         checks = (
             get_supabase().table("analyses")
@@ -2516,10 +2516,11 @@ async def shopify_app_home(request: Request):
             .execute()
         ).data
         if checks and checks[0].get("health_score") is not None:
-            last_score = int(checks[0]["health_score"])
+            last_score, last_check_at = int(checks[0]["health_score"]), str(checks[0].get("created_at") or "")
     except Exception as exc:
         logger.warning("Last Shopify check unavailable: %s", type(exc).__name__)
 
+    month = ops_credit.month_usage(user)
     response = HTMLResponse(shopify_home.render_home(
         shop=shop,
         api_key=SHOPIFY_API_KEY,
@@ -2528,11 +2529,12 @@ async def shopify_app_home(request: Request):
         launch_url=build_shopify_app_launch_url(shop, app_token),
         lang=shopify_home.pick_lang(params.get("locale", "")),
         plan_key=plan_key,
-        used=ops_credit.month_usage(user)["used"],
+        used=month["used"] - month["bonus_used"],  # the plan's own share; bonus analyses are counted apart
         limit=analysis_limit_for_plan(plan),
         scope=store.get("scope") or "",
         billing=billing,
         last_score=last_score,
+        last_check_at=last_check_at,
     ))
     response.headers["Content-Security-Policy"] = f"frame-ancestors https://{shop} https://admin.shopify.com;"
     response.headers["Cache-Control"] = "no-store"
@@ -2601,13 +2603,14 @@ def shopify_embedded_overview(
     lang = shopify_home.pick_lang(req.lang)
     with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
         full = _build_exp2_bundle(email, lang, shop=shop)
-    ads = full.pop("ads_summary") or {}
+    ads, facts = full.pop("ads_summary") or {}, full.pop("store_facts")
     my_ops = (full.get("preferences") or {}).get("my_ops") or {}
     return {
         "success": True,
         "bundle": {
             **{k: full.get(k) for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error")},
             "business_name": my_ops.get("name") or "",
+            "facts": facts,
             "steps": [
                 {"title": i.get("action_title") or i.get("title"), "why": i.get("impact_text") or i.get("why_it_matters") or i.get("next_action"), "page": i.get("target_page") or "journal"}
                 for i in (full.get("daily_brief") or {}).get("items") or []
@@ -2651,7 +2654,7 @@ async def shopify_embedded_analyze(
         ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
     else:
         db.table("users").update({"last_analysis": datetime.now(timezone.utc).isoformat()}).eq("email", payload["sub"]).execute()
-    return result
+    return {**result, "counted": right["status"] == "reserved"}
 
 
 async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str, lang: str = "en") -> dict:
@@ -9159,6 +9162,22 @@ def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
         return _build_exp2_bundle(email, lang)
 
 
+def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
+    """What OPS has read from the open store. A figure that was not read stays None, which the page shows as unknown."""
+    if not lp.get("connected"):
+        return {}
+    low, out = lp.get("critical_stock_skus"), lp.get("out_of_stock_skus")
+    return {
+        "products": lp.get("sku_count"),
+        "estimated_costs": lp.get("estimated_sku_count"),
+        "stock_out": out,
+        "stock_low": None if low is None or out is None else max(0, int(low) - int(out)),
+        "orders": (lp.get("pnl") or {}).get("orders"),
+        "customers": (lp.get("ltv_summary") or {}).get("total_unique_customers") if lp.get("customers_auth_ok") else None,
+        "read_at": lp.get("freshness_at"),
+    }
+
+
 def _build_exp2_bundle(email: str, lang: str, shop: Optional[str] = None) -> Dict[str, Any]:
     """`shop` limits the sales figures to one store: Shopify Admin shows the store that is open, not the account's first one."""
     ctx = _collect_exp2_context_sync(email, lang, shop) if shop else _collect_exp2_context_sync(email, lang)
@@ -9175,7 +9194,7 @@ def _build_exp2_bundle(email: str, lang: str, shop: Optional[str] = None) -> Dic
         lang=lang,
         learn=not shop,
     )
-    return make_json_safe({"success": True, **bundle, "own_ratios": ops_circle.own_ratios(ctx), "sync_error": ctx.get("sync_error", ""), **({"ads_summary": ctx["ads_summary"]} if shop else {})})
+    return make_json_safe({"success": True, **bundle, "own_ratios": ops_circle.own_ratios(ctx), "sync_error": ctx.get("sync_error", ""), **({"ads_summary": ctx["ads_summary"], "store_facts": _store_facts(ctx["live_profit"])} if shop else {})})
 
 
 @app.post("/exp2/ask")
