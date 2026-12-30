@@ -169,7 +169,7 @@
       }));
       const symMap = { TRY: '₺', USD: '$', EUR: '€', GBP: '£' };
       const sym = symMap[srcCur] || `${srcCur} `;
-      const fmt = (n) => (fx && typeof fx.format === 'function' ? fx.format(n, srcCur) : `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+      const fmt = (n) => (fx && typeof fx.format === 'function' ? fx.format(n, srcCur) : `${sym}${Number(n || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}`);
       return { inc, exp, profit, marginPct, items: txs, fmt, live: true, liveSnap: live };
     }
     const raw = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
@@ -529,7 +529,7 @@
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>Müşteri Yetkisi &amp; Senkron</span><b>%${h.customersPct}</b></div>
+            <div class="ops-ch-bar-top"><span>${({ en: 'Customer access &amp; sync', de: 'Kundenzugriff &amp; Sync' })[localStorage.getItem('ops-language')] || 'Müşteri Yetkisi &amp; Senkron'}</span><b>%${h.customersPct}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? '#171510' : '#9e2a2b'}"></div></div>
           </div>
         </div>

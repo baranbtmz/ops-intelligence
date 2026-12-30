@@ -553,9 +553,9 @@ def build_domain_insight_interpretation(
                 "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
                 "data_state": "live" if est_skus == 0 else "estimated",
                 "what_happened": pick(
-                    f"Canlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
-                    f"Live store calculated {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution/net profit ({fmt_num(margin_pct, lang, 1)}% margin).",
-                    f"Im Live-Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Nettogewinn ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
+                    f"Bağlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
+                    f"Your connected store shows {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution/net profit ({fmt_num(margin_pct, lang, 1)}% margin).",
+                    f"Im verbundenen Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Nettogewinn ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
                 ),
                 "why_it_matters": pick(
                     "Gerçek katkı kârı, yalnızca brüt ciro değil; iade, indirim, COGS, kargo ve ödeme komisyonları düşüldükten sonra kalan tutardır.",
@@ -584,9 +584,9 @@ def build_domain_insight_interpretation(
             "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
             "data_state": "manual" if ledger else "unavailable",
             "what_happened": pick(
-                f"Defterde {len(ledger)} manuel kayıt var (Gelir: {manual_inc:.2f}, Gider: {manual_exp:.2f})." if ledger else "Henüz canlı Shopify siparişi veya manuel finansal defter kaydı bulunmuyor.",
-                f"Recorded {len(ledger)} manual ledger items (Income: {manual_inc:.2f}, Expense: {manual_exp:.2f})." if ledger else "No live Shopify order stream or manual ledger entries exist yet.",
-                f"{len(ledger)} manuelle Buchungen vorhanden (Einnahmen: {manual_inc:.2f}, Ausgaben: {manual_exp:.2f})." if ledger else "Noch keine Live-Shopify-Bestellungen oder manuelle Buchungen vorhanden.",
+                f"Defterde {len(ledger)} manuel kayıt var (Gelir: {fmt_num(manual_inc, lang)}, Gider: {fmt_num(manual_exp, lang)})." if ledger else "Henüz canlı Shopify siparişi veya manuel finansal defter kaydı bulunmuyor.",
+                f"Recorded {len(ledger)} manual ledger items (Income: {fmt_num(manual_inc, lang)}, Expense: {fmt_num(manual_exp, lang)})." if ledger else "No live Shopify order stream or manual ledger entries exist yet.",
+                f"{len(ledger)} manuelle Buchungen vorhanden (Einnahmen: {fmt_num(manual_inc, lang)}, Ausgaben: {fmt_num(manual_exp, lang)})." if ledger else "Noch keine Live-Shopify-Bestellungen oder manuelle Buchungen vorhanden.",
             ),
             "why_it_matters": pick(
                 "Eksik maliyet veya mağaza bağlantısı yokken OPS sıfırları sahte kâr olarak göstermez.",
@@ -667,9 +667,9 @@ def build_domain_insight_interpretation(
             "title": pick("Satış Görünümü", "Sales Outlook", "Umsatzprognose"),
             "data_state": "estimated" if forecast.get("status") == "validated" else "unavailable",
             "what_happened": pick(
-                f"{forecast.get('days_available', 0)} günlük veri ile günlük ort. {forecast.get('projected_daily_avg')} öngörülüyor (WAPE %{forecast.get('validation_metrics', {}).get('wape')})." if forecast.get("status") == "validated" else f"Doğrulanmış tahmin için en az 14 gün gerekli (mevcut: {forecast.get('days_available', 0)} gün).",
-                f"Projected daily run-rate {forecast.get('projected_daily_avg')} over {forecast.get('days_available', 0)} days (WAPE {forecast.get('validation_metrics', {}).get('wape')}%)." if forecast.get("status") == "validated" else f"Minimum 14 continuous daily observations required before forecasting (available: {forecast.get('days_available', 0)}).",
-                f"Prognostizierter Tagesdurchschnitt {forecast.get('projected_daily_avg')} über {forecast.get('days_available', 0)} Tage (WAPE {forecast.get('validation_metrics', {}).get('wape')}%)." if forecast.get("status") == "validated" else f"Mindestens 14 tägliche Beobachtungen erforderlich (verfügbar: {forecast.get('days_available', 0)}).",
+                f"{forecast.get('days_available', 0)} günlük veri ile günlük ort. {fmt_num(forecast.get('projected_daily_avg'), lang)} öngörülüyor (WAPE %{fmt_num(forecast.get('validation_metrics', {}).get('wape'), lang, 1)})." if forecast.get("status") == "validated" else f"Doğrulanmış tahmin için en az 14 gün gerekli (mevcut: {forecast.get('days_available', 0)} gün).",
+                f"Projected daily run-rate {fmt_num(forecast.get('projected_daily_avg'), lang)} over {forecast.get('days_available', 0)} days (WAPE {fmt_num(forecast.get('validation_metrics', {}).get('wape'), lang, 1)}%)." if forecast.get("status") == "validated" else f"Minimum 14 continuous daily observations required before forecasting (available: {forecast.get('days_available', 0)}).",
+                f"Prognostizierter Tagesdurchschnitt {fmt_num(forecast.get('projected_daily_avg'), lang)} über {forecast.get('days_available', 0)} Tage (WAPE {fmt_num(forecast.get('validation_metrics', {}).get('wape'), lang, 1)}%)." if forecast.get("status") == "validated" else f"Mindestens 14 tägliche Beobachtungen erforderlich (verfügbar: {forecast.get('days_available', 0)}).",
             ),
             "why_it_matters": pick(
                 "Sıfır satışlı günler ve walk-forward doğrulama hatası (MAE/RMSE/WAPE) gizlenmeden şeffaf raporlanır.",
@@ -722,7 +722,10 @@ def build_domain_insight_interpretation(
             "metrics": {"estimated_tax_due": due, "reserve_saved": saved, "reserve_gap": gap, "reserve_progress_pct": pct, "currency": cur},
         }
 
-    # Marketing, Market, Simulator, Reports generalized clean envelopes
+    if domain in ("market", "simulator", "reports") and connected and net_sales is not None:
+        return _connected_domain_insight(domain, lp, pnl, fmt=lambda v, d=None: fmt_num(v, lang, d), pick=pick, currency=cur)
+
+    # Marketing, and the other domains while no store is connected
     screen_map = {
         "marketing": ("UX-213", pick("Pazarlama Zekâsı", "Marketing Intelligence", "Marketing-Intelligenz")),
         "market": ("UX-214", pick("Pazar & Rekabet Zekâsı", "Market Intelligence", "Markt- & Wettbewerbsintelligenz")),
@@ -754,6 +757,51 @@ def build_domain_insight_interpretation(
         "how_calculated": {"friendly_labels": FRIENDLY_LABELS},
         "reliability": "Deterministic",
         "metrics": {"ad_spend": total_ad, "roas": roas, "currency": cur},
+    }
+
+
+def _connected_domain_insight(domain: str, lp: Dict[str, Any], pnl: Dict[str, Any], *, fmt: Any, pick: Any, currency: str) -> Dict[str, Any]:
+    """Market, simulator and reports: what this store's own figures say, and what OPS does not know."""
+    if domain == "market":
+        channels = sorted((c for c in lp.get("channel_breakdown") or [] if float(c.get("gross_revenue") or 0) > 0), key=lambda c: -float(c["gross_revenue"]))
+        total = sum(float(c["gross_revenue"]) for c in channels)
+        parts = " · ".join(f"{str(c['channel']).title()} %{fmt(float(c['gross_revenue']) / total * 100, 0)}" for c in channels) if total else ""
+        best = max(channels, key=lambda c: float(c.get("net_margin_pct") or 0)) if channels else None
+        name, margin = (str(best["channel"]).title(), fmt(best.get("net_margin_pct"), 1)) if best else ("", "")
+        return {
+            "domain": domain, "screen_id": "UX-214", "title": pick("Pazar & Rekabet Zekâsı", "Market Intelligence", "Markt- & Wettbewerbsintelligenz"),
+            "data_state": "live" if channels else "unavailable",
+            "what_happened": pick(f"Satış dağılımı: {parts}. Reklam öncesi en yüksek marj {name} kanalında (%{margin}).", f"Sales split: {parts}. {name} has the highest margin before ads (%{margin}).", f"Umsatzverteilung: {parts}. {name} hat die höchste Marge vor Werbung (%{margin}).") if channels
+            else pick("Henüz kanal bazında satış yok.", "There are no sales by channel yet.", "Es gibt noch keine Verkäufe nach Kanal."),
+            "why_it_matters": pick("Tek kanala bağımlılık, komisyon veya kural değişikliklerinde riski büyütür. Rakip fiyat verisi bağlı olmadığı için rakip karşılaştırması gösterilmez.", "Depending on one channel raises risk when fees or rules change. No competitor price source is connected, so no competitor comparison is shown.", "Die Abhängigkeit von einem Kanal erhöht das Risiko bei Gebühren- oder Regeländerungen. Ohne angebundene Wettbewerbspreise wird kein Vergleich gezeigt."),
+            "recommended_action": pick(f"Yeni ürünleri ve bütçeyi önce {name} üzerinde deneyin.", f"Try new products and budget on {name} first.", f"Testen Sie neue Produkte und Budget zuerst auf {name}.") if len(channels) > 1
+            else pick("İkinci bir satış kanalı bağlayarak marjları karşılaştırın.", "Connect a second sales channel to compare margins.", "Verbinden Sie einen zweiten Kanal, um Margen zu vergleichen."),
+            "how_calculated": {"formula": "Channel share = channel gross revenue / total gross revenue; margin before ad spend"},
+            "reliability": "Medium", "metrics": {"channels": [{k: c.get(k) for k in ("channel", "gross_revenue", "net_margin_pct")} for c in channels], "currency": currency},
+        }
+    net_sales, orders = float(pnl.get("net_sales") or 0), int(pnl.get("orders") or 0)
+    if domain == "simulator":
+        # Unit contribution share: what is left of a sale after product, shipping and payment costs, before ads.
+        variable = sum(float(pnl.get(k) or 0) for k in ("total_cogs", "total_shipping", "total_gateway"))
+        share = (net_sales - variable) / net_sales if net_sales > 0 else 0.0
+        uplift = 0.10 / (share - 0.10) * 100 if share > 0.10 else None
+        return {
+            "domain": domain, "screen_id": "UX-216", "title": pick("What-if Simülatörü", "Scenario Simulator", "What-if-Simulator"), "data_state": "estimated",
+            "what_happened": pick(f"%10 indirimde aynı brüt katkıyı korumak için adet satışının en az %{fmt(uplift, 0)} artması gerekir.", f"At a 10% discount, unit sales must rise at least {fmt(uplift, 0)}% to keep the same contribution.", f"Bei 10 % Rabatt muss der Absatz um mindestens {fmt(uplift, 0)} % steigen, um den Deckungsbeitrag zu halten.") if uplift is not None
+            else pick("Reklam öncesi katkı marjınız %10'un altında; %10 indirim her satışta zarar yazdırır.", "Your contribution before ads is below 10%, so a 10% discount loses money on every sale.", "Ihr Deckungsbeitrag vor Werbung liegt unter 10 %; 10 % Rabatt bringt bei jedem Verkauf Verlust."),
+            "why_it_matters": pick(f"Satışın %{fmt(share * 100, 1)} kadarı ürün, kargo ve ödeme giderlerinden sonra kalıyor; indirimin tamamı bu paydan düşer.", f"{fmt(share * 100, 1)}% of each sale is left after product, shipping and payment costs, and a discount comes entirely out of that share.", f"Nach Produkt-, Versand- und Zahlungskosten bleiben {fmt(share * 100, 1)} % des Umsatzes; ein Rabatt geht voll zulasten dieses Anteils."),
+            "recommended_action": pick("İndirimi açmadan önce simülatörde kendi oranınızı deneyin.", "Try your own discount in the simulator before you launch it.", "Testen Sie Ihren Rabatt im Simulator, bevor Sie ihn starten."),
+            "how_calculated": {"formula": "Required volume uplift = discount / (contribution share - discount); payment fees held constant"},
+            "reliability": "Medium", "metrics": {"contribution_share_pct": round(share * 100, 1), "uplift_needed_at_10pct_discount": round(uplift, 1) if uplift is not None else None, "currency": currency},
+        }
+    net_profit = float(pnl.get("net_profit") or 0)
+    return {
+        "domain": domain, "screen_id": "UX-218", "title": pick("Yönetici Raporları", "Executive Reports", "Management-Berichte"), "data_state": "live",
+        "what_happened": pick(f"Rapor {fmt(orders)} siparişi, {fmt(net_sales)} {currency} net satışı ve {fmt(net_profit)} {currency} net kârı kapsıyor.", f"The report covers {fmt(orders)} orders, {fmt(net_sales)} {currency} net sales and {fmt(net_profit)} {currency} net profit.", f"Der Bericht umfasst {fmt(orders)} Bestellungen, {fmt(net_sales)} {currency} Nettoumsatz und {fmt(net_profit)} {currency} Nettogewinn."),
+        "why_it_matters": pick("Muhasebeciniz veya ekibinizle aynı rakamlar üzerinden konuşmanızı sağlar.", "It lets you and your accountant or team work from the same figures.", "So arbeiten Sie mit Steuerberatung und Team auf derselben Zahlenbasis."),
+        "recommended_action": pick("PDF veya Excel olarak indirip dönem kapanışında saklayın.", "Download it as PDF or Excel and keep it with your period close.", "Laden Sie ihn als PDF oder Excel und bewahren Sie ihn zum Periodenabschluss auf."),
+        "how_calculated": {"formula": "Same figures as Financial Intelligence, over the synced sales window", "sales_window_days": lp.get("sales_window_days")},
+        "reliability": "High" if not lp.get("estimated_sku_count") else "Medium", "metrics": {"orders": orders, "net_sales": net_sales, "net_profit": net_profit, "currency": currency},
     }
 
 

@@ -748,7 +748,7 @@
     const style = document.createElement('style');
     style.id = 'ops-cobuild-styles';
     style.textContent = `
-      .ops-cb-wrap{max-width:1060px;display:grid;gap:18px}
+      .ops-cb-wrap{max-width:1060px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
       .ops-cb-hero{background:linear-gradient(135deg,#181510 0%,#2b2416 100%);color:#fbf8f0;border-radius:24px;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 16px 36px rgba(20,18,13,.12)}
       .ops-cb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ops-accent,#e8b84b);font-weight:700;margin-bottom:6px}
       .ops-cb-hero h2{margin:0 0 6px;font-size:23px;line-height:1.2}

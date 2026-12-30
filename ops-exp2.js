@@ -1906,7 +1906,7 @@
     try {
       var tab = STATE.circleTab === 'missions' ? 'feed' : (STATE.circleTab || 'feed');
       var sec = STATE.circleSectorFilter || 'all';
-      var res = await apiGet('/v2/circle?tab=' + encodeURIComponent(tab) + '&sector=' + encodeURIComponent(sec));
+      var res = await apiGet('/v2/circle?tab=' + encodeURIComponent(tab) + '&sector=' + encodeURIComponent(sec) + '&lang=' + encodeURIComponent(lang()));
       if (seq !== circleSeq) return;
       STATE.circleBundle = res;
       STATE.circleFailed = false;
@@ -1926,7 +1926,7 @@
     var tab = STATE.circleTab || 'feed';
     var posts = Array.isArray(cData.posts) ? cData.posts : [];
     var challenges = Array.isArray(cData.challenges) ? cData.challenges : [];
-    var sectors = (Array.isArray(cData.sectors) ? cData.sectors : []).map(function (s) { return s.name; });
+    var sectors = (Array.isArray(cData.sectors) ? cData.sectors : []).map(function (s) { return [s.name, s.label || s.name]; });
     var prof = cData.profile || {};
     var following = Array.isArray(prof.following_handles) ? prof.following_handles : [];
     var notes = Array.isArray(cData.notifications) ? cData.notifications : [];
@@ -1966,7 +1966,7 @@
       '<input id="exp2-c-title" class="exp2-input" value="' + esc(draft.title || '') + '" placeholder="' + esc(t3('Kısa başlık (ör. İade oranını %2.4 düşürdüğümüz yöntem)', 'Headline (e.g. How we trimmed return rate by 2.4%)', 'Titel')) + '" />' +
       '<textarea id="exp2-c-body" class="exp2-input" rows="3" placeholder="' + esc(t3('Deneyimini veya sorunu paylaş… (Varsayılan olarak ciro/finansal tutarlar gizli kalır)', 'Share lessons learned or ask other Shopify founders…', 'Erfahrung oder Frage teilen…')) + '">' + esc(draft.body || '') + '</textarea>' +
       '<div class="exp2-grid-3">' +
-        '<select id="exp2-c-sector" class="exp2-select">' + opts(same(sectors), draft.sector || prof.sector) + '</select>' +
+        '<select id="exp2-c-sector" class="exp2-select">' + opts(sectors, draft.sector || prof.sector) + '</select>' +
         '<select id="exp2-c-tag" class="exp2-select">' + opts([['Ders', t3('Deneyim / Ders', 'Lesson Learned', 'Erfahrung')], ['Soru', t3('Topluluk Sorusu', 'Question', 'Frage')], ['İpucu', t3('ROAS & Marj İpucu', 'ROAS & Margin Tip', 'Tipp')]], draft.tag) + '</select>' +
         '<select id="exp2-c-challenge" class="exp2-select">' + opts([['', t3('Mücadeleye bağlama', 'No challenge', 'Keine Challenge')]].concat(challenges.filter(function (c) { return c.joined; }).map(function (c) { return [c.id, c.title]; })), draft.challenge_id || '') + '</select>' +
         '<input id="exp2-c-metric" class="exp2-input" maxlength="64" value="' + esc(draft.metric_badge || '') + '" placeholder="' + esc(t3('İsteğe bağlı sonuç (ör. marj +3 puan)', 'Optional result (e.g. margin +3 pts)', 'Optionales Ergebnis (z. B. Marge +3 Pp.)')) + '" />' +
@@ -1990,7 +1990,7 @@
                 '<div class="ops-circle2-avatar">' + esc(initials) + '</div>' +
                 '<div style="min-width:0">' +
                   '<div style="font-weight:700;font-size:14px">' + esc(p.author_name || p.author_handle) + ' <span style="font-weight:400;color:var(--ops-muted);font-size:12px">' + esc(circleHandle(p.author_handle)) + '</span></div>' +
-                  '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(p.sector || 'E-Commerce') + ' · ' + esc(String(p.created_at || '').slice(0, 10)) + '</div>' +
+                  '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(p.sector_label || p.sector || 'E-Commerce') + ' · ' + esc(String(p.created_at || '').slice(0, 10)) + '</div>' +
                 '</div>' +
               '</div>' +
               '<div style="display:flex;gap:6px;align-items:center">' +
@@ -2027,7 +2027,7 @@
         '<strong>' + esc(t3('Profilin & Gizlilik', 'Your Circle Profile', 'Dein Profil')) + '</strong>' +
         '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(circleHandle(prof.handle)) + '</div>' +
         '<input id="exp2-cp-name" class="exp2-input" maxlength="60" value="' + esc(prof.display_name || '') + '" aria-label="' + esc(t3('Görünen ad', 'Display name', 'Anzeigename')) + '" />' +
-        '<select id="exp2-cp-sector" class="exp2-select" aria-label="' + esc(t3('Sektörün', 'Your sector', 'Deine Branche')) + '">' + opts(same(sectors), prof.sector) + '</select>' +
+        '<select id="exp2-cp-sector" class="exp2-select" aria-label="' + esc(t3('Sektörün', 'Your sector', 'Deine Branche')) + '">' + opts(sectors, prof.sector) + '</select>' +
         '<textarea id="exp2-cp-bio" class="exp2-input" rows="2" maxlength="240" placeholder="' + esc(t3('Kısa tanıtım (isteğe bağlı)', 'Short bio (optional)', 'Kurzprofil (optional)')) + '">' + esc(prof.bio || '') + '</textarea>' +
         '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer"><input id="exp2-cp-hide" type="checkbox"' + (prof.hide_financials !== false ? ' checked' : '') + ' /> ' + esc(t3('Rakamlarımı varsayılan olarak gizle', 'Hide my figures by default', 'Meine Zahlen standardmäßig verbergen')) + '</label>' +
         '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-cp-save">' + esc(t3('Profili Kaydet', 'Save profile', 'Profil speichern')) + '</button>' +
@@ -2042,7 +2042,7 @@
         '<strong>' + esc(t3('Sektöre göre süz', 'Filter by sector', 'Nach Branche filtern')) + '</strong>' +
         '<select id="exp2-c-sector-filter" class="exp2-select">' +
           '<option value="all">' + esc(t3('Tüm Sektörler', 'All Sectors', 'Alle Branchen')) + '</option>' +
-          sectors.map(function (s) { return '<option value="' + esc(s) + '"' + (STATE.circleSectorFilter === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
+          opts(sectors, STATE.circleSectorFilter) +
         '</select>' +
       '</div>' +
       '<div class="exp2-card exp2-stack-sm">' +

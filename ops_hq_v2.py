@@ -267,20 +267,22 @@ def build_daily_brief(
         est_skus = int(lp.get("estimated_sku_count") or 0)
         crit_stock = int(lp.get("critical_stock_skus") or 0)
         cur = lp.get("currency", "USD")
+        profit_txt, sales_txt = fmt_num(net_profit, lang), fmt_num(pnl.get("net_sales"), lang)
+        margin_txt = "–" if margin_pct is None else fmt_num(margin_pct, lang, 1)
         items.append({
             "id": "brief-profit",
             "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
             "title": _lang_pick(
                 lang,
-                f"Canlı Net Kâr: {net_profit} ({cur}) · Marj %{margin_pct}",
-                f"Live Net Profit: {net_profit} ({cur}) · {margin_pct}% Margin",
-                f"Live-Nettogewinn: {net_profit} ({cur}) · {margin_pct}% Marge",
+                f"Net Kâr: {profit_txt} {cur} · Marj %{margin_txt}",
+                f"Net Profit: {profit_txt} {cur} · {margin_txt}% Margin",
+                f"Nettogewinn: {profit_txt} {cur} · {margin_txt}% Marge",
             ),
             "what_happened": _lang_pick(
                 lang,
-                f"{int(pnl.get('orders') or 0)} canlı siparişten {pnl.get('net_sales')} net satış ve {net_profit} net kâr hesaplandı.",
-                f"Calculated {pnl.get('net_sales')} net sales and {net_profit} profit across {int(pnl.get('orders') or 0)} synced orders.",
-                f"{pnl.get('net_sales')} Nettoumsatz und {net_profit} Gewinn aus {int(pnl.get('orders') or 0)} Bestellungen berechnet.",
+                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} net kâr hesaplandı.",
+                f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
+                f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
             ),
             "why_it_matters": _lang_pick(lang, "Birim maliyet (COGS), kargo ve ödeme kesintileri düşülmüş gerçek tablodur.", "Reflects contribution profit after COGS, shipping, discounts, refunds and fees.", "Zeigt den echten Gewinn nach COGS, Versand, Retouren und Gebühren."),
             "next_action": _lang_pick(
@@ -321,16 +323,17 @@ def build_daily_brief(
     tx_calc = (tax_summary or {}).get("calculations") or {}
     if tx_calc.get("estimated_tax_due", 0) > 0 and tx_calc.get("reserve_gap", 0) > 0:
         tcur = ((tax_summary or {}).get("profile") or {}).get("currency", "")
-        tsaved = ((tax_summary or {}).get("profile") or {}).get("reserve_saved", 0)
+        tsaved = fmt_num(((tax_summary or {}).get("profile") or {}).get("reserve_saved", 0), lang)
+        tgap, tdue = fmt_num(tx_calc["reserve_gap"], lang), fmt_num(tx_calc["estimated_tax_due"], lang)
         items.append({
             "id": "brief-tax",
             "category": _lang_pick(lang, "Vergi & Kasa", "Tax & Cash", "Steuern & Liquidität"),
-            "title": _lang_pick(lang, f"Vergi kasasında {tx_calc['reserve_gap']} {tcur} açık", f"Tax Vault shortfall of {tx_calc['reserve_gap']} {tcur}", f"Steuerrücklage-Lücke von {tx_calc['reserve_gap']} {tcur}"),
+            "title": _lang_pick(lang, f"Vergi kasasında {tgap} {tcur} açık", f"Tax Vault shortfall of {tgap} {tcur}", f"Steuerrücklage-Lücke von {tgap} {tcur}"),
             "what_happened": _lang_pick(
                 lang,
-                f"Tahmini vergi hedefi {tx_calc['estimated_tax_due']}, ayrılan rezerv ise {tsaved}.",
-                f"Estimated tax target is {tx_calc['estimated_tax_due']} with {tsaved} currently reserved.",
-                f"Geschätztes Steuerziel {tx_calc['estimated_tax_due']}, aktuell reserviert {tsaved}.",
+                f"Tahmini vergi hedefi {tdue} {tcur}, ayrılan rezerv ise {tsaved} {tcur}.",
+                f"Estimated tax target is {tdue} {tcur} with {tsaved} {tcur} currently reserved.",
+                f"Geschätztes Steuerziel {tdue} {tcur}, aktuell reserviert {tsaved} {tcur}.",
             ),
             "why_it_matters": _lang_pick(lang, "Tahsil edilen cironun tamamı harcanabilir kâr değildir.", "Collected revenue includes tax obligations that are not spendable profit.", "Nicht jeder vereinnahmte Umsatz ist frei verfügbarer Gewinn."),
             "next_action": _lang_pick(lang, "İçgörüler -> Vergi & Kasa sekmesinden rezerv ayırın.", "Allocate reserve inside Insights -> Tax & Cash.", "Rücklage unter Erkenntnisse -> Steuern anpassen."),
@@ -448,7 +451,7 @@ def get_coo_v2_state(
             lang=lang,
         )
 
-    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on)
+    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on, lang)
     memory = living_mem_bundle["visible_records"]
 
     # OPS Momentum Goals (read durably from DB first when configured)
@@ -790,43 +793,63 @@ def _record_memory_change(email: str, action: str, item: Dict[str, Any]) -> None
         del hist[40:]
 
 
-def _decorate_memory_record(row: Dict[str, Any]) -> Dict[str, Any]:
+_REMINDER_LABELS = {
+    "none": ("Hatırlatıcı", "Reminder", "Erinnerung"),
+    "daily": ("Günlük hatırlatıcı", "Daily reminder", "Tägliche Erinnerung"),
+    "weekly": ("Haftalık hatırlatıcı", "Weekly reminder", "Wöchentliche Erinnerung"),
+    "monthly": ("Aylık hatırlatıcı", "Monthly reminder", "Monatliche Erinnerung"),
+}
+_MEMORY_BENEFITS = {
+    "financial_targets": ("Kâr marjı ve indirim uyarılarını sizin hedef eşiklerinize göre kişiselleştirir.", "Tunes margin and discount alerts to the thresholds you set.", "Passt Margen- und Rabattwarnungen an Ihre Zielwerte an."),
+    "supplier_lead_times": ("Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürenize göre zamanlar.", "Times stockout and reorder advice to your real supplier lead time.", "Richtet Nachbestellungen nach Ihrer echten Lieferzeit aus."),
+    "campaign_history": ("Reklam bütçesi önerilerinde geçmiş ROAS veriminizi referans alır.", "Uses your past ROAS as the reference for ad budget advice.", "Nutzt Ihren bisherigen ROAS als Maßstab für Budgetempfehlungen."),
+    "seasonal_patterns": ("Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.", "Adjusts demand and cash planning to your seasonal pattern.", "Passt Nachfrage- und Liquiditätsplanung an Ihre Saison an."),
+    "decision_history": ("Geçmiş kararlarınız ile gerçekleşen sonuçları yan yana kıyaslamanızı sağlar.", "Lets you compare past decisions with what actually happened.", "Stellt frühere Entscheidungen den tatsächlichen Ergebnissen gegenüber."),
+    "action_history": ("Benzer operasyonel önerileri tekrar etmeden öncelik sıralamasını geliştirir.", "Improves priorities without repeating similar advice.", "Verbessert die Priorisierung, ohne ähnliche Tipps zu wiederholen."),
+    "verified_outcomes": ("Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.", "Moves proven actions to the top of future advice.", "Setzt bewährte Maßnahmen bei künftigen Empfehlungen nach oben."),
+    "operational_constraints": ("Günlük brifing ve asistan önerilerini çalışma kurallarınıza göre sınırlar.", "Keeps the daily brief and assistant advice within your operating rules.", "Hält Briefing und Empfehlungen innerhalb Ihrer Arbeitsregeln."),
+    "business_goals": ("Haftalık başarı özetini odaklandığınız hedeflere hizalar.", "Aligns the weekly summary with the goals you focus on.", "Richtet die Wochenübersicht an Ihren Zielen aus."),
+}
+_MEMORY_BENEFIT_DEFAULT = ("Günlük özet ve karar önerilerini işletmenize özel hâle getirir.", "Makes the daily summary and advice specific to your business.", "Macht Tagesübersicht und Empfehlungen passend für Ihr Unternehmen.")
+_MEMORY_SURFACES = {
+    "brief": ("Günlük Brifing", "Daily Brief", "Tagesbriefing"),
+    "ask": ("Ask OPS", "Ask OPS", "Ask OPS"),
+    "actions": ("Aksiyon Merkezi", "Action Center", "Aktionszentrum"),
+    "whatif": ("What-if Simülatör", "What-if Simulator", "What-if-Simulator"),
+    "inventory": ("Stok Zekâsı", "Inventory Intelligence", "Bestandsanalyse"),
+    "journal": ("İşletme Günlüğü", "Business Journal", "Business Journal"),
+    "ads": ("Reklam & ROAS", "Ads & ROAS", "Werbung & ROAS"),
+    "marketing": ("Pazarlama Önerileri", "Marketing advice", "Marketing-Empfehlungen"),
+    "progress": ("Gelişimim", "My Progress", "Mein Fortschritt"),
+}
+_MEMORY_AFFECTS = {
+    "financial_targets": ["ask", "whatif", "actions"],
+    "supplier_lead_times": ["inventory", "brief", "journal"],
+    "campaign_history": ["ads", "ask", "marketing"],
+    "decision_history": ["journal", "progress", "ask"],
+}
+_MEMORY_SOURCES = {
+    "merchant_provided": ("Sizin paylaştığınız işletme kuralı", "A business rule you shared", "Von Ihnen geteilte Regel"),
+    "observed": ("Doğrulanmış aksiyon ve veriden gözlendi", "Observed in verified actions and data", "Aus geprüften Aktionen und Daten beobachtet"),
+    "inferred": ("İşletme deseninden OPS çıkarımı", "Inferred by OPS from your business pattern", "Von OPS aus Ihrem Geschäftsmuster abgeleitet"),
+}
+
+
+def _decorate_memory_record(row: Dict[str, Any], lang: str = "tr") -> Dict[str, Any]:
     tags = _parse_tags(row.get("tags"))
     prov = row.get("provenance") or "merchant_provided"
     default_status = "pending_review" if ("auto_learned" in tags and prov in ("observed", "inferred")) else "approved"
     approval_status = _tag_get(tags, "status", default_status)
     cat = str(row.get("category") or "business_profile")
-    benefit_map = {
-        "financial_targets": "Kâr marjı ve indirim uyarılarını sizin hedef eşiklerinize göre kişiselleştirir.",
-        "supplier_lead_times": "Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürenize göre zamanlar.",
-        "campaign_history": "Reklam bütçesi önerilerinde geçmiş ROAS veriminizi referans alır.",
-        "seasonal_patterns": "Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.",
-        "decision_history": "Geçmiş kararlarınız ile gerçekleşen sonuçları yan yana kıyaslamanızı sağlar.",
-        "action_history": "Benzer operasyonel önerileri tekrar etmeden öncelik sıralamasını geliştirir.",
-        "verified_outcomes": "Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.",
-        "operational_constraints": "Günlük brifing ve asistan önerilerini çalışma kurallarınıza göre sınırlar.",
-        "business_goals": "Haftalık başarı özetini odaklandığınız hedeflere hizalar.",
-    }
-    affects_map = {
-        "financial_targets": ["Ask OPS", "What-if Simülatör", "Aksiyon Merkezi"],
-        "supplier_lead_times": ["Stok Zekâsı", "Günlük Brifing", "İşletme Günlüğü"],
-        "campaign_history": ["Reklam & ROAS", "Ask OPS", "Pazarlama Önerileri"],
-        "decision_history": ["İşletme Günlüğü", "Gelişimim", "Ask OPS"],
-    }
-    source_friendly = (
-        "Sizin paylaştığınız işletme kuralı"
-        if prov == "merchant_provided"
-        else ("Doğrulanmış aksiyon ve veriden gözlendi" if prov == "observed" else "İşletme deseninden OPS çıkarımı")
-    )
     return {
         **row,
         "tags": tags,
         "fact_key": _tag_get(tags, "fact_key", ""),
         "approval_status": approval_status,
         "source_label": _tag_get(tags, "source", "auto" if "auto_learned" in tags else "manual"),
-        "source_friendly": source_friendly,
-        "benefit_summary": benefit_map.get(cat, "Günlük özet ve karar önerilerini işletmenize özel hâle getirir."),
-        "affects_recommendations": affects_map.get(cat, ["Günlük Brifing", "Ask OPS", "Aksiyon Merkezi"]),
+        "source_friendly": _lang_pick(lang, *_MEMORY_SOURCES.get(prov, _MEMORY_SOURCES["inferred"])),
+        "benefit_summary": _lang_pick(lang, *_MEMORY_BENEFITS.get(cat, _MEMORY_BENEFIT_DEFAULT)),
+        "affects_recommendations": [_lang_pick(lang, *_MEMORY_SURFACES[s]) for s in _MEMORY_AFFECTS.get(cat, ["brief", "ask", "actions"])],
         "auto_learned": "auto_learned" in tags,
     }
 
@@ -928,9 +951,9 @@ def sync_living_memory_from_context(
             "title": _lang_pick(lang, "Vergi bölgesi ve kasa karşılama durumu", "Tax jurisdiction & reserve posture", "Steuerregion & Rücklagenstatus"),
             "value_text": _lang_pick(
                 lang,
-                f"Seçili bölge {juris}; vergi kasası karşılama oranı %{round(float(res_pct or 0), 0)}.",
-                f"Jurisdiction {juris}; Tax Vault reserve covers {round(float(res_pct or 0), 0)}% of target.",
-                f"Steuerregion {juris}; Rücklage deckt {round(float(res_pct or 0), 0)}%.",
+                f"Seçili bölge {juris}; vergi kasası karşılama oranı %{fmt_num(res_pct, lang, 0)}.",
+                f"Jurisdiction {juris}; Tax Vault reserve covers {fmt_num(res_pct, lang, 0)}% of target.",
+                f"Steuerregion {juris}; Rücklage deckt {fmt_num(res_pct, lang, 0)}%.",
             ),
         })
 
@@ -992,13 +1015,13 @@ def sync_living_memory_from_context(
     return rows
 
 
-def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool) -> Dict[str, Any]:
+def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool, lang: str = "tr") -> Dict[str, Any]:
     visible: List[Dict[str, Any]] = []
     for r in raw_mem:
         tags = _parse_tags(r.get("tags"))
         if "sys:auto_learn" in tags:
             continue
-        dec = _decorate_memory_record(r)
+        dec = _decorate_memory_record(r, lang)
         if dec["approval_status"] == "rejected":
             continue
         visible.append(dec)
@@ -1006,9 +1029,8 @@ def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto
     approved = [m for m in visible if m["approval_status"] == "approved"]
     impact_changes = [
         {
-            "title": m.get("title"),
-            "how_it_helps": m.get("benefit_summary"),
-            "next_recommendation_shift": ", ".join(m.get("affects_recommendations") or ["Günlük Brifing"]),
+            "rule": m.get("title"),
+            "next_adjustment": ", ".join(m["affects_recommendations"]),
         }
         for m in approved[:6]
     ]
@@ -1969,10 +1991,10 @@ def build_experience_2_bundle(
     upcoming_events: List[Dict[str, Any]] = []
     for d in (upcoming_tax_dates or [])[:3]:
         if isinstance(d, dict) and d.get("title"):
-            upcoming_events.append({"date": d.get("date") or d.get("due_date") or "", "title": d["title"], "category": "Tax Calendar", "verified": True})
+            upcoming_events.append({"date": d.get("date") or d.get("due_date") or "", "title": d["title"], "category": _lang_pick(lang, "Vergi takvimi", "Tax calendar", "Steuerkalender"), "verified": True})
     for a in base["actions"]:
         if a.get("due_date") and a.get("status") not in ("Completed", "Verified", "Dismissed"):
-            upcoming_events.append({"date": a["due_date"], "title": a["title"], "category": "Action Due", "verified": True})
+            upcoming_events.append({"date": a["due_date"], "title": a["title"], "category": _lang_pick(lang, "Aksiyon bitiş tarihi", "Action due", "Aktion fällig"), "verified": True})
 
     # 6-step Onboarding state (UX-220)
     steps = [
@@ -1992,12 +2014,13 @@ def build_experience_2_bundle(
     decision_comparisons = compare_journal_decisions_with_outcomes(journal_notes, live_profit=live_profit, tax_summary=tax_summary)
     for rem in open_reminders[:4]:
         upcoming_events.append({
-            "date": rem.get("reminder_at") or rem.get("target_date") or "",
+            "date": str(rem.get("reminder_at") or rem.get("target_date") or "").replace("T", " ")[:16],
             "title": rem.get("title") or (rem.get("body") or "")[:64] or "Reminder",
-            "category": f"Journal Reminder ({rem.get('recurrence') or 'none'})",
+            "category": _lang_pick(lang, *_REMINDER_LABELS.get(rem.get("recurrence") or "none", _REMINDER_LABELS["none"])),
             "note_id": rem.get("id"),
             "verified": True,
         })
+    upcoming_events.sort(key=lambda e: str(e["date"]) or "9999")
     brief_block = dict(base["daily_brief"])
     brief_block["due_reminders"] = due_reminders[:6]
     if due_reminders:
@@ -2498,11 +2521,27 @@ CIRCLE_SECTORS = [
     "Genel E-Ticaret",
 ]
 
+# The Turkish name is the stored key; the other two are what English and German members read.
+_CIRCLE_SECTOR_LABELS = {
+    "Kozmetik & Bakım": ("Beauty & Care", "Kosmetik & Pflege"),
+    "Moda & Tekstil": ("Fashion & Textiles", "Mode & Textil"),
+    "Ev & Yaşam": ("Home & Living", "Haus & Wohnen"),
+    "Teknoloji & Aksesuar": ("Tech & Accessories", "Technik & Zubehör"),
+    "Gıda & Takviye": ("Food & Supplements", "Lebensmittel & Supplements"),
+    "Genel E-Ticaret": ("General E-Commerce", "Allgemeiner E-Commerce"),
+}
+
+_WEEK, _MONTH = ("Bu Hafta", "This week", "Diese Woche"), ("Aylık", "Monthly", "Monatlich")
 CIRCLE_CHALLENGES = [
-    {"id": "chl-margin-lift", "title": "Haftalık Katkı Marjı Koruma", "desc": "İndirim veya kargo revizyonuyla birim katkı kârını koruyan paylaşımlar", "period": "Bu Hafta"},
-    {"id": "chl-stock-turns", "title": "Stok Devir & Nakit Serbestleştirme", "desc": "Atıl stoğu eritip ana SKU güvenliğini artıran stratejiler", "period": "Bu Hafta"},
-    {"id": "chl-repeat-cohort", "title": "2. Sipariş Sadakat Akışı", "desc": "İlk kez alan müşteriyi tekrar alıcıya dönüştüren kampanyalar", "period": "Aylık"},
+    {"id": "chl-margin-lift", "title": ("Haftalık Katkı Marjı Koruma", "Weekly Contribution Margin Protection", "Deckungsbeitrag der Woche sichern"), "desc": ("İndirim veya kargo revizyonuyla birim katkı kârını koruyan paylaşımlar", "Posts on protecting unit contribution by changing discounts or shipping", "Beiträge zum Schutz des Deckungsbeitrags durch Rabatt- oder Versandanpassung"), "period": _WEEK},
+    {"id": "chl-stock-turns", "title": ("Stok Devir & Nakit Serbestleştirme", "Stock Turnover & Cash Release", "Lagerumschlag & Liquidität"), "desc": ("Atıl stoğu eritip ana SKU güvenliğini artıran stratejiler", "Strategies that clear idle stock and protect your main SKUs", "Strategien, um Altbestand abzubauen und Haupt-SKUs abzusichern"), "period": _WEEK},
+    {"id": "chl-repeat-cohort", "title": ("2. Sipariş Sadakat Akışı", "Second-Order Loyalty Flow", "Zweitkauf-Treueablauf"), "desc": ("İlk kez alan müşteriyi tekrar alıcıya dönüştüren kampanyalar", "Campaigns that turn first-time buyers into repeat buyers", "Kampagnen, die Erstkäufer zu Stammkunden machen"), "period": _MONTH},
 ]
+
+
+def circle_sector_label(sector: str, lang: str) -> str:
+    labels = _CIRCLE_SECTOR_LABELS.get(sector)
+    return _lang_pick(lang, sector, *labels) if labels else sector
 
 
 def _default_circle_handle(email: str) -> str:
@@ -2665,6 +2704,7 @@ def get_circle_bundle(
     tab: str = "feed",
     sector: str = "",
     is_demo: bool = False,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
     clean_email = (email or "").lower().strip()
     profile = get_circle_profile(db, clean_email)
@@ -2694,6 +2734,7 @@ def get_circle_bundle(
         elif tab == "challenges":
             if not pub.get("challenge_id") and p.get("tag") != "Haftalık Mücadele":
                 continue
+        pub["sector_label"] = circle_sector_label(str(pub.get("sector") or ""), lang)
         visible.append(pub)
 
     # Challenge opt-in entries strictly from real/demo opt-in posts — never synthetic rankings on real tenant!
@@ -2702,7 +2743,8 @@ def get_circle_bundle(
         cid = ch["id"]
         entries = [x for x in raw_posts if x.get("challenge_id") == cid]
         challenge_rows.append({
-            **ch,
+            "id": cid,
+            **{k: _lang_pick(lang, *ch[k]) for k in ("title", "desc", "period")},
             "entries_count": len(entries),
             "joined": cid in my_challenges,
         })
@@ -2711,7 +2753,7 @@ def get_circle_bundle(
         "is_demo": is_demo,
         "profile": profile,
         "posts": visible[:60],
-        "sectors": [{"name": s, "joined": s in joined} for s in CIRCLE_SECTORS],
+        "sectors": [{"name": s, "label": circle_sector_label(s, lang), "joined": s in joined} for s in CIRCLE_SECTORS],
         "challenges": challenge_rows,
         "notifications": state_get(db, clean_email, "circle_notifications", [])[:20],
         "blocked_authors": sorted(blocked),

@@ -177,20 +177,32 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  // Store entries are described in Turkish by the server; only these fixed words need translating.
+  const ledgerText = (d) => String(d || '')
+    .replace(/Sipariş(?= #)/, tr3('Sipariş', 'Order', 'Bestellung'))
+    .replace(/^İade \/ İptal/, tr3('İade / İptal', 'Return / Cancellation', 'Retoure / Storno'))
+    .replace(/^Reklam(?= \()/, tr3('Reklam', 'Ads', 'Werbung'));
+  window.opsLedgerText = ledgerText;
+  const numLocale = () => ({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR';
+  // The server names the strongest day and the confidence in Turkish.
+  const DAY_NAMES = { Pazartesi: ['Monday', 'Montag'], Salı: ['Tuesday', 'Dienstag'], Çarşamba: ['Wednesday', 'Mittwoch'], Perşembe: ['Thursday', 'Donnerstag'], Cuma: ['Friday', 'Freitag'], Cumartesi: ['Saturday', 'Samstag'], Pazar: ['Sunday', 'Sonntag'] };
+  const CONFIDENCE_NAMES = { yüksek: ['high', 'hoch'], orta: ['medium', 'mittel'], başlangıç: ['early', 'noch gering'] };
+  const weekdayName = (d) => (d ? tr3(d, ...(DAY_NAMES[d] || [d, d])) : '—');
+  const confidenceName = (c) => (c ? tr3(c, ...(CONFIDENCE_NAMES[c] || [c, c])) : tr3('henüz yok', 'not yet', 'noch keine'));
   function curSym(cur) {
     const c = String(cur || 'USD').toUpperCase();
     return c === 'TRY' ? '₺' : c === 'EUR' ? '€' : c === 'GBP' ? '£' : '$';
   }
   async function apiCall(path, body, method) {
     const tok = getToken();
-    if (!tok) throw new Error('Oturum açın.');
+    if (!tok) throw new Error(tr3('Oturum açın.', 'Please sign in.', 'Bitte anmelden.'));
     const r = await fetch(`${API_BASE}${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${tok}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.detail || 'İşlem başarısız.');
+    if (!r.ok) throw new Error(d.detail || tr3('İşlem başarısız.', 'The request failed.', 'Aktion fehlgeschlagen.'));
     return d;
   }
 
@@ -426,7 +438,7 @@
     const pnl = p.pnl || {};
     const ltv = p.ltv_summary || {};
     const sym = curSym(p.currency);
-    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
     const shopLabel = p.shop_domain || tr3('Bağlı Mağaza', 'Connected Store', 'Verbundenes Geschäft');
     const uniqCust = Number(ltv.total_unique_customers || 0);
     const loc = typeof window.opsLanguage === 'function' ? window.opsLanguage() : (localStorage.getItem('ops-language') || 'tr');
@@ -483,8 +495,8 @@
       if (txs.length) {
         recentEl.innerHTML = txs.slice(0, 4).map((x) => `
           <div class="row">
-            <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(x.description)}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? esc(tr3('Canlı Sipariş', 'Live Order', 'Live-Bestellung')) : esc(tr3('Maliyet / Reklam', 'Cost / Ads', 'Kosten / Ads'))}</span></small></div>
-            <span class="amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+            <div><span class="icon">${x.type === 'income' ? '↗' : '↙'}</span><strong>${esc(ledgerText(x.description))}</strong><small>${esc(x.date)} · <span>${x.type === 'income' ? esc(tr3('Canlı Sipariş', 'Live Order', 'Live-Bestellung')) : esc(tr3('Maliyet / Reklam', 'Cost / Ads', 'Kosten / Ads'))}</span></small></div>
+            <span class="amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}</span>
           </div>
         `).join('');
       } else {
@@ -496,10 +508,10 @@
       if (txs.length) {
         txTbody.innerHTML = txs.map((x) => `
           <tr>
-            <td>${esc(x.description)}</td>
+            <td>${esc(ledgerText(x.description))}</td>
             <td>${x.type === 'income' ? esc(tr3('Gelir (Canlı)', 'Income (Live)', 'Einnahme (Live)')) : esc(tr3('Gider (Canlı)', 'Expense (Live)', 'Ausgabe (Live)'))}</td>
             <td>${esc(x.date)}</td>
-            <td class="${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</td>
+            <td class="${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '+' : '−'} ${curSym(x.currency || p.currency)}${Number(x.amount || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}</td>
           </tr>
         `).join('');
       } else {
@@ -665,12 +677,12 @@
                     ${thumbHtml(a.image_url, a.title, 48)}
                     <div>
                       <strong style="font-size:14px">${esc(a.title)}</strong>
-                      <div style="font-size:11.5px;color:#786f60">SKU: ${esc(a.sku)} · En kârlı kanal: <b style="color:#1b5e20">${esc(chLabel(a.best_channel))}</b></div>
+                      <div style="font-size:11.5px;color:#786f60">SKU: ${esc(a.sku)} · ${tr3('En kârlı kanal:', 'Most profitable channel:', 'Profitabelster Kanal:')} <b style="color:#1b5e20">${esc(chLabel(a.best_channel))}</b></div>
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                    <span class="ops-at-badge ${a.mode === 'live_multi' ? 'live' : 'manual'}">${a.mode === 'live_multi' ? 'Canlı Çoklu Kanal' : 'Çapraz Kanal Simülasyonu'}</span>
-                    <span class="ops-at-badge" style="background:#fef7e2;color:#9c7417">+${Number(a.margin_gap_pct || 0).toFixed(1)} puan fark</span>
+                    <span class="ops-at-badge ${a.mode === 'live_multi' ? 'live' : 'manual'}">${a.mode === 'live_multi' ? tr3('Canlı Çoklu Kanal', 'Live multi-channel', 'Live Multichannel') : tr3('Çapraz Kanal Simülasyonu', 'Cross-channel simulation', 'Kanalübergreifende Simulation')}</span>
+                    <span class="ops-at-badge" style="background:#fef7e2;color:#9c7417">+${Number(a.margin_gap_pct || 0).toFixed(1)} ${tr3('puan fark</span', 'pp gap</span', 'Pp. Abstand</span')}>
                   </div>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
@@ -743,8 +755,8 @@
     ];
     return `
       <div class="ops-cb-card" style="margin-top:14px">
-        <h3 style="margin:0">Pazaryeri Komisyon, Stopaj &amp; Kargo Barem Profilleri</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 12px">Trendyol/Hepsiburada %1 e-ticaret stopajı, kategori komisyonu ve kargo baremini her kanal için özelleştirin; tüm arbitraj ve net kârlar anında güncellensin.</p>
+        <h3 style="margin:0">${tr3('Pazaryeri Komisyon, Stopaj &amp; Kargo Barem Profilleri', 'Marketplace commission, withholding &amp; shipping profiles', 'Provision, Einbehalt &amp; Versand je Marktplatz')}</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 12px">${tr3('Trendyol/Hepsiburada %1 e-ticaret stopajı, kategori komisyonu ve kargo baremini her kanal için özelleştirin; tüm arbitraj ve net kârlar anında güncellensin.', 'Set commission, the 1% Turkish e-commerce withholding (Trendyol/Hepsiburada) and shipping for each channel; every comparison and profit figure updates at once.', 'Legen Sie Provision, 1 % türkischen E-Commerce-Einbehalt (Trendyol/Hepsiburada) und Versand je Kanal fest; alle Vergleiche werden sofort aktualisiert.')}</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px">
           ${channels.map(([ch, label]) => {
             const c = profs[ch] || { commission_pct: 15, withholding_pct: 0, fixed_fee: 0, shipping_per_order: 0 };
@@ -752,15 +764,15 @@
               <div style="border:1px solid #e4ddd2;border-radius:12px;padding:13px;background:#fcfbf8">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                   <strong>${esc(label)}</strong>
-                  ${c.customized ? '<span class="ops-at-badge live">Özel Profil</span>' : '<span class="ops-at-badge manual">Standart</span>'}
+                  ${c.customized ? `<span class="ops-at-badge live">${tr3('Özel Profil', 'Custom', 'Eigenes Profil')}</span>` : `<span class="ops-at-badge manual">${tr3('Standart', 'Standard', 'Standard')}</span>`}
                 </div>
                 <div class="ops-cb-grid2" style="gap:8px">
-                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Komisyon %</label><input type="number" min="0" max="50" step="0.5" data-ch-in="${esc(ch)}" data-f="commission_pct" value="${Number(c.commission_pct || 0)}"></div>
-                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Stopaj %</label><input type="number" min="0" max="15" step="0.1" data-ch-in="${esc(ch)}" data-f="withholding_pct" value="${Number(c.withholding_pct || 0)}"></div>
-                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Sabit Ücret</label><input type="number" min="0" step="0.5" data-ch-in="${esc(ch)}" data-f="fixed_fee" value="${Number(c.fixed_fee || 0)}"></div>
-                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">Ort. Kargo</label><input type="number" min="0" step="1" data-ch-in="${esc(ch)}" data-f="shipping_per_order" value="${Number(c.shipping_per_order || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">${tr3('Komisyon %', 'Commission %', 'Provision %')}</label><input type="number" min="0" max="50" step="0.5" data-ch-in="${esc(ch)}" data-f="commission_pct" value="${Number(c.commission_pct || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">${tr3('Stopaj %', 'Withholding %', 'Einbehalt %')}</label><input type="number" min="0" max="15" step="0.1" data-ch-in="${esc(ch)}" data-f="withholding_pct" value="${Number(c.withholding_pct || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">${tr3('Sabit Ücret', 'Fixed fee', 'Fixgebühr')}</label><input type="number" min="0" step="0.5" data-ch-in="${esc(ch)}" data-f="fixed_fee" value="${Number(c.fixed_fee || 0)}"></div>
+                  <div class="ops-cb-field" style="margin:0"><label style="font-size:11px">${tr3('Ort. Kargo', 'Avg. shipping', 'Ø Versand')}</label><input type="number" min="0" step="1" data-ch-in="${esc(ch)}" data-f="shipping_per_order" value="${Number(c.shipping_per_order || 0)}"></div>
                 </div>
-                <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="margin-top:9px;width:100%" data-save-ch-prof="${esc(ch)}">${esc(label)} Profilini Kaydet</button>
+                <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="margin-top:9px;width:100%" data-save-ch-prof="${esc(ch)}">${esc(label)} ${tr3('Profilini Kaydet', '– save profile', '– Profil speichern')}</button>
               </div>
             `;
           }).join('')}
@@ -779,34 +791,34 @@
       <div class="ops-cb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0">📈 Talebe Göre Satış &amp; Stok İhtiyaç Tahmini</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, net kâr ve ürün stok ihtiyacınız.</p>
+            <h3 style="margin:0">${tr3('📈 Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', '📈 Sales &amp; Stock Needs Forecast', '📈 Absatz- &amp; Bestandsprognose')}</h3>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, net kâr ve ürün stok ihtiyacınız.', 'Expected revenue, net profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Nettogewinn und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">Talep İvmesi: <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
-            <span class="ops-at-badge manual">En Güçlü Gün: <b>${esc(df.peak_weekday || 'Cumartesi')}</b></span>
-            <span class="ops-at-badge live">Güven: ${esc(df.confidence || 'başlangıç')}</span>
+            <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">${tr3('Talep İvmesi:', 'Demand momentum:', 'Nachfragetrend:')} <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
+            <span class="ops-at-badge manual">${tr3('En Güçlü Gün:', 'Strongest day:', 'Stärkster Tag:')} <b>${esc(weekdayName(df.peak_weekday))}</b></span>
+            <span class="ops-at-badge live">${tr3('Güven: ', 'Confidence: ', 'Konfidenz: ')}${esc(confidenceName(df.confidence))}</span>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px">
           ${horizons.map((h) => `
             <div style="border:1px solid #e4ddd2;border-radius:14px;padding:15px;background:#fcfbf8">
-              <div style="font-size:11.5px;font-weight:700;color:#9a702a;text-transform:uppercase;letter-spacing:.06em">Gelecek ${h.days} Gün Tahmini</div>
+              <div style="font-size:11.5px;font-weight:700;color:#9a702a;text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
               <div style="font-size:24px;font-weight:800;margin:6px 0;color:#171510">${fmt(h.projected_revenue)}</div>
-              <div style="font-size:12.5px;color:#5a5245">Tahmini Net Kâr: <b style="color:${Number(h.projected_net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(h.projected_net_profit)}</b></div>
-              <div style="font-size:12px;color:#786f60;margin-top:3px">Beklenen Sipariş: <b>${Number(h.projected_orders || 0)} adet</b></div>
+              <div style="font-size:12.5px;color:#5a5245">${tr3('Tahmini Net Kâr:', 'Est. net profit:', 'Erw. Nettogewinn:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(h.projected_net_profit)}</b></div>
+              <div style="font-size:12px;color:#786f60;margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
             </div>
           `).join('')}
         </div>
       </div>
 
       <div class="ops-cb-card">
-        <h3 style="margin:0">📦 SKU Bazlı 30 Günlük Talep &amp; Tedarik Planı</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 0">Hangi ürünün gelecek 30 günde kaç adet satacağını ve stok açığını önceden görün.</p>
+        <h3 style="margin:0">${tr3('📦 SKU Bazlı 30 Günlük Talep &amp; Tedarik Planı', '📦 30-Day Demand &amp; Supply Plan by SKU', '📦 30-Tage-Bedarfs- &amp; Beschaffungsplan je SKU')}</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Hangi ürünün gelecek 30 günde kaç adet satacağını ve stok açığını önceden görün.', 'See expected units per product for the next 30 days and any stock gap ahead of time.', 'Sehen Sie erwartete Stückzahlen je Produkt für 30 Tage und Bestandslücken im Voraus.')}</p>
         ${skusD.length ? `
           <div style="overflow-x:auto;margin-top:12px">
             <table class="table" style="margin-top:0">
-              <thead><tr><th>Ürün / SKU</th><th>Mevcut Stok</th><th>Günlük Hız</th><th>30 Günlük Talep</th><th>30G Beklenen Ciro</th><th>Stok Ömrü</th><th>Önerilen Alım</th></tr></thead>
+              <thead><tr><${tr3('th>Ürün / SKU</th><th>Mevcut Stok</th><th>Günlük Hız</th><th>30 Günlük Talep</th><th>30G Beklenen Ciro</th><th>Stok Ömrü</th><th>Önerilen Alım</th', 'th>Product / SKU</th><th>In stock</th><th>Daily pace</th><th>30-day demand</th><th>30-day revenue</th><th>Stock cover</th><th>Suggested buy</th', 'th>Produkt / SKU</th><th>Bestand</th><th>Absatz/Tag</th><th>30-Tage-Bedarf</th><th>30-Tage-Umsatz</th><th>Reichweite</th><th>Empf. Einkauf</th')}></tr></thead>
               <tbody>
                 ${skusD.map((s) => `
                   <tr>
@@ -817,17 +829,17 @@
                       </div>
                     </td>
                     <td><b>${Number(s.inventory || 0)}</b></td>
-                    <td>${Number(s.daily_velocity || 0).toFixed(2)} / gün</td>
-                    <td><b>${Number(s.forecast_30d_units || 0)} adet</b></td>
+                    <td>${Number(s.daily_velocity || 0).toFixed(2)} ${tr3('/ gün</td', '/ day</td', '/ Tag</td')}>
+                    <td><b>${Number(s.forecast_30d_units || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}td>
                     <td>${fmt(s.forecast_30d_revenue || 0)}</td>
-                    <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} gün` : '—'}</td>
-                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">+${s.recommended_buy_qty} adet al</span>` : '<span class="ops-at-badge live">Yeterli</span>'}</td>
+                    <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} ${tr3('gün', 'days', 'Tage')}` : '—'}</td>
+                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
-        ` : '<p class="ops-cb-muted" style="margin:12px 0 0">Sipariş geçmişi geldikçe ürün bazlı 30 günlük talep tahmini burada oluşur.</p>'}
+        ` : `<p class="ops-cb-muted" style="margin:12px 0 0">${tr3('Sipariş geçmişi geldikçe ürün bazlı 30 günlük talep tahmini burada oluşur.', 'The 30-day demand forecast by product appears here as order history builds up.', 'Die 30-Tage-Prognose je Produkt erscheint hier, sobald Bestellhistorie vorliegt.')}</p>`}
       </div>
     `;
   }
@@ -837,35 +849,35 @@
     const profs = p.channel_profiles || {};
     return `
       <div class="ops-cb-card">
-        <h3 style="margin:0">🎯 Kampanya, İndirim &amp; Komisyon Başabaş Simülatörü</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 14px">"Pazaryeri mega indirimine girersem, %15-%25 indirim yaparsam elimde kaç kâr kalır ve başabaş ROAS kaç olur?" sorusunu anında simüle edin.</p>
+        <h3 style="margin:0">${tr3('🎯 Kampanya, İndirim &amp; Komisyon Başabaş Simülatörü', '🎯 Discount &amp; Commission Break-Even Simulator', '🎯 Break-even-Simulator für Rabatt &amp; Provision')}</h3>
+        <p class="ops-cb-muted" style="margin:4px 0 14px">${tr3('"Pazaryeri mega indirimine girersem, %15-%25 indirim yaparsam elimde kaç kâr kalır ve başabaş ROAS kaç olur?" sorusunu anında simüle edin.', 'Simulate how much profit is left after a 15–25% campaign discount, and the ROAS you need to break even.', 'Simulieren Sie, wie viel Gewinn nach 15–25 % Rabatt bleibt und welcher ROAS den Break-even erreicht.')}</p>
         <div class="ops-cb-grid2">
           <div class="ops-cb-field">
-            <label>Üründen Doldur (Opsiyonel)</label>
+            <label>${tr3('Üründen Doldur (Opsiyonel)', 'Fill from a product (optional)', 'Aus Produkt übernehmen (optional)')}</label>
             <select id="ops-sim-sku">
-              <option value="">-- Özel Değer Gir --</option>
+              <option value="">${tr3('-- Özel Değer Gir --', '-- Enter your own values --', '-- Eigene Werte --')}</option>
               ${skus.slice(0, 40).map((s, idx) => `<option value="${idx}">${esc(s.title)} (${fmt(s.price)})</option>`).join('')}
             </select>
           </div>
           <div class="ops-cb-field">
-            <label>Kanal Komisyon Profili Seç</label>
+            <label>${tr3('Kanal Komisyon Profili Seç', 'Channel commission profile', 'Provisionsprofil des Kanals')}</label>
             <select id="ops-sim-channel">
-              <option value="custom">Mevcut Değerler</option>
+              <option value="custom">${tr3('Mevcut Değerler', 'Current values', 'Aktuelle Werte')}</option>
               ${['shopify', 'trendyol', 'amazon', 'etsy', 'hepsiburada'].map((ch) => {
                 const pr = profs[ch] || {};
-                return `<option value="${esc(ch)}">${esc(ch.toUpperCase())} (Kom. %${Number(pr.commission_pct || 0)} · Kargo ${Number(pr.shipping_per_order || 0)})</option>`;
+                return `<option value="${esc(ch)}">${esc(ch.toUpperCase())} (${tr3('Kom. %', 'Comm. %', 'Prov. %')}${Number(pr.commission_pct || 0)} · ${tr3('Kargo ', 'Shipping ', 'Versand ')}${Number(pr.shipping_per_order || 0)})</option>`;
               }).join('')}
             </select>
           </div>
         </div>
         <div class="ops-cb-grid2">
-          <div class="ops-cb-field"><label>Normal Satış Fiyatı</label><input id="ops-sim-price" type="number" min="1" step="1" value="${Number(first.price || 500)}"></div>
-          <div class="ops-cb-field"><label>Ürün Maliyeti (COGS)</label><input id="ops-sim-cogs" type="number" min="0" step="1" value="${Number(first.unit_cost || 175)}"></div>
-          <div class="ops-cb-field"><label>Komisyon + Stopaj Toplam (%)</label><input id="ops-sim-comm" type="number" min="0" max="60" step="0.5" value="22"></div>
-          <div class="ops-cb-field"><label>Kargo + Sabit Kesinti</label><input id="ops-sim-ship" type="number" min="0" step="1" value="85"></div>
+          <div class="ops-cb-field"><label>${tr3('Normal Satış Fiyatı', 'Regular price', 'Normalpreis')}</label><input id="ops-sim-price" type="number" min="1" step="1" value="${Number(first.price || 500)}"></div>
+          <div class="ops-cb-field"><label>${tr3('Ürün Maliyeti (COGS)', 'Product cost (COGS)', 'Produktkosten (COGS)')}</label><input id="ops-sim-cogs" type="number" min="0" step="1" value="${Number(first.unit_cost || 175)}"></div>
+          <div class="ops-cb-field"><label>${tr3('Komisyon + Stopaj Toplam (%)', 'Commission + withholding (%)', 'Provision + Einbehalt (%)')}</label><input id="ops-sim-comm" type="number" min="0" max="60" step="0.5" value="22"></div>
+          <div class="ops-cb-field"><label>${tr3('Kargo + Sabit Kesinti', 'Shipping + fixed fee', 'Versand + Fixgebühr')}</label><input id="ops-sim-ship" type="number" min="0" step="1" value="85"></div>
         </div>
         <div class="ops-cb-field">
-          <label>Kampanya İndirimi: <b id="ops-sim-disc-val">%15</b></label>
+          <label>${tr3('Kampanya İndirimi:', 'Campaign discount:', 'Aktionsrabatt:')} <b id="ops-sim-disc-val">%15</b></label>
           <input id="ops-sim-disc" type="range" min="0" max="50" step="1" value="15" style="width:100%;accent-color:#c9963a">
         </div>
         <div id="ops-sim-out" class="ops-at-kpis" style="margin-top:12px"></div>
@@ -883,7 +895,7 @@
     const cfg = p.config || { default_cogs_pct: 35, shipping_per_order: 0, gateway_fee_pct: 2.9, gateway_fee_fixed: 0.3, currency: 'USD' };
     const skus = Array.isArray(p.skus) ? p.skus : [];
     const sym = curSym(p.currency || cfg.currency);
-    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
     const cogsPlusFees = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0);
     const dg = st.digest || {};
     const trHour = (Number(dg.send_hour_utc ?? 6) + 3) % 24;
@@ -915,7 +927,7 @@
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · Dün: ${fmt(y.net_profit || 0)})</span>
+            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${tr3('Dün: ', 'Yesterday: ', 'Gestern: ')}${fmt(y.net_profit || 0)})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
                 <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid #dcd3c4;border-radius:8px;font-size:12.5px;background:#fff">
@@ -929,11 +941,11 @@
         `}
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:#fbf6e9;border:1px solid #e5d3ad;color:#6d572e;margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
-        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ ${Number(p.critical_stock_skus)} SKU stock &lt; 14d</div>` : ''}
+        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ ${Number(p.critical_stock_skus)} ${tr3('SKU\'nun stoğu 14 günden az', 'SKUs have under 14 days of stock', 'SKUs mit weniger als 14 Tagen Bestand')}</div>` : ''}
         ${Number(p.total_return_bleed || 0) > 0 || (Array.isArray(p.return_bleed_skus) && p.return_bleed_skus.length > 0) ? `
           <div class="ops-cb-msg err" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span>🚨 <b>İade &amp; Kargo Zararı Radarı:</b> ${(p.return_bleed_skus || []).length} üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: <b>${fmt(p.total_return_bleed || 0)}</b>).</span>
-            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-sku-flt="bleed" style="background:#fff">Zararlı SKU'ları Gör →</button>
+            <span>🚨 <b>${tr3('İade &amp; Kargo Zararı Radarı:', 'Return &amp; Shipping Loss Radar:', 'Retouren- &amp; Versandverlust-Radar:')}</b> ${(p.return_bleed_skus || []).length} ${tr3('üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: ', 'products lose margin to returns and round-trip shipping (wasted shipping: ', 'Produkte verlieren Marge durch Retouren und doppelten Versand (vergeblicher Versand: ')}<b>${fmt(p.total_return_bleed || 0)}</b>).</span>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-sku-flt="bleed" style="background:#fff">${tr3('Zararlı SKU\'ları Gör →', 'View affected SKUs →', 'Betroffene SKUs ansehen →')}</button>
           </div>
         ` : ''}
 
@@ -991,7 +1003,7 @@
             </div>
             <div style="border-top:1px dashed #e2dac9;padding-top:10px;margin-top:6px">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;margin-bottom:8px">
-                <input type="checkbox" id="ops-dg-ch-tg"${dg.channel_telegram ? ' checked' : ''} style="width:auto"> Telegram Bot Sabah Özeti ${dg.telegram_configured ? `<span class="ops-at-badge live">✓ Bağlı (${esc(dg.telegram_token_masked || 'aktif')})</span>` : ''}
+                <input type="checkbox" id="ops-dg-ch-tg"${dg.channel_telegram ? ' checked' : ''} style="width:auto"> ${tr3('Telegram Bot Sabah Özeti', 'Telegram bot morning brief', 'Telegram-Bot-Morgenbericht')} ${dg.telegram_configured ? `<span class="ops-at-badge live">✓ Bağlı (${esc(dg.telegram_token_masked || 'aktif')})</span>` : ''}
               </label>
               <div class="ops-cb-grid2" style="gap:8px">
                 <div class="ops-cb-field"><label style="font-size:11.5px">Telegram Bot Token</label><input id="ops-dg-tg-tok" type="password" placeholder="${dg.telegram_configured ? 'Kayıtlı (değiştirmek için yazın)' : '123456:ABC...'}"></div>
@@ -1014,25 +1026,25 @@
           <div class="ops-cb-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <div>
-              <h3 style="margin:0">${esc(l.skuTitle)} (${skus.length} Ürün)</h3>
-              <p class="ops-cb-muted" style="margin:4px 0 0">Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve net kâr marjları.</p>
+              <h3 style="margin:0">${esc(l.skuTitle)} (${skus.length} ${tr3('Ürün)</h3', 'products)</h3', 'Produkte)</h3')}>
+              <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve net kâr marjları.', 'Product photos, Shopify prices, unit costs (COGS) and net margins.', 'Produktfotos, Shopify-Preise, Stückkosten (COGS) und Nettomargen.')}</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${skus.length ? '<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-sku-csv-dl">COGS Şablonu İndir (CSV)</button><label class="ops-cb-btn-ghost ops-cb-btn-sm" style="cursor:pointer;display:inline-flex;align-items:center">Toplu COGS Yükle (.csv)<input type="file" id="ops-sku-csv-up" accept=".csv,text/csv" style="display:none"></label>' : ''}
-              <button type="button" class="${st.skuView === 'cards' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-cards">Galeri / Kartlar</button>
-              <button type="button" class="${st.skuView === 'table' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-table">Maliyet Tablosu</button>
+              ${skus.length ? '<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-sku-csv-dl">' + tr3('COGS Şablonu İndir (CSV)', 'Download COGS template (CSV)', 'COGS-Vorlage laden (CSV)') + '</button><label class="ops-cb-btn-ghost ops-cb-btn-sm" style="cursor:pointer;display:inline-flex;align-items:center">' + tr3('Toplu COGS Yükle (.csv)', 'Upload COGS in bulk (.csv)', 'COGS gesammelt hochladen (.csv)') + '<input type="file" id="ops-sku-csv-up" accept=".csv,text/csv" style="display:none"></label>' : ''}
+              <button type="button" class="${st.skuView === 'cards' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-cards">${tr3('Galeri / Kartlar', 'Gallery / Cards', 'Galerie / Karten')}</button>
+              <button type="button" class="${st.skuView === 'table' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" id="ops-sku-view-table">${tr3('Maliyet Tablosu', 'Cost table', 'Kostentabelle')}</button>
             </div>
           </div>
           ${skus.length ? `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">Tümü (${skus.length})</button>
-                <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">Maliyeti Tahmini (${skus.filter((x) => x.cost_source === 'estimated').length})</button>
-                <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">Düşük Marj / Zarar (${skus.filter((x) => x.status !== 'profitable').length})</button>
-                <button type="button" class="${st.skuFilter === 'bleed' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="bleed">🚨 İade &amp; Zarar (${skus.filter((x) => Number(x.refunded_units || 0) > 0 || x.status === 'losing').length})</button>
-                <button type="button" class="${st.skuFilter === 'reorder' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="reorder">Stok Kritik (${skus.filter((x) => x.reorder_status === 'critical' || x.reorder_status === 'out_of_stock').length})</button>
+                <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">${tr3('Tümü ', 'All ', 'Alle ')}(${skus.length})</button>
+                <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">${tr3('Maliyeti Tahmini ', 'Estimated cost ', 'Geschätzte Kosten ')}(${skus.filter((x) => x.cost_source === 'estimated').length})</button>
+                <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">${tr3('Düşük Marj / Zarar ', 'Low margin / loss ', 'Geringe Marge / Verlust ')}(${skus.filter((x) => x.status !== 'profitable').length})</button>
+                <button type="button" class="${st.skuFilter === 'bleed' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="bleed">🚨 ${tr3('İade &amp; Zarar ', 'Returns &amp; losses ', 'Retouren &amp; Verluste ')}(${skus.filter((x) => Number(x.refunded_units || 0) > 0 || x.status === 'losing').length})</button>
+                <button type="button" class="${st.skuFilter === 'reorder' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="reorder">${tr3('Stok Kritik ', 'Critical stock ', 'Kritischer Bestand ')}(${skus.filter((x) => x.reorder_status === 'critical' || x.reorder_status === 'out_of_stock').length})</button>
               </div>
-              <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" placeholder="Ürün adı veya SKU ara…" style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
+              <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" ${tr3('placeholder="Ürün adı veya SKU ara…"', 'placeholder="Search product or SKU…"', 'placeholder="Produkt oder SKU suchen…"')} style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
             </div>
             ${(() => {
               const q = (st.skuQuery || '').trim().toLowerCase();
@@ -1045,12 +1057,12 @@
                 return true;
               });
               const stockBadge = (s) => {
-                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">Tükendi · +${Number(s.suggested_reorder_qty || 15)} sipariş</span>`;
-                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${s.days_of_stock_left} gün kaldı · +${s.suggested_reorder_qty} öneri</span>`;
-                if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} gün kaldı</span>`;
-                return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} gün stok` : 'Yeterli stok'}</span>`;
+                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${tr3('Tükendi · +', 'Sold out · +', 'Ausverkauft · +')}${Number(s.suggested_reorder_qty || 15)} ${tr3('sipariş</span', 'to order</span', 'bestellen</span')}>`;
+                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')} · +${s.suggested_reorder_qty} ${tr3('öneri</span', 'suggested</span', 'empfohlen</span')}>`;
+                if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}</span>`;
+                return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} ${tr3('gün stok', 'days of stock', 'Tage Bestand')}` : tr3('Yeterli stok', 'Enough stock', 'Genug Bestand')}</span>`;
               };
-              if (!filteredSkus.length) return '<p class="ops-cb-muted" style="margin:14px 0 0">Filtreye uyan ürün bulunamadı.</p>';
+              if (!filteredSkus.length) return `<p class="ops-cb-muted" style="margin:14px 0 0">${tr3('Filtreye uyan ürün bulunamadı.', 'No product matches the filter.', 'Kein Produkt entspricht dem Filter.')}</p>`;
               if (st.skuView === 'cards') {
                 return `
                   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px">
@@ -1060,19 +1072,19 @@
                           ${thumbHtml(s.image_url, s.title, 64)}
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
-                            <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}</div>
-                            <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">İade %${Number(s.return_rate_pct || 0)} · Kargo Kayıp ${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
+                            <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}</div>
+                            <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${tr3('İade %', 'Returns %', 'Retouren %')}${Number(s.return_rate_pct || 0)} · ${tr3('Kargo Kayıp ', 'Shipping loss ', 'Versandverlust ')}${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
                           </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#fff;border:1px solid #eee7da;border-radius:10px;padding:10px">
-                          <div><span style="color:#786f60;display:block">Satış Fiyatı</span><strong>${fmt(s.price || 0)}</strong></div>
-                          <div><span style="color:#786f60;display:block">Birim Kâr</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
-                          <div><span style="color:#786f60;display:block">Satılan Adet</span><strong>${Number(s.units_sold || 0)}</strong></div>
-                          <div><span style="color:#786f60;display:block">Top. Net Kâr</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
+                          <div><span style="color:#786f60;display:block">${tr3('Satış Fiyatı', 'Price', 'Preis')}</span><strong>${fmt(s.price || 0)}</strong></div>
+                          <div><span style="color:#786f60;display:block">${tr3('Birim Kâr', 'Unit profit', 'Gewinn/Stück')}</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
+                          <div><span style="color:#786f60;display:block">${tr3('Satılan Adet', 'Units sold', 'Verkauft')}</span><strong>${Number(s.units_sold || 0)}</strong></div>
+                          <div><span style="color:#786f60;display:block">${tr3('Top. Net Kâr', 'Total net profit', 'Nettogewinn ges.')}</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center">
                           <div style="flex:1">
-                            <div style="font-size:11px;color:#786f60;margin-bottom:3px">${s.cost_source === 'manual' ? 'Kayıtlı COGS' : (s.cost_source === 'shopify' ? 'Shopify Maliyeti' : 'Tahmini % COGS')}</div>
+                            <div style="font-size:11px;color:#786f60;margin-bottom:3px">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini % COGS', 'Estimated % COGS', 'Geschätzte % COGS'))}</div>
                             <input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:100%;padding:7px 9px;border:1px solid #dcd3c4;border-radius:8px">
                           </div>
                           <button type="button" class="ops-cb-btn ops-cb-btn-sm" style="margin-top:16px" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button>
@@ -1085,7 +1097,7 @@
               return `
                 <div style="overflow-x:auto;margin-top:12px">
                   <table class="table" style="margin-top:0">
-                    <thead><tr><th>${esc(l.colSku)}</th><th>Stok Tahmini</th><th>Fiyat</th><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
+                    <thead><tr><th>${esc(l.colSku)}</th><${tr3('th>Stok Tahmini</th><th>Fiyat</th', 'th>Stock outlook</th><th>Price</th', 'th>Bestandsprognose</th><th>Preis</th')}><th>${esc(l.colSold)}</th><th>${esc(l.colRev)}</th><th>${esc(l.colCost)}</th><th>${esc(l.colFees)}</th><th>${esc(l.colProfit)}</th><th>${esc(l.colMargin)}</th><th></th></tr></thead>
                     <tbody>
                       ${filteredSkus.map((s) => `
                         <tr>
@@ -1094,7 +1106,7 @@
                               ${thumbHtml(s.image_url, s.title, 46)}
                               <div>
                                 <strong>${esc(s.title)}</strong>
-                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · Stok: ${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:#9e2a2b;font-weight:700">İade: %${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
+                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:#9e2a2b;font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
                               </div>
                             </div>
                           </td>
@@ -1102,7 +1114,7 @@
                           <td>${fmt(s.price || 0)}</td>
                           <td>${Number(s.units_sold || 0)}</td>
                           <td>${fmt(s.gross_revenue || 0)}</td>
-                          <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:92px;padding:6px 8px;border:1px solid #dcd3c4;border-radius:7px"><div style="font-size:10.5px;color:#8a8071">${s.cost_source === 'manual' ? 'Kayıtlı COGS' : (s.cost_source === 'shopify' ? 'Shopify Maliyeti' : 'Tahmini %')}</div></td>
+                          <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:92px;padding:6px 8px;border:1px solid #dcd3c4;border-radius:7px"><div style="font-size:10.5px;color:#8a8071">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini %', 'Estimated %', 'Geschätzt %'))}</div></td>
                           <td>${fmt(Number(s.shipping_alloc || 0) + Number(s.gateway_alloc || 0))}</td>
                           <td style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'};font-weight:700">${fmt(s.net_profit || 0)}</td>
                           <td><span class="ops-at-badge ${s.status === 'profitable' ? 'live' : 'manual'}">%${Number(s.net_margin_pct || 0).toFixed(1)}</span></td>
@@ -1114,7 +1126,7 @@
                 </div>
               `;
             })()}
-          ` : '<p class="ops-cb-muted" style="margin:8px 0 0">Shopify mağazanız bağlandığında ürünleriniz, fotoğrafları ve maliyetleri burada otomatik listelenir.</p>'}
+          ` : `<p class="ops-cb-muted" style="margin:8px 0 0">${tr3('Shopify mağazanız bağlandığında ürünleriniz, fotoğrafları ve maliyetleri burada otomatik listelenir.', 'Once your Shopify store is connected, products, photos and costs appear here automatically.', 'Sobald Ihr Shopify-Shop verbunden ist, erscheinen Produkte, Fotos und Kosten hier automatisch.')}</p>`}
           </div>
         `}
       </div>
@@ -1231,10 +1243,10 @@
         const minBeRoas = netUnit > 0 ? effPrice / netUnit : 0;
 
         simOut.innerHTML = `
-          <div class="ops-at-kpi"><span>İndirimli Satış Fiyatı</span><strong>${fmt(effPrice)}</strong></div>
-          <div class="ops-at-kpi"><span>Birim Net Kâr &amp; Marj</span><strong style="color:${netUnit >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
-          <div class="ops-at-kpi"><span>Başabaş Maks. İndirim</span><strong style="color:#9a702a">%${maxDiscPct.toFixed(1)}</strong></div>
-          <div class="ops-at-kpi"><span>Min. Başabaş ROAS</span><strong>${netUnit > 0 ? `${minBeRoas.toFixed(2)}×` : 'Zarar Ediyor'}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('İndirimli Satış Fiyatı', 'Discounted price', 'Rabattpreis')}</span><strong>${fmt(effPrice)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Birim Net Kâr &amp; Marj', 'Unit net profit &amp; margin', 'Nettogewinn/Stück &amp; Marge')}</span><strong style="color:${netUnit >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Başabaş Maks. İndirim', 'Max. discount at break-even', 'Max. Rabatt bis Break-even')}</span><strong style="color:#9a702a">%${maxDiscPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Min. Başabaş ROAS', 'Min. break-even ROAS', 'Min. Break-even-ROAS')}</span><strong>${netUnit > 0 ? `${minBeRoas.toFixed(2)}×` : tr3('Zarar Ediyor', 'Losing money', 'Verlust')}</strong></div>
         `;
       };
 
@@ -1311,7 +1323,7 @@
         try {
           const text = await file.text();
           const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((ln) => ln.trim());
-          if (lines.length < 2) throw new Error('CSV dosyasında başlık ve en az 1 ürün satırı olmalı.');
+          if (lines.length < 2) throw new Error(tr3('CSV dosyasında başlık ve en az 1 ürün satırı olmalı.', 'The CSV needs a header and at least one product row.', 'Die CSV braucht eine Kopfzeile und mindestens eine Produktzeile.'));
           const delim = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
           const splitCsv = (row) => {
             const out = [];
@@ -1329,7 +1341,7 @@
           const idxKey = headers.findIndex((h) => ['sku_key', 'sku', 'key'].includes(h));
           const idxTitle = headers.findIndex((h) => ['title', 'product_title', 'urun', 'ürün'].includes(h));
           const idxCost = headers.findIndex((h) => ['unit_cost', 'cost', 'cogs', 'maliyet'].includes(h));
-          if (idxKey < 0 || idxCost < 0) throw new Error('CSV başlığında sku_key (veya sku) ve unit_cost sütunu olmalıdır.');
+          if (idxKey < 0 || idxCost < 0) throw new Error(tr3('CSV başlığında sku_key (veya sku) ve unit_cost sütunu olmalıdır.', 'The CSV header needs sku_key (or sku) and unit_cost.', 'Die CSV-Kopfzeile braucht sku_key (oder sku) und unit_cost.'));
           const items = [];
           lines.slice(1).forEach((ln) => {
             const cols = splitCsv(ln);
@@ -1340,7 +1352,7 @@
               items.push({ sku_key, product_title: idxTitle >= 0 ? (cols[idxTitle] || sku_key) : sku_key, unit_cost });
             }
           });
-          if (!items.length) throw new Error('Geçerli maliyet satırı okunamadı.');
+          if (!items.length) throw new Error(tr3('Geçerli maliyet satırı okunamadı.', 'No valid cost row was found.', 'Keine gültige Kostenzeile gefunden.'));
           const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items });
           st.profit = res;
           st.msg = { text: `Toplu COGS yükleme tamamlandı (${res.updated_count || items.length} SKU güncellendi).`, ok: true };
