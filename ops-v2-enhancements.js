@@ -117,8 +117,8 @@
     const bar = document.getElementById('ops-goal-bar');
     if (!bar) return;
     const h = bar.querySelector('strong');
-    if (h && getLang() !== 'tr' && /KİŞİSEL/i.test(h.textContent || '')) {
-      h.textContent = tr3('KİŞİSEL KÂR & BÜYÜME HEDEFLERİ', 'PERSONAL PROFIT & GROWTH GOALS', 'PERSÖNLICHE GEWINN- & WACHSTUMSZIELE');
+    if (h && getLang() !== 'tr' && /KİŞİSEL|Kişisel/.test(h.textContent || '')) {
+      h.textContent = tr3('Kişisel kâr ve büyüme hedefleri', 'Personal profit and growth goals', 'Persönliche Gewinn- und Wachstumsziele');
     }
   }
 

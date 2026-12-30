@@ -687,7 +687,7 @@
           if(!seen.has(label)){seen.add(label);labels.push(label);}
         }
         const det=document.createElement('details');
-        det.style.cssText='font-size:12px;color:#6e6556';
+        det.style.cssText='font-size:13px;color:var(--ops-muted,#6e6556)';
         det.innerHTML=`<summary style="cursor:pointer;font-weight:600">${labels.length} API scope ✓</summary><div class="ops-store-scopes">${labels.map(lb=>`<span class="ops-scope-chip">${esc(lb)}</span>`).join('')}</div>`;
         info.append(det);
       }
@@ -721,7 +721,7 @@
 
       const syncDate=mp.last_synced_at?new Date(mp.last_synced_at).toLocaleString(({tr:'tr-TR',en:'en-US',de:'de-DE'})[getLang()]||'tr-TR'):t.noSyncYet;
       const meta=document.createElement('div');
-      meta.style.cssText='font-size:12px;color:#6e6556';
+      meta.style.cssText='font-size:13px;color:var(--ops-muted,#6e6556)';
       meta.textContent=`${mp.credential_hint||mp.store_identifier} · ${mp.currency||'TRY'} · ${t.lastSyncLbl}: ${syncDate}`;
       info.append(meta);
       if(mp.last_error){
@@ -741,7 +741,7 @@
       runBtn.textContent=t.analysis;
       const delBtn=document.createElement('button');
       delBtn.type='button';delBtn.className='secondary';
-      delBtn.style.cssText='color:#8c2d2d;border-color:#e8c4bf';
+      delBtn.style.cssText='color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)';
       delBtn.textContent=t.disconnectBtn;
       delBtn.onclick=()=>disconnectMarketplace(mp.id);
       btns.append(runBtn,delBtn);
