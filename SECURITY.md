@@ -19,7 +19,7 @@
 ## 3. Encryption
 - **In Transit:** All browser, Shopify API, and backend communications use HTTPS / TLS 1.2+.
 - **At Rest:** Supabase encrypts the managed PostgreSQL database at rest.
-- **Backups:** buyer records are not in the database, so they are not in any backup of it. A backup of the other data must be stored encrypted.
+- **Backups:** buyer records are not in the database, so they are not in any backup of it. The other data is copied once a day (`backup/`), encrypted with AES-256-GCM before it is uploaded, kept in a private store in the EU apart from the database, and removed after the newest 7 daily copies. Every copy is restored in a throwaway database to prove it works. Data of a store that was erased (`shop/redact`) therefore stays in encrypted backups for up to 7 days; after a real restore, erasures of those days must be applied again.
 
 ## 4. Access Control & Authentication
 - Embedded Shopify requests authenticate via verified Shopify App Bridge session tokens (`56bd549e8292a5a3ebbe356f40e2be63`).
