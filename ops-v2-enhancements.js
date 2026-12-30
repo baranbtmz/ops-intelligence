@@ -42,6 +42,7 @@
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}`, ...(opts.headers || {}) },
     });
     const d = await res.json().catch(() => ({}));
+    if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) throw new Error('account_changed');
     if (!res.ok) throw new Error(d.detail || 'API Error');
     return d;
   }
@@ -456,7 +457,7 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-  document.addEventListener('ops-auth-changed', () => refreshCooState());
+  document.addEventListener('ops-auth-changed', () => { v2State.coo = null; refreshCooState(); });
   document.addEventListener('ops-stores-changed', () => { refreshCooState(); renderCustomerNetwork(); });
   document.addEventListener('ops-customers-updated', renderCustomerNetwork);
   document.addEventListener('ops-language-change', () => {

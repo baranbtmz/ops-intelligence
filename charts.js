@@ -144,7 +144,7 @@
       .ops-ch-links{display:flex;gap:8px;flex-wrap:wrap}
       .ops-ch-link{border:1px solid var(--od-line,#e2d8c5);background:var(--od-well,#fcfaf5);color:var(--od-accent-text,#5c4514);border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
       .ops-ch-bar-row{display:grid;gap:5px;margin-bottom:10px}
-      .ops-ch-bar-top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--ops-ink,#292720)}
+      .ops-ch-bar-top{display:flex;flex-wrap:wrap;gap:0 8px;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--ops-ink,#292720)}
       .ops-ch-track{height:9px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden}
       .ops-ch-fill{height:100%;border-radius:99px;transition:width .4s ease}
       @media(max-width:1050px){.ops-ch-grid3{grid-template-columns:1fr 1fr}}
@@ -169,7 +169,7 @@
       }));
       const symMap = { TRY: '₺', USD: '$', EUR: '€', GBP: '£' };
       const sym = symMap[srcCur] || `${srcCur} `;
-      const fmt = (n) => (fx && typeof fx.format === 'function' ? fx.format(n, srcCur) : `${sym}${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+      const fmt = (n) => (fx && typeof fx.format === 'function' ? fx.format(n, srcCur) : `${sym}${Number(n || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}`);
       return { inc, exp, profit, marginPct, items: txs, fmt, live: true, liveSnap: live };
     }
     const raw = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
@@ -529,7 +529,7 @@
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.productsPct}%;background:#c9963a"></div></div>
           </div>
           <div class="ops-ch-bar-row" style="margin:0">
-            <div class="ops-ch-bar-top"><span>Müşteri Yetkisi &amp; Senkron</span><b>%${h.customersPct}</b></div>
+            <div class="ops-ch-bar-top"><span>${({ en: 'Customer access &amp; sync', de: 'Kundenzugriff &amp; Sync' })[localStorage.getItem('ops-language')] || 'Müşteri Yetkisi &amp; Senkron'}</span><b>%${h.customersPct}</b></div>
             <div class="ops-ch-track"><div class="ops-ch-fill" style="width:${h.customersPct}%;background:${h.customersPct === 100 ? '#171510' : '#9e2a2b'}"></div></div>
           </div>
         </div>

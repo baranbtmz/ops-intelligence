@@ -185,6 +185,7 @@
     .ops-cust-kpi{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:18px;box-shadow:0 6px 20px rgba(68,53,27,.04)}
     .ops-cust-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--ops-muted,#8a8071)}
     .ops-cust-kpi strong{display:block;font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em;color:var(--ops-ink,#171510)}
+    #customers .card.panel{overflow-x:auto}
     .ops-cust-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px}
     .ops-seg-tabs{display:flex;gap:6px;flex-wrap:wrap}
     .ops-seg-pill{border:1px solid var(--od-line,#e2d9ca);background:var(--od-well,#faf8f4);color:var(--ops-muted,#5d5344);border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .16s ease}
@@ -258,6 +259,7 @@
       cache:'no-store'
     });
     const d=await r.json().catch(()=>({}));
+    if(window.opsSameAccount&&!window.opsSameAccount(tok,getToken()))throw Error('account_changed');
     if(!r.ok)throw Error(d.detail||d.message||w().err);
     return d;
   }
