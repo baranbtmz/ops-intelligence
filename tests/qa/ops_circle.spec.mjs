@@ -9,7 +9,9 @@ const PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 test.skip(!/127\.0\.0\.1|localhost/.test(API_BASE), 'Runs against the isolated harness only.');
 
 async function open(browser, { width = 1440, lang = 'tr', theme = 'light', email = '' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 800 });
+  const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 800,
+    // In WebKit, requests that pass a service worker escape the rerouting below and would reach the live API.
+    serviceWorkers: process.env.OPS_BROWSER === 'webkit' ? 'block' : 'allow' });
   await context.addInitScript(([l, th]) => { if (!localStorage.getItem('ops-language')) localStorage.setItem('ops-language', l); localStorage.setItem('ops-theme', th); }, [lang, theme]);
   const visitor = `10.${Math.random().toString().slice(2, 5)}.${Date.now() % 1000}.1`; // each browser is its own visitor for the hourly demo limit
   await context.route('https://fonts.g*/**', (r) => r.abort());
@@ -289,6 +291,7 @@ test('On a phone the first post is on the first screen, the comment box waits, t
   await expect(card.locator('.oc-say')).toBeHidden();
   const like = card.locator('[data-circle-react="like"]');
   const twice = async () => {
+    await page.waitForLoadState('networkidle'); // a late answer redraws the feed
     const title = card.locator('h3');
     await title.scrollIntoViewIfNeeded();
     const box = await title.boundingBox();

@@ -65,7 +65,7 @@ html body.exp2-active #exp2-root .oc-intro h2 { font-family: var(--ops-font-seri
 .oc-start-main { flex: 1; min-width: 200px; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--ops-muted); font-size: 15px; text-align: left; }
 .oc-start-main:hover { color: var(--ops-ink); }
 .oc-start > div { display: flex; gap: 6px; }
-.oc-start > div button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--f-tint); color: var(--f-ink); font-weight: 500; font-size: 13.5px; }
+.oc-start > div button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--f-tint); color: var(--f-ink); font-weight: 500; font-size: 13.5px; }
 
 .oc-filter { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .oc-filter > div { display: flex; gap: 2px; padding: 4px; border-radius: 16px; background: var(--od-well); overflow-x: auto; scrollbar-width: none; }
