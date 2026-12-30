@@ -6,17 +6,21 @@ Preserve existing architecture: Enhance, do not replace.
 from __future__ import annotations
 
 import calendar
+from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
 import re
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 from zoneinfo import ZoneInfo
 
 import analytics_ie_engine
 import ask_ops_answers
+import read_pool
 from commerce_model import fmt_num
 
 logger = logging.getLogger(__name__)
@@ -104,11 +108,36 @@ def _from_db_row(table: str, row: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+# Rows already on their way for this request, per (table, email). Each is used once; later reads go to the database.
+_read_ahead: ContextVar[Dict[tuple, Future]] = ContextVar("ops_read_ahead", default={})
+STATE_TABLES = ("ops_actions", "ops_business_memory", "ops_momentum_goals")
+BUNDLE_TABLES = STATE_TABLES + ("ops_notification_prefs", "ops_growth_timeline", "ops_conversations", "ops_journal_notes")
+
+
+@contextmanager
+def read_ahead(db: Any, email: str, tables: Iterable[str]) -> Iterator[None]:
+    """Start the reads a screen needs together instead of one after another. Only for work that reads each table
+    before it writes to it: the rows are the ones stored when the request arrived."""
+    ahead = {} if db is None or not email else {(t, email): read_pool.submit(_select_rows, db, t, email) for t in tables}
+    token = _read_ahead.set(ahead)
+    try:
+        yield
+    finally:
+        _read_ahead.reset(token)
+
+
 def _safe_db_select(db: Any, table: str, email: str) -> Optional[List[Dict[str, Any]]]:
     """None means "no database configured". A configured database that fails raises: showing stale or
     default rows as if they were saved data would be a lie the merchant cannot detect."""
     if db is None or not email:
         return None
+    ahead = _read_ahead.get().pop((table, email), None)
+    if ahead is not None:
+        return ahead.result()
+    return _select_rows(db, table, email)
+
+
+def _select_rows(db: Any, table: str, email: str) -> List[Dict[str, Any]]:
     try:
         res = db.table(table).select("*").eq("user_email", email).execute()
     except Exception as exc:

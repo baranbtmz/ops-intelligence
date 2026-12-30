@@ -1061,9 +1061,16 @@
     automations: [],
     questions: [],
     benchmark: null,
+    benchmarkFailed: false,
+    toolsLoaded: false,
     bmNotice: null,
     notice: null,
   };
+  const BLANK_DATA = JSON.stringify(state);
+  let dataOwner = null;
+  // Before the answer arrives the screen says so. It must not claim "not participating" or show zero points.
+  const waitingHtml = () => `<div class="card panel" role="status" aria-busy="true"><p>${esc(tr3('Verilerin getiriliyor…', 'Getting your data…', 'Ihre Daten werden geladen…'))}</p>
+    <div class="exp2-skeleton" style="width:46%"></div><div class="exp2-skeleton" style="width:72%"></div><div class="exp2-skeleton" style="width:60%"></div></div>`;
 
   const BM_I18N = {
     tr: {
@@ -1197,8 +1204,12 @@
       if (band) qs.set('revenue_band', band);
       const qStr = qs.toString() ? `?${qs.toString()}` : '';
       state.benchmark = await apiCall(`/cobuild/benchmark${qStr}`);
-      renderBenchmarkSection();
-    } catch {}
+      state.benchmarkFailed = false;
+    } catch (err) {
+      if (err && err.message === 'account_changed') return;
+      state.benchmarkFailed = !state.benchmark;
+    }
+    renderBenchmarkSection();
   }
 
   function hubNavHtml() {
@@ -1216,8 +1227,8 @@
         }
         const cbBtn = document.querySelector('.nav button[data-page="cobuild"]');
         if (cbBtn) cbBtn.classList.add('active');
-        if (dest === 'cobuild') { refreshAllCobuildData(); renderCobuildSection(); }
-        if (dest === 'benchmark') { refreshBenchmark(); renderBenchmarkSection(); }
+        if (dest === 'cobuild') renderCobuildSection();
+        if (dest === 'benchmark') renderBenchmarkSection();
         if (dest === 'personalize') renderPersonalizeSection();
       };
     });
@@ -1226,6 +1237,14 @@
   function renderBenchmarkSection() {
     const sec = document.getElementById('benchmark');
     if (!sec) return;
+    if (getToken() && !state.benchmark) {
+      sec.innerHTML = state.benchmarkFailed
+        ? `<div class="card panel" role="alert"><p>${esc(tr3('Karşılaştırma verisi alınamadı.', 'Could not load the comparison.', 'Vergleich konnte nicht geladen werden.'))}</p><button type="button" class="secondary" id="ops-bm-retry">${esc(tr3('Tekrar dene', 'Try again', 'Erneut versuchen'))}</button></div>`
+        : waitingHtml();
+      const again = sec.querySelector('#ops-bm-retry');
+      if (again) again.onclick = () => { state.benchmarkFailed = false; renderBenchmarkSection(); refreshBenchmark(); };
+      return;
+    }
     const bw = bmt();
     const bm = state.benchmark || {};
     const comp = bm.comparison || {};
@@ -1465,7 +1484,6 @@
       goQa.onclick = () => {
         state.subTab = 'qa';
         if (typeof window.go === 'function') window.go('cobuild');
-        refreshAllCobuildData();
       };
     }
 
@@ -1502,7 +1520,10 @@
       apiCall('/cobuild/qa').then((d) => { state.questions = d.questions || []; }).catch(() => {}),
       syncCloudPrefs(),
     ];
+    const asked = getToken();
     await Promise.all(jobs);
+    if (window.opsSameAccount && !window.opsSameAccount(asked, getToken())) return;
+    state.toolsLoaded = true;
     renderCobuildSection();
   }
 
@@ -1562,8 +1583,6 @@
           if (sec) sec.classList.add('active');
           btn.classList.add('active');
         }
-        if (id === 'cobuild') refreshAllCobuildData();
-        if (id === 'benchmark') refreshBenchmark();
         if (id === 'personalize') renderPersonalizeSection();
       };
     };
@@ -2082,6 +2101,7 @@
   function renderCobuildSection() {
     const sec = document.getElementById('cobuild');
     if (!sec) return;
+    if (getToken() && !state.toolsLoaded) { sec.innerHTML = waitingHtml(); return; }
     const words = t();
     const completed = Array.isArray(state.summary.completed_tasks) ? state.summary.completed_tasks : [];
     const votes = state.summary.votes || {};
@@ -2662,24 +2682,35 @@
     renderCobuildSection();
     applyPrefs(loadPrefs());
     maybeApplyDefaultLanding(false);
-    if (!document.documentElement.classList.contains('ops-auth-locked')) {
-      refreshAllCobuildData();
-      refreshBenchmark();
-    }
+    if (!document.documentElement.classList.contains('ops-auth-locked')) window.opsAfterSummary('preferences', syncCloudPrefs);
   }
 
+  // The community tools and the benchmark ask for their data each time someone opens them, not at sign-in.
+  const isOpen = (id) => Boolean(document.getElementById(id)?.classList.contains('exp2-legacy-mounted'));
+  document.addEventListener('ops-section-open', (e) => { if (e.detail && e.detail.id === 'benchmark') refreshBenchmark(); });
   document.addEventListener('ops-community-open', (e) => {
-    if (e.detail && e.detail.subTab) { state.subTab = e.detail.subTab; renderCobuildSection(); }
+    if (!e.detail || !e.detail.subTab) return; // the feed and the missions load their own data
+    state.subTab = e.detail.subTab;
+    renderCobuildSection();
     if (!document.documentElement.classList.contains('ops-auth-locked')) refreshAllCobuildData();
   });
 
   document.addEventListener('ops-auth-changed', (e) => {
-    if (!e || !e.detail || !e.detail.token) return;
+    const owner = e && e.detail && e.detail.token ? (window.opsAccountOf ? window.opsAccountOf(e.detail.token) : e.detail.token) : '';
+    if (owner !== dataOwner) {
+      // These screens no longer reload at sign-in, so the previous account's answers must go now.
+      Object.assign(state, JSON.parse(BLANK_DATA));
+      renderBenchmarkSection();
+      renderCobuildSection();
+    }
+    dataOwner = owner;
+    if (!owner) return;
     setTimeout(() => {
       applyPrefs(loadPrefs());
       maybeApplyDefaultLanding(false);
-      refreshAllCobuildData();
-      refreshBenchmark();
+      window.opsAfterSummary('preferences', syncCloudPrefs);
+      if (isOpen('cobuild')) refreshAllCobuildData();
+      if (isOpen('benchmark')) refreshBenchmark();
     }, 340);
   });
 

@@ -1591,8 +1591,7 @@
     renderAds();
     renderTax();
     if (!document.documentElement.classList.contains('ops-auth-locked')) {
-      refreshAds();
-      refreshTax();
+      window.opsAfterSummary('ads-tax', () => { refreshAds(); refreshTax(); });
     }
     checkMetaCallbackHash();
   }
@@ -1617,7 +1616,7 @@
     }
     stOwner = owner;
     if (!owner) return;
-    setTimeout(() => { refreshAds(); refreshTax(); }, 220);
+    window.opsAfterSummary('ads-tax', () => { refreshAds(); refreshTax(); });
   });
   document.addEventListener('ops-report-data-changed', () => {
     if (!st.tax) renderTax();

@@ -21,6 +21,25 @@
     return accountOf(askedWith) === accountOf(now);
   };
 
+  // The critical summary comes first. Work for screens that are not open yet waits here until the summary has
+  // arrived (or failed), so it does not compete for the same connection and server.
+  var waiting = {}, summarySettled = false, giveUp = 0;
+  function flushWaiting() {
+    clearTimeout(giveUp);
+    giveUp = 0;
+    var jobs = waiting;
+    waiting = {};
+    Object.keys(jobs).forEach(function (k) { try { jobs[k](); } catch (_) {} });
+  }
+  window.opsAfterSummary = function (name, job) {
+    if (summarySettled) { job(); return; }
+    waiting[name] = job; // asked twice, runs once
+    if (!giveUp) giveUp = setTimeout(flushWaiting, 8000);
+  };
+  document.addEventListener('ops-summary-settled', function () { summarySettled = true; flushWaiting(); });
+  // Registered before every data layer, so what they ask for on this event belongs to the new account.
+  document.addEventListener('ops-auth-changed', function () { summarySettled = false; waiting = {}; clearTimeout(giveUp); giveUp = 0; });
+
   function lang() {
     var l = 'tr';
     try { l = String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) {}

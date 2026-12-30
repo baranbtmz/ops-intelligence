@@ -14,8 +14,10 @@
   Content-Security-Policy: frame-ancestors 'none';
   X-Robots-Tag: noindex, nofollow
 
+# The browser keeps these files but asks on every use whether they changed, so a release is seen at once
+# and an unchanged file costs a few bytes instead of a full download.
 /*.js
-  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Cache-Control: public, max-age=0, must-revalidate
 
 /*.css
-  Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+  Cache-Control: public, max-age=0, must-revalidate

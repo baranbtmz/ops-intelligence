@@ -321,9 +321,25 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
+  // The document writers and their font are 2.2 MB. Only a download needs them, so only a download fetches them.
+  const loadedLibs = {};
+  function useLib(file) {
+    if (!loadedLibs[file]) {
+      loadedLibs[file] = new Promise((done, fail) => {
+        const el = document.createElement('script');
+        el.src = file;
+        el.onload = done;
+        el.onerror = () => { delete loadedLibs[file]; el.remove(); fail(new Error(file)); };
+        document.head.append(el);
+      });
+    }
+    return loadedLibs[file];
+  }
+
   async function downloadPDF(s) {
     const l = t();
     try {
+      await Promise.all(['/pdf-lib.min.js?v=1', '/fontkit.min.js?v=1', '/report-font.js?v=1'].map(useLib));
       const pdf = await PDFLib.PDFDocument.create();
       pdf.registerFontkit(fontkit);
       const bytes = Uint8Array.from(atob(OPS_REPORT_FONT), (c) => c.charCodeAt(0));
@@ -595,6 +611,7 @@
   async function downloadXLSX(s) {
     const l = t();
     try {
+      await useLib('/jszip.min.js?v=1');
       const zip = new JSZip();
       const sheets = [];
 
