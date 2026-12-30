@@ -7,6 +7,8 @@
       navTax: 'Vergi & Kasa',
       adsEyebrow: 'Performans Pazarlama & Kanal Giderleri',
       adsTitle: 'Reklam giderleri, CPC ve ROAS tek yerde.',
+      curMixed: 'Kampanyalarınız farklı para birimlerinde. Toplamlar, kampanya gününün kuruyla {x} para birimine çevrildi.',
+      curLeft: '{x} için kur bulunamadı. Bu kampanyalar toplamlara eklenmedi, listede kendi para birimiyle duruyor.',
       adsSub: 'Meta Ads hesabınızı bağlayarak canlı kampanya CPC ve ROAS metriklerini çekin ya da Google, TikTok ve Organik kanal giderlerinizi ekleyip izleyin.',
       kpiSpend: 'Toplam Reklam Gideri',
       kpiRev: 'Reklam Kaynaklı Gelir',
@@ -78,6 +80,8 @@
       navTax: 'Tax & Vault',
       adsEyebrow: 'Performance Marketing & Channel Spend',
       adsTitle: 'Ad spend, CPC, and ROAS in one view.',
+      curMixed: 'Your campaigns use several currencies. Totals are converted to {x} at the rate of the campaign day.',
+      curLeft: 'No exchange rate was found for {x}. Those campaigns are left out of the totals and stay in the list in their own currency.',
       adsSub: 'Connect your Meta Ads account for live CPC & ROAS metrics or log Google, TikTok, and Organic marketing expenses.',
       kpiSpend: 'Total Ad Spend',
       kpiRev: 'Attributed Revenue',
@@ -149,6 +153,8 @@
       navTax: 'Steuern & Tresor',
       adsEyebrow: 'Performance-Marketing & Werbekosten',
       adsTitle: 'Werbekosten, CPC und ROAS an einem Ort.',
+      curMixed: 'Ihre Kampagnen nutzen mehrere Währungen. Die Summen sind zum Kurs des Kampagnentags in {x} umgerechnet.',
+      curLeft: 'Für {x} wurde kein Wechselkurs gefunden. Diese Kampagnen fehlen in den Summen und stehen in der Liste in ihrer eigenen Währung.',
       adsSub: 'Verbinden Sie Meta Ads für Live-CPC & ROAS oder erfassen Sie Google, TikTok und organische Marketingausgaben.',
       kpiSpend: 'Werbeausgaben',
       kpiRev: 'Umsatz aus Werbung',
@@ -265,17 +271,17 @@
         sole: tr3('Sole Proprietorship (Schedule C)', 'Sole Proprietorship (Schedule C)', 'Sole Proprietorship (Schedule C)'),
       },
       DE: {
-        ecommerce_micro: tr3('Kleinunternehmer (§ 19 UStG)', 'Kleinunternehmer (§ 19 UStG)', 'Kleinunternehmer (§ 19 UStG)'),
+        ecommerce_micro: tr3('Einzelunternehmen, KDV istisnalı (§ 19 UStG)', 'Sole trader, VAT exempt (§ 19 UStG)', 'Einzelunternehmen als Kleinunternehmer (§ 19 UStG)'),
         sole: tr3('Einzelunternehmen / Freiberufler', 'Sole Trader (Einzelunternehmen)', 'Einzelunternehmen / Freiberufler'),
         ltd: tr3('GmbH / UG (Kapitalgesellschaft)', 'GmbH / UG (Limited Liability)', 'GmbH / UG (Kapitalgesellschaft)'),
       },
       UK: {
-        ecommerce_micro: tr3('Trading / Personal Allowance (£12.570)', 'Trading / Personal Allowance (£12,570)', 'Trading / Personal Allowance (£12.570)'),
+        ecommerce_micro: tr3('Küçük işletme (Sole Trader)', 'Small business (Sole Trader)', 'Kleingewerbe (Sole Trader)'),
         sole: tr3('Sole Trader (Self Assessment)', 'Sole Trader (Self Assessment)', 'Sole Trader (Self Assessment)'),
         ltd: tr3('Private Limited Company (Ltd)', 'Private Limited Company (Ltd)', 'Private Limited Company (Ltd)'),
       },
       TR: {
-        ecommerce_micro: tr3('Genç Girişimci / Mikro İstisna', 'Young Entrepreneur / Micro Exemption', 'Kleinunternehmer-Befreiung (TR)'),
+        ecommerce_micro: tr3('Şahıs İşletmesi (Genç Girişimci)', 'Sole Proprietor (Young Entrepreneur)', 'Einzelunternehmen (Jungunternehmer, TR)'),
         sole: tr3('Şahıs İşletmesi (Artan Oranlı)', 'Sole Proprietor (Progressive)', 'Einzelunternehmen (TR)'),
         ltd: tr3('Limited / A.Ş. (%25 Kurumlar)', 'Limited / Corp (Ltd. / A.Ş.)', 'GmbH / Kapitalgesellschaft (TR)'),
       },
@@ -304,7 +310,17 @@
     });
     if (!r.ok) throw new Error('preview');
     const d = await r.json();
-    if (seq === previewSeq) { st.tax = d; st.taxError = false; renderTax(); }
+    if (seq !== previewSeq) return;
+    st.tax = d; st.taxError = false;
+    settleTyped(profile);
+    renderTax();
+  }
+  // Figures typed while an answer is on its way stay in their fields; only what that answer already covers is let go.
+  const TYPED = { '#ops-tx-rev': 'revenue_ytd', '#ops-tx-exp': 'expenses_ytd', '#ops-tx-hebesatz': 'trade_tax_multiplier' };
+  function settleTyped(sent) {
+    Object.entries(st.taxTyped || {}).forEach(([id, t]) => {
+      if (t.cur === (sent.currency || t.cur) && Number(t.value || 0) === Number(sent[TYPED[id]] || 0)) delete st.taxTyped[id];
+    });
   }
   let previewSeq = 0;
   function acctStatusLabel(status) {
@@ -319,6 +335,7 @@
     adsTab: 'meta',
     metaPreset: 'last_30d',
     adsMsg: null,
+    taxTyped: {}, taxTouched: false, taxFigures: {},
     tax: null,
     taxMsg: null,
     team: { members: [], can_invite: false, plan: 'free', max_members: 0 },
@@ -420,8 +437,10 @@
     const camps = Array.isArray(st.ads.campaigns) ? st.ads.campaigns : [];
     const sortedAccts = [...(st.metaOAuth.available_accounts || [])].sort((a, b) => (Number(b.status) === 1 ? 1 : 0) - (Number(a.status) === 1 ? 1 : 0));
     const selectedAcct = sortedAccts.find((a) => a.id === st.metaOAuth.ad_account_id) || sortedAccts[0];
-    const displayCur = (camps[0]?.currency || selectedAcct?.currency || 'USD').toUpperCase();
+    const displayCur = (sm.currency || camps[0]?.currency || selectedAcct?.currency || 'USD').toUpperCase();
     const curSym = curSymbol(displayCur);
+    const left = (sm.currencies_without_rate || []).join(', ');
+    const mixNote = left ? l.curLeft.replace('{x}', left) : sm.converted ? l.curMixed.replace('{x}', displayCur) : '';
     const maxCh = Math.max(1, ...chs.map((c) => Math.max(Number(c.spend || 0), Number(c.revenue || 0))));
     const colors = { meta: '#171510', google: '#2563eb', tiktok: '#c9963a', organic: '#2f6b3e', influencer: '#7c3aed', other: '#6b7280' };
 
@@ -450,6 +469,8 @@
         </div>
 
         ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.adsMsg.text)}</div>` : ''}
+
+        ${mixNote ? `<div class="ops-cb-msg" id="ops-ads-currency-note" role="note" style="margin-top:0">${esc(mixNote)}</div>` : ''}
 
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>${curSym}${Number(sm.total_spend || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
@@ -933,13 +954,48 @@
     st.taxError = false;
     if (getToken()) {
       await Promise.all([
-        apiCall(`/tax/overview?lang=${langCode()}`).then((d) => { st.tax = d; }).catch(() => { st.taxError = !st.tax; }),
+        apiCall(`/tax/overview?lang=${langCode()}`).then((d) => { if (!st.taxTouched) st.tax = d; }).catch(() => { st.taxError = !st.tax; }),
         window.opsTeamReadOnly ? Promise.resolve() : apiCall('/team/members').then((d) => { st.team = d; }).catch(() => {}),
       ]);
     } else {
       await previewTax({ country: 'TR', business_type: 'sole' }).catch(() => { st.taxError = !st.tax; });
     }
     renderTax();
+  }
+
+  const TAX_PARTS = {
+    income_tax: ['Gelir vergisi', 'Income tax', 'Einkommensteuer'],
+    corporate_tax: ['Kurumlar vergisi', 'Corporate tax', 'Körperschaftsteuer'],
+    solidarity_surcharge: ['Dayanışma payı (Soli)', 'Solidarity surcharge', 'Solidaritätszuschlag'],
+    trade_tax: ['Ticaret vergisi (Gewerbesteuer)', 'Trade tax (Gewerbesteuer)', 'Gewerbesteuer'],
+    national_insurance: ['National Insurance (Class 4)', 'National Insurance (Class 4)', 'National Insurance (Class 4)'],
+    self_employment_tax: ['Self-Employment vergisi', 'Self-employment tax', 'Self-Employment Tax'],
+    additional_medicare: ['Ek Medicare vergisi (%0,9)', 'Additional Medicare tax (0.9%)', 'Zusätzliche Medicare-Steuer (0,9 %)'],
+    suggested_reserve: ['Önerilen rezerv', 'Suggested reserve', 'Empfohlene Rücklage'],
+  };
+
+  // Answers that decide which rule applies. Each one is asked only where it changes the result.
+  function taxAnswerFields(country, btype, p, c) {
+    const year = Number(c.tax_year) || new Date().getFullYear();
+    const now = new Date().getFullYear();
+    const years = [...new Set([now - 1, now, now + 1, year])].filter((y) => y >= 2026).sort();
+    const field = (id, label, control) => `<div class="ops-cb-field"><label for="${id}">${esc(label)}</label>${control}</div>`;
+    let html = field('ops-tx-year', tr3('Vergi yılı', 'Tax year', 'Steuerjahr'),
+      `<select id="ops-tx-year">${years.map((y) => `<option value="${y}"${y === year ? ' selected' : ''}>${country === 'UK' ? `${y}/${String(y + 1).slice(2)}` : y}</option>`).join('')}</select>`);
+    if (country === 'DE') {
+      html += field('ops-tx-hebesatz', tr3('Belediye çarpanı, Hebesatz (%)', 'Municipal multiplier, Hebesatz (%)', 'Hebesatz der Gemeinde (%)'),
+        `<input id="ops-tx-hebesatz" type="number" min="280" max="900" step="1" value="${esc(p.trade_tax_multiplier || '')}" placeholder="${esc(tr3(`Boşsa ${c.assumed_trade_tax_multiplier || 400} varsayılır`, `${c.assumed_trade_tax_multiplier || 400} is assumed if empty`, `Leer: Annahme ${c.assumed_trade_tax_multiplier || 400}`))}">`);
+    }
+    if (country === 'US' && btype === 'sole') {
+      html += field('ops-tx-filing', tr3('Beyan türü', 'Filing status', 'Veranlagung'),
+        `<select id="ops-tx-filing"><option value="single">${esc(tr3('Bekâr', 'Single', 'Ledig (Single)'))}</option><option value="joint"${p.filing_status === 'joint' ? ' selected' : ''}>${esc(tr3('Evli, ortak beyan', 'Married filing jointly', 'Verheiratet, gemeinsam'))}</option></select>`);
+    }
+    if (country === 'TR' && btype === 'ecommerce_micro') {
+      html += `<label class="ops-cb-field" style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;grid-column:1/-1;font-size:13px;line-height:1.5">
+        <input id="ops-tx-young" type="checkbox"${p.young_founder_confirmed ? ' checked' : ''} style="width:20px;height:20px;flex:0 0 20px;margin-top:1px">
+        <span>${esc(tr3('Genç girişimci istisnasının şartlarını sağlıyorum: işe başlarken 29 yaşını doldurmamıştım, ilk kez mükellef oldum, işin başındayım ve ilk üç vergilendirme dönemi içindeyim.', 'I meet the young entrepreneur conditions: under 29 when I started, first tax registration, I run the business myself, and I am within the first three tax periods.', 'Ich erfülle die Voraussetzungen: unter 29 bei Beginn, erstmalige Steuerpflicht, eigene Geschäftsführung und innerhalb der ersten drei Steuerjahre.'))}</span></label>`;
+    }
+    return html;
   }
 
   function renderTax() {
@@ -949,7 +1005,7 @@
     const l = w();
     const tx = st.tax;
     if (!tx) {
-      sec.innerHTML = `<div class="ops-cb-wrap"><div class="ops-cb-card" role="status"><h3>${esc(l.taxTitle)}</h3>
+    sec.innerHTML = `<div class="ops-cb-wrap"><div class="ops-cb-card" role="status"><h3>${esc(l.taxTitle)}</h3>
         <p class="ops-cb-muted">${esc(st.taxError
     ? tr3('Vergi bilgileri alınamadı. Kayıtlı tutarların değişmedi.', 'Tax data could not be loaded. Your saved figures are unchanged.', 'Steuerdaten konnten nicht geladen werden. Ihre gespeicherten Werte sind unverändert.')
     : tr3('Vergi bilgileri yükleniyor…', 'Loading tax data…', 'Steuerdaten werden geladen…'))}</p>
@@ -966,6 +1022,18 @@
     const dates = tx.upcoming_dates || [];
     const notes = Array.isArray(tx.guidance_notes) ? tx.guidance_notes : [];
     const cur = p.currency || currencyForCountry(activeCountry);
+    const numLoc = localStorage.getItem('ops-language') === 'en' ? 'en-US' : localStorage.getItem('ops-language') === 'de' ? 'de-DE' : 'tr-TR';
+    const fmtNum = (n) => Number(n || 0).toLocaleString(numLoc, { maximumFractionDigits: 2 });
+    // An old record can carry amounts in another currency; the form then starts empty in the right one.
+    const formCur = currencyForCountry(activeCountry);
+    const formVal = (n) => (formCur === cur ? esc(n || 0) : '');
+    const dueKnown = c.estimated_tax_due !== null && c.estimated_tax_due !== undefined;
+    // Figures belong to a currency: another country shows its own, never the same number under a new symbol.
+    st.taxFigures = { ...(st.taxFigures || {}), [cur]: { revenue_ytd: Number(p.revenue_ytd || 0), expenses_ytd: Number(p.expenses_ytd || 0), reserve_saved: Number(p.reserve_saved || 0) } };
+    const money = (n) => (n === null || n === undefined ? '—' : `${fmtNum(n)} ${esc(cur)}`);
+    const ratePct = c.effective_rate_pct === null || c.effective_rate_pct === undefined ? '—' : `%${fmtNum(c.effective_rate_pct)}`;
+    const targetLbl = c.basis === 'suggested_reserve' ? tr3('Önerilen rezerv (kesin vergi değil)', 'Suggested reserve (not a tax bill)', 'Empfohlene Rücklage (keine Steuerlast)') : l.vaultTarget;
+    const parts = (Array.isArray(c.breakdown) ? c.breakdown : []).filter((x) => Number(x.amount) > 0);
     const trustTax = window.OPS_TRUST?.resolveTaxProgress
       ? window.OPS_TRUST.resolveTaxProgress(p.reserve_saved, c.estimated_tax_due, c.reserve_progress_pct)
       : { pct: Number(c.estimated_tax_due || 0) > 0 ? (Number(p.reserve_saved || 0) <= 0 ? 0 : Math.min(100, Number(c.reserve_progress_pct || 0))) : null, badgeText: Number(c.estimated_tax_due || 0) > 0 ? `%${Math.round(Number(c.reserve_progress_pct || 0))}` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), badgeTone: Number(c.estimated_tax_due || 0) > 0 ? 'manual' : 'muted' };
@@ -974,9 +1042,8 @@
     const threshPct = c.exemption_limit > 0
       ? Math.min(100, Math.round((Math.max(0, c.exemption_limit - c.remaining_until_taxable) / c.exemption_limit) * 100))
       : 100;
-    const numLoc = localStorage.getItem('ops-language') === 'en' ? 'en-US' : localStorage.getItem('ops-language') === 'de' ? 'de-DE' : 'tr-TR';
-    const fmtNum = (n) => Number(n || 0).toLocaleString(numLoc, { maximumFractionDigits: 2 });
 
+    const focused = sec.contains(document.activeElement) ? document.activeElement.id : '';
     sec.innerHTML = `
       <div class="ops-cb-wrap">
         <div class="ops-cb-hero">
@@ -1007,8 +1074,8 @@
               </svg>
               <div style="display:grid;gap:6px;font-size:13px;flex:1;font-variant-numeric:tabular-nums">
                 <div><b>${esc(l.vaultSaved)}:</b> ${fmtNum(p.reserve_saved || 0)} ${esc(cur)}</div>
-                <div><b>${esc(l.vaultTarget)}:</b> ${fmtNum(c.estimated_tax_due || 0)} ${esc(cur)} (%${c.effective_rate_pct})</div>
-                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? 'var(--ops-negative,#a02f2f)' : 'var(--ops-positive,#1b5e20)'};font-weight:700">${fmtNum(c.reserve_gap || 0)} ${esc(cur)}</span></div>
+                <div><b>${esc(targetLbl)}:</b> ${money(c.estimated_tax_due)} (${ratePct})</div>
+                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? 'var(--ops-negative,#a02f2f)' : 'var(--ops-positive,#1b5e20)'};font-weight:700">${money(c.reserve_gap)}</span></div>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1033,8 +1100,14 @@
               <div><b>${esc(l.netProfitLbl)}:</b> ${fmtNum(c.net_profit || 0)} ${esc(cur)}</div>
               <div><b>${esc(l.exemptionLbl)}:</b> ${c.exemption_limit > 0 ? `${fmtNum(c.exemption_limit)} ${esc(cur)}` : esc(tr3('0 (İlk kârdan itibaren tabi)', '0 (Taxable from first dollar)', '0 (Ab erstem Gewinn)'))}</div>
               <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:var(--ops-positive,#2f6b3e);font-weight:700">${fmtNum(c.remaining_until_taxable || 0)} ${esc(cur)}</span></div>
-              <div><b>${esc(l.taxRateLbl)}:</b> %${c.effective_rate_pct}</div>
+              <div><b>${esc(l.taxRateLbl)}:</b> ${ratePct}</div>
             </div>
+            ${parts.length ? `<dl class="ops-tax-parts" style="display:grid;grid-template-columns:1fr auto;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--od-line,#efe9dd);font-size:13px;font-variant-numeric:tabular-nums">
+              ${parts.map((x) => `<dt>${esc(tr3(...(TAX_PARTS[x.key] || [x.key, x.key, x.key])))}</dt><dd style="margin:0;text-align:right">${money(x.amount)}</dd>`).join('')}
+            </dl>` : ''}
+            <p class="ops-cb-muted" id="ops-tax-tariff" style="margin:12px 0 0">${esc(c.tariff_status === 'carried_over'
+    ? tr3(`${c.tax_year} tarifesi henüz yok, ${c.tariff_year} oranları kullanıldı.`, `No ${c.tax_year} tariff yet; ${c.tariff_year} rates are used.`, `Noch kein Tarif für ${c.tax_year}; es gelten die Sätze für ${c.tariff_year}.`)
+    : tr3(`${c.tariff_year} yılının resmî oranları kullanıldı.`, `Official ${c.tariff_year} rates.`, `Offizielle Sätze für ${c.tariff_year}.`))}</p>
             ${c.exemption_limit > 0 ? `
               <div style="margin-top:14px">
                 <div style="height:10px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden"><div style="height:100%;width:${threshPct}%;background:${threshPct >= 100 ? '#a02f2f' : '#c9963a'}"></div></div>
@@ -1067,8 +1140,9 @@
               <label for="ops-tx-btype">${esc(l.btypeLbl)}</label>
               <select id="ops-tx-btype">${Object.entries(entityOptions).map(([k, v]) => `<option value="${esc(k)}"${activeBtype === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>
             </div>
-            <div class="ops-cb-field"><label for="ops-tx-rev">${esc(l.revYtdLbl)} (${esc(cur)})</label><input id="ops-tx-rev" type="number" min="0" step="10" value="${esc(p.revenue_ytd || 0)}"></div>
-            <div class="ops-cb-field"><label for="ops-tx-exp">${esc(l.expYtdLbl)} (${esc(cur)})</label><input id="ops-tx-exp" type="number" min="0" step="10" value="${esc(p.expenses_ytd || 0)}"></div>
+            <div class="ops-cb-field"><label for="ops-tx-rev">${esc(l.revYtdLbl)} (${esc(formCur)})</label><input id="ops-tx-rev" type="number" min="0" step="10" value="${formVal(p.revenue_ytd)}"></div>
+            <div class="ops-cb-field"><label for="ops-tx-exp">${esc(l.expYtdLbl)} (${esc(formCur)})</label><input id="ops-tx-exp" type="number" min="0" step="10" value="${formVal(p.expenses_ytd)}"></div>
+            ${taxAnswerFields(activeCountry, activeBtype, p, c)}
           </div>
           <div class="ops-cb-actions">
             <button type="button" class="ops-cb-btn" id="ops-tax-save">${esc(l.saveTaxBtn)}</button>
@@ -1197,15 +1271,55 @@
         revenue_ytd: Math.max(0, Number(sec.querySelector('#ops-tx-rev')?.value || 0)),
         expenses_ytd: Math.max(0, Number(sec.querySelector('#ops-tx-exp')?.value || 0)),
         currency: currencyForCountry(cntry),
+        ...taxAnswers(),
       };
     };
+    const taxAnswers = () => {
+      const val = (id) => sec.querySelector(id)?.value;
+      const out = {};
+      if (val('#ops-tx-year')) out.tax_year = Number(val('#ops-tx-year'));
+      if (sec.querySelector('#ops-tx-hebesatz')) out.trade_tax_multiplier = Number(val('#ops-tx-hebesatz') || 0);
+      if (val('#ops-tx-filing')) out.filing_status = val('#ops-tx-filing');
+      const young = sec.querySelector('#ops-tx-young');
+      if (young) out.young_founder_confirmed = young.checked;
+      return out;
+    };
+
+    // Drawing the screen again must not take the cursor away from someone who is typing.
+    if (focused) {
+      const el = document.getElementById(focused);
+      if (el) {
+        const t = (st.taxTyped || {})[`#${focused}`];
+        if (t && t.cur === formCur) el.value = t.value;
+        el.focus({ preventScroll: true });
+        if (t && el.type === 'number') { el.type = 'text'; el.setSelectionRange(el.value.length, el.value.length); el.type = 'number'; }
+        else if (el.select) el.select();
+      }
+    }
+    Object.keys(TYPED).forEach((id) => {
+      const el = sec.querySelector(id);
+      if (!el) return;
+      const t = (st.taxTyped || {})[id];
+      if (t && t.cur === formCur) el.value = t.value;
+      el.addEventListener('input', () => {
+        st.taxTouched = true;
+        st.taxTyped = { ...(st.taxTyped || {}), [id]: { value: el.value, cur: formCur } };
+      });
+    });
 
     const previewLiveTax = (overrideProfile) => {
+      st.taxTouched = true;
       const nextProf = {
         ...currentPayload(),
         reserve_saved: Number(p.reserve_saved || 0),
         ...(overrideProfile || {}),
       };
+      const nextCur = currencyForCountry(nextProf.country);
+      if (nextCur !== formCur) {
+        Object.assign(nextProf, { revenue_ytd: 0, expenses_ytd: 0, reserve_saved: 0 }, st.taxFigures[nextCur], { currency: nextCur });
+        delete nextProf.tax_year;
+        if (!st.taxFigures[nextCur]) st.taxMsg = { text: tr3(`Bu ülkenin vergisi ${nextCur} ile hesaplanır. Ciro ve giderinizi ${nextCur} olarak girin ya da defterden aktarın; ${cur} tutarlarınız saklandı.`, `Tax for this country is calculated in ${nextCur}. Enter sales and costs in ${nextCur} or load them from the ledger; your ${cur} figures are kept.`, `Die Steuer dieses Landes wird in ${nextCur} berechnet. Bitte Umsatz und Kosten in ${nextCur} eingeben oder aus dem Kassenbuch laden; Ihre ${cur}-Werte bleiben erhalten.`), ok: true };
+      }
       nextProf.business_type = normalizeBusinessTypeForCountry(nextProf.country, nextProf.business_type);
       previewTax(nextProf).catch(() => {
         st.taxMsg = { text: tr3('Önizleme hesaplanamadı. Bağlantınızı kontrol edip tekrar deneyin.', 'The preview could not be calculated. Check your connection and try again.', 'Die Vorschau konnte nicht berechnet werden. Bitte Verbindung prüfen.'), ok: false };
@@ -1229,6 +1343,10 @@
         previewLiveTax({ business_type: btypeSel.value });
       };
     }
+    ['#ops-tx-year', '#ops-tx-hebesatz', '#ops-tx-filing', '#ops-tx-young'].forEach((id) => {
+      const el = sec.querySelector(id);
+      if (el) el.onchange = () => { st.taxMsg = null; previewLiveTax(); };
+    });
     sec.querySelectorAll('[data-tax-preset]').forEach((chip) => {
       chip.onclick = () => {
         const [pc, pb] = String(chip.getAttribute('data-tax-preset') || 'TR:sole').split(':');
@@ -1241,15 +1359,23 @@
       const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
       let inc = 0, exp = 0;
       const curTarget = currentPayload().currency;
+      let unread = 0;
       items.forEach((it) => {
-        const val = window.opsFx ? Number(window.opsFx.convert(Number(it.amount || 0), it.currency || 'TRY', curTarget) || 0) : Number(it.amount || 0);
+        const from = it.currency || 'TRY';
+        const val = from === curTarget ? Number(it.amount || 0) : (window.opsFx?.convert(Number(it.amount || 0), from, curTarget) ?? null);
+        if (val === null) { unread += 1; return; }
         if (it.type === 'income') inc += val;
         else exp += val;
       });
+      if (unread) {
+        st.taxMsg = { text: tr3(`Defterdeki ${unread} işlem için ${curTarget} kuru bulunamadı. Eksik tutarla hesap yapılmaması için aktarım durduruldu.`, `No ${curTarget} exchange rate for ${unread} ledger entries. Nothing was loaded, so the estimate is not based on partial amounts.`, `Für ${unread} Buchungen fehlt ein ${curTarget}-Kurs. Es wurde nichts übernommen, damit keine Teilbeträge zählen.`), ok: false };
+        return renderTax();
+      }
       st.taxMsg = {
         text: tr3(`Defterden ${items.length} işlem (${Math.round(inc).toLocaleString()} gelir, ${Math.round(exp).toLocaleString()} gider ${curTarget}) aktarıldı.`, `Loaded ${items.length} ledger entries (${curTarget}).`, `${items.length} Buchungen übernommen (${curTarget}).`),
         ok: true,
       };
+      st.taxTyped = {};
       previewLiveTax({ revenue_ytd: Math.round(inc), expenses_ytd: Math.round(exp) });
     };
 
@@ -1263,6 +1389,7 @@
       btn.disabled = true; btn.textContent = l.working;
       try {
         st.tax = await apiCall(`/tax/profile?lang=${langCode()}`, payload);
+        st.taxTouched = false; settleTyped(payload);
         st.taxMsg = { text: tr3('Vergi profili ve eşik hesabı güncellendi ✓', 'Tax profile and threshold updated ✓', 'Steuerprofil & Schwellenwert aktualisiert ✓'), ok: true };
         renderTax();
       } catch (err) {
@@ -1337,6 +1464,7 @@
     }
 
     sec.querySelector('#ops-tax-fill').onclick = async () => {
+      if (!dueKnown) return; // no target to fill up to
       const targetDue = Number(c.estimated_tax_due || 0);
       if (!getToken()) {
         st.taxMsg = { text: tr3('Vergi kasası tahmini hedef tutara tamamlandı.', 'Tax Vault funded up to target.', 'Zielbetrag aufgefüllt.'), ok: true };
@@ -1463,8 +1591,7 @@
     renderAds();
     renderTax();
     if (!document.documentElement.classList.contains('ops-auth-locked')) {
-      refreshAds();
-      refreshTax();
+      window.opsAfterSummary('ads-tax', () => { refreshAds(); refreshTax(); });
     }
     checkMetaCallbackHash();
   }
@@ -1489,7 +1616,7 @@
     }
     stOwner = owner;
     if (!owner) return;
-    setTimeout(() => { refreshAds(); refreshTax(); }, 220);
+    window.opsAfterSummary('ads-tax', () => { refreshAds(); refreshTax(); });
   });
   document.addEventListener('ops-report-data-changed', () => {
     if (!st.tax) renderTax();

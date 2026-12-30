@@ -79,15 +79,17 @@
     return h;
   }
 
-  async function apiGet(path) {
+  async function apiGet(path, signal) {
     var r, asked = token();
     try {
-      r = await fetch(API + path, { headers: apiHeaders() });
-    } catch (_) {
+      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
+    } catch (err) {
+      if (signal && signal.aborted) throw err;
       // A dropped connection is common on phones; reading again is safe, so try once more before saying it failed.
       await new Promise(function (res) { setTimeout(res, 600); });
-      r = await fetch(API + path, { headers: apiHeaders() });
+      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
     }
+    if (r.status === 401 && window.opsSessionRefused) window.opsSessionRefused(asked);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     var d = await r.json();
     if (window.opsSameAccount && !window.opsSameAccount(asked, token())) throw new Error('account_changed');
@@ -299,7 +301,7 @@
       return isFinite(v) ? fmtMoney(v, c1 || c2) : m;
     });
     // Bare amounts that carry no currency code but are followed by what they measure.
-    out = out.replace(/(^|[^\d.,])(\d{4,}(?:\.\d+)?)(?=\s+(?:net satış|net kâr|net sales|net profit|Nettoumsatz|Nettogewinn))/g, function (m, p, n) { return p + fmtMoney(Number(n), (STATE.bundle || {}).currency); });
+    out = out.replace(/(^|[^\d.,])(\d{4,}(?:\.\d+)?)(?=\s+(?:net satış|net kâr|katkı kârı|net sales|net profit|contribution profit|Nettoumsatz|Nettogewinn|Deckungsbeitrag))/g, function (m, p, n) { return p + fmtMoney(Number(n), (STATE.bundle || {}).currency); });
     if (prose) out = out.replace(/(^|\s)(\d{5,}(?:\.\d+)?|\d{4}\.\d+)(?=[\s,.;)]|$)/g, function (m, p, n) { return p + Number(n).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 2 }); });
     out = out.replace(/(\d+)\.0(?!\d)/g, '$1');
     if (lang() !== 'en') out = out.replace(/%(\d+)\.(\d+)/g, '%$1,$2');
@@ -529,6 +531,7 @@
     renderTabbar();
   }
 
+  var openSection = '';
   function syncLegacyContainers() {
     var mainEl = document.querySelector('main');
     var slot = document.getElementById('exp2-legacy-slot');
@@ -548,6 +551,12 @@
       ? ('insights:' + STATE.insightDomain)
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'templates' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
+
+    // Older modules load their data when their screen opens instead of all at sign-in.
+    if (mountedLegacyId !== openSection) {
+      openSection = mountedLegacyId;
+      if (openSection) setTimeout(function () { document.dispatchEvent(new CustomEvent('ops-section-open', { detail: { id: openSection } })); }, 0);
+    }
 
     var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
     adopted.forEach(function (id) {
@@ -633,8 +642,32 @@
 
   var serverTheme = null;       // the account's theme as last received
   var themeChosenHere = false;  // a theme was picked on this page
-  async function refreshBundle(throwOnError, background) {
-    if (!token()) return;
+  var bundleFlight = null;      // { key, promise, stop } of the bundle that is on its way
+  function bundleKey() { return (window.opsAccountOf ? window.opsAccountOf(token()) : token()) + '|' + lang(); }
+  function dropBundleFlight() {
+    bundleSeq++;
+    if (bundleFlight && bundleFlight.stop) bundleFlight.stop.abort();
+    bundleFlight = null;
+  }
+  // Figures are wanted, but nothing was changed here: an answer already on its way for this account and language will do.
+  function wantBundle(background) {
+    if (!token()) return Promise.resolve();
+    // After 20 seconds the connection has probably died without saying so (phones do this), so ask again.
+    if (bundleFlight && bundleFlight.key === bundleKey() && Date.now() - bundleFlight.at < 20000) return bundleFlight.promise;
+    return refreshBundle(false, background);
+  }
+  // Always asks again, because the caller has just saved something an older answer cannot contain.
+  function refreshBundle(throwOnError, background) {
+    if (!token()) return Promise.resolve();
+    dropBundleFlight();
+    var flight = { key: bundleKey(), at: Date.now(), stop: typeof AbortController === 'undefined' ? null : new AbortController(), promise: null };
+    bundleFlight = flight;
+    var load = loadBundle(background, flight.stop && flight.stop.signal);
+    // Whoever joins must not get an error meant for the caller that asked to hear about it.
+    flight.promise = load.catch(function () {});
+    return throwOnError ? load : flight.promise;
+  }
+  async function loadBundle(background, signal) {
     // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
     // otherwise a slow older one brings back the state from before the last save.
     var seq = ++bundleSeq;
@@ -642,7 +675,7 @@
     if (firstLoad()) syncHeaderUtilities();
     if (!background) renderMain(); // the form that was just sent is empty again; anything typed from here on is kept
     try {
-      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
+      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()), signal);
       if (seq !== bundleSeq) return;
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
@@ -691,13 +724,15 @@
           onboarding: { steps: [], completed_count: 0, total_steps: 6, all_done: false },
         };
       }
-      if (throwOnError) throw err;
+      throw err;
     } finally {
       if (seq === bundleSeq) {
+        bundleFlight = null;
         STATE.loading = false;
         syncHeaderUtilities();
         renderSidebar();
         renderMain(true);
+        document.dispatchEvent(new CustomEvent('ops-summary-settled'));
       }
     }
   }
@@ -771,7 +806,7 @@
       detail: t3('En az iki aylık veya mağaza verisi biriktiğinde kıyas otomatik görünür.', 'Unlocks automatically once two periods exist.', 'Automatisch ab zwei Perioden verfügbar.'),
     };
     var parts = [];
-    if (known(k.profit_delta_pct)) parts.push(t3('Net kâr: ', 'Net profit: ', 'Nettogewinn: ') + signed(k.profit_delta_pct, OD.pct(Math.abs(k.profit_delta_pct))));
+    if (known(k.profit_delta_pct)) parts.push(t3('Katkı kârı: ', 'Contribution profit: ', 'Deckungsbeitrag: ') + signed(k.profit_delta_pct, OD.pct(Math.abs(k.profit_delta_pct))));
     if (known(k.margin_delta_pp)) parts.push(t3('Kâr marjı: ', 'Profit margin: ', 'Gewinnmarge: ') + signed(k.margin_delta_pp, OD.num(Math.abs(k.margin_delta_pp)).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) + ' ' + t3('puan', 'pts', 'Pkt.')));
     return {
       title: t3('Gelir: ', 'Revenue: ', 'Umsatz: ') + (known(k.revenue_delta_pct) ? signed(k.revenue_delta_pct, OD.pct(Math.abs(k.revenue_delta_pct))) : t3('bilinmiyor', 'unknown', 'unbekannt')),
@@ -779,6 +814,13 @@
     };
   }
 
+  // From store orders this is profit before rent, salaries, software and tax. Typed-in income and expenses cover whatever was entered.
+  function profitLabel(k) {
+    return k.profit_basis === 'contribution' ? t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') : t3('Net kâr', 'Net profit', 'Nettogewinn');
+  }
+  function profitNote(k) {
+    return k.profit_basis === 'contribution' ? t3('Kira, maaş ve vergi hariç', 'Before rent, salaries and tax', 'Vor Miete, Gehältern und Steuern') : t3('Girilen giderler düşüldü', 'After the costs you entered', 'Nach Ihren erfassten Kosten');
+  }
   function kpiCell(o) {
     var delta = '';
     if (o.delta !== null && o.delta !== undefined) {
@@ -849,7 +891,7 @@
 
     var flowSteps = [
       { label: t3('Veri al', 'Sync data', 'Daten'), val: isDemo ? t3('12 aylık örnek', '12-month sample', '12M-Beispiel') : (b.connected ? t3('Mağaza bağlı', 'Store connected', 'Shop verbunden') : t3('Elle giriş', 'Manual entry', 'Manuell')), state: (b.connected || isDemo) ? 'done' : 'active' },
-      { label: t3('Analiz et', 'Analyze', 'Analysieren'), val: k.net_profit !== null && k.net_profit !== undefined ? t3('Net kâr hesaplandı', 'Net profit computed', 'Gewinn berechnet') : t3('Veri bekleniyor', 'Waiting for data', 'Wartet auf Daten'), state: k.net_profit !== null && k.net_profit !== undefined ? 'done' : '' },
+      { label: t3('Analiz et', 'Analyze', 'Analysieren'), val: k.net_profit !== null && k.net_profit !== undefined ? t3('Katkı kârı hesaplandı', 'Contribution profit computed', 'Deckungsbeitrag berechnet') : t3('Veri bekleniyor', 'Waiting for data', 'Wartet auf Daten'), state: k.net_profit !== null && k.net_profit !== undefined ? 'done' : '' },
       { label: t3('Açıkla', 'Explain', 'Erklären'), val: (brief.items || []).length + ' ' + t3('bulgu', 'findings', 'Befunde'), state: (brief.items || []).length ? 'done' : '' },
       { label: t3('Öner', 'Recommend', 'Empfehlen'), val: actions.length + ' ' + t3('öncelik', 'priorities', 'Prioritäten'), state: actions.length ? 'done' : '' },
       { label: t3('Uygula', 'Act', 'Handeln'), val: (b.actions || []).filter(function (a) { return a.status === 'In Progress'; }).length + ' ' + t3('sürüyor', 'in progress', 'laufend'), state: actions.length ? 'active' : '' },
@@ -887,7 +929,7 @@
 
       '<div class="od-kpis">' +
         kpiCell({ fam: 'finance', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: has(k.revenue) ? fmtMoney(k.revenue) : none, missing: !has(k.revenue), delta: cmp ? k.revenue_delta_pct : null, note: cmp && has(k.revenue_delta_pct) ? vs : t3('Önceki dönem verisi birikiyor', 'Prior period still building', 'Vorperiode baut sich auf'), series: col('revenue') }) +
-        kpiCell({ fam: 'inventory', go: 'financial', label: t3('Net kâr', 'Net profit', 'Nettogewinn'), value: has(k.net_profit) ? fmtMoney(k.net_profit) : none, missing: !has(k.net_profit), delta: cmp ? k.profit_delta_pct : null, note: cmp && has(k.profit_delta_pct) ? vs : t3('Bilinen giderler düşüldü', 'After known costs', 'Nach bekannten Kosten'), series: col('net_profit') }) +
+        kpiCell({ fam: 'inventory', go: 'financial', label: profitLabel(k), value: has(k.net_profit) ? fmtMoney(k.net_profit) : none, missing: !has(k.net_profit), delta: cmp ? k.profit_delta_pct : null, note: cmp && has(k.profit_delta_pct) ? vs : profitNote(k), series: col('net_profit') }) +
         kpiCell({ fam: 'products', go: 'product', label: t3('Kâr marjı', 'Profit margin', 'Gewinnmarge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : none, missing: !has(k.margin_pct), delta: cmp ? k.margin_delta_pp : null, deltaUnit: 'pp', note: cmp && has(k.margin_delta_pp) ? vs : t3('Her 100 birim satıştan kalan', 'Kept from every 100 sold', 'Bleibt von je 100 Umsatz'), series: col('margin_pct') }) +
         kpiCell({ fam: 'customers', go: 'customer', label: t3('Sipariş', 'Orders', 'Bestellungen'), value: has(k.orders) ? Number(k.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) : none, missing: !has(k.orders), delta: null, note: has(k.orders) && Number(k.orders) > 0 && has(k.revenue) ? t3('Ortalama sepet ', 'Average basket ', 'Ø Warenkorb ') + fmtMoney(Math.round(k.revenue / k.orders)) : t3('Mağaza bağlanınca görünür', 'Appears once a store is connected', 'Erscheint nach Shop-Verbindung'), series: col('orders') }) +
       '</div>' +
@@ -938,12 +980,12 @@
     var adSum = L.ads.summary || {};
     var fig = {
       stage3d: t3('5 kat, 5 görünüm', '5 floors, 5 views', '5 Etagen, 5 Ansichten'),
-      financial: has(k.net_profit) ? fmtMoney(k.net_profit) + ' ' + t3('net kâr', 'net profit', 'Gewinn') : '',
-      tax: has(k.cash_reserve) ? fmtMoney(k.cash_reserve) + ' ' + t3('ayrıldı', 'set aside', 'zurückgelegt') : '',
+      financial: has(k.net_profit) ? fmtMoney(k.net_profit) + ' ' + t3('katkı kârı', 'contribution profit', 'Deckungsbeitrag') : '',
+      tax: has(k.cash_reserve) ? fmtMoney(k.cash_reserve, k.tax_currency) + ' ' + t3('ayrıldı', 'set aside', 'zurückgelegt') : '',
       product: skus ? skus + ' ' + t3('ürün', 'products', 'Produkte') : (has(m('product').sku_count) ? m('product').sku_count + ' ' + t3('ürün', 'products', 'Produkte') : ''),
       inventory: has(m('inventory').critical_stock_skus) ? m('inventory').critical_stock_skus + ' ' + t3('üründe risk', 'at risk', 'gefährdet') : '',
       customer: has(m('customer').customers_count) ? m('customer').customers_count + ' ' + t3('müşteri', 'customers', 'Kunden') : '',
-      marketing: Number(adSum.roas || adSum.blended_roas) > 0 ? Number(adSum.roas || adSum.blended_roas).toFixed(1) + '× ROAS' : (Number(L.pnl.blended_roas) > 0 ? Number(L.pnl.blended_roas).toFixed(1) + '× ROAS' : (channels ? channels + ' ' + t3('kanal', 'channels', 'Kanäle') : '')),
+      marketing: Number(adSum.roas || adSum.blended_roas) > 0 ? Number(adSum.roas || adSum.blended_roas).toFixed(1) + '× ROAS' : (Number(L.pnl.channel_roas) > 0 ? Number(L.pnl.channel_roas).toFixed(1) + '× ROAS' : (channels ? channels + ' ' + t3('kanal', 'channels', 'Kanäle') : '')),
       market: '', forecasting: has(m('forecasting').projected_horizon_total) ? fmtMoney(m('forecasting').projected_horizon_total) : '', simulator: '', reports: 'PDF, Excel, JSON',
     };
     return ['stage3d', 'financial', 'tax', 'product', 'inventory', 'customer', 'marketing', 'market', 'forecasting', 'simulator', 'reports'].map(function (id) {
@@ -995,9 +1037,9 @@
 
       '<div class="od-kpis">' +
         kpiCell({ fam: 'products', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: fmtMoney(k.revenue), missing: !has(k.revenue), note: t3('Bu dönem', 'This period', 'Dieser Zeitraum') }) +
-        kpiCell({ fam: 'finance', go: 'financial', label: t3('Net kâr', 'Net profit', 'Nettogewinn'), value: fmtMoney(k.net_profit), missing: !has(k.net_profit), note: t3('Bilinen giderler düşüldü', 'After known costs', 'Nach bekannten Kosten') }) +
+        kpiCell({ fam: 'finance', go: 'financial', label: profitLabel(k), value: fmtMoney(k.net_profit), missing: !has(k.net_profit), note: profitNote(k) }) +
         kpiCell({ fam: 'finance', go: 'financial', label: t3('Kâr marjı', 'Profit margin', 'Marge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : t3('Veri yok', 'No data', 'Keine Daten'), missing: !has(k.margin_pct), note: t3('Her 100 birim satıştan kalan', 'Kept from every 100 in sales', 'Von je 100 Umsatz') }) +
-        kpiCell({ fam: 'tax', go: 'tax', label: t3('Vergi için ayrılan', 'Set aside for tax', 'Steuerrücklage'), value: fmtMoney(k.cash_reserve), missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') }) +
+        kpiCell({ fam: 'tax', go: 'tax', label: t3('Vergi için ayrılan', 'Set aside for tax', 'Steuerrücklage'), value: fmtMoney(k.cash_reserve, k.tax_currency), missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') }) +
       '</div>' +
 
       '<div class="od-brief">' +
@@ -1291,7 +1333,7 @@
       return pageHead('progress', 'future', t3('Gelişim yolculuğun', 'Your growth journey', 'Ihre Wachstumsreise'), t3('Aldığın kararlar, dönüm noktaları ve kanıtlanan sonuçlar.', 'The decisions you made, milestones and proven results.', 'Entscheidungen, Meilensteine und belegte Ergebnisse.')) + subnav +
         '<div class="exp2-card-soft-gold exp2-row">' +
           '<div><div class="exp2-eyebrow">' + esc(t3('Bugün buradasın', 'Where you are today', 'Ihr Stand heute')) + '</div>' +
-          '<div style="font-size:14px">' + esc('') + '<b>' + esc(fmtMoney(k.revenue)) + '</b> ' + esc(t3('gelir', 'revenue', 'Umsatz')) + ' · <b>' + esc(fmtMoney(k.net_profit)) + '</b> ' + esc(t3('net kâr', 'net profit', 'Gewinn')) + '</div></div>' +
+          '<div style="font-size:14px">' + esc('') + '<b>' + esc(fmtMoney(k.revenue)) + '</b> ' + esc(t3('gelir', 'revenue', 'Umsatz')) + ' · <b>' + esc(fmtMoney(k.net_profit)) + '</b> ' + esc(t3('katkı kârı', 'contribution profit', 'Deckungsbeitrag')) + '</div></div>' +
           '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-tl-btn">' + esc(t3('JSON Dışa Aktar', 'Export Timeline JSON', 'JSON Export')) + '</button>' +
         '</div>' +
         '<div class="exp2-grid-2">' +
@@ -1661,7 +1703,7 @@
               '<div style="text-align:right;font-size:12.5px">' +
                 (snap.connected
                   ? '<div>' + esc(t3('Güncel Gelir:', 'Current Revenue:', 'Aktueller Umsatz:')) + ' <b>' + esc(fmtMoney(snap.revenue, snap.currency)) + '</b></div>' +
-                    '<div style="color:var(--ops-muted)">' + esc(t3('Net Kâr:', 'Net Profit:', 'Nettogewinn:')) + ' ' + esc(fmtMoney(snap.net_profit, snap.currency)) + (snap.margin_pct !== null ? (' (%' + snap.margin_pct + ')') : '') + '</div>'
+                    '<div style="color:var(--ops-muted)">' + esc(t3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:')) + ' ' + esc(fmtMoney(snap.net_profit, snap.currency)) + (snap.margin_pct !== null ? (' (%' + snap.margin_pct + ')') : '') + '</div>'
                   : '<span style="color:var(--ops-muted)">' + esc(t3('Mağaza bağlı değil (finansal kıyas beklemede)', 'Connect store to compare realized metrics', 'Shop verbinden für Ergebnisvergleich')) + '</span>') +
               '</div>' +
             '</div>';
@@ -1739,7 +1781,7 @@
       if (sales !== null && profit !== null) {
         var rest = sales - profit - known;
         if (rest > sales * 0.005) parts.push({ label: parts.length ? t3('Ayrıştırılmamış gider', 'Other costs, not itemised', 'Weitere Kosten') : t3('Tüm giderler', 'All costs', 'Alle Kosten'), value: rest, tone: 'rest' });
-        if (profit > 0) parts.unshift({ label: t3('Sana kalan net kâr', 'Net profit you keep', 'Ihr Nettogewinn'), value: profit, tone: 'keep' });
+        if (profit > 0) parts.unshift({ label: t3('Sana kalan katkı kârı', 'Contribution profit you keep', 'Ihr Deckungsbeitrag'), value: profit, tone: 'keep' });
       }
       return {
         why: biggest && sales > 0 ? t3('En büyük kalem ' + biggest.label.toLocaleLowerCase('tr') + ': satışın ' + OD.pct(biggest.value / sales * 100) + ' kadarını alıyor.', 'The biggest item is ' + biggest.label.toLowerCase() + ', taking ' + OD.pct(biggest.value / sales * 100) + ' of sales.', 'Größter Posten: ' + biggest.label + ' mit ' + OD.pct(biggest.value / sales * 100) + ' des Umsatzes.') : '',
@@ -2810,7 +2852,7 @@
     ensureShellDOM();
     hookLegacyRouter();
     renderMain();
-    refreshBundle();
+    wantBundle();
 
     function onLangChange(ev) {
       if (ev && ev.detail && ev.detail.language) _explicitLang = String(ev.detail.language).toLowerCase();
@@ -2823,10 +2865,9 @@
       syncHeaderUtilities();
       updateCrumb();
       renderMain();
-      refreshBundle();
+      wantBundle(); // the key holds the language, so an answer in the old one is dropped
     }
     document.addEventListener('ops-language-change', onLangChange);
-    window.addEventListener('ops-language-change', onLangChange);
     document.addEventListener('ops-fx-change', function () { renderMain(); });
     window.addEventListener('ops-fx-change', function () { renderMain(); });
     document.addEventListener('ops-journal-changed', function (ev) {
@@ -2844,7 +2885,7 @@
       if (document.visibilityState === 'hidden') return;
       if (!token() || document.documentElement.classList.contains('ops-auth-locked')) return;
       lastSyncAt = now;
-      refreshBundle(false, true);
+      wantBundle(true);
       if (STATE.view === 'community') window.OPS_CIRCLE.load();
     }
     window.addEventListener('focus', maybeSyncWorkspace);
@@ -2857,7 +2898,7 @@
       var u = ev && ev.detail && ev.detail.user;
       if (u && u.email) window.OPS_AUTH_EMAIL = u.email;
       // Never show one account's figures to the next one while (or if) its own data is still loading.
-      bundleSeq++;
+      dropBundleFlight();
       STATE.bundle = null;
       STATE.activeConvId = null;
       STATE.selectedActionId = null;
@@ -2873,12 +2914,12 @@
       }
     }
     document.addEventListener('ops-auth-changed', onAuthChanged);
-    window.addEventListener('ops-auth-changed', onAuthChanged);
-    // Observe unlock of auth gate to fetch real merchant data immediately after login
+    // The gate can also open without that event. Only locked to unlocked counts: other class changes are no reason to reload.
+    var wasLocked = document.documentElement.classList.contains('ops-auth-locked');
     var obs = new MutationObserver(function () {
-      if (!document.documentElement.classList.contains('ops-auth-locked') && token()) {
-        refreshBundle();
-      }
+      var locked = document.documentElement.classList.contains('ops-auth-locked');
+      if (wasLocked && !locked && !STATE.bundle) wantBundle();
+      wasLocked = locked;
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   }

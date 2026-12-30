@@ -47,10 +47,10 @@ def test_digest_says_before_ads_and_uses_the_real_window():
     for out in _digest(lp):
         assert "Dünkü reklam öncesi kâr" in out and "Günlük reklam tutarı bilinmiyor" in out
         assert "Reklam ROAS: 3,00x" in out and "3.300 TRY" in out
-        assert "Blended" not in out and "Dünkü net kâr" not in out and "-840" not in out
+        assert "Blended" not in out and "Dünkü katkı kârı" not in out and "-840" not in out
         assert f"on {int(lp['sales_window_days'])} gün" in out
     for out in _digest(_engine(SALES)):
-        assert "Dünkü net kâr" in out and "ROAS:" not in out
+        assert "Dünkü katkı kârı" in out and "ROAS:" not in out
 
 
 def test_customer_page_counts_every_customer_not_the_listed_ones():

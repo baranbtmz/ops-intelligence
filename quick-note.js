@@ -259,13 +259,21 @@
     }
   }
 
+  // Coming back to the page only matters while the list is open; opening it always reads again.
+  let notesAskedAt = 0;
+  function refreshOpenNotes() {
+    if (isOpen && !document.hidden && Date.now() - notesAskedAt > 15000) fetchNotes();
+  }
+
   async function fetchNotes() {
+    notesAskedAt = Date.now();
     const token = tok();
     if (!token) { notesCache = []; return; }
     try {
       const r = await fetch(`${apiBase()}/v2/coo/journal`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
+      if (window.opsSameAccount && !window.opsSameAccount(token, tok())) return;
       if (d && Array.isArray(d.notes)) {
         notesCache = d.notes;
         if (isOpen) {
@@ -529,10 +537,10 @@
   };
 
   document.addEventListener('ops-language-change', () => { renderButtonLabel(); if (isOpen) renderPanel(); });
-  document.addEventListener('ops-auth-changed', () => { notesCache = []; fetchNotes(); if (isOpen) renderPanel(); });
-  window.addEventListener('focus', fetchNotes);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchNotes(); });
-  window.addEventListener('online', fetchNotes);
+  document.addEventListener('ops-auth-changed', () => { notesCache = []; if (isOpen) { renderPanel(); fetchNotes(); } });
+  window.addEventListener('focus', refreshOpenNotes);
+  document.addEventListener('visibilitychange', refreshOpenNotes);
+  window.addEventListener('online', refreshOpenNotes);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

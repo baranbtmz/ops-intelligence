@@ -12,11 +12,12 @@ test.skip(!/127\.0\.0\.1|localhost/.test(API_BASE), 'Runs against the isolated h
 test('Late answers for the previous account are dropped and the new account gets its own figures', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
   await context.route('https://fonts.g*/**', (r) => r.abort());
-  let first = '', late = 0;
+  let first = '', asked = 0, late = 0;
   await context.route(`${LIVE_API}/**`, async (route) => {
     const req = route.request(), auth = req.headers().authorization || '';
     const slow = /\/(profit|ads|tax)\/overview|\/exp2\/insights\//.test(req.url());
     if (slow && !first) first = auth;
+    if (slow && auth === first) asked += 1;
     const res = await route.fetch({ url: req.url().replace(LIVE_API, API_BASE) });
     if (slow && auth === first) { await new Promise((f) => setTimeout(f, 5000)); late += 1; }
     await route.fulfill({ response: res }).catch(() => {});
@@ -28,7 +29,7 @@ test('Late answers for the previous account are dropped and the new account gets
   await page.click('#ops-form-login .ops-auth-submit');
   await page.waitForFunction(() => !document.documentElement.classList.contains('ops-auth-locked') && Boolean(window.OPS_EXP2));
   await page.evaluate(() => window.OPS_EXP2.navigate('insights', { insightDomain: 'financial' }));
-  await page.waitForTimeout(1000); // the first account's requests are now on their way
+  await expect.poll(() => asked, { timeout: 20_000 }).toBeGreaterThanOrEqual(3); // the first account's requests are now on their way
   await page.evaluate(() => window.opsEnterDemo());
   await page.waitForFunction(() => window.OPS_EXP2.state.bundle?.is_demo, null, { timeout: 20_000 });
   await expect.poll(() => late, { timeout: 20_000 }).toBeGreaterThanOrEqual(3);

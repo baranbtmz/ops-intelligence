@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, File
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr
+import requests as req_lib
 from typing import Optional, Any, Dict, List
 import os
 import jwt
@@ -49,14 +50,18 @@ from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
 import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.gzip import GZipMiddleware
 from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import read_pool
 import ops_circle
+import ops_credit
 import ops_hq_founder
 import ops_demo
+import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
 import workspace_rules
 import analytics_ie_engine
@@ -80,12 +85,15 @@ def _effective_db(email: str):
 def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
 import ad_daily
+import fx_rates
 from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     _yesterday_line,
     build_daily_digest_html,
     build_daily_digest_text,
+    data_note,
+    _iso_day,
     compute_live_profit_and_cohorts,
     fetch_google_ads_insights,
     fetch_tiktok_ads_insights,
@@ -273,6 +281,8 @@ def _demo_email_from_scope(scope) -> str:
 
 app.add_middleware(DemoIsolationMiddleware)
 
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+
 # ── CORS
 app.add_middleware(
     CORSMiddleware,
@@ -365,6 +375,7 @@ class AnalysisRequest(BaseModel):
     meta_account: Optional[str] = None
     use_mock_meta: bool = False
     language: str = "tr"
+    request_id: Optional[str] = None  # one per click; the same id is never counted twice
 
 class PDFReportRequest(BaseModel):
     result: Dict[str, Any]
@@ -1196,7 +1207,7 @@ def fetch_shop_profile(shop: str, access_token: str) -> dict:
 
 def find_shopify_store_by_domain(shop: str) -> Optional[dict]:
     db = get_supabase()
-    result = db.table("users").select("email,name,plan,analyses_this_month,stores").execute()
+    result = db.table("users").select("email,name,plan,analyses_this_month,usage_period,last_analysis,stores").execute()
     for user in result.data or []:
         stores = user.get("stores") or []
         if not isinstance(stores, list):
@@ -1346,6 +1357,10 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
 
 def refresh_shopify_store(email: str, store: dict) -> dict:
     """Cycle legacy tokens once; refresh expiring tokens before use."""
+    # Callers pass the row they have just read. A token that is good for two more minutes needs no second read,
+    # and no wait for the lock that another store's renewal may be holding.
+    if store.get("access_token") and store.get("token_expires_at", 0) > time.time() + 120:
+        return store
     with SHOPIFY_TOKEN_LOCK:
         rows = get_supabase().table("users").select("stores").eq("email", email).execute().data
         current = next((s for u in rows or [] for s in u.get("stores") or []
@@ -1577,7 +1592,7 @@ def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None, force
     if ops_demo.is_demo_email(email):
         return row  # a sample store has no Shopify subscription to look up
     if row is None:
-        res = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
+        res = db.table("users").select("email,name,plan,analyses_this_month,usage_period,bonus_used_this_month,last_analysis,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
         row = res.data[0] if res.data else None
     if not row:
         return row
@@ -1614,7 +1629,7 @@ def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None, force
                 _SHOPIFY_BILLING_SYNC_CACHE[cache_key] = time.time()
     if synced_any:
         try:
-            fresh = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
+            fresh = db.table("users").select("email,name,plan,analyses_this_month,usage_period,bonus_used_this_month,last_analysis,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
             if fresh.data:
                 return fresh.data[0]
         except Exception:
@@ -2056,19 +2071,22 @@ def referral_code_for_email(email: str) -> str:
     return "OPS-" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:6].upper()
 
 
-def grant_bonus_analyses(email: str, delta: int) -> int:
-    clean = (email or "").lower().strip()
-    if not clean or delta <= 0:
-        return 0
-    try:
-        db = get_supabase()
-        res = db.table("users").select("bonus_analyses").eq("email", clean).execute()
-        cur = int((res.data[0] or {}).get("bonus_analyses") or 0) if res.data else 0
-        nxt = cur + int(delta)
-        db.table("users").update({"bonus_analyses": nxt}).eq("email", clean).execute()
-        return nxt
-    except Exception:
-        return 0
+def grant_bonus_analyses(email: str, delta: int, reason: str, key: str, note: str = "") -> dict:
+    """Credits outside the community budget: invitations, gifts and corrections by the OPS team. Once per key.
+    Raises when nothing was stored, so that the caller does not confirm a credit that does not exist."""
+    return ops_credit.grant(get_supabase(), email, int(delta), reason, key, note=note, limited=False)
+
+
+def _reserve_analysis(db: Any, email: str, plan_key: str, plan: dict, kind: str, request_id: Optional[str] = "") -> dict:
+    """Take the analysis right before any work or AI cost. The caller finishes it with done=True or done=False."""
+    right = ops_credit.reserve_analysis(db, email, analysis_limit_for_plan(plan), kind, str(request_id or "")[:80])
+    if right["status"] == "no_account":
+        raise HTTPException(status_code=404, detail="User not found.")
+    if right["status"] == "denied":
+        raise HTTPException(status_code=429, detail=f"Monthly analysis limit reached ({right['used']}/{right['limit']}). Current plan: {plan_key}.")
+    if right["status"] != "reserved":
+        raise HTTPException(status_code=409, detail="This analysis was already started. It was not counted twice.")
+    return right
 
 
 async def send_subscription_welcome_email(to_email: str, name: str, plan_key: str, ref_code: str = "") -> bool:
@@ -2194,7 +2212,7 @@ def login(req: LoginRequest):
     db = get_supabase()
     email = req.email.lower().strip()
 
-    result = db.table("users").select("email,name,plan,password_hash,is_active,analyses_this_month,stores").eq("email", email).execute()
+    result = db.table("users").select("email,name,plan,password_hash,is_active,analyses_this_month,usage_period,last_analysis,stores").eq("email", email).execute()
     if not result.data:
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
 
@@ -2215,7 +2233,7 @@ def login(req: LoginRequest):
             "email": user["email"],
             "name": user["name"],
             "plan": effective_plan,
-            "analyses_this_month": user.get("analyses_this_month", 0),
+            "analyses_this_month": ops_credit.month_usage(user)["used"],
             "billing": billing_state,
             "is_admin": email in get_admin_emails(),
         },
@@ -2301,7 +2319,7 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
         }
     db = get_supabase()
     try:
-        result = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq(
+        result = db.table("users").select("email,name,plan,analyses_this_month,usage_period,bonus_used_this_month,last_analysis,stores,bonus_analyses,referral_code,referred_by").eq(
             "email", payload["sub"]
         ).execute()
     except Exception:
@@ -2327,11 +2345,13 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
         user["referral_code"] = referral_code_for_email(payload["sub"])
     bonus = int(user.get("bonus_analyses") or 0)
     user["bonus_analyses"] = bonus
+    usage = ops_credit.month_usage(user)
+    user["analyses_this_month"] = usage["used"]
     plan = PLANS.get(user["plan"], PLANS["free"])
     return {
         "user": user,
         "plan": plan,
-        "analysis_limit": analysis_limit_for_plan(plan) + bonus,
+        "analysis_limit": analysis_limit_for_plan(plan) + usage["bonus_used"] + bonus,
         "billing": billing_state,
         "team_access": {
             "is_team_member": is_team,
@@ -2481,7 +2501,7 @@ async def shopify_app_home(request: Request):
     plan = PLANS.get(plan_key, PLANS["free"])
     app_token = create_shopify_embedded_token(user["email"], shop)
     safe_scope = (store.get("scope") or "").replace("<", "").replace(">", "")
-    used = int(user.get("analyses_this_month") or 0)
+    used = ops_credit.month_usage(user)["used"]
     max_analyses = analysis_limit_for_plan(plan)
     usage_pct = min(100, int((used / max(max_analyses, 1)) * 100))
     ops_launch_url = build_shopify_app_launch_url(shop, app_token)
@@ -3169,17 +3189,28 @@ async def shopify_embedded_analyze(
     user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
     plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
     plan = PLANS.get(plan_key, PLANS["free"])
-    usage_result = db.table("users").select("analyses_this_month").eq("email", payload["sub"]).execute()
-    used = usage_result.data[0].get("analyses_this_month", 0) if usage_result.data else 0
     limit = analysis_limit_for_plan(plan)
+    # The quick check inside Shopify never spends one-time credits; past the plan quota it stays open without counting.
+    right = ops_credit.reserve_analysis(db, payload["sub"], limit, "shopify_check", allow_bonus=False)
     usage_warning = ""
-    count_usage = used < limit
-    if not count_usage:
+    if right["status"] != "reserved":
         usage_warning = (
-            f"Monthly quick-check limit reached ({used}/{limit}) for the {plan_key} plan. "
+            f"Monthly quick-check limit reached ({limit}/{limit}) for the {plan_key} plan. "
             "Showing a review-safe quick check without incrementing usage."
         )
+    try:
+        result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning)
+    except Exception:
+        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
+        raise
+    if right["status"] == "reserved":
+        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
+    else:
+        db.table("users").update({"last_analysis": datetime.now(timezone.utc).isoformat()}).eq("email", payload["sub"]).execute()
+    return result
 
+
+async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str) -> dict:
     try:
         report = run_shopify_live_pipeline(ShopifyConfig(
             shop_domain=shop,
@@ -3211,10 +3242,6 @@ async def shopify_embedded_analyze(
         ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language="en")).analyze(report)
 
     extended = run_extended_analysis(report)
-    usage_update = {"last_analysis": datetime.now().isoformat()}
-    if count_usage:
-        usage_update["analyses_this_month"] = used + 1
-    db.table("users").update(usage_update).eq("email", payload["sub"]).execute()
     metrics_payload = build_metrics_payload(report)
     try:
         rev_m = metrics_payload.get("revenue") or {}
@@ -3648,22 +3675,13 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
     db = get_supabase()
     email = payload["sub"]
 
-    try:
-        user_data = db.table("users").select("plan,analyses_this_month,stores,bonus_analyses").eq("email", email).execute()
-    except Exception:
-        user_data = db.table("users").select("plan,analyses_this_month,stores").eq("email", email).execute()
+    user_data = db.table("users").select("plan,stores").eq("email", email).execute()
     if not user_data.data:
         raise HTTPException(status_code=404, detail="User not found.")
 
     # JWT plan bilgisi eski kalabilir; kullanım ve limit için her zaman DB'deki güncel planı esas al.
     plan_key = user_data.data[0].get("plan") or payload.get("plan", "free")
     plan = PLANS.get(plan_key, PLANS["free"])
-    used = user_data.data[0].get("analyses_this_month") or 0
-    bonus = int(user_data.data[0].get("bonus_analyses") or 0)
-    limit = analysis_limit_for_plan(plan) + bonus
-
-    if not req.use_mock and used >= limit:
-        raise HTTPException(status_code=429, detail=f"Monthly analysis limit reached ({used}/{limit}). Current plan: {plan_key}.")
 
     platform = (req.platform or "shopify").lower()
     connected_store = None
@@ -3691,6 +3709,19 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
                 raise HTTPException(status_code=400, detail="WooCommerce Consumer Key and Secret are required.")
             shop_domain = normalize_store_url(shop_domain)
 
+    if req.use_mock:
+        return await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
+    right = _reserve_analysis(db, email, plan_key, plan, "analysis", req.request_id)
+    try:
+        result = await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
+    except Exception:
+        ops_credit.finish_analysis(db, email, right["id"], done=False)
+        raise
+    ops_credit.finish_analysis(db, email, right["id"], done=True)
+    return result
+
+
+async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key: str, plan: dict, platform: str, shop_domain: str, shop_token: str) -> dict:
     # Veri çek
     try:
         if platform == "woocommerce":
@@ -3778,12 +3809,6 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
         }
 
     extended = run_extended_analysis(report)
-
-    if not req.use_mock:
-        db.table("users").update({
-            "analyses_this_month": used + 1,
-            "last_analysis": datetime.now().isoformat(),
-        }).eq("email", email).execute()
 
     # Analiz sonucu
     result_data = make_json_safe({
@@ -4060,6 +4085,7 @@ async def upload_analysis(
     file: UploadFile = File(...),
     platform: str = Form("generic"),
     language: str = Form("en"),
+    request_id: str = Form(""),
     payload: dict = Depends(verify_token),
 ):
     filename = file.filename or "upload"
@@ -4072,16 +4098,22 @@ async def upload_analysis(
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
     db = get_supabase()
-    user_result = db.table("users").select("plan,analyses_this_month").eq("email", payload["sub"]).execute()
+    user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
     if not user_result.data:
         raise HTTPException(status_code=404, detail="User not found.")
     plan_key = user_result.data[0].get("plan", payload.get("plan", "free"))
     plan = PLANS.get(plan_key, PLANS["free"])
-    used = user_result.data[0].get("analyses_this_month") or 0
-    limit = analysis_limit_for_plan(plan)
-    if used >= limit:
-        raise HTTPException(status_code=429, detail=f"Monthly analysis limit reached ({used}/{limit}). Current plan: {plan_key}.")
+    right = _reserve_analysis(db, payload["sub"], plan_key, plan, "upload", request_id)
+    try:
+        result = await _upload_analysis_work(db, payload, plan_key, plan, filename, content, platform, language)
+    except Exception:
+        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
+        raise
+    ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
+    return result
 
+
+async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dict, filename: str, content: bytes, platform: str, language: str) -> dict:
     try:
         df = read_upload_dataframe(filename, content)
         report = build_report_from_upload(df, platform.lower().strip() or "generic", filename)
@@ -4102,11 +4134,6 @@ async def upload_analysis(
         ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze(report)
 
     extended = run_extended_analysis(report)
-    db.table("users").update({
-        "analyses_this_month": used + 1,
-        "last_analysis": datetime.now().isoformat(),
-    }).eq("email", payload["sub"]).execute()
-
     result_data = make_json_safe({
         "analysis": ai_result.get("analysis", {}),
         **make_analysis_context(
@@ -4317,17 +4344,19 @@ async def stripe_webhook(request: Request):
             db.table("users").update({"plan": plan}).eq("email", email).execute()
             print(f"✅ Plan updated: {email} -> {plan}")
             try:
-                u_res = db.table("users").select("name,referral_code").eq("email", email).execute()
-                u_row = u_res.data[0] if u_res.data else {}
-                await send_subscription_welcome_email(email, u_row.get("name", ""), plan, u_row.get("referral_code", ""))
-            except Exception:
-                pass
-            try:
                 ref_rows = db.table("referrals").select("id,referrer_email,bonus_analyses,reward_granted").eq("referred_email", email.lower().strip()).eq("reward_granted", False).execute()
                 if ref_rows.data:
                     ref_row = ref_rows.data[0]
-                    grant_bonus_analyses(ref_row.get("referrer_email", ""), int(ref_row.get("bonus_analyses") or 15))
+                    # Credit first, mark second: Stripe repeats an event that failed, and the key keeps it to one credit.
+                    grant_bonus_analyses(ref_row.get("referrer_email", ""), int(ref_row.get("bonus_analyses") or 15), "referral", f"referral:{ref_row['id']}")
                     db.table("referrals").update({"reward_granted": True}).eq("id", ref_row["id"]).execute()
+            except Exception as exc:
+                logger.error("Referral credit not stored, Stripe will repeat the event: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="Referral credit could not be stored. Please repeat this event.")
+            try:
+                u_res = db.table("users").select("name,referral_code").eq("email", email).execute()
+                u_row = u_res.data[0] if u_res.data else {}
+                await send_subscription_welcome_email(email, u_row.get("name", ""), plan, u_row.get("referral_code", ""))
             except Exception:
                 pass
 
@@ -4790,7 +4819,7 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
             cleaned.append({"role": role, "content": text})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    _guard_ai_usage(request, "")
+    await run_in_threadpool(_guard_ai_usage, request, "")
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4822,7 +4851,12 @@ class WorkspaceAIRequest(BaseModel):
     language: Optional[str] = "tr"
 
 
-_AI_CALLS: Dict[str, List[float]] = {}
+def _limits_db():
+    """Ceilings are shared by every server process, also while a visitor is inside a demo workspace."""
+    try:
+        return _real_supabase()
+    except Exception:
+        return None
 
 
 def _guard_ai_usage(request: Request, user_email: str) -> None:
@@ -4830,15 +4864,8 @@ def _guard_ai_usage(request: Request, user_email: str) -> None:
     caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
     # The address header can be forged, so visitors also share one ceiling.
     limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
-    now = time.time()
-    if len(_AI_CALLS) > 5000:
-        for key in [k for k, v in _AI_CALLS.items() if not v or now - v[-1] >= 3600]:
-            _AI_CALLS.pop(key, None)
-    recent = {key: [t for t in _AI_CALLS.get(key, []) if now - t < 3600] for key, _ in limits}
-    if any(len(recent[key]) >= cap for key, cap in limits):
+    if not ops_hq_v2.take_usage_slots(_limits_db(), limits):
         raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
-    for key, _ in limits:
-        _AI_CALLS[key] = recent[key] + [now]
 
 
 @app.post("/api/ai/workspace")
@@ -4943,7 +4970,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     # The demo never reaches a paid service; its answers come from the sample store's own figures.
     if not api_key or ops_demo.is_demo_email(u_email):
         return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
-    _guard_ai_usage(request, u_email)
+    await run_in_threadpool(_guard_ai_usage, request, u_email)
 
     if figures:
         data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
@@ -5063,13 +5090,23 @@ def _fetch_stripe_subscriptions_by_email() -> Optional[dict[str, dict]]:
 
 @app.get("/admin/customers")
 async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
+    # Database calls here are blocking: on the event loop they made every other visitor wait while the panel loaded.
+    return await run_in_threadpool(_admin_customers_sync, admin_payload)
+
+
+def _admin_customers_sync(admin_payload: dict) -> dict:
     db = get_supabase()
+    with ThreadPoolExecutor(max_workers=2) as pool:  # Stripe is the slowest answer: everything else is read while it is on its way
+        stripe_future = pool.submit(_fetch_stripe_subscriptions_by_email)
+        reads_future = pool.submit(ops_hq_founder.load_reads, db, datetime.now(timezone.utc))
+        return _build_admin_customers(db, admin_payload, stripe_future, reads_future)
+
+
+def _build_admin_customers(db: Any, admin_payload: dict, stripe_future: Any, reads_future: Any) -> dict:
     res = db.table("users").select(
-        "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
+        "id,email,name,plan,created_at,stores,analyses_this_month,usage_period,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
     ).execute()
     rows = res.data or []
-    stripe_lookup = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
-    stripe_map = stripe_lookup or {}
     admin_emails = get_admin_emails()
     now = datetime.utcnow()
 
@@ -5095,6 +5132,22 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         active_digests = len(dg_res.data or [])
     except Exception:
         active_digests = 0
+
+    refund_requests: List[Dict[str, Any]] = []
+    feedback_list: List[Dict[str, Any]] = []
+    try:
+        r_res = db.table("refund_requests").select("*").order("created_at", desc=True).limit(100).execute()
+        refund_requests = r_res.data or []
+    except Exception:
+        refund_requests = []
+    try:
+        f_res = db.table("feedback_submissions").select("*").order("created_at", desc=True).limit(100).execute()
+        feedback_list = f_res.data or []
+    except Exception:
+        feedback_list = []
+
+    stripe_lookup = stripe_future.result()
+    stripe_map = stripe_lookup or {}
 
     customers = []
     paid_count = 0
@@ -5171,7 +5224,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         purchased_naive = purchased_dt.replace(tzinfo=None) if purchased_dt else None
         subscription_age_days = max(0, (now - purchased_naive).days) if purchased_naive else None
 
-        analyses_count = int(row.get("analyses_this_month") or 0)
+        analyses_count = ops_credit.month_usage(row)["used"]
         total_analyses += analyses_count
 
         if connected:
@@ -5195,6 +5248,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "subscription_age_days": subscription_age_days,
             "current_period_end": current_period_end,
             "cancel_at_period_end": cancel_at_period_end,
+            "canceled_at": (stripe_sub or {}).get("canceled_at") or "",
             "payment_evidence": bool(active_shopify or (stripe_sub and stripe_sub.get("status") in ("active", "trialing", "past_due"))),
             "subscription_monthly_usd": stripe_sub.get("monthly_usd") if stripe_sub and not active_shopify else None,
             "created_at": row.get("created_at") or "",
@@ -5225,19 +5279,6 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         c["plan_price_usd"] = int(PLANS.get(p, {}).get("price", 0))
     avg_tenure = round(sum(tenure_values) / len(tenure_values), 1) if tenure_values else 0
 
-    refund_requests: List[Dict[str, Any]] = []
-    feedback_list: List[Dict[str, Any]] = []
-    try:
-        r_res = db.table("refund_requests").select("*").order("created_at", desc=True).limit(100).execute()
-        refund_requests = r_res.data or []
-    except Exception:
-        refund_requests = []
-    try:
-        f_res = db.table("feedback_submissions").select("*").order("created_at", desc=True).limit(100).execute()
-        feedback_list = f_res.data or []
-    except Exception:
-        feedback_list = []
-
     system_health = {
         "openai_configured": bool((os.environ.get("OPENAI_API_KEY") or "").strip()),
         "stripe_configured": bool((os.environ.get("STRIPE_SECRET_KEY") or "").strip()),
@@ -5249,13 +5290,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "active_digests": active_digests,
     }
 
-    canceled_last_30d = None
-    if stripe_lookup is not None:
-        month_ago = (now - timedelta(days=30)).isoformat()
-        canceled_last_30d = sum(1 for sub in stripe_map.values() if (sub.get("canceled_at") or "") >= month_ago)
-    founder_pulse = await run_in_threadpool(
-        ops_hq_founder.build_founder_pulse, customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d,
-    )
+    canceled_last_30d = ops_hq_founder.count_canceled(customers, datetime.now(timezone.utc)) if stripe_lookup is not None else None
+    founder_pulse = ops_hq_founder.build_founder_pulse(customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d, reads=reads_future.result())
 
     return {
         "admin": admin_payload["sub"],
@@ -5542,7 +5578,7 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
             if dup_v.data:
                 return {"success": True, "already_voted": True, "bonus_awarded": 0}
         if db is not None and kind != "task":
-            db.table("feedback_submissions").insert({
+            ops_circle._insert(db, "feedback_submissions", {
                 "user_email": email,
                 "user_name": user_name,
                 "kind": kind,
@@ -5552,7 +5588,7 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
                 "title": title,
                 "message": message,
                 "bonus_awarded": 0,
-            }).execute()
+            })
     except Exception as exc:
         raise ops_hq_v2.DurablePersistenceError(f"Durable write failed for feedback_submissions: {exc}") from exc
     if kind == "task":
@@ -5613,6 +5649,7 @@ class AdminManageCustomerRequest(BaseModel):
     reset_analyses: Optional[bool] = False
     bonus_delta: Optional[int] = None
     name: Optional[str] = None
+    request_id: Optional[str] = None  # one per click, so a repeated request changes the credits once
 
 
 class AdminNotifyRequest(BaseModel):
@@ -5635,10 +5672,9 @@ def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: dict =
         raise HTTPException(status_code=400, detail="Customer email is required.")
 
     db = get_supabase()
-    res = db.table("users").select("email,bonus_analyses").eq("email", target_email).execute()
+    res = db.table("users").select("email").eq("email", target_email).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Customer not found.")
-    existing_row = res.data[0] or {}
 
     updates: Dict[str, Any] = {}
     if req.plan is not None:
@@ -5650,16 +5686,19 @@ def admin_manage_customer(req: AdminManageCustomerRequest, admin_payload: dict =
         updates["is_active"] = bool(req.is_active)
     if req.reset_analyses:
         updates["analyses_this_month"] = 0
-    if req.bonus_delta is not None and req.bonus_delta != 0:
-        cur_bonus = int(existing_row.get("bonus_analyses") or 0)
-        updates["bonus_analyses"] = max(0, cur_bonus + int(req.bonus_delta))
+        updates["bonus_used_this_month"] = 0
     if req.name is not None and req.name.strip():
         updates["name"] = req.name.strip()[:100]
 
-    if not updates:
+    if not updates and not req.bonus_delta:
         raise HTTPException(status_code=400, detail="No updates provided.")
 
-    db.table("users").update(updates).eq("email", target_email).execute()
+    if updates:
+        db.table("users").update(updates).eq("email", target_email).execute()
+    if req.bonus_delta:
+        # Through the ledger, so a double click counts once and the correction can be reversed.
+        adjusted = grant_bonus_analyses(target_email, int(req.bonus_delta), "adjust", f"adjust:{target_email}:{(req.request_id or secrets.token_hex(12))[:80]}", note=f"by {admin_payload['sub']}")
+        updates["bonus_analyses"] = adjusted["balance"]
     return {"success": True, "email": target_email, "updates": updates, "updated_by": admin_payload["sub"]}
 
 
@@ -5679,7 +5718,8 @@ async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = 
             raise HTTPException(status_code=400, detail="Geçerli bir müşteri e-posta adresi girin.")
         recipients = [target]
     else:
-        rows = db.table("users").select("email,plan,is_active").execute().data or []
+        rows = db.table("users").select("email,name,plan,is_active,created_at,last_analysis").execute().data or []
+        now, admin_emails = datetime.now(timezone.utc), get_admin_emails()
         for r in rows:
             if not r.get("is_active", True):
                 continue
@@ -5688,6 +5728,8 @@ async def admin_notify_customers(req: AdminNotifyRequest, admin_payload: dict = 
             if not em or "@" not in em:
                 continue
             if seg == "all":
+                recipients.append(em)
+            elif seg == "inactive" and ops_hq_founder.account_kind(r, admin_emails) == "real" and ops_hq_founder.went_quiet(r, now):
                 recipients.append(em)
             elif seg == "paid" and pl in PAID_PLANS:
                 recipients.append(em)
@@ -5727,12 +5769,16 @@ def admin_award_feedback(req: AdminFeedbackAwardRequest, admin_payload: dict = D
     if not target_email:
         raise HTTPException(status_code=400, detail="Müşteri e-postası zorunludur.")
     db = get_supabase()
-    new_bonus = grant_bonus_analyses(target_email, amt)
-    try:
-        db.table("feedback_submissions").update({"bonus_awarded": amt}).eq("id", req.feedback_id).execute()
-    except Exception:
-        pass
-    return {"success": True, "email": target_email, "bonus_awarded": amt, "total_bonus": new_bonus, "by": admin_payload["sub"]}
+    known = db.table("feedback_submissions").select("id,user_email").eq("id", req.feedback_id).limit(1).execute().data
+    if not known or str(known[0].get("user_email") or "").lower().strip() != target_email:
+        raise HTTPException(status_code=404, detail="Bu geri bildirim bu hesaba ait değil.")
+    paid = grant_bonus_analyses(target_email, amt, "award", f"award:{req.feedback_id}", note=f"by {admin_payload['sub']}")
+    if paid["status"] == "no_account":
+        raise HTTPException(status_code=404, detail="Bu e-posta ile bir hesap yok.")
+    if paid["status"] == "repeat":
+        raise HTTPException(status_code=409, detail="Bu geri bildirim için ek hak zaten verildi.")
+    db.table("feedback_submissions").update({"bonus_awarded": amt}).eq("id", req.feedback_id).execute()
+    return {"success": True, "email": target_email, "bonus_awarded": amt, "total_bonus": paid["balance"], "by": admin_payload["sub"]}
 
 
 @app.post("/admin/digests/trigger")
@@ -5951,10 +5997,8 @@ def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(verify_t
         "user_correction": correction,
     }).execute()
     # The same rule text never pays twice, and only the first three new rules of a day pay.
-    today = datetime.utcnow().strftime("%Y-%m-%d")
-    paid = sum(1 for r in ops_circle._own_ledger(db, email) if r["reason"] == "memory" and str(r.get("created_at") or "").startswith(today))
-    reward = ops_circle.grant_reward(db, email, 1, "memory", f"memory:{email}:{ops_circle._norm(correction)}") if paid < ops_circle.MAX_PAID_MEMORIES_PER_DAY else {}
-    new_bonus = reward.get("balance", ops_circle._balance(db, email) or 0)
+    reward = ops_circle.grant_reward(db, email, 1, "memory", f"memory:{email}:{ops_circle._norm(correction)}", per_day=ops_circle.MAX_PAID_MEMORIES_PER_DAY)
+    new_bonus = reward["balance"]
     return {"success": True, "bonus_awarded": int(reward.get("granted") or 0), "memory": ins.data[0] if ins.data else {}, "bonus_analyses": new_bonus}
 
 
@@ -6209,17 +6253,23 @@ def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
     q = q_res.data[0]
     if (q.get("author_email") or "").lower().strip() != email:
         raise HTTPException(status_code=403, detail="Yalnızca soruyu soran kullanıcı çözümü onaylayabilir.")
-    if q.get("status") == "solved":
-        raise HTTPException(status_code=409, detail="Bu soru için çözüm zaten onaylandı.")
-
-    db.table("community_answers").update({"is_accepted": True}).eq("id", answer_id).execute()
-    db.table("community_questions").update({"status": "solved", "accepted_answer_id": answer_id}).eq("id", qid).execute()
-
     ans_author = (ans.get("author_email") or "").lower().strip()
     bounty = int(q.get("bounty_analyses") or 5)
     bounty_granted = 0
+    solved = q.get("status") == "solved"
+    if solved and q.get("accepted_answer_id") != answer_id:
+        raise HTTPException(status_code=409, detail="Bu soru için çözüm zaten onaylandı.")
+    if not solved:
+        # Only the request that closes the question goes on; a second one at the same moment changes nothing.
+        closed = db.table("community_questions").update({"status": "solved", "accepted_answer_id": answer_id}).eq("id", qid).eq("status", q.get("status") or "open").execute().data
+        if not closed:
+            raise HTTPException(status_code=409, detail="Bu soru için çözüm zaten onaylandı.")
+        db.table("community_answers").update({"is_accepted": True}).eq("id", answer_id).execute()
     if ans_author and ans_author != email:
+        # Also when the first request closed the question and could not pay. The key keeps it to one payment.
         bounty_granted = ops_circle.grant_reward(db, ans_author, min(bounty, ops_circle.ANSWER_REWARD), "answer", f"qa:{qid}", counterpart=email)["granted"]
+    if solved:
+        raise HTTPException(status_code=409, detail="Bu soru için çözüm zaten onaylandı.")
     ops_hq_v2.record_circle_telemetry("qa_accepted", ans_author or email, task_id=f"q:{qid}", credits=bounty_granted)
     return {"success": True, "status": "solved", "bounty_granted": bounty_granted}
 
@@ -6336,17 +6386,17 @@ def _get_verified_store_metrics(db, email: str) -> Dict[str, Any]:
 
 def _validate_benchmark_inputs(pm: float, rep: float, ref_r: float, ad_r: float, is_verified: bool) -> None:
     if pm < 0 or pm > 75:
-        raise HTTPException(status_code=400, detail="Net Kâr Marjı %0 ile %75 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Net Kâr Marjı %0 ile %75 arasında olmalıdır.", "Net profit margin must be between 0% and 75%.", "Die Nettomarge muss zwischen 0 % und 75 % liegen.")
     if rep < 0 or rep > 85:
-        raise HTTPException(status_code=400, detail="Tekrar Sipariş Oranı %0 ile %85 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Tekrar Sipariş Oranı %0 ile %85 arasında olmalıdır.", "The repeat order rate must be between 0% and 85%.", "Die Wiederkaufrate muss zwischen 0 % und 85 % liegen.")
     if ref_r < 0 or ref_r > 60:
-        raise HTTPException(status_code=400, detail="İade Oranı %0 ile %60 arasında olmalıdır.")
+        raise ops_circle.CircleInput("İade Oranı %0 ile %60 arasında olmalıdır.", "The return rate must be between 0% and 60%.", "Die Retourenquote muss zwischen 0 % und 60 % liegen.")
     if ad_r < 0 or ad_r > 80:
-        raise HTTPException(status_code=400, detail="Reklam / Gelir Oranı %0 ile %80 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Reklam / Gelir Oranı %0 ile %80 arasında olmalıdır.", "Ads as a share of revenue must be between 0% and 80%.", "Der Werbeanteil am Umsatz muss zwischen 0 % und 80 % liegen.")
     if pm + ad_r > 98:
-        raise HTTPException(status_code=400, detail="Net Kâr Marjı + Reklam Oranı toplamı %98'i aşamaz; ürün ve operasyon maliyetleri de hesaba katılmalıdır.")
+        raise ops_circle.CircleInput("Net Kâr Marjı + Reklam Oranı toplamı %98'i aşamaz; ürün ve operasyon maliyetleri de hesaba katılmalıdır.", "Margin and ad share cannot add up to more than 98%: products and operations cost something too.", "Marge und Werbeanteil dürfen zusammen nicht über 98 % liegen: Ware und Betrieb kosten ebenfalls.")
     if not is_verified and pm >= 65 and ref_r <= 0.5 and rep >= 70:
-        raise HTTPException(status_code=400, detail="Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.")
+        raise ops_circle.CircleInput("Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.", "These figures look too perfect. Please enter your real ones or run the live Shopify analysis.", "Diese Werte wirken zu perfekt. Bitte gib deine echten Werte ein oder starte die Shopify-Analyse.")
 
 
 def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
@@ -6360,7 +6410,7 @@ def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
     return round(sum(v * w for v, w in pairs) / total_w, 1)
 
 
-def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None) -> Dict[str, Any]:
+def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None, fallback_industry: str = "general") -> Dict[str, Any]:
     my_row: Optional[Dict[str, Any]] = None
     all_consented: List[Dict[str, Any]] = []
     try:
@@ -6370,13 +6420,14 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
             if (r.get("user_email") or "").lower().strip() == email:
                 my_row = r
                 break
-    except Exception:
-        all_consented = []
+    except Exception as exc:
+        # An outage must not read as "you never joined": the member could not withdraw what is still stored.
+        raise ops_hq_v2.DurablePersistenceError(f"Benchmark read failed: {type(exc).__name__}") from exc
 
     verified = _get_verified_store_metrics(db, email)
     locked_fields = [k for k in ("revenue_band", "refund_rate", "repeat_rate") if k in verified]
 
-    active_industry = (industry or (my_row or {}).get("industry") or "general").strip().lower()
+    active_industry = (industry or (my_row or {}).get("industry") or fallback_industry).strip().lower()
     if active_industry not in INDUSTRY_BENCHMARKS:
         active_industry = "general"
     active_band = (verified.get("revenue_band") or revenue_band or (my_row or {}).get("revenue_band") or "5k_25k").strip().lower()
@@ -6505,7 +6556,7 @@ def get_store_benchmark(industry: Optional[str] = None, revenue_band: Optional[s
 @app.post("/cobuild/benchmark/consent")
 def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends(verify_token)):
     if not req.consent_accepted:
-        raise HTTPException(status_code=400, detail="Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.")
+        raise ops_circle.CircleInput("Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.", "To join the anonymous comparison, please tick the consent box.", "Bitte setze das Häkchen für die Einwilligung, um am anonymen Vergleich teilzunehmen.")
     email = payload["sub"].lower().strip()
     industry = (req.industry or "general").strip().lower()
     if industry not in INDUSTRY_BENCHMARKS:
@@ -6552,25 +6603,22 @@ def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends
         db.table("store_benchmarks").insert(row_data).execute()
 
     bonus_awarded = 0
-    try:
-        dup_opt = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", "benchmark_optin").execute()
-        if not dup_opt.data:
-            grant_bonus_analyses(email, 5)
-            bonus_awarded = 5
-            db.table("feedback_submissions").insert({
-                "user_email": email,
-                "user_name": "",
-                "kind": "task",
-                "category": "benchmark",
-                "task_id": "benchmark_optin",
-                "title": "Anonim Benchmark Açık Rıza",
-                "message": f"v1.0 açık rıza ile sektör kıyaslamasına katıldı ({industry})",
-                "bonus_awarded": 5,
-                "peer_status": "approved",
-                "peer_reward_granted": True,
-            }).execute()
-    except Exception:
-        pass
+    dup_opt = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", "benchmark_optin").execute()
+    if not dup_opt.data:
+        # Credit first, record second: a repeat after a failure finds the key and pays nothing more.
+        bonus_awarded = grant_bonus_analyses(email, 5, "benchmark", f"benchmark:{email}")["granted"]
+        ops_circle._insert(db, "feedback_submissions", {
+            "user_email": email,
+            "user_name": "",
+            "kind": "task",
+            "category": "benchmark",
+            "task_id": "benchmark_optin",
+            "title": "Anonim Benchmark Açık Rıza",
+            "message": f"v1.0 açık rıza ile sektör kıyaslamasına katıldı ({industry})",
+            "bonus_awarded": 5,
+            "peer_status": "approved",
+            "peer_reward_granted": True,
+        })
 
     result = _build_benchmark_response(db, email, industry=industry, revenue_band=band)
     result["success"] = True
@@ -6606,7 +6654,7 @@ def _store_moderation_report(email: str, target_type: str, target_id: Any, reaso
         try:
             known = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", ref).limit(1).execute().data
             if not known:
-                db.table("feedback_submissions").insert({
+                ops_circle._insert(db, "feedback_submissions", {
                     "user_email": email,
                     "user_name": "",
                     "kind": "feedback",
@@ -6615,7 +6663,7 @@ def _store_moderation_report(email: str, target_type: str, target_id: Any, reaso
                     "title": f"İçerik Bildirimi ({target_type} #{target_id})",
                     "message": (reason or "Topluluk kural ihlali bildirimi")[:400],
                     "bonus_awarded": 0,
-                }).execute()
+                })
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Moderation report not stored: {exc}") from exc
         ops_circle.after_report(db, target_type, str(target_id))
@@ -6654,12 +6702,24 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     for ch in ("meta", "google", "tiktok", "organic", "influencer", "other"):
         by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": 0.0, "cpc": 0.0}
 
+    # Totals need one currency: the one most spend is in. Other rows are converted at the rate of their day.
+    spent: Dict[str, float] = {}
+    for r in rows:
+        cur = str(r.get("currency") or "USD").upper()
+        spent[cur] = spent.get(cur, 0.0) + float(r.get("spend") or 0.0)
+    currency = max(spent, key=lambda c: spent[c]) if spent else ""
+    without_rate = set()
     for r in rows:
         ch = (r.get("channel") or "other").lower()
         if ch not in by_channel:
             ch = "other"
-        sp = float(r.get("spend") or 0.0)
-        rv = float(r.get("revenue") or 0.0)
+        cur = str(r.get("currency") or "USD").upper()
+        factor = 1.0 if cur == currency else fx_rates.rate(cur, currency, _iso_day(r.get("period_date")) or datetime.utcnow().date())
+        if factor is None:
+            without_rate.add(cur)
+            continue
+        sp = float(r.get("spend") or 0.0) * factor
+        rv = float(r.get("revenue") or 0.0) * factor
         cl = int(r.get("clicks") or 0)
         im = int(r.get("impressions") or 0)
         total_spend += sp
@@ -6688,6 +6748,9 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "roas": round(total_rev / total_spend, 2) if total_spend > 0 else 0.0,
             "cpc": round(total_spend / total_clicks, 2) if total_clicks > 0 else 0.0,
             "ctr": round((total_clicks / total_impr) * 100.0, 2) if total_impr > 0 else 0.0,
+            "currency": currency,
+            "converted": len(spent) > 1,
+            "currencies_without_rate": sorted(without_rate),
             "has_live_meta": any(r.get("source") == "meta_live" for r in rows),
         },
     }
@@ -6845,13 +6908,30 @@ async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days
     return inserted
 
 
+def _ad_account_info(channel: str, account: str, token: str, developer_token: str = "") -> Dict[str, str]:
+    if channel == "meta":
+        return ad_daily.account_meta(account, token)
+    return ad_daily.account_google(account, token, developer_token) if channel == "google" else ad_daily.account_tiktok(account, token)
+
+
+def _ad_account_currency(channel: str, account: str, token: str, developer_token: str = "") -> str:
+    """The currency the platform bills in. Connecting stops without it: a guessed one would change every total."""
+    try:
+        currency = fx_rates.code(_ad_account_info(channel, account, token, developer_token).get("currency"))
+    except Exception:
+        currency = ""
+    if not currency:
+        raise HTTPException(status_code=502, detail="Reklam hesabının para birimi okunamadı. Lütfen biraz sonra tekrar deneyin.")
+    return currency
+
+
 def _sync_ad_daily(db: Any, email: str, channel: str, account: str, token: str, developer_token: str = "") -> bool:
     fetchers = {
         "meta": lambda a, b: ad_daily.fetch_meta(account, token, a, b, _extract_meta_purchase_revenue),
         "google": lambda a, b: ad_daily.fetch_google(account, token, developer_token, a, b),
         "tiktok": lambda a, b: ad_daily.fetch_tiktok(account, token, a, b),
     }
-    return ad_daily.sync(db, email, channel, account, fetchers[channel])
+    return ad_daily.sync(db, email, channel, account, fetchers[channel], lambda: _ad_account_info(channel, account, token, developer_token))
 
 
 def _google_ads_fresh_token(refresh_token: str) -> str:
@@ -7171,7 +7251,23 @@ class TaxProfileRequest(BaseModel):
     expenses_ytd: float = 0.0
     reserve_saved: Optional[float] = None
     reserve_delta: Optional[float] = None
-    currency: str = "TRY"
+    currency: Optional[str] = None
+    # None keeps the stored answer.
+    tax_year: Optional[int] = None
+    young_founder_confirmed: Optional[bool] = None
+    filing_status: Optional[str] = None
+    trade_tax_multiplier: Optional[float] = None
+
+
+_TAX_ANSWERS = ("tax_year", "young_founder_confirmed", "filing_status", "trade_tax_multiplier")
+
+
+def _load_tax_profile(db: Any, email: str) -> Dict[str, Any]:
+    """The saved figures with the answers that decide which rules apply. Empty when nothing was saved."""
+    rows = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute().data or []
+    if not rows:
+        return {}
+    return {**(ops_hq_v2.state_get(db, email, "tax_answers") or {}), **rows[0]}
 
 
 @app.post("/tax/preview")
@@ -7185,50 +7281,56 @@ def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
 @app.get("/tax/overview")
 def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
-    db = get_supabase()
-    profile: Dict[str, Any] = {}
-    try:
-        res = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-        if res.data:
-            profile = res.data[0]
-    except Exception:
-        profile = {}
-    return _compute_tax_summary(profile, lang)
+    return _compute_tax_summary(_load_tax_profile(get_supabase(), email), lang)
 
 
 @app.post("/tax/profile")
 def upsert_tax_profile(req: TaxProfileRequest, lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    existing_rows = []
-    try:
-        existing_rows = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute().data or []
-    except Exception:
-        existing_rows = []
-    cur_saved = float(existing_rows[0].get("reserve_saved") or 0.0) if existing_rows else 0.0
+    country, business_type = tax_model.normalize_profile({"country": (req.country or "TR").strip(), "business_type": (req.business_type or "sole").strip()})
+    currency = tax_model.currency_of(country)
+    sent = (req.currency or currency).strip().upper()
+    if sent != currency:
+        raise HTTPException(status_code=422, detail={
+            "en": f"Tax for this country is calculated in {currency}, but the amounts were sent in {sent}.",
+            "de": f"Die Steuer dieses Landes wird in {currency} berechnet, die Beträge sind aber in {sent}.",
+        }.get(lang, f"Bu ülkenin vergisi {currency} ile hesaplanır, tutarlar ise {sent} olarak gönderildi."))
+    # A failed read must not look like "nothing saved": that would write a reserve of zero over the real one.
+    old = _load_tax_profile(db, email)
+    answers = ops_hq_v2.state_get(db, email, "tax_answers") or {}
+    old_currency = str(old.get("currency") or currency).upper()
+    old_saved = float(old.get("reserve_saved") or 0.0)
+    reserves = dict(answers.get("reserves") or {})
+    if old and old_currency != currency:
+        reserves[old_currency] = old_saved  # money set aside in another currency waits until that country is chosen again
+        old_saved = float(reserves.pop(currency, 0.0) or 0.0)
     if req.reserve_saved is not None:
         next_saved = max(0.0, float(req.reserve_saved))
     elif req.reserve_delta is not None:
-        next_saved = max(0.0, cur_saved + float(req.reserve_delta))
+        next_saved = max(0.0, old_saved + float(req.reserve_delta))
     else:
-        next_saved = cur_saved
+        next_saved = old_saved
 
     row_data = {
         "user_email": email,
-        "country": (req.country or "TR").strip().upper()[:6],
-        "business_type": (req.business_type or "sole").strip().lower()[:30],
+        "country": country,
+        "business_type": business_type,
         "revenue_ytd": max(0.0, float(req.revenue_ytd or 0.0)),
         "expenses_ytd": max(0.0, float(req.expenses_ytd or 0.0)),
         "reserve_saved": round(next_saved, 2),
-        "currency": (req.currency or "TRY").strip().upper()[:6],
+        "currency": currency,
         "updated_at": datetime.utcnow().isoformat() + "Z",
     }
-    if existing_rows:
+    given = {k: getattr(req, k) for k in _TAX_ANSWERS if getattr(req, k) is not None}
+    answers = {"tax_year": tax_model.tax_year_for(country), **answers, **given, "reserves": reserves}
+    ops_hq_v2.state_put(db, email, "tax_answers", answers)
+    if old:
         db.table("tax_profiles").update(row_data).eq("user_email", email).execute()
     else:
         db.table("tax_profiles").insert(row_data).execute()
 
-    out = _compute_tax_summary(row_data, lang)
+    out = _compute_tax_summary({**answers, **row_data}, lang)
     out["success"] = True
     return out
 
@@ -7296,6 +7398,9 @@ class DailyDigestSettingsRequest(BaseModel):
     slack_webhook_url: Optional[str] = ""
 
 
+_store_downloads = read_pool.SingleFlight()
+
+
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
     if ops_demo.is_demo_email(email):
         return (*ops_demo.sample_frames("shopify"), "")
@@ -7307,6 +7412,15 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
         if now_ts - ts < 45:
             return cached_report.get("orders_df"), cached_report.get("products_df"), ""
 
+    def download():
+        return _download_shopify_dfs(cache_key, shop_domain, access_token)
+
+    # One screen asks for these figures several times at once. A refresh the merchant asked for starts its own.
+    return download() if force_refresh else _store_downloads.run((cache_key, access_token), download)
+
+
+def _download_shopify_dfs(cache_key: str, shop_domain: str, access_token: str) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    now_ts = time.time()
     try:
         report = run_shopify_live_pipeline(
             ShopifyConfig(
@@ -7345,6 +7459,17 @@ def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = 
         ts, cached = _LIVE_MARKETPLACE_CACHE[cache_key]
         if now_ts - ts < 300:
             return cached.get("orders_df"), cached.get("products_df"), ""
+
+    def download():
+        return _download_marketplace_dfs(cache_key, ch, sid, conn_row)
+
+    # The credentials are part of the key: a reconnected store must not get the answer to its old ones.
+    flight = (cache_key, json.dumps(conn_row.get("credentials_json") or {}, sort_keys=True, default=str))
+    return download() if force_refresh else _store_downloads.run(flight, download)
+
+
+def _download_marketplace_dfs(cache_key: str, ch: str, sid: str, conn_row: dict) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    now_ts = time.time()
     try:
         creds = conn_row.get("credentials_json") or {}
         report = run_marketplace_pipeline(
@@ -7361,32 +7486,40 @@ def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = 
 
 
 def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
-    try:
-        sku_cfg_rows = db.table("profit_sku_configs").select("*").eq("user_email", email).limit(300).execute().data or []
-    except Exception:
-        sku_cfg_rows = []
-    try:
-        ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute().data or []
-    except Exception:
-        ad_rows = []
-    daily = ad_daily.load(db, email)
-    if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
-        threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
-    try:
-        mp_rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
-    except Exception:
-        mp_rows = []
-
     req_filter = (shop or "").strip()
     filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
     filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
 
-    store = None if filter_mp_id else get_connected_shop(email, filter_shopify or None)
+    def rows_of(table: str, order: str = "", limit: int = 0) -> List[Dict[str, Any]]:
+        try:
+            query = db.table(table).select("*").eq("user_email", email)
+            if order:
+                query = query.order(order, desc=True)
+            if limit:
+                query = query.limit(limit)
+            return query.execute().data or []
+        except Exception:
+            return []
+
+    # Independent reads, so they travel to the database together.
+    sku_read = read_pool.submit(rows_of, "profit_sku_configs", "", 300)
+    ads_read = read_pool.submit(rows_of, "ad_campaigns_expenses", "created_at", 200)
+    daily_read = read_pool.submit(ad_daily.load, db, email)
+    mp_read = read_pool.submit(rows_of, "marketplace_connections", "created_at")
+    first_store = get_connected_shop(email, None)
+    if filter_mp_id:
+        store = None
+    elif filter_shopify:
+        store = get_connected_shop(email, filter_shopify)
+    else:
+        store = first_store
+    sku_cfg_rows, ad_rows, daily, mp_rows = sku_read.result(), ads_read.result(), daily_read.result(), mp_read.result()
+    if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
+        threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
 
     connected_channels: List[Dict[str, str]] = []
-    if get_connected_shop(email, None):
-        all_sh = get_connected_shop(email, None)
-        connected_channels.append({"key": f"shopify:{all_sh['domain']}", "channel": "shopify", "label": f"Shopify · {all_sh['domain']}"})
+    if first_store:
+        connected_channels.append({"key": f"shopify:{first_store['domain']}", "channel": "shopify", "label": f"Shopify · {first_store['domain']}"})
     for mr in mp_rows:
         m_ch = str(mr.get("channel") or "").lower()
         m_lbl = str(mr.get("store_label") or mr.get("store_identifier") or m_ch.title())
@@ -7400,6 +7533,9 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     source_labels: List[str] = []
     sync_errors: List[str] = []
     active_shop_dom = ""
+    base_currency, time_zone = "", ""
+    channel_currencies: Dict[str, str] = {}
+    notes: List[Dict[str, str]] = []
 
     if store:
         shop_dom = store["domain"]
@@ -7415,6 +7551,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                 products_frames.append(s_prod)
             cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
             if cached_entry and isinstance(cached_entry[1], dict):
+                shop_info = cached_entry[1].get("shop") or {}
+                base_currency, time_zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
                 shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
                 shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
                 shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
@@ -7430,6 +7568,21 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
             source_labels.append(f"{ch_name} ({lbl})" if ch_name.lower() not in lbl.lower() else lbl)
             if not active_shop_dom:
                 active_shop_dom = str(mr.get("store_identifier") or "")
+            m_cur = "" if ops_demo.is_demo_email(email) else fx_rates.code(mr.get("currency"))
+            if not base_currency and not store:
+                base_currency = m_cur
+            if not time_zone and not store and str(mr.get("region") or "").upper() == "TR":
+                time_zone = "Europe/Istanbul"
+            if m_cur and base_currency and m_cur != base_currency:
+                channel_currencies[ch_name.lower()] = m_cur
+                m_prod = fx_rates.convert_products(m_prod, m_cur, base_currency) if m_prod is not None and not m_prod.empty else m_prod
+                if m_ord is not None and not m_ord.empty:
+                    total = len(m_ord)
+                    m_ord, left_out = fx_rates.convert_orders(m_ord, m_cur, base_currency)
+                    if left_out < total:
+                        notes.append(data_note("orders_converted", channel=ch_name, have=m_cur, need=base_currency))
+                    if left_out:
+                        notes.append(data_note("orders_left_out", count=left_out, channel=ch_name, have=m_cur))
             if m_ord is not None and not m_ord.empty:
                 orders_frames.append(m_ord)
             if m_prod is not None and not m_prod.empty:
@@ -7460,6 +7613,10 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         raw_customers=shopify_raw_customers or None,
         customers_auth_ok=shopify_cust_auth_ok,
         ad_daily_state=daily,
+        currency=base_currency,
+        time_zone=time_zone,
+        channel_currencies=channel_currencies,
+        notes=notes,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
@@ -7966,10 +8123,11 @@ async def google_ads_oauth_callback(code: Optional[str] = None, state: Optional[
         res_names = (cust_r.json() or {}).get("resourceNames") or [] if cust_r.status_code == 200 else []
         first_cid = str(res_names[0]).split("/")[-1] if res_names else ""
         db = get_supabase()
-        _upsert_ad_channel_conn(db, email, "google", first_cid, f"Google Ads {first_cid}" if first_cid else "Google Ads", access_tok, "USD", tok_j.get("refresh_token", ""))
+        currency = await run_in_threadpool(_ad_account_currency, "google", first_cid, access_tok, dev_tok) if first_cid else ""
+        _upsert_ad_channel_conn(db, email, "google", first_cid, f"Google Ads {first_cid}" if first_cid else "Google Ads", access_tok, currency, tok_j.get("refresh_token", ""))
         if first_cid:
             rows = await run_in_threadpool(fetch_google_ads_insights, first_cid, access_tok, dev_tok, 30)
-            _replace_channel_live_rows(db, email, "google", "google_live", rows, "USD")
+            _replace_channel_live_rows(db, email, "google", "google_live", rows, currency)
             await run_in_threadpool(_sync_ad_daily, db, email, "google", first_cid, access_tok, dev_tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#google_connected=1")
     except Exception:
@@ -7983,8 +8141,9 @@ async def connect_google_ads(req: GoogleAdsConnectRequest, payload: dict = Depen
     rows = await run_in_threadpool(fetch_google_ads_insights, req.customer_id, req.access_token, dev_tok, req.days)
     db = get_supabase()
     cid = "".join(ch for ch in req.customer_id if ch.isdigit())
-    _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), req.currency)
-    inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, req.currency)
+    currency = await run_in_threadpool(_ad_account_currency, "google", cid, req.access_token.strip(), dev_tok)
+    _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), currency)
+    inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, currency)
     await run_in_threadpool(_sync_ad_daily, db, email, "google", cid, req.access_token.strip(), dev_tok)
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
@@ -8047,9 +8206,10 @@ async def tiktok_ads_oauth_callback(auth_code: Optional[str] = None, state: Opti
         if not tok or not adv_id:
             return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok Advertiser ID veya Token alınamadı.')}")
         db = get_supabase()
-        _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, "USD")
+        currency = await run_in_threadpool(_ad_account_currency, "tiktok", adv_id, tok)
+        _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, currency)
         rows = await run_in_threadpool(fetch_tiktok_ads_insights, adv_id, tok, 30)
-        _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, "USD")
+        _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, currency)
         await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#tiktok_connected=1")
     except Exception:
@@ -8062,8 +8222,9 @@ async def connect_tiktok_ads(req: TikTokAdsConnectRequest, payload: dict = Depen
     rows = await run_in_threadpool(fetch_tiktok_ads_insights, req.advertiser_id, req.access_token, req.days)
     db = get_supabase()
     adv_id = req.advertiser_id.strip()
-    _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), req.currency)
-    inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, req.currency)
+    currency = await run_in_threadpool(_ad_account_currency, "tiktok", adv_id, req.access_token.strip())
+    _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), currency)
+    inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, currency)
     await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, req.access_token.strip())
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
@@ -8920,7 +9081,7 @@ class V2HQTaskRequest(BaseModel):
 
 
 @app.get("/v2/coo/state")
-async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
+def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     live_profit: Dict[str, Any] = {}
     shopify_stores: List[Dict[str, Any]] = []
@@ -8928,7 +9089,7 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     db = _effective_db(email)
     if db is not None:
         try:
-            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
         except Exception:
             live_profit = {"connected": False}
         try:
@@ -8938,12 +9099,13 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
         except Exception:
             shopify_stores = []
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tax_summary = _compute_tax_summary(tres.data[0])
+            tprof = _load_tax_profile(db, email)
+            if tprof:
+                tax_summary = _compute_tax_summary(tprof)
         except Exception:
             tax_summary = {}
-    state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
+    with ops_hq_v2.read_ahead(db, email, ops_hq_v2.STATE_TABLES):
+        state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores)
     return make_json_safe({"success": True, **state})
 
 
@@ -9024,9 +9186,9 @@ def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
         except Exception:
             live_profit = {}
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tax_summary = _compute_tax_summary(tres.data[0])
+            tprof = _load_tax_profile(db, email)
+            if tprof:
+                tax_summary = _compute_tax_summary(tprof)
         except Exception:
             tax_summary = {}
     state = ops_hq_v2.get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary)
@@ -9120,7 +9282,7 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
     paid_accounts = 0
     accounts_with_analysis = 0
     try:
-        rows = db.table("users").select("email,name,plan,stores,analyses_this_month").execute().data or []
+        rows = db.table("users").select("email,name,plan,stores,analyses_this_month,last_analysis").execute().data or []
         for r in rows:
             seg = ops_hq_v2.classify_account_segment(r)
             if seg == "test":
@@ -9134,7 +9296,7 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
             stores = r.get("stores") if isinstance(r.get("stores"), list) else []
             if any(isinstance(s, dict) and s.get("status") == "connected" for s in stores) and seg == "real":
                 connected_stores += 1
-            if seg == "real" and int(r.get("analyses_this_month") or 0) > 0:
+            if seg == "real" and (r.get("last_analysis") or int(r.get("analyses_this_month") or 0) > 0):
                 accounts_with_analysis += 1
     except Exception:
         return {
@@ -9171,10 +9333,34 @@ class FunnelEventRequest(BaseModel):
     session_id: Optional[str] = "anon"
 
 
+_FUNNEL_CALLS: Dict[str, List[float]] = {}
+
+
+def _funnel_allowed(request: Request) -> bool:
+    """Anyone can call this address, so one caller and all callers together have an hourly ceiling."""
+    caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    now = time.time()
+    if len(_FUNNEL_CALLS) > 5000:
+        for key in [k for k, v in _FUNNEL_CALLS.items() if not v or now - v[-1] >= 3600]:
+            _FUNNEL_CALLS.pop(key, None)
+    for key, cap in ((f"ip:{caller}", 300), ("everyone", 20_000)):
+        recent = [t for t in _FUNNEL_CALLS.get(key, []) if now - t < 3600]
+        if len(recent) >= cap:
+            return False
+        _FUNNEL_CALLS[key] = recent + [now]
+    return True
+
+
 @app.post("/telemetry/funnel")
-def track_funnel_event(req: FunnelEventRequest):
+def track_funnel_event(req: FunnelEventRequest, request: Request):
     try:
-        return {"success": True, **ops_hq_v2.record_funnel_event(req.event, req.session_id or "anon")}
+        if not _funnel_allowed(request):
+            return {"success": True, "recorded": False}  # a counter must never disturb the visitor's page
+        try:
+            db = get_supabase()
+        except Exception:
+            db = None
+        return {"success": True, **ops_hq_founder.record_funnel(db, req.event, req.session_id or "anon")}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -9185,8 +9371,22 @@ def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
         db = get_supabase()
     except Exception:
         db = None
-    rm = _collect_hq_real_metrics(db)
+    rm = {**_collect_hq_real_metrics(db), "site_funnel": ops_hq_founder.read_funnel(db)}
     return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm, db=db)})
+
+
+@app.get("/ops-hq/funnel")
+def get_hq_funnel(days: int = 30, admin_payload: dict = Depends(require_admin)):
+    if days not in (7, 30, 90, 365):
+        raise HTTPException(status_code=400, detail="Bu dönem desteklenmiyor.")
+    return {"success": True, "conversion_funnel": ops_hq_v2.build_conversion_funnel_metrics({"site_funnel": ops_hq_founder.read_funnel(get_supabase(), days)})}
+
+
+@app.get("/ops-hq/circle/signals")
+def get_hq_reward_signals(admin_payload: dict = Depends(require_admin)):
+    db = get_supabase()
+    people = db.table("users").select("email,created_at").execute().data or []
+    return make_json_safe({"success": True, **ops_hq_founder.build_reward_signals(db, people, datetime.now(timezone.utc))})
 
 
 class FounderInputsRequest(BaseModel):
@@ -9398,8 +9598,12 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     sync_error = ""
     if db is not None:
         # A failed read raises (503). Swallowing it told a connected merchant that they had no store, tax or ads.
+        users_read = read_pool.submit(lambda: db.table("users").select("name,stores").eq("email", email).limit(1).execute())
+        tax_read = read_pool.submit(_load_tax_profile, db, email)
+        ads_read = read_pool.submit(lambda: db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute())
+        ledger_read = read_pool.submit(lambda: db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute())
         try:
-            ures = db.table("users").select("name,stores").eq("email", email).limit(1).execute()
+            ures = users_read.result()
             urow = (ures.data or [{}])[0] if ures.data else {}
             user_name = str(urow.get("name") or "")
             stores = urow.get("stores") or []
@@ -9412,21 +9616,20 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
             logger.exception("Live profit failed: %s", type(exc).__name__)
             sync_error = "live_profit"
         try:
-            tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
-            if tres.data:
-                tprof = tres.data[0]
+            tprof = tax_read.result()
+            if tprof:
                 tax_summary = _compute_tax_summary(tprof, lang)
                 upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"), lang)
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
-            ares = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
+            ares = ads_read.result()
             if ares.data:
                 ads_summary = _build_ads_overview(ares.data)
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
-            lres = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute()
+            lres = ledger_read.result()
             if lres.data is not None:
                 ledger_items = [
                     {
@@ -9454,10 +9657,28 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
     }
 
 
+def _touch_activity(email: str) -> None:
+    """Runs on the writer thread, so the answer does not wait for it."""
+    if ops_demo.is_demo_email(email):
+        return
+    try:
+        ops_hq_founder.touch_activity(get_supabase(), email)
+    except Exception as exc:
+        logger.warning("Activity day not stored: %s", type(exc).__name__)
+
+
+# Plain `def`: these read the database while they build the answer, and FastAPI runs them in a worker thread. As
+# `async def` they stopped the whole server, so one merchant's screen waited for another's.
 @app.get("/exp2/bundle")
-async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
+    _usage_writer.submit(_touch_activity, email)
+    with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
+        return _build_exp2_bundle(email, lang)
+
+
+def _build_exp2_bundle(email: str, lang: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],
         email=email,
@@ -9474,12 +9695,12 @@ async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token
 
 
 @app.post("/exp2/ask")
-async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
+def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     q = (req.question or "").strip()
     if len(q) < 2:
         raise HTTPException(status_code=400, detail="Question is too short.")
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, req.lang)
+    ctx = _collect_exp2_context_sync(email, req.lang)
     out = ops_hq_v2.run_ask_ops_turn(
         ctx["db"],
         email=email,
@@ -9497,9 +9718,9 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
 
 
 @app.get("/exp2/insights/{domain}")
-async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
+    ctx = _collect_exp2_context_sync(email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],
@@ -9525,9 +9746,9 @@ def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verif
 
 
 @app.get("/exp2/timeline")
-async def get_exp2_timeline(payload: dict = Depends(verify_token)):
+def get_exp2_timeline(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = _collect_exp2_context_sync(email)
     entries = ops_hq_v2.list_growth_timeline(ctx["db"], email, live_profit=ctx["live_profit"])
     return make_json_safe({"success": True, "entries": entries})
 
@@ -9600,7 +9821,7 @@ class V2JournalPromoteRequest(BaseModel):
 
 
 @app.get("/v2/coo/journal")
-async def get_v2_coo_journal_endpoint(
+def get_v2_coo_journal_endpoint(
     date_from: str = "",
     date_to: str = "",
     category: str = "",
@@ -9611,13 +9832,13 @@ async def get_v2_coo_journal_endpoint(
     db = _effective_db(email)
     notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
     rems = ops_hq_v2.get_journal_due_reminders(notes)
-    live_profit: Dict[str, Any] = {}
-    if db is not None:
+    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes)
+    if comparisons and db is not None:  # without a decision to compare, nobody needs the store's figures
         try:
-            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+            live_profit = _compute_user_live_profit_sync(db, email, None, False)
         except Exception:
             live_profit = {}
-    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
+        comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
     return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
 
 
@@ -9670,7 +9891,6 @@ def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, 
         raise HTTPException(status_code=400, detail=str(e))
 
 
-_DEMO_STARTS: Dict[str, List[float]] = {}
 MAX_DEMO_STARTS_PER_HOUR = 20
 
 
@@ -9681,13 +9901,8 @@ def create_demo_session_endpoint(request: Request):
     resumed = bool(demo_email)
     if not resumed:
         caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
-        now = time.time()
-        recent = [t for t in _DEMO_STARTS.get(caller, []) if now - t < 3600]
-        if len(recent) >= MAX_DEMO_STARTS_PER_HOUR:
+        if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"demo:{caller}", MAX_DEMO_STARTS_PER_HOUR)]):
             raise HTTPException(status_code=429, detail="Kısa sürede çok fazla demo başlatıldı. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
-        if len(_DEMO_STARTS) > 5000:
-            _DEMO_STARTS.clear()
-        _DEMO_STARTS[caller] = recent + [now]
         demo_email = ops_demo.new_demo_email()
         ops_demo.seed_demo_workspace(demo_email)
         ops_demo.flush(demo_email)
@@ -9821,6 +10036,16 @@ def get_v2_circle_wins_endpoint(payload: dict = Depends(verify_token)):
     context = _collect_exp2_context_sync(email)
     now = {c["id"]: ops_circle._challenge_figure(c, context) for c in ops_circle.CIRCLE_CHALLENGES}
     return make_json_safe({"success": True, "wins": ops_circle.verified_wins(db, email, context), "challenge_now": now})
+
+
+@app.get("/v2/circle/compare")
+def get_v2_circle_compare_endpoint(industry: Optional[str] = None, payload: dict = Depends(verify_token)):
+    """Sector comparison for one member. Looking stores nothing and shares nothing; only the consent call does."""
+    db, email, _ = _circle_caller(payload, "tr")
+    bench = _build_benchmark_response(db, email, industry=industry, fallback_industry=ops_circle.industry_of(db, email))
+    own = ops_circle.own_ratios(_collect_exp2_context_sync(email))
+    own["values"].update({k: v for k, v in bench["verified_metrics"].items() if k in own["values"]})
+    return make_json_safe({"success": True, "compare": ops_circle.compare_view(bench, own)})
 
 
 @app.get("/v2/circle/members/{handle}")

@@ -371,13 +371,13 @@
     ensureBellUi();
     renderInvoiceScanner();
     if (getToken() && !document.documentElement.classList.contains('ops-auth-locked')) {
-      fetchAlerts();
+      window.opsAfterSummary('alerts', fetchAlerts);
     }
   }
 
   document.addEventListener('ops-auth-changed', (e) => {
     if (e && e.detail && e.detail.token) {
-      setTimeout(fetchAlerts, 400);
+      window.opsAfterSummary('alerts', fetchAlerts);
     } else {
       state.alerts = [];
       state.counts = { critical: 0, warning: 0, opportunity: 0, total: 0 };

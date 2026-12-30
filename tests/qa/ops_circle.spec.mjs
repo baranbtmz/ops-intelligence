@@ -9,7 +9,9 @@ const PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 test.skip(!/127\.0\.0\.1|localhost/.test(API_BASE), 'Runs against the isolated harness only.');
 
 async function open(browser, { width = 1440, lang = 'tr', theme = 'light', email = '' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 800 });
+  const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 800,
+    // In WebKit, requests that pass a service worker escape the rerouting below and would reach the live API.
+    serviceWorkers: process.env.OPS_BROWSER === 'webkit' ? 'block' : 'allow' });
   await context.addInitScript(([l, th]) => { if (!localStorage.getItem('ops-language')) localStorage.setItem('ops-language', l); localStorage.setItem('ops-theme', th); }, [lang, theme]);
   const visitor = `10.${Math.random().toString().slice(2, 5)}.${Date.now() % 1000}.1`; // each browser is its own visitor for the hourly demo limit
   await context.route('https://fonts.g*/**', (r) => r.abort());
@@ -46,9 +48,10 @@ for (const [lang, width, theme] of [['tr', 390, 'light'], ['de', 390, 'dark'], [
   test(`Every Circle tab fits and speaks ${lang} at ${width}px (${theme})`, async ({ browser }) => {
     const page = await open(browser, { width, lang, theme });
     for (const w of WORDS[lang]) await expect(page.locator('#ops-circle')).toContainText(w);
-    for (const name of ['feed', 'challenges', 'missions', 'templates', 'profile']) {
+    for (const name of ['feed', 'challenges', 'missions', 'compare', 'templates', 'profile']) {
       await tab(page, name);
       await expect(page.locator('.oc-tabs .active')).toHaveAttribute('data-circle-tab', name);
+      if (name === 'compare') await page.waitForSelector('.oc-ratio');
       await page.waitForTimeout(400);
       const seen = await page.evaluate(() => {
         const root = document.getElementById('ops-circle');
@@ -57,7 +60,7 @@ for (const [lang, width, theme] of [['tr', 390, 'light'], ['de', 390, 'dark'], [
         return { text: root.innerText, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, small, nameless };
       });
       expect(seen.text, name).not.toMatch(/undefined|NaN|\[object|\bnull\b/);
-      if (lang !== 'tr') expect(seen.text, name).not.toMatch(/Örnek|Üye|paylaş|görev|hafta/i);
+      if (lang !== 'tr') expect(seen.text, name).not.toMatch(/Örnek|Üye|paylaş|görev|hafta|oran\b|sektör/i);
       expect(seen.wide, name).toBeLessThanOrEqual(1);
       expect(seen.small, name).toEqual([]);
       expect(seen.nameless, name).toBe(0);
@@ -162,8 +165,9 @@ test('A challenge goes from plan to shared lesson, a mission pays once, a review
   await page.locator('[data-oc="review"][data-decision="helpful"]').click();
   await expect(page.locator('.oc-purse b')).toHaveText('7');
 
-  await tab(page, 'profile');
   await expect(page.locator('.oc-ledger li')).toHaveCount(2);
+  await tab(page, 'profile');
+  await expect(page.locator('.oc-teaser')).toContainText('7 ek analiz hakkın var');
   await expect(page.locator('.oc-achievements .earned')).not.toHaveCount(0);
   await page.click('[data-oc="edit"]');
   await page.fill('#oc-p-name', 'Deneme Atölyesi');
@@ -184,6 +188,7 @@ test('A challenge goes from plan to shared lesson, a mission pays once, a review
   await expect(page.locator('.oc-note')).toContainText('silindi');
   await tab(page, 'profile');
   await expect(page.locator('.oc-me h2')).not.toHaveText('Deneme Atölyesi');
+  await page.click('.oc-teaser [data-circle-tab="missions"]');
   await expect(page.locator('.oc-purse b')).toHaveText('7');
   await close(page);
 });
@@ -216,7 +221,7 @@ test('Two members of the live community: question, answer, solution, notificatio
   await expect(asker.locator('#ops-circle-sheet .oc-comment.accepted')).toHaveCount(1);
   await asker.locator('#ops-circle-sheet [data-oc="sheet-close"]').click();
 
-  await tab(helper, 'profile');
+  await tab(helper, 'missions');
   await expect(helper.locator('.oc-ledger li').first()).toBeVisible();
   await tab(helper, 'feed');
   await seen.locator('.oc-menu summary').click();
@@ -230,6 +235,77 @@ test('Two members of the live community: question, answer, solution, notificatio
   await expect(helper.locator('[data-circle-unblock]')).toHaveCount(0);
   await close(asker);
   await close(helper);
+});
+
+test('Sector comparison: looking shares nothing, joining needs consent, leaving deletes, talk and action links work', async ({ browser }) => {
+  const page = await open(browser, { width: 390 });
+  const sent = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('benchmark')) sent.push(r.url()); });
+  await tab(page, 'compare');
+  await expect(page.locator('.oc-ratio')).toHaveCount(4);
+  await expect(page.locator('.oc-ratio.open')).toHaveCount(1); // the weakest one, with one main button
+  await expect(page.locator('#oc-body .exp2-btn-dark, #oc-body .exp2-btn-primary')).toHaveCount(1);
+  await page.click('[data-key="refund_rate"]');
+  await expect(page.locator('[data-ratio="refund_rate"]')).toHaveClass(/open/);
+  // Right is always the good side, also for a ratio that is better when low.
+  const x = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().left);
+  expect(await x('[data-ratio="refund_rate"] .tick.best')).toBeGreaterThan(await x('[data-ratio="refund_rate"] .tick:not(.best)'));
+  await page.selectOption('#oc-industry', 'fashion');
+  await expect(page.locator('[data-ratio="profit_margin"] .tick').first()).toContainText('%24');
+  expect(sent).toEqual([]);
+  await expect(page.locator('.oc-pact')).toContainText('yalnızca sen');
+
+  await page.click('.oc-pact [data-oc="join-open"]');
+  await expect(page.locator('#oc-j-profit_margin')).not.toHaveValue('');
+  await page.click('.oc-join [type="submit"]');
+  expect(sent).toEqual([]); // no consent, no request
+  await page.check('#oc-j-ok');
+  await page.fill('#oc-j-ad_spend_ratio', '70');
+  await page.click('.oc-join [type="submit"]');
+  await expect(page.locator('.oc-note.bad')).toContainText('%98');
+  await expect(page.locator('#oc-j-ad_spend_ratio')).toHaveValue('70');
+  await page.fill('#oc-j-ad_spend_ratio', '12');
+  await page.click('.oc-join [type="submit"]');
+  await expect(page.locator('.oc-pact.joined')).toContainText('5 üyeye ulaşınca');
+  await expect(page.locator('.oc-note')).toContainText('+5');
+  await page.click('.oc-pact [data-oc="withdraw"]');
+  await page.click('.oc-pact [data-oc="withdraw"]');
+  await expect(page.locator('.oc-note')).toContainText('silindi');
+  await expect(page.locator('.oc-pact.joined')).toHaveCount(0);
+
+  await page.locator('.oc-ratio.open [data-oc="ratio-talk"]').click();
+  await expect(page.locator('#oc-topic')).toHaveValue('İade');
+  await expect(page.locator('#ops-circle [data-circle-post]')).toHaveCount(1);
+  await tab(page, 'compare');
+  await page.locator('.oc-ratio.open [data-oc="ratio-go"]').click();
+  await expect(page.locator('#ops-circle')).toHaveCount(0);
+  await close(page);
+});
+
+test('On a phone the first post is on the first screen, the comment box waits, two taps like once', async ({ browser }) => {
+  const page = await open(browser, { width: 390 });
+  await page.waitForSelector('[data-circle-post]');
+  const top = await page.locator('[data-circle-post] h3').first().evaluate((e) => e.getBoundingClientRect().bottom);
+  expect(top).toBeLessThan(790); // above the phone's own bottom bar
+  const card = page.locator('[data-circle-post="demo-post-1"]');
+  await expect(card.locator('.oc-say')).toBeHidden();
+  const like = card.locator('[data-circle-react="like"]');
+  const twice = async () => {
+    await page.waitForLoadState('networkidle'); // a late answer redraws the feed
+    const title = card.locator('h3');
+    await title.scrollIntoViewIfNeeded();
+    const box = await title.boundingBox();
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(box.x + 20, box.y + 8);
+  };
+  await twice();
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await twice();
+  await page.waitForTimeout(800);
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.oc-burst')).toHaveCount(0);
+  await card.locator('[data-oc="comment-focus"]').click();
+  await expect(card.locator('.oc-say input')).toBeFocused();
+  await close(page);
 });
 
 test('When the community cannot be reached, Circle says so and recovers', async ({ browser }) => {

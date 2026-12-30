@@ -21,6 +21,25 @@
     return accountOf(askedWith) === accountOf(now);
   };
 
+  // The critical summary comes first. Work for screens that are not open yet waits here until the summary has
+  // arrived (or failed), so it does not compete for the same connection and server.
+  var waiting = {}, summarySettled = false, giveUp = 0;
+  function flushWaiting() {
+    clearTimeout(giveUp);
+    giveUp = 0;
+    var jobs = waiting;
+    waiting = {};
+    Object.keys(jobs).forEach(function (k) { try { jobs[k](); } catch (_) {} });
+  }
+  window.opsAfterSummary = function (name, job) {
+    if (summarySettled) { job(); return; }
+    waiting[name] = job; // asked twice, runs once
+    if (!giveUp) giveUp = setTimeout(flushWaiting, 8000);
+  };
+  document.addEventListener('ops-summary-settled', function () { summarySettled = true; flushWaiting(); });
+  // Registered before every data layer, so what they ask for on this event belongs to the new account.
+  document.addEventListener('ops-auth-changed', function () { summarySettled = false; waiting = {}; clearTimeout(giveUp); giveUp = 0; });
+
   function lang() {
     var l = 'tr';
     try { l = String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) {}
@@ -317,7 +336,7 @@
     if (!(max > 0)) return '';
     return rows.map(function (r) {
       var rev = num(r.revenue) || 0, pr = num(r.net_profit);
-      return '<div class="exp2-bar-col" title="' + esc(r.month + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Net kâr', 'Net profit', 'Nettogewinn') + ' ' + fmt(pr))) + '">' +
+      return '<div class="exp2-bar-col" title="' + esc(r.month + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') + ' ' + fmt(pr))) + '">' +
         '<div class="exp2-bar-track"><div class="exp2-bar-fill" style="height:' + ((rev / max) * 100).toFixed(1) + '%">' + (pr > 0 && rev > 0 ? '<i style="height:' + Math.min(100, (pr / rev) * 100).toFixed(1) + '%"></i>' : '') + '</div></div>' +
         '<span class="exp2-bar-lbl">' + esc(monthLabel(r.month)) + '</span></div>';
     }).join('');

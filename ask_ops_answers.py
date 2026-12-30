@@ -129,7 +129,7 @@ def _ads(c: _Ctx) -> Optional[Answer]:
     spend, roas = ie.ads_totals(c.ads)
     if spend <= 0 or roas is None:
         return None
-    before_ads = (float(c.pnl.get("net_profit") or 0) + float(c.pnl.get("ad_spend") or 0)) / c.sales
+    before_ads = ie.profit_before_ads(c.pnl) / c.sales
     if before_ads <= 0:
         return None
     be, n = 1 / before_ads, c.n
@@ -224,7 +224,7 @@ def _change(c: _Ctx) -> Optional[Answer]:
     if cur.get("net_profit") is None or prev.get("net_profit") is None:
         return (
             c.pick(f"Önceki döneme göre ciro %{c.n(ds, 1)} değişti.", f"Revenue changed by {c.n(ds, 1)}% against the previous period.", f"Der Umsatz änderte sich um {c.n(ds, 1)}% zur Vorperiode."),
-            c.pick("Net kâr değişimi hesaplanamıyor, çünkü bu dönemin günlük reklam harcaması henüz alınmadı.", "The change in net profit cannot be calculated because daily ad spend for this period has not arrived yet.", "Die Änderung des Nettogewinns ist nicht berechenbar, weil die täglichen Werbekosten für diesen Zeitraum noch fehlen."),
+            c.pick("Katkı kârı değişimi hesaplanamıyor, çünkü bu dönemin günlük reklam harcaması henüz alınmadı.", "The change in contribution profit cannot be calculated because daily ad spend for this period has not arrived yet.", "Die Änderung des Deckungsbeitrags ist nicht berechenbar, weil die täglichen Werbekosten für diesen Zeitraum noch fehlen."),
         )
     dp = float(cur["net_profit"]) - float(prev["net_profit"])
     margin = c.pick("", "", "")
@@ -237,7 +237,7 @@ def _change(c: _Ctx) -> Optional[Answer]:
         aov = c.pick(f" Sipariş sayısı {prev['orders']} → {cur['orders']}, ortalama sepet {c.n(a0)} → {c.n(a1)} {c.cur}.", f" Orders {prev['orders']} → {cur['orders']}, average basket {c.n(a0)} → {c.n(a1)} {c.cur}.", f" Bestellungen {prev['orders']} → {cur['orders']}, Warenkorb {c.n(a0)} → {c.n(a1)} {c.cur}.")
     sign = "+" if dp >= 0 else ""
     return (
-        c.pick(f"Önceki döneme göre net kâr {sign}{c.n(dp)} {c.cur} değişti.", f"Net profit changed by {sign}{c.n(dp)} {c.cur} against the previous period.", f"Der Nettogewinn änderte sich um {sign}{c.n(dp)} {c.cur} zur Vorperiode."),
+        c.pick(f"Önceki döneme göre katkı kârı {sign}{c.n(dp)} {c.cur} değişti.", f"Contribution profit changed by {sign}{c.n(dp)} {c.cur} against the previous period.", f"Der Deckungsbeitrag änderte sich um {sign}{c.n(dp)} {c.cur} zur Vorperiode."),
         c.pick(f"Ciro %{c.n(ds, 1)} değişti.", f"Revenue changed by {c.n(ds, 1)}%.", f"Der Umsatz änderte sich um {c.n(ds, 1)}%.") + aov + margin
         + c.pick(" Bunlar ölçülen farklardır, tek başına nedeni kanıtlamaz.", " These are measured differences and do not prove a cause on their own.", " Das sind gemessene Unterschiede und belegen allein keine Ursache."),
     )
@@ -254,7 +254,7 @@ def _profit(c: _Ctx) -> Optional[Answer]:
     est = int(c.lp.get("estimated_sku_count") or 0)
     detail = (c.pick("En büyük giderler: ", "Largest costs: ", "Größte Kosten: ") + ", ".join(f"{k} {c.n(v)} {c.cur}" for k, v in costs[:3]) + ".") if costs else ""
     return (
-        c.pick(f"{c.n(c.sales)} {c.cur} cirodan {c.n(p['net_profit'])} {c.cur} net kâr kaldı (marj %{c.n(margin, 1)}).", f"{c.n(p['net_profit'])} {c.cur} net profit from {c.n(c.sales)} {c.cur} revenue ({c.n(margin, 1)}% margin).", f"{c.n(p['net_profit'])} {c.cur} Nettogewinn aus {c.n(c.sales)} {c.cur} Umsatz ({c.n(margin, 1)}% Marge)."),
+        c.pick(f"{c.n(c.sales)} {c.cur} cirodan {c.n(p['net_profit'])} {c.cur} katkı kârı kaldı (marj %{c.n(margin, 1)}).", f"{c.n(p['net_profit'])} {c.cur} contribution profit from {c.n(c.sales)} {c.cur} revenue ({c.n(margin, 1)}% margin).", f"{c.n(p['net_profit'])} {c.cur} Deckungsbeitrag aus {c.n(c.sales)} {c.cur} Umsatz ({c.n(margin, 1)}% Marge)."),
         (detail + (c.pick(f" {est} ürünün maliyeti tahmini; gerçek maliyeti girince marj kesinleşir.", f" {est} product(s) use an estimated cost; entering the real cost firms up the margin.", f" Bei {est} Produkt(en) sind die Kosten geschätzt; echte Kosten machen die Marge genauer.") if est else "")).strip()
         or c.pick("Gider dağılımı bu kaynakta yok.", "This source has no cost breakdown.", "Diese Quelle enthält keine Kostenaufteilung."),
     )

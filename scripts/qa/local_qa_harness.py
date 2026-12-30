@@ -29,6 +29,8 @@ from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
 QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
 QA_DESIGN_EMAIL = "qa-design@ops-verify.local"  # own account: the design spec switches the theme while others run
+STATIC_PORT = int(os.environ.get("OPS_QA_STATIC_PORT") or 18441)
+API_PORT = int(os.environ.get("OPS_QA_API_PORT") or 18442)
 QA_SHOP = "qa-sandbox-store.myshopify.com"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
@@ -36,7 +38,7 @@ QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
 # would answer 401 to the key the Playwright spec sends (root cause of #16).
 os.environ["OPS_QA_INGEST_KEY"] = QA_INGEST_KEY
 
-_QA_DB_FILE = os.path.join(tempfile.gettempdir(), "ops_local_qa_harness.sqlite3")
+_QA_DB_FILE = os.path.join(tempfile.gettempdir(), f"ops_local_qa_harness{API_PORT if API_PORT != 18442 else ''}.sqlite3")
 if os.path.exists(_QA_DB_FILE):
     try:
         os.remove(_QA_DB_FILE)
@@ -119,6 +121,10 @@ def qa_isolated_me(payload: dict = main.Depends(main.verify_read_or_owner_token)
 
 main.app.router.routes.insert(0, main.app.router.routes.pop())
 
+if os.environ.get("OPS_QA_PERF"):
+    from scripts.perf import slow_world
+    slow_world.install(main, ops_demo, QA_DB, QA_SHOP, QA_REVIEWER_EMAIL.lower(), QA_REVIEWER_PASSWORD, _REAL_SHOPIFY_FRAMES, (qa_isolated_login, qa_isolated_me))
+
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -131,7 +137,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def _proxy_api(self):
         size = int(self.headers.get("Content-Length") or 0)
         headers = {k: v for k, v in self.headers.items() if k.lower() in ("authorization", "content-type", "accept")}
-        req = urllib.request.Request("http://127.0.0.1:18442" + self.path, method=self.command, headers=headers,
+        req = urllib.request.Request(f"http://127.0.0.1:{API_PORT}" + self.path, method=self.command, headers=headers,
                                      data=self.rfile.read(size) if size else None)
         try:
             res = urllib.request.urlopen(req, timeout=30)
@@ -154,7 +160,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def start_static():
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 18441), QuietHandler) as httpd:
+    with socketserver.ThreadingTCPServer(("127.0.0.1", STATIC_PORT), QuietHandler) as httpd:
         httpd.serve_forever()
 
 
@@ -163,4 +169,4 @@ if __name__ == "__main__":
     write_release_manifest()
     t = threading.Thread(target=start_static, daemon=True)
     t.start()
-    uvicorn.run(main.app, host="127.0.0.1", port=18442, log_level="warning")
+    uvicorn.run(main.app, host="127.0.0.1", port=API_PORT, log_level="warning")

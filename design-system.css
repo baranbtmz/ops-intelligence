@@ -3,7 +3,6 @@
  * Colors: Primary BG #FAF7F2 | Card #FFFFFF | Obsidian #141310 | Ink #191815 | Muted #716E66
  * Gold #C9963A | Soft Gold #F5E9CF | Border #E5E0D6 | Positive #287A46 | Warning #B7791F | Critical #B83C36
  */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Instrument+Serif:ital@0;1&display=swap');
 
 :root {
   --ops-bg: #FAF7F2;

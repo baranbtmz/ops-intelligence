@@ -6,6 +6,7 @@ the ones the AI prompts in main.workspace_ai_action ask for, so the page renders
 import re
 from typing import Any, Dict, List, Optional
 
+import analytics_ie_engine
 from commerce_model import fmt_num
 
 _SYM = {"TRY": "₺", "USD": "$", "EUR": "€", "GBP": "£"}
@@ -27,13 +28,14 @@ def store_figures(lp: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                         "buy": int((demand.get(s.get("sku_key")) or {}).get("recommended_buy_qty") or 0)})
     priced = [s for s in skus if s.get("price") and s.get("unit_cost") is not None and s.get("cost_source") != "estimated"]
     ltv = lp.get("ltv_summary") or {}
-    sales, profit = float(pnl.get("net_sales") or 0), float(pnl.get("net_profit") or 0)
+    sales, contribution = float(pnl.get("net_sales") or 0), analytics_ie_engine.profit_before_ads(pnl)  # what sales leave before advertising
+    known = pnl.get("net_profit") is not None
+    profit = float(pnl["net_profit"]) if known else contribution
     spend = float(pnl.get("ad_spend") or 0)
-    contribution = profit + spend  # what sales leave before advertising
     h30 = next((h for h in (lp.get("demand_forecast") or {}).get("horizons") or [] if h.get("days") == 30), None)
     return {
         "currency": lp.get("currency") or "TRY", "window_days": round(days), "orders": int(pnl.get("orders") or 0),
-        "net_sales": sales, "net_profit": profit, "margin_pct": round(profit / sales * 100, 1) if sales > 0 else None,
+        "net_sales": sales, "net_profit": profit, "after_ads": known, "margin_pct": round(profit / sales * 100, 1) if sales > 0 else None,
         "ad_spend": spend, "ad_roas": pnl.get("channel_roas") if spend > 0 else None,
         "break_even_roas": round(sales / contribution, 2) if contribution > 0 and sales > 0 else None,
         "monthly_profit": profit * 30 / max(days, 30), "monthly_contribution": contribution * 30 / max(days, 30),
@@ -163,7 +165,7 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
         found.append((
             t(f"{n} ürünün maliyeti tahmini: {fig['missing_costs'][0]}.", f"{n} product costs are estimates: {fig['missing_costs'][0]}.", f"{n} Produktkosten sind geschätzt: {fig['missing_costs'][0]}."),
             t(f"{fig['missing_costs'][0]} için gerçek maliyeti gir", f"Enter the real cost of {fig['missing_costs'][0]}", f"Echte Kosten für {fig['missing_costs'][0]} eintragen"),
-            t("Net kâr rakamı kesinleşir.", "Makes the net profit figure exact.", "Macht den Nettogewinn genau."), t("5 dakika", "5 minutes", "5 Minuten")))
+            t("Katkı kârı rakamı kesinleşir.", "Makes the contribution profit figure exact.", "Macht den Deckungsbeitrag genau."), t("5 dakika", "5 minutes", "5 Minuten")))
     if fig["return_loss"] > 0:
         found.append((
             t(f"İadeler {money(fig['return_loss'])} kargo kaybı yarattı.", f"Returns cost {money(fig['return_loss'])} in shipping.", f"Retouren kosteten {money(fig['return_loss'])} Versand."),
@@ -180,15 +182,16 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
             t(f"{fig['best_product']} ürününü mağazada öne çıkar", f"Feature {fig['best_product']} in the store", f"{fig['best_product']} im Shop hervorheben"),
             t("Aynı ziyaretçiden daha fazla kâr sağlar.", "More profit from the same visitors.", "Mehr Gewinn mit denselben Besuchern."), t("Düşük efor", "Low effort", "Wenig Aufwand")))
     signals, actions = [f[0] for f in found[:3]], [f[1] for f in found[:3]]
-    summary = t(f"{span} {money(fig['net_sales'])} net satış ve {money(profit)} net kâr var; marj {pct(margin)}.",
-                f"{span} net sales were {money(fig['net_sales'])} and net profit {money(profit)}, a {pct(margin)} margin.",
-                f"{span} betrug der Nettoumsatz {money(fig['net_sales'])} und der Nettogewinn {money(profit)}, Marge {pct(margin)}.")
+    before = ("", "", "") if fig["after_ads"] else (" (reklam öncesi)", " (before ads)", " (vor Werbung)")
+    summary = t(f"{span} {money(fig['net_sales'])} net satış ve {money(profit)} katkı kârı{before[0]} var; marj {pct(margin)}.",
+                f"{span} net sales were {money(fig['net_sales'])} and contribution profit {money(profit)}{before[1]}, a {pct(margin)} margin.",
+                f"{span} betrug der Nettoumsatz {money(fig['net_sales'])} und der Deckungsbeitrag {money(profit)}{before[2]}, Marge {pct(margin)}.")
 
     if mode == "overview_brief":
         return {"title": actions[0] if actions else summary, "summary": summary + (" " + signals[0] if signals else ""), "priority": actions[0] if actions else ""}
     if mode == "action_plan":
         return {"focus_theme": signals[0] if signals else summary,
-                "metric_target": t(f"Net marj: {pct(margin)}", f"Net margin: {pct(margin)}", f"Nettomarge: {pct(margin)}"),
+                "metric_target": t(f"Katkı marjı: {pct(margin)}", f"Contribution margin: {pct(margin)}", f"Deckungsbeitragsmarge: {pct(margin)}"),
                 "tasks": [{"title": f[1], "impact": f[0] + " " + f[2], "effort": f[3]} for f in found[:3]]}
     if mode == "finance_audit":
         # Same scale as the "Kâr Sağlığı" ring in charts.js, so both screens show one score.
@@ -205,9 +208,9 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
     if mode == "forecast":
         if f30.get("projected_revenue"):
             head = t(f"Önümüzdeki 30 gün için tahmin: {money(f30['projected_revenue'])} ciro", f"Next 30 days: {money(f30['projected_revenue'])} revenue forecast", f"Prognose für 30 Tage: {money(f30['projected_revenue'])} Umsatz")
-            note = t(f"Yaklaşık {f30.get('projected_orders')} sipariş ve {money(f30.get('projected_net_profit') or 0)} net kâr. Son satış hızına dayanır, garanti değildir.",
-                     f"About {f30.get('projected_orders')} orders and {money(f30.get('projected_net_profit') or 0)} net profit. Based on recent sales pace, not guaranteed.",
-                     f"Etwa {f30.get('projected_orders')} Bestellungen und {money(f30.get('projected_net_profit') or 0)} Nettogewinn. Basiert auf dem aktuellen Tempo, keine Garantie.")
+            note = t(f"Yaklaşık {f30.get('projected_orders')} sipariş ve {money(f30.get('projected_net_profit') or 0)} katkı kârı. Son satış hızına dayanır, garanti değildir.",
+                     f"About {f30.get('projected_orders')} orders and {money(f30.get('projected_net_profit') or 0)} contribution profit. Based on recent sales pace, not guaranteed.",
+                     f"Etwa {f30.get('projected_orders')} Bestellungen und {money(f30.get('projected_net_profit') or 0)} Deckungsbeitrag. Basiert auf dem aktuellen Tempo, keine Garantie.")
         else:
             head, note = t("Tahmin için henüz yeterli satış yok.", "Not enough sales for a forecast yet.", "Noch nicht genug Verkäufe für eine Prognose."), summary
         return {"headline": head, "projected_note": note, "levers": actions}
@@ -220,7 +223,7 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
         else:
             head = found[0][0]
         return {"headline": head, "target_roas": f"{num(be, 2)}×+" if be else "",
-                "split": [{"channel": c["name"], "share": pct(round(c["sales"] / total * 100)), "goal": t(f"Satış payı · net marj {pct(c['margin_pct'] or 0)}", f"Share of sales · net margin {pct(c['margin_pct'] or 0)}", f"Umsatzanteil · Nettomarge {pct(c['margin_pct'] or 0)}")} for c in fig["channels"][:3]],
+                "split": [{"channel": c["name"], "share": pct(round(c["sales"] / total * 100)), "goal": t(f"Satış payı · katkı marjı {pct(c['margin_pct'] or 0)}", f"Share of sales · contribution margin {pct(c['margin_pct'] or 0)}", f"Umsatzanteil · Deckungsbeitragsmarge {pct(c['margin_pct'] or 0)}")} for c in fig["channels"][:3]],
                 "creative_angles": [found[-1][1], t("Aynı ürünü iki farklı görselle dene, kazananı bir hafta sonra seç.", "Test the same product with two visuals and pick the winner after a week.", "Teste dasselbe Produkt mit zwei Motiven und wähle nach einer Woche.")]}
     if mode == "risk_radar":
         urgent = bool(fig["low_stock"]) or profit <= 0 or (roas is not None and be is not None and float(roas) < be)

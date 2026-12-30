@@ -35,5 +35,5 @@ test('a profit change the server cannot compute is never written as a number', (
   expect(unknown.detail).toContain('bilinmiyor');
   expect(unknown.title + unknown.detail).not.toMatch(/null|undefined|NaN/);
   expect(change({ period_comparison_available: true, revenue_delta_pct: -3, profit_delta_pct: -1.5, margin_delta_pp: 0.4 }))
-    .toEqual({ title: 'Gelir: −%3', detail: 'Net kâr: −%1,5 · Kâr marjı: +0,4 puan' });
+    .toEqual({ title: 'Gelir: −%3', detail: 'Katkı kârı: −%1,5 · Kâr marjı: +0,4 puan' });
 });

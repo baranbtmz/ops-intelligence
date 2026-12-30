@@ -57,3 +57,27 @@ def test_public_site_ships_only_public_files(tmp_path):
     assert {"index.html", "app.html", "manifest.json", "robots.txt", "sw.js", "_headers", "_redirects"} <= public
     assert not {p for p in public if p.endswith((".py", ".toml", ".sql"))} and not {"users.json", "package.json", "requirements.txt"} & public
     assert json.loads((tmp_path / "netlify-public" / "release-manifest.json").read_text())["commit_sha"] == "a" * 40
+
+
+def test_a_release_names_the_exact_commit_to_roll_back_to(tmp_path):
+    repo, out = tmp_path / "repo", tmp_path / "out"
+    source = os.path.dirname(os.path.abspath(main.__file__))
+    os.makedirs(repo / "scripts")
+    for rel in ("scripts/release_site.sh", "scripts/generate_release_manifest.py", "netlify.toml"):
+        shutil.copyfile(os.path.join(source, rel), repo / rel)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
+    shas = []
+    subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
+    for text in ("one", "two"):
+        (repo / "index.html").write_text(text)
+        subprocess.run([*git, "add", "-A"], cwd=repo, check=True)
+        subprocess.run([*git, "commit", "-qm", text], cwd=repo, check=True)
+        shas.append(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip())
+    run = lambda target, folder: subprocess.run(["bash", "scripts/release_site.sh", "HEAD", str(folder)], cwd=repo, env={**os.environ, "OPS_ROLLBACK_TARGET": target}, capture_output=True, text=True)
+    assert run(shas[0], out).returncode == 0
+    exports = re.search(r'command = "(export [^;]*;)', (out / "netlify.toml").read_text()).group(1)
+    subprocess.run(["bash", "-c", f"{exports} python3 scripts/generate_release_manifest.py"], cwd=out, check=True)
+    made = json.loads((out / "release-manifest.json").read_text())
+    assert (made["commit_sha"], made["rollback_target"]) == (shas[1], shas[0])
+    assert run("0" * 40, tmp_path / "other").returncode != 0  # a commit that does not exist is no way back
+    assert run(shas[0], out).returncode != 0  # never on top of an earlier copy

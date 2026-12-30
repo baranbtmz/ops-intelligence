@@ -88,7 +88,7 @@
       adSpend = num(sm.total_spend);
       if (adsCur !== cur) adSpend = window.OPS_TRUST?.convertAmount ? num(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur)) : null;
     }
-    // Return on ads is what the ads brought in, as on the Ads page. Total sales over spend (pnl.blended_roas) is a wider ratio and only the last resort.
+    // Return on ads is what the ads brought in, as on the Ads page. Total sales over spend (pnl.mer) is a different, wider ratio.
     roas = num(sm.roas) || num(sm.blended_roas) || null;
     if (!(adSpend > 0)) { adSpend = null; roas = null; }
     // Channels that add up to the same spend give the blended return exactly; a partial list does not.
@@ -96,11 +96,11 @@
       const sp = adsSnap.channels.reduce((a, c) => a + (num(c.spend) || 0), 0), back = adsSnap.channels.reduce((a, c) => a + (num(c.revenue) || 0), 0);
       if (Math.abs(sp - adSpend) <= adSpend * 0.01 && back > 0) roas = back / sp;
     }
-    if (adSpend && !(roas > 0)) roas = num(pnl.blended_roas) || null;
+    if (adSpend && !(roas > 0)) roas = num(pnl.channel_roas) || null;
 
     const tax = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
     const calc = tax.calculations || {}, prof = tax.profile || {};
-    let taxSaved = k ? num(k.cash_reserve) : null, taxDue = null, taxCur = cur;
+    let taxSaved = k ? num(k.cash_reserve) : null, taxDue = null, taxCur = String((k && k.tax_currency) || cur).toUpperCase();
     if (taxSaved !== null && num(k.tax_gap) > 0) taxDue = taxSaved + num(k.tax_gap);
     if (taxDue === null && num(calc.estimated_tax_due) > 0) {
       taxDue = num(calc.estimated_tax_due); taxCur = String(prof.currency || cur).toUpperCase();
@@ -133,7 +133,7 @@
       { page: 'tax', fam: 'tax', name: tr3('Vergi kasası', 'Tax vault', 'Steuertresor'), short: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'), big: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'),
         light: d.taxPct,
         desc: d.taxPct === null ? tr3('Vergi tahmini henüz yok. Vergi Kasası’nda profilini tamamla.', 'No tax estimate yet. Complete your profile in Tax Vault.', 'Noch keine Steuerschätzung.') : tr3(`Tahmini ${d.fmtTax(d.taxDue)} verginin ${d.fmtTax(d.taxSaved)} kadarı kenarda.`, `${d.fmtTax(d.taxSaved)} set aside of an estimated ${d.fmtTax(d.taxDue)}.`, `${d.fmtTax(d.taxSaved)} von geschätzt ${d.fmtTax(d.taxDue)} zurückgelegt.`) },
-      { page: 'finance', fam: 'finance', name: tr3('Net kâr', 'Net profit', 'Nettogewinn'), short: d.fmt(d.profit), big: d.fmt(d.profit),
+      { page: 'finance', fam: 'finance', name: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), short: d.fmt(d.profit), big: d.fmt(d.profit),
         light: d.margin === null ? null : Math.max(0, Math.min(100, d.margin * 2.5)),
         desc: d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
       { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), big: d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
@@ -194,7 +194,7 @@
     const rows = [{ id: 'marketing', label: 'ROAS', a: d.roas === null ? none() : d.roas.toFixed(1) + '×', b: d.roas === null ? none() : (d.roas / (1 + x)).toFixed(1) + '×' }];
     if (d.orders > 0) rows.push({ id: 'customers', label: tr3('Sipariş başına reklam', 'Ad cost per order', 'Werbekosten je Bestellung'), a: d.fmt(d.adSpend / d.orders), b: d.fmt((d.adSpend * (1 + x)) / d.orders) });
     if (d.orders > 0) rows.push({ id: 'products', label: tr3('Sipariş başına kâr', 'Profit per order', 'Gewinn je Bestellung'), a: d.fmt(d.profit / d.orders), b: d.fmt(profit / d.orders) });
-    rows.push({ id: 'finance', label: tr3('Net kâr', 'Net profit', 'Nettogewinn'), a: d.fmt(d.profit), b: d.fmt(profit) });
+    rows.push({ id: 'finance', label: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), a: d.fmt(d.profit), b: d.fmt(profit) });
     rows.push({ id: 'margin', label: tr3('Kâr marjı', 'Profit margin', 'Marge'), a: pct((d.profit / d.rev) * 100), b: pct((profit / d.rev) * 100) });
     if (d.goal) rows.push({ id: 'future', label: tr3('Hedefe yakınlık', 'Goal progress', 'Zielerreichung'), a: pct((d.profit / d.goal) * 100, 0), b: pct((profit / d.goal) * 100, 0) });
     return { extra, rows };
@@ -274,7 +274,7 @@
     if (st.mode === 'towers') {
       const row = [
         { i: 0, label: tr3('Satış', 'Sales', 'Umsatz'), v: d.rev, fam: 'products' },
-        { i: 3, label: tr3('Net kâr', 'Net profit', 'Gewinn'), v: d.profit === null ? null : Math.max(0, d.profit), t: d.fmt(d.profit), fam: 'finance' },
+        { i: 3, label: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), v: d.profit === null ? null : Math.max(0, d.profit), t: d.fmt(d.profit), fam: 'finance' },
         { i: 1, label: tr3('Reklam', 'Ads', 'Werbung'), v: d.adSpend, fam: 'marketing' },
         { i: 2, label: tr3('Vergi payı', 'Tax due', 'Steuer'), v: d.taxDue, fam: 'tax' },
       ];
@@ -287,7 +287,7 @@
   function infoHtml(d, nodes) {
     if (st.mode === 'mindmap') return mindInfo(d, mindNodes(d));
     const has = st.selectedIdx !== null && nodes[st.selectedIdx];
-    const n = has ? nodes[st.selectedIdx] : { name: tr3('Tüm işletme', 'Whole business', 'Gesamtes Geschäft'), big: d.fmt(d.profit), fam: 'finance', desc: tr3('Net kârın. İncelemek için bir kata dokun.', 'Your net profit. Tap a floor to look closer.', 'Ihr Nettogewinn. Tippen Sie auf eine Etage.') };
+    const n = has ? nodes[st.selectedIdx] : { name: tr3('Tüm işletme', 'Whole business', 'Gesamtes Geschäft'), big: d.fmt(d.profit), fam: 'finance', desc: tr3('Katkı kârın. İncelemek için bir kata dokun.', 'Your contribution profit. Tap a floor to look closer.', 'Ihr Deckungsbeitrag. Tippen Sie auf eine Etage.') };
     return `<div class="od-info-main" data-fam="${n.fam}" aria-live="polite"><h3>${esc(n.name)}</h3><div class="ops-3d-big">${esc(n.big)}</div><p class="ops-3d-desc">${esc(n.desc)}</p></div>
       <div class="ops-3d-list">${[4, 3, 2, 1, 0].map((i) => `<button type="button" class="ops-3d-item${st.selectedIdx === i ? ' active' : ''}" data-fam="${nodes[i].fam}" data-3d-pick="${i}" aria-pressed="${st.selectedIdx === i}"><span>${esc(nodes[i].name)}</span><b>${esc(nodes[i].short)}</b></button>`).join('')}</div>
       <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;

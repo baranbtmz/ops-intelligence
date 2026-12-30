@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
@@ -120,6 +121,8 @@ MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", 
 
 def _statements(sql: str) -> List[str]:
     sql = re.sub(r"--[^\n]*", "", sql)
+    # Function bodies hold semicolons of their own. SQLite has no such functions: ops_credit.py runs the same rules in Python.
+    sql = re.sub(r"\$\$.*?\$\$", "$$body$$", sql, flags=re.S)
     return [st.strip() for st in sql.split(";") if st.strip()]
 
 
@@ -134,11 +137,13 @@ def apply_migrations(conn: sqlite3.Connection, migrations_dir: str = MIGRATIONS_
     for name in sorted(f for f in os.listdir(migrations_dir) if f.endswith(".sql")):
         with open(os.path.join(migrations_dir, name), encoding="utf-8") as fh:
             for st in _statements(fh.read()):
-                head = " ".join(st.split()[:3]).upper()
+                head = " ".join(st.split()[:4]).upper()
                 if head.startswith(("CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX")):
                     conn.execute(_to_sqlite(st))
-                elif "ROW LEVEL SECURITY" in st.upper():
+                elif "ROW LEVEL SECURITY" in st.upper() or head.startswith("REVOKE ALL"):
                     continue
+                elif name >= "012" and head.startswith(("CREATE OR REPLACE FUNCTION", "REVOKE ALL ON", "GRANT EXECUTE ON", "UPDATE PUBLIC.", "INSERT INTO PUBLIC.")):
+                    continue  # functions have a Python twin; the data steps have nothing to do in an empty database
                 elif head.startswith("ALTER TABLE"):
                     m = re.match(r"ALTER TABLE\s+(?:IF EXISTS\s+)?public\.(\w+)\s+(.*)", st, flags=re.I | re.S)
                     table, clauses = m.group(1), re.split(r",\s*(?=ADD COLUMN)", m.group(2), flags=re.I)
@@ -181,10 +186,13 @@ class SQLiteTableQuery:
         self._limit_n: Optional[int] = None
         self._offset: int = 0
         self._on_conflict: Optional[str] = None
+        self._count: Optional[str] = None
+        self._head: bool = False
 
-    def select(self, cols: str = "*"):
+    def select(self, cols: str = "*", count: Optional[str] = None, head: bool = False):
         self._op = "select"
         self._cols = cols
+        self._count, self._head = count, head
         return self
 
     def insert(self, payload: Dict[str, Any]):
@@ -248,6 +256,9 @@ class SQLiteTableQuery:
             raise sqlite3.OperationalError("Simulated SQLite durable write failure")
         if self.db.fail_reads and self._op == "select":
             raise sqlite3.OperationalError("Simulated SQLite read failure")
+        self.db.calls += 1
+        if self.db.delay_s:
+            time.sleep(self.db.delay_s)  # the trip to a hosted database, which a local file does not have
 
         conn = self.db._conn()
         try:
@@ -317,13 +328,16 @@ class SQLiteTableQuery:
             return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
         # select
+        total = cur.execute(f"SELECT COUNT(*) FROM {self.table}{where_sql}", where_vals).fetchone()[0] if self._count else None
+        if self._head:
+            return SimpleNamespace(data=[], count=total)
         sql = f"SELECT * FROM {self.table}{where_sql}"
         if self._order_col and self._order_col in known_cols:
             sql += f" ORDER BY {self._order_col} {'DESC' if self._order_desc else 'ASC'}"
         if self._limit_n is not None:
             sql += f" LIMIT {int(self._limit_n)} OFFSET {int(self._offset)}"
         rows = cur.execute(sql, where_vals).fetchall()
-        return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
+        return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows], count=total)
 
 
 class SQLiteSupabaseDB:
@@ -331,6 +345,8 @@ class SQLiteSupabaseDB:
         self.db_path = db_path
         self.fail_writes = False
         self.fail_reads = False
+        self.delay_s = 0.0
+        self.calls = 0
         conn = self._conn()
         conn.executescript(_LEGACY_SCHEMA_SQL)
         apply_migrations(conn)

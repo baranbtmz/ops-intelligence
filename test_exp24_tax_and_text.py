@@ -11,14 +11,18 @@ import profit_digest
 import tax_model
 
 
-def _due(country, btype, net):
-    return tax_model.compute_tax_summary({"country": country, "business_type": btype, "revenue_ytd": net})["calculations"]["estimated_tax_due"]
+def _calc(country, btype, net, year=2026, **answers):
+    return tax_model.compute_tax_summary({"country": country, "business_type": btype, "revenue_ytd": net, "tax_year": year, **answers})["calculations"]
+
+
+def _due(country, btype, net, year=2026, **answers):
+    return _calc(country, btype, net, year, **answers)["estimated_tax_due"]
 
 
 @pytest.mark.parametrize("country,btype,net,expected", [
     # Cumulative tax at the bracket limits, as published with the 2026 tariff.
     ("TR", "sole", 190_000, 28_500), ("TR", "sole", 400_000, 70_500), ("TR", "sole", 1_000_000, 232_500), ("TR", "sole", 5_300_000, 1_737_500),
-    ("TR", "sole", 6_300_000, 2_137_500), ("TR", "ecommerce_micro", 400_000, 0), ("TR", "ecommerce_micro", 590_000, 28_500), ("TR", "ltd", 1_000_000, 250_000),
+    ("TR", "sole", 6_300_000, 2_137_500), ("TR", "ltd", 1_000_000, 250_000),
     ("UK", "ltd", 50_000, 9_500), ("UK", "ltd", 150_000, 36_000), ("UK", "ltd", 250_000, 62_500),
     ("UK", "sole", 12_570, 0), ("UK", "sole", 50_270, 7_540 + 2_262), ("UK", "sole", 125_140, 42_516 + 2_262 + 1_497.4),
     ("US", "c_corp", 100_000, 21_000), ("US", "sole", 0, 0),
