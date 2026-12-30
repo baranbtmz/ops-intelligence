@@ -47,21 +47,34 @@ for (const width of [390, 1440]) {
 
     // OPS Circle: every control does what it says, on the visitor's own copy of the community.
     await page.evaluate(() => window.OPS_EXP2.navigate('community'));
+    const posts = page.locator('#ops-circle [data-circle-post]');
+    await expect(posts).toHaveCount(6);
+    await page.click('.oc-start-main');
     await page.fill('#exp2-c-body', 'Bu metin beğeniden sonra da durmalı');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-circle-react="like"]').first().click();
     await page.locator('[data-circle-follow]').first().click();
-    await expect(page.locator('[data-circle-follow].exp2-btn-primary')).toHaveCount(1);
+    await expect(page.locator('[data-circle-follow][aria-pressed="true"]').first()).toBeVisible();
+    await page.click('.oc-start-main');
     expect(await page.inputValue('#exp2-c-body')).toBe('Bu metin beğeniden sonra da durmalı');
-    await page.locator('[data-circle-join-ch]').first().click();
-    await expect(page.locator('[data-circle-join-ch].exp2-btn-primary')).toHaveCount(1);
+    await page.fill('#exp2-c-title', 'Deneme paylaşımı');
     await page.click('#exp2-c-publish-btn');
-    await expect(page.locator('[data-circle-post]')).toHaveCount(3);
+    await expect(posts).toHaveCount(7);
+    await posts.filter({ hasText: 'Deneme paylaşımı' }).locator('.oc-menu summary').click();
     await page.locator('[data-circle-delete]').click();
     await page.locator('[data-circle-delete]').click();
-    await expect(page.locator('[data-circle-post]')).toHaveCount(2);
-    await page.locator('[data-circle-block]').first().click();
-    await expect(page.locator('[data-circle-post]')).toHaveCount(1);
+    await expect(posts).toHaveCount(6);
+    await posts.first().locator('.oc-menu summary').click();
+    await posts.first().locator('[data-circle-block]').click();
+    await expect(posts).toHaveCount(5);
+    await page.click('[data-circle-tab="profile"]');
     await page.locator('[data-circle-unblock]').click();
-    await expect(page.locator('[data-circle-post]')).toHaveCount(2);
+    await expect(page.locator('[data-circle-unblock]')).toHaveCount(0);
+    await page.click('[data-circle-tab="feed"]');
+    await expect(posts).toHaveCount(6);
+    await page.click('.oc-tabs [data-circle-tab="challenges"]');
+    await page.locator('[data-circle-join-ch]').first().click();
+    await expect(page.locator('[data-circle-join-ch][aria-pressed="true"]')).toHaveCount(1);
 
     // The same visitor comes back to the same store, proven by their own token and not by an address.
     await page.goto(`${BASE_URL}/app.html?demo=1`, { waitUntil: 'domcontentloaded' });

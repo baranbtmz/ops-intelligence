@@ -54,6 +54,7 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import ops_circle
 import ops_hq_founder
 import ops_demo
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
@@ -503,6 +504,11 @@ def _purge_expired_demos() -> None:
 
 
 ops_demo.store_load, ops_demo.store_save = _load_demo_tables, _save_demo_tables
+
+
+@app.exception_handler(ops_circle.CircleInput)
+async def circle_input_handler(request: Request, exc: ops_circle.CircleInput):
+    return JSONResponse(status_code=exc.status, content={"detail": exc.text(request.query_params.get("lang") or "tr")})
 
 
 @app.exception_handler(ops_hq_v2.DurablePersistenceError)
@@ -5464,15 +5470,7 @@ class CircleBlockRequest(BaseModel):
     block: bool = True
 
 
-MAX_DAILY_MISSION_CREDITS = 25
-
-
-TASK_REWARDS = {
-    "mt_ai_workflow": 5,
-    "mt_integration_vote": 5,
-    "mt_bug_ux_report": 10,
-    "mt_layout_template": 5,
-}
+TASK_REWARDS = ops_circle.TASK_REWARDS
 
 
 @app.get("/feedback/summary")
@@ -5520,6 +5518,11 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
         raise HTTPException(status_code=400, detail="Görev veya geri bildirim metninde e-posta, telefon veya gizli anahtar paylaşılamaz.")
 
     db = get_supabase()
+    mission: Dict[str, Any] = {}
+    if kind == "task":
+        if task_id not in TASK_REWARDS:
+            raise HTTPException(status_code=400, detail="Desteklenmeyen görev kimliği.")
+        mission = ops_circle.submit_mission(db, email, task_id, title, message, req.category or "mission", req.rating)
     user_name = ""
     current_bonus = 0
     try:
@@ -5531,26 +5534,13 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
     except Exception:
         pass
 
-    bonus_awarded = 0
-    already_claimed = False
-    claims = ops_hq_v2.state_get(None, email, "mission_claims") if db is None else {}
+    bonus_awarded = int(mission.get("granted") or 0)
     try:
-        if kind == "task" and task_id in TASK_REWARDS:
-            today_prefix = datetime.utcnow().strftime("%Y-%m-%d")
-            if db is not None:
-                done = db.table("feedback_submissions").select("*").eq("user_email", email).eq("kind", "task").execute().data or []
-                already_claimed = any(r.get("task_id") == task_id for r in done)
-                today_credits = sum(int(r.get("bonus_awarded") or 0) for r in done if str(r.get("created_at") or "").startswith(today_prefix))
-            else:
-                already_claimed = bool((claims.get(task_id) or {}).get("rewarded"))
-                today_credits = sum(int(v.get("credits") or 0) for v in claims.values() if str(v.get("at") or "").startswith(today_prefix))
-            if not already_claimed and today_credits + TASK_REWARDS[task_id] <= MAX_DAILY_MISSION_CREDITS:
-                bonus_awarded = TASK_REWARDS[task_id]
-        elif kind == "vote" and task_id and db is not None:
+        if kind == "vote" and task_id and db is not None:
             dup_v = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "vote").eq("task_id", task_id).execute()
             if dup_v.data:
                 return {"success": True, "already_voted": True, "bonus_awarded": 0}
-        if db is not None:
+        if db is not None and kind != "task":
             db.table("feedback_submissions").insert({
                 "user_email": email,
                 "user_name": user_name,
@@ -5560,16 +5550,10 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
                 "rating": req.rating,
                 "title": title,
                 "message": message,
-                "bonus_awarded": bonus_awarded,
+                "bonus_awarded": 0,
             }).execute()
     except Exception as exc:
-        # Paying a reward for a submission that was not stored would let the same task be paid again.
         raise ops_hq_v2.DurablePersistenceError(f"Durable write failed for feedback_submissions: {exc}") from exc
-    if db is None and kind == "task" and task_id in TASK_REWARDS and not already_claimed:
-        claims[task_id] = {"status": "submitted", "rewarded": bonus_awarded > 0, "credits": bonus_awarded, "at": datetime.utcnow().isoformat() + "Z"}
-        ops_hq_v2.state_put(db, email, "mission_claims", claims)
-
-    new_bonus = grant_bonus_analyses(email, bonus_awarded) if bonus_awarded > 0 else current_bonus
     if kind == "task":
         ops_hq_v2.record_circle_telemetry("mission_submitted", email, task_id=task_id, credits=bonus_awarded)
     if kind in ("feedback", "task") and not ops_demo.is_demo_email(email):
@@ -5582,7 +5566,10 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
                 )
             except Exception:
                 pass
-    return {"success": True, "bonus_awarded": bonus_awarded, "bonus_analyses": new_bonus, "already_claimed": already_claimed}
+    return {
+        "success": True, "bonus_awarded": bonus_awarded, "bonus_analyses": mission.get("balance", current_bonus),
+        "already_claimed": bool(mission.get("already_claimed")), "reward_status": mission.get("status", ""),
+    }
 
 
 @app.post("/cobuild/missions/claim")
@@ -5606,15 +5593,7 @@ def claim_circle_mission(req: MissionClaimRequest, payload: dict = Depends(verif
 def appeal_circle_mission(req: MissionAppealRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     tid = (req.task_id or "").strip()[:80]
-    reason = (req.reason or "").strip()[:500]
-    if len(reason) < 8:
-        raise HTTPException(status_code=400, detail="İtiraz gerekçesi en az 8 karakter olmalıdır.")
-    if ops_hq_v2.contains_pii_or_secret(reason):
-        raise HTTPException(status_code=400, detail="İtiraz metninde gizli bilgi paylaşılamaz.")
-    db = _effective_db(email)
-    appeals = ops_hq_v2.state_get(db, email, "mission_appeals", [])
-    appeals.insert(0, {"task_id": tid, "reason": reason, "status": "pending_review", "at": datetime.utcnow().isoformat() + "Z"})
-    ops_hq_v2.state_put(db, email, "mission_appeals", appeals[:50])
+    ops_circle.appeal_mission(_effective_db(email), email, tid, req.reason)
     ops_hq_v2.record_circle_telemetry("mission_appealed", email, task_id=tid)
     return {"success": True, "status": "appealed", "task_id": tid}
 
@@ -5823,92 +5802,25 @@ class PeerReviewRequest(BaseModel):
 @app.get("/cobuild/peer-queue")
 def get_peer_review_queue(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    db = get_supabase()
-    items: List[Dict[str, Any]] = []
-    blocked = set(ops_hq_v2.get_blocked_authors(db, email))
-    try:
-        res = db.table("feedback_submissions").select("*").eq("kind", "task").order("created_at", desc=True).limit(30).execute()
-        for row in (res.data or []):
-            author = (row.get("user_email") or "").lower().strip()
-            author_lbl = (row.get("user_name") or author.split("@")[0] or "Üye").lower().strip()
-            voters = row.get("peer_voters") or []
-            if not isinstance(voters, list):
-                voters = []
-            if author == email or author in blocked or author_lbl in blocked or email in [str(v).lower() for v in voters]:
-                continue
-            if row.get("peer_status") in ("approved", "rejected"):
-                continue
-            items.append({
-                "id": row.get("id"),
-                "author_label": (row.get("user_name") or author.split("@")[0] or "Üye"),
-                "task_id": row.get("task_id") or "",
-                "message": row.get("message") or "",
-                "helpful_votes": int(row.get("helpful_votes") or 0),
-                "unhelpful_votes": int(row.get("unhelpful_votes") or 0),
-                "created_at": row.get("created_at"),
-            })
-            if len(items) >= 8:
-                break
-    except Exception:
-        pass
-    return {"items": items}
+    return {"items": make_json_safe(ops_circle.peer_queue(_effective_db(email), email))}
 
 
 @app.post("/cobuild/peer-review")
 def submit_peer_review(req: PeerReviewRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    decision = (req.decision or "").strip().lower()
-    if decision not in ("helpful", "needs_work"):
-        raise HTTPException(status_code=400, detail="Unsupported peer review decision.")
+    result = ops_circle.review_mission(_effective_db(email), email, req.submission_id, (req.decision or "").strip().lower())
+    ops_hq_v2.record_circle_telemetry("peer_approved" if result["peer_status"] == "approved" else "peer_reviewed", email, task_id=f"submission:{req.submission_id}", credits=result["reviewer_bonus"] + result["author_bonus_granted"])
+    return {"success": True, **result}
 
-    db = get_supabase()
-    res = db.table("feedback_submissions").select("*").eq("id", req.submission_id).limit(1).execute()
-    if not res.data:
-        raise HTTPException(status_code=404, detail="Submission not found.")
-    row = res.data[0]
-    author = (row.get("user_email") or "").lower().strip()
-    if author == email:
-        raise HTTPException(status_code=400, detail="Kendi katkınızı onaylayamazsınız.")
 
-    voters = row.get("peer_voters") or []
-    if not isinstance(voters, list):
-        voters = []
-    if email in [str(v).lower() for v in voters]:
-        raise HTTPException(status_code=409, detail="Bu katkıyı zaten değerlendirdiniz.")
+def _community_name(db: Any, email: str) -> str:
+    """What other members read as the author. Never the account name or a part of the e-mail address."""
+    return str(ops_circle.get_circle_profile(db, email)["display_name"])
 
-    voters.append(email)
-    helpful = int(row.get("helpful_votes") or 0) + (1 if decision == "helpful" else 0)
-    unhelpful = int(row.get("unhelpful_votes") or 0) + (1 if decision == "needs_work" else 0)
-    peer_status = row.get("peer_status") or "pending"
-    peer_reward_granted = bool(row.get("peer_reward_granted"))
 
-    author_bonus_granted = 0
-    if helpful >= 2 and not peer_reward_granted:
-        peer_status = "approved"
-        peer_reward_granted = True
-        if author:
-            grant_bonus_analyses(author, 5)
-            author_bonus_granted = 5
-    elif unhelpful >= 2 and helpful == 0:
-        peer_status = "rejected"
-
-    db.table("feedback_submissions").update({
-        "peer_voters": voters,
-        "helpful_votes": helpful,
-        "unhelpful_votes": unhelpful,
-        "peer_status": peer_status,
-        "peer_reward_granted": peer_reward_granted,
-    }).eq("id", req.submission_id).execute()
-
-    new_bonus = grant_bonus_analyses(email, 2)
-    ops_hq_v2.record_circle_telemetry("peer_approved" if peer_status == "approved" else "peer_reviewed", email, task_id=str(row.get("task_id") or ""), credits=2 + author_bonus_granted)
-    return {
-        "success": True,
-        "peer_status": peer_status,
-        "reviewer_bonus": 2,
-        "author_bonus_granted": author_bonus_granted,
-        "bonus_analyses": new_bonus,
-    }
+def _community_names(db: Any, emails: List[Any]) -> Dict[str, str]:
+    clean = sorted({str(e or "").lower().strip() for e in emails if e})
+    return {e: _community_name(db, e) for e in clean}
 
 
 class CommunityTemplateRequest(BaseModel):
@@ -5922,12 +5834,17 @@ class CommunityTemplateRequest(BaseModel):
 def list_community_templates(payload: dict = Depends(verify_token)):
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
+    blocked = set(ops_hq_v2.get_blocked_authors(db, payload["sub"]))
     try:
         res = db.table("community_templates").select("*").order("clones_count", desc=True).order("created_at", desc=True).limit(30).execute()
+        names = _community_names(db, [r.get("author_email") for r in res.data or []])
         for r in (res.data or []):
+            author = (r.get("author_email") or "").lower().strip()
+            if ops_circle._default_circle_handle(author).lower() in blocked:
+                continue
             rows.append({
                 "id": r.get("id"),
-                "author_name": r.get("author_name") or (r.get("author_email") or "").split("@")[0],
+                "author_name": names.get(author) or "OPS Üyesi",
                 "is_mine": (r.get("author_email") or "").lower().strip() == payload["sub"].lower().strip(),
                 "kind": r.get("kind") or "layout",
                 "title": r.get("title") or "",
@@ -5953,13 +5870,7 @@ def publish_community_template(req: CommunityTemplateRequest, payload: dict = De
     _validate_community_text(title, req.description or "")
 
     db = get_supabase()
-    author_name = email.split("@")[0]
-    try:
-        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
-        if u_res.data and u_res.data[0].get("name"):
-            author_name = u_res.data[0]["name"]
-    except Exception:
-        pass
+    author_name = _community_name(db, email)
 
     ins = db.table("community_templates").insert({
         "author_email": email,
@@ -5970,7 +5881,7 @@ def publish_community_template(req: CommunityTemplateRequest, payload: dict = De
         "payload_json": make_json_safe(req.payload_json or {}),
         "clones_count": 0,
     }).execute()
-    created = ins.data[0] if ins.data else {}
+    created = {k: v for k, v in (ins.data[0] if ins.data else {}).items() if k != "author_email"}
     return {"success": True, "template": created}
 
 
@@ -5982,14 +5893,16 @@ def clone_community_template(template_id: int, payload: dict = Depends(verify_to
     if not res.data:
         raise HTTPException(status_code=404, detail="Template not found.")
     tpl = res.data[0]
-    new_count = int(tpl.get("clones_count") or 0) + 1
-    db.table("community_templates").update({"clones_count": new_count}).eq("id", template_id).execute()
-
     author = (tpl.get("author_email") or "").lower().strip()
-    author_rewarded = False
+    count, author_rewarded = int(tpl.get("clones_count") or 0), False
+    new_count = count
     if author and author != email:
-        grant_bonus_analyses(author, 10)
-        author_rewarded = True
+        # One reward and one count per member: copying the same template again used to pay its author every time.
+        reward = ops_circle.grant_reward(db, author, 10, "clone", f"clone:{template_id}:{email}", counterpart=email)
+        author_rewarded = reward["status"] in ("applied", "queued")
+        new_count = count + (1 if author_rewarded else 0)
+        if author_rewarded:
+            db.table("community_templates").update({"clones_count": new_count}).eq("id", template_id).execute()
     return {
         "success": True,
         "clones_count": new_count,
@@ -6036,8 +5949,12 @@ def save_ai_memory(req: WorkspaceMemoryRequest, payload: dict = Depends(verify_t
         "original_summary": (req.original_summary or "").strip()[:300],
         "user_correction": correction,
     }).execute()
-    new_bonus = grant_bonus_analyses(email, 1)
-    return {"success": True, "memory": ins.data[0] if ins.data else {}, "bonus_analyses": new_bonus}
+    # The same rule text never pays twice, and only the first three new rules of a day pay.
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    paid = sum(1 for r in ops_circle._own_ledger(db, email) if r["reason"] == "memory" and str(r.get("created_at") or "").startswith(today))
+    reward = ops_circle.grant_reward(db, email, 1, "memory", f"memory:{email}:{ops_circle._norm(correction)}") if paid < ops_circle.MAX_PAID_MEMORIES_PER_DAY else {}
+    new_bonus = reward.get("balance", ops_circle._balance(db, email) or 0)
+    return {"success": True, "bonus_awarded": int(reward.get("granted") or 0), "memory": ins.data[0] if ins.data else {}, "bonus_analyses": new_bonus}
 
 
 @app.delete("/cobuild/ai-memory/{memory_id}")
@@ -6192,30 +6109,32 @@ def list_community_qa(payload: dict = Depends(verify_token)):
     try:
         q_res = db.table("community_questions").select("*").order("created_at", desc=True).limit(25).execute()
         a_res = db.table("community_answers").select("*").order("created_at", desc=False).limit(100).execute()
+        names = _community_names(db, [r.get("author_email") for r in (q_res.data or []) + (a_res.data or [])])
+        hidden = {e for e in names if ops_circle._default_circle_handle(e).lower() in blocked}
         by_q: Dict[int, List[Dict[str, Any]]] = {}
         for ans in (a_res.data or []):
-            a_lbl = (ans.get("author_name") or (ans.get("author_email") or "").split("@")[0] or "").lower().strip()
             a_mail = (ans.get("author_email") or "").lower().strip()
-            if a_lbl in blocked or a_mail in blocked:
+            if a_mail in hidden:
                 continue
             qid = int(ans.get("question_id") or 0)
             by_q.setdefault(qid, []).append({
                 "id": ans.get("id"),
-                "author_name": ans.get("author_name") or (ans.get("author_email") or "").split("@")[0],
+                "author_name": names.get(a_mail) or "OPS Üyesi",
+                "author_handle": ops_circle._default_circle_handle(a_mail),
                 "is_mine": a_mail == email,
                 "body": ans.get("body") or "",
                 "is_accepted": bool(ans.get("is_accepted")),
                 "created_at": ans.get("created_at"),
             })
         for q in (q_res.data or []):
-            q_lbl = (q.get("author_name") or (q.get("author_email") or "").split("@")[0] or "").lower().strip()
             q_mail = (q.get("author_email") or "").lower().strip()
-            if q_lbl in blocked or q_mail in blocked:
+            if q_mail in hidden:
                 continue
             qid = int(q.get("id") or 0)
             questions.append({
                 "id": qid,
-                "author_name": q.get("author_name") or (q.get("author_email") or "").split("@")[0],
+                "author_name": names.get(q_mail) or "OPS Üyesi",
+                "author_handle": ops_circle._default_circle_handle(q_mail),
                 "is_mine": q_mail == email,
                 "title": q.get("title") or "",
                 "body": q.get("body") or "",
@@ -6239,13 +6158,7 @@ def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verify_toke
         raise HTTPException(status_code=400, detail="Lütfen soru başlığı ve en az 10 karakterlik açıklama girin.")
     _validate_community_text(title, body)
     db = get_supabase()
-    author_name = email.split("@")[0]
-    try:
-        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
-        if u_res.data and u_res.data[0].get("name"):
-            author_name = u_res.data[0]["name"]
-    except Exception:
-        pass
+    author_name = _community_name(db, email)
     ins = db.table("community_questions").insert({
         "author_email": email,
         "author_name": author_name,
@@ -6254,7 +6167,7 @@ def post_qa_question(req: QAQuestionRequest, payload: dict = Depends(verify_toke
         "bounty_analyses": 5,
         "status": "open",
     }).execute()
-    return {"success": True, "question": ins.data[0] if ins.data else {}}
+    return {"success": True, "question": {k: v for k, v in (ins.data[0] if ins.data else {}).items() if k != "author_email"}}
 
 
 @app.post("/cobuild/qa/questions/{question_id}/answers")
@@ -6268,13 +6181,7 @@ def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depen
     q_res = db.table("community_questions").select("id").eq("id", question_id).limit(1).execute()
     if not q_res.data:
         raise HTTPException(status_code=404, detail="Question not found.")
-    author_name = email.split("@")[0]
-    try:
-        u_res = db.table("users").select("name").eq("email", email).limit(1).execute()
-        if u_res.data and u_res.data[0].get("name"):
-            author_name = u_res.data[0]["name"]
-    except Exception:
-        pass
+    author_name = _community_name(db, email)
     ins = db.table("community_answers").insert({
         "question_id": question_id,
         "author_email": email,
@@ -6283,7 +6190,7 @@ def post_qa_answer(question_id: int, req: QAAnswerRequest, payload: dict = Depen
         "is_accepted": False,
     }).execute()
     ops_hq_v2.record_circle_telemetry("qa_answered", email, task_id=f"q:{question_id}")
-    return {"success": True, "answer": ins.data[0] if ins.data else {}}
+    return {"success": True, "answer": {k: v for k, v in (ins.data[0] if ins.data else {}).items() if k != "author_email"}}
 
 
 @app.post("/cobuild/qa/answers/{answer_id}/accept")
@@ -6311,8 +6218,7 @@ def accept_qa_answer(answer_id: int, payload: dict = Depends(verify_token)):
     bounty = int(q.get("bounty_analyses") or 5)
     bounty_granted = 0
     if ans_author and ans_author != email:
-        grant_bonus_analyses(ans_author, bounty)
-        bounty_granted = bounty
+        bounty_granted = ops_circle.grant_reward(db, ans_author, min(bounty, ops_circle.ANSWER_REWARD), "answer", f"qa:{qid}", counterpart=email)["granted"]
     ops_hq_v2.record_circle_telemetry("qa_accepted", ans_author or email, task_id=f"q:{qid}", credits=bounty_granted)
     return {"success": True, "status": "solved", "bounty_granted": bounty_granted}
 
@@ -6711,6 +6617,7 @@ def _store_moderation_report(email: str, target_type: str, target_id: Any, reaso
                 }).execute()
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Moderation report not stored: {exc}") from exc
+        ops_circle.after_report(db, target_type, str(target_id))
     ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=ref)
     return {"success": True, "message": "Bildiriminiz moderasyon ekibine iletildi."}
 
@@ -9128,7 +9035,7 @@ def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depe
 def _collect_circle_metrics(db: Any) -> Dict[str, Any]:
     """Circle figures from stored rows. In-process counters went back to zero at every deploy."""
     try:
-        fb = db.table("feedback_submissions").select("user_email,kind,category,peer_status,bonus_awarded").execute().data or []
+        fb = db.table("feedback_submissions").select("user_email,kind,category,peer_status,task_id").execute().data or []
         answers = db.table("community_answers").select("author_email,is_accepted").execute().data or []
         posts = db.table("ops_circle_posts").select("user_email").execute().data or []
     except Exception as exc:
@@ -9138,12 +9045,16 @@ def _collect_circle_metrics(db: Any) -> Dict[str, Any]:
     circle = {
         "submitted": len(missions),
         "approved": sum(1 for r in missions if r.get("peer_status") == "approved"),
-        "reports": sum(1 for r in fb if r.get("category") == "moderation"),
-        "credits": sum(int(r.get("bonus_awarded") or 0) for r in fb),
+        "reports": len({r.get("task_id") for r in fb if r.get("category") == "moderation" and (r.get("peer_status") or "pending") == "pending"}),
         "answers": len(answers),
         "accepted": sum(1 for r in answers if r.get("is_accepted")),
         "contributors": len({str(e).lower() for e in [r.get("user_email") for r in missions + posts] + [r.get("author_email") for r in answers] if e}),
     }
+    try:
+        paid = db.table("ops_reward_ledger").select("amount,status").eq("status", "applied").execute().data or []
+        circle["credits"] = sum(int(r.get("amount") or 0) for r in paid)
+    except Exception:
+        pass  # tables arrive with migration 008
     try:
         states = db.table("ops_user_state").select("state_key,value_json").eq("state_key", "mission_claims").execute().data or []
         claims = [c for s in states for c in (s.get("value_json") or {}).values() if isinstance(c, dict)]
@@ -9765,22 +9676,45 @@ def get_demo_hq_preview_endpoint(payload: dict = Depends(verify_token)):
     return make_json_safe({"success": True, "is_demo": True, "notice": "Synthetic Demo HQ Preview — real merchant rows and secrets excluded.", "ops_hq": snap})
 
 
+class CircleSlide(BaseModel):
+    title: str = ""
+    text: str = ""
+
+
 class CirclePostCreateRequest(BaseModel):
     title: str = ""
     body: str = ""
-    sector: str = "Genel E-Ticaret"
-    tag: str = "Paylaşım"
+    kind: str = ""
+    sector: str = ""
+    tag: str = "Genel"
+    slides: List[CircleSlide] = []
     challenge_id: str = ""
     metric_badge: str = ""
-    hide_financials: bool = True
+    verified_key: str = ""
+    hide_financials: Optional[bool] = None
 
 
 class CirclePostReactRequest(BaseModel):
     action: str = "like"
+    on: Optional[bool] = None
 
 
 class CirclePostCommentRequest(BaseModel):
     body: str
+    parent_id: str = ""
+
+
+class CircleCommentReactRequest(BaseModel):
+    on: Optional[bool] = None
+
+
+class CircleAcceptRequest(BaseModel):
+    comment_id: str
+
+
+class CircleStepRequest(BaseModel):
+    step: str
+    text: str = ""
 
 
 class CircleProfileUpdateRequest(BaseModel):
@@ -9789,6 +9723,8 @@ class CircleProfileUpdateRequest(BaseModel):
     bio: Optional[str] = None
     hide_financials: Optional[bool] = None
     challenge_opt_in: Optional[bool] = None
+    discoverable: Optional[bool] = None
+    show_achievements: Optional[bool] = None
     toggle_follow: Optional[str] = None
     toggle_sector: Optional[str] = None
     toggle_challenge_id: Optional[str] = None
@@ -9798,88 +9734,167 @@ class CirclePostReportRequest(BaseModel):
     reason: str = ""
 
 
-@app.get("/v2/circle")
-def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", lang: str = "tr", payload: dict = Depends(verify_token)):
+class CircleModerationRequest(BaseModel):
+    target_type: str
+    target_id: str
+    decision: str
+    note: str = ""
+
+
+class CircleAppealDecisionRequest(BaseModel):
+    appeal_id: str
+    decision: str
+    note: str = ""
+
+
+class CircleReverseRequest(BaseModel):
+    note: str = ""
+
+
+def _circle_caller(payload: dict, lang: str) -> tuple:
     email = payload["sub"].lower().strip()
-    is_demo = ops_demo.is_demo_email(email)
-    db = _effective_db(email)
-    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo, lang=lang)
-    return make_json_safe({"success": True, **bundle})
+    return _effective_db(email), email, {"lang": lang, "is_demo": ops_demo.is_demo_email(email)}
+
+
+def _circle_json(body: Dict[str, Any], opts: Dict[str, Any]) -> Any:
+    return make_json_safe(ops_circle.in_language(body, opts["lang"], opts["is_demo"]))
+
+
+@app.get("/v2/circle")
+def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", topic: str = "", before: str = "", lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, **ops_circle.get_circle_bundle(db, email, tab=tab, sector=sector, topic=topic, before=before[:40], **opts)}, opts)
+
+
+@app.get("/v2/circle/wins")
+def get_v2_circle_wins_endpoint(payload: dict = Depends(verify_token)):
+    """Results OPS can verify for this member, shown to them alone until they choose to share one."""
+    db, email, _ = _circle_caller(payload, "tr")
+    context = _collect_exp2_context_sync(email)
+    now = {c["id"]: ops_circle._challenge_figure(c, context) for c in ops_circle.CIRCLE_CHALLENGES}
+    return make_json_safe({"success": True, "wins": ops_circle.verified_wins(db, email, context), "challenge_now": now})
+
+
+@app.get("/v2/circle/members/{handle}")
+def get_v2_circle_member_endpoint(handle: str, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "member": ops_circle.get_member(db, email, handle, **opts)}, opts)
+
+
+@app.get("/v2/circle/posts/{post_id}")
+def get_v2_circle_post_endpoint(post_id: str, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "post": ops_circle.get_circle_post(db, email, post_id, **opts)}, opts)
 
 
 @app.post("/v2/circle/posts")
-def create_v2_circle_post_endpoint(req: CirclePostCreateRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    is_demo = ops_demo.is_demo_email(email)
-    db = _effective_db(email)
-    try:
-        post = ops_hq_v2.create_circle_post(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict(), is_demo=is_demo)
-        return make_json_safe({"success": True, "post": post})
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def create_v2_circle_post_endpoint(req: CirclePostCreateRequest, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    post = ops_circle.create_circle_post(db, email, req.model_dump(), context=lambda: _collect_exp2_context_sync(email), **opts)
+    return _circle_json({"success": True, "post": post}, opts)
 
 
 @app.post("/v2/circle/posts/{post_id}/react")
-def react_v2_circle_post_endpoint(post_id: str, req: CirclePostReactRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    is_demo = ops_demo.is_demo_email(email)
-    db = _effective_db(email)
-    try:
-        post = ops_hq_v2.react_circle_post(db, email, post_id, action=req.action, is_demo=is_demo)
-        return make_json_safe({"success": True, "post": post})
-    except KeyError:
-        raise HTTPException(status_code=404, detail="Post not found")
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def react_v2_circle_post_endpoint(post_id: str, req: CirclePostReactRequest, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "post": ops_circle.react_circle_post(db, email, post_id, req.action, on=req.on, **opts)}, opts)
+
+
+@app.post("/v2/circle/posts/{post_id}/accept")
+def accept_v2_circle_answer_endpoint(post_id: str, req: CircleAcceptRequest, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    result = ops_circle.accept_circle_answer(db, email, post_id, req.comment_id, **opts)
+    ops_hq_v2.record_circle_telemetry("qa_accepted", email, task_id=post_id, credits=result["reward"])
+    return _circle_json({"success": True, **result}, opts)
 
 
 @app.post("/v2/circle/posts/{post_id}/report")
 def report_v2_circle_post_endpoint(post_id: str, req: CirclePostReportRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    try:
-        post = ops_hq_v2.get_circle_post(_effective_db(email), email, post_id)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="Post not found")
-    if post["is_mine"]:
-        raise HTTPException(status_code=400, detail="Kendi paylaşımınızı bildiremezsiniz; dilerseniz silebilirsiniz.")
+    db, email, _ = _circle_caller(payload, "tr")
+    ops_circle.check_report(db, email, "post", post_id)
     return _store_moderation_report(email, "post", post_id, req.reason)
 
 
 @app.delete("/v2/circle/posts/{post_id}")
 def delete_v2_circle_post_endpoint(post_id: str, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    try:
-        ops_hq_v2.delete_circle_post(_effective_db(email), email, post_id)
-        return {"success": True}
-    except KeyError:
-        raise HTTPException(status_code=404, detail="Post not found")
-    except PermissionError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+    db, email, _ = _circle_caller(payload, "tr")
+    ops_circle.delete_circle_post(db, email, post_id)
+    return {"success": True}
 
 
 @app.post("/v2/circle/posts/{post_id}/comment")
-def comment_v2_circle_post_endpoint(post_id: str, req: CirclePostCommentRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    is_demo = ops_demo.is_demo_email(email)
-    db = _effective_db(email)
-    try:
-        post = ops_hq_v2.comment_circle_post(db, email, post_id, req.body, is_demo=is_demo)
-        return make_json_safe({"success": True, "post": post})
-    except KeyError:
-        raise HTTPException(status_code=404, detail="Post not found")
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def comment_v2_circle_post_endpoint(post_id: str, req: CirclePostCommentRequest, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "post": ops_circle.comment_circle_post(db, email, post_id, req.body, parent_id=req.parent_id, **opts)}, opts)
+
+
+@app.post("/v2/circle/comments/{comment_id}/helpful")
+def helpful_v2_circle_comment_endpoint(comment_id: str, req: CircleCommentReactRequest, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "post": ops_circle.react_circle_comment(db, email, comment_id, on=req.on, **opts)}, opts)
+
+
+@app.post("/v2/circle/comments/{comment_id}/report")
+def report_v2_circle_comment_endpoint(comment_id: str, req: CirclePostReportRequest, payload: dict = Depends(verify_token)):
+    db, email, _ = _circle_caller(payload, "tr")
+    ops_circle.check_report(db, email, "comment", comment_id)
+    return _store_moderation_report(email, "comment", comment_id, req.reason)
+
+
+@app.delete("/v2/circle/comments/{comment_id}")
+def delete_v2_circle_comment_endpoint(comment_id: str, lang: str = "tr", payload: dict = Depends(verify_token)):
+    db, email, opts = _circle_caller(payload, lang)
+    return _circle_json({"success": True, "post": ops_circle.delete_circle_comment(db, email, comment_id, **opts)}, opts)
 
 
 @app.post("/v2/circle/profile")
 def update_v2_circle_profile_endpoint(req: CircleProfileUpdateRequest, payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    db = _effective_db(email)
-    try:
-        prof = ops_hq_v2.update_circle_profile(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
-        return make_json_safe({"success": True, "profile": prof})
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    db, email, _ = _circle_caller(payload, "tr")
+    prof = ops_circle.update_circle_profile(db, email, req.model_dump(exclude_none=True), context=lambda: _collect_exp2_context_sync(email))
+    return make_json_safe({"success": True, "profile": prof})
+
+
+@app.post("/v2/circle/challenges/{challenge_id}/step")
+def step_v2_circle_challenge_endpoint(challenge_id: str, req: CircleStepRequest, payload: dict = Depends(verify_token)):
+    db, email, _ = _circle_caller(payload, "tr")
+    return make_json_safe({"success": True, "challenge": ops_circle.save_challenge_step(db, email, challenge_id, req.step, req.text)})
+
+
+@app.post("/v2/circle/notifications/read")
+def read_v2_circle_notifications_endpoint(payload: dict = Depends(verify_token)):
+    db, email, _ = _circle_caller(payload, "tr")
+    ops_circle.mark_notifications_read(db, email)
+    return {"success": True}
+
+
+@app.delete("/v2/circle/me")
+def leave_v2_circle_endpoint(payload: dict = Depends(verify_token)):
+    db, email, _ = _circle_caller(payload, "tr")
+    ops_circle.leave_circle(db, email)
+    return {"success": True}
+
+
+@app.get("/ops-hq/circle/queue")
+def hq_circle_queue_endpoint(admin_payload: dict = Depends(require_admin)):
+    return make_json_safe({"success": True, **ops_circle.hq_queue(_effective_db(admin_payload["sub"]))})
+
+
+@app.post("/ops-hq/circle/moderate")
+def hq_circle_moderate_endpoint(req: CircleModerationRequest, admin_payload: dict = Depends(require_admin)):
+    db = _effective_db(admin_payload["sub"])
+    return {"success": True, **ops_circle.moderate(db, admin_payload["sub"], req.target_type, req.target_id, req.decision, req.note)}
+
+
+@app.post("/ops-hq/circle/appeal")
+def hq_circle_appeal_endpoint(req: CircleAppealDecisionRequest, admin_payload: dict = Depends(require_admin)):
+    db = _effective_db(admin_payload["sub"])
+    return {"success": True, **ops_circle.decide_appeal(db, admin_payload["sub"], req.appeal_id, req.decision, req.note)}
+
+
+@app.post("/ops-hq/circle/rewards/{ledger_id}/reverse")
+def hq_circle_reverse_endpoint(ledger_id: str, req: CircleReverseRequest, admin_payload: dict = Depends(require_admin)):
+    db = _effective_db(admin_payload["sub"])
+    return {"success": True, **ops_circle.reverse_reward(db, ledger_id, admin_payload["sub"], req.note)}
 
 
 @app.get("/version")
