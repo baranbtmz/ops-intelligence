@@ -2230,10 +2230,10 @@
       var act = (L.profit.demand_forecast && L.profit.demand_forecast.daily_actuals) || [], mae = N((m.validation_metrics || {}).mae), avg = N(m.projected_daily_avg);
       var body2 = OD.outlook(act.slice(-45), { avg: avg, mae: mae, horizon: m.horizon_days, from: act.length ? shortDay(act.slice(-45)[0].date) : '' });
       return {
-        why: avg !== null ? t3('Tahmin, son günlerin ortalama satışına dayanıyor' + (mae !== null ? ' ve geçmişte günde ortalama ' + money(mae) + ' şaşmış' : '') + '.', 'The outlook follows your recent daily average' + (mae !== null ? ' and has missed by ' + money(mae) + ' a day on average' : '') + '.', 'Basis ist der jüngste Tagesdurchschnitt' + (mae !== null ? ', mittlere Abweichung ' + money(mae) + ' pro Tag' : '') + '.') : '',
+        why: avg !== null ? t3('Tahmin, geçmiş günlük satışına dayanıyor' + (mae !== null ? ' ve geçmişte günde ortalama ' + money(mae) + ' şaşmış' : '') + '.', 'The outlook follows your past daily sales' + (mae !== null ? ' and has missed by ' + money(mae) + ' a day on average' : '') + '.', 'Basis sind Ihre bisherigen Tagesumsätze' + (mae !== null ? ', mittlere Abweichung ' + money(mae) + ' pro Tag' : '') + '.') : '',
         html: vizCard({
-          title: t3('Önümüzdeki ' + (m.horizon_days || 30) + ' gün', 'The next ' + (m.horizon_days || 30) + ' days', 'Die nächsten ' + (m.horizon_days || 30) + ' Tage'), sub: t3('Dolu alan gerçekleşen satış, açık bant beklenen aralık.', 'Solid area is actual sales, the light band is the expected range.', 'Fläche = Ist-Umsatz, Band = erwartete Spanne.'),
-          side: N(m.projected_horizon_total) !== null ? '<div class="od-figure"><b>' + esc(money(m.projected_horizon_total)) + '</b><span>' + esc(t3('beklenen satış', 'expected sales', 'erwartet')) + '</span></div>' : '',
+          title: t3('Önümüzdeki ' + (m.horizon_days || 30) + ' gün', 'The next ' + (m.horizon_days || 30) + ' days', 'Die nächsten ' + (m.horizon_days || 30) + ' Tage'), sub: t3('Dolu alan gerçekleşen satış, açık bant tek bir günün beklenen aralığı.', 'Solid area is actual sales, the light band is the expected range of a single day.', 'Fläche = Ist-Umsatz, Band = erwartete Spanne eines Tages.'),
+          side: N(m.projected_horizon_total) !== null ? '<div class="od-figure"><b>' + esc(money(m.projected_horizon_total)) + '</b><span>' + esc(t3('beklenen satış', 'expected sales', 'erwartet')) + (N(m.projected_high) !== null ? '<br>' + esc(money(m.projected_low) + ' – ' + money(m.projected_high)) : '') + '</span></div>' : '',
           body: body2, empty: t3('Tahmin için en az birkaç günlük satış geçmişi gerekiyor.', 'A forecast needs at least a few days of sales history.', 'Für eine Prognose sind einige Tage Verlauf nötig.'),
         }),
       };

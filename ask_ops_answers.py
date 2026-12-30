@@ -232,9 +232,9 @@ def _forecast(c: _Ctx) -> Optional[Answer]:
     return (
         c.pick(f"Önümüzdeki 30 gün için ciro beklentisi yaklaşık {c.n(f['projected_horizon_total'])} {c.cur}.", f"Expected revenue for the next 30 days is about {c.n(f['projected_horizon_total'])} {c.cur}.", f"Erwarteter Umsatz der nächsten 30 Tage: etwa {c.n(f['projected_horizon_total'])} {c.cur}."),
         c.pick(
-            f"Son 7 günün ortalamasına ({c.n(f['projected_daily_avg'])} {c.cur}/gün) dayanır. Aynı yöntem {f['days_available']} günlük geçmişte denendiğinde günlük tahminler ortalama %{c.n(err)} saptı. Kampanya, sezon ve kur etkisi dahil değildir.",
-            f"It rests on the last 7 days ({c.n(f['projected_daily_avg'])} {c.cur} a day). Tested on {f['days_available']} past days, the daily figures were off by {c.n(err)}% on average. Campaigns, season and exchange rates are not included.",
-            f"Basis sind die letzten 7 Tage ({c.n(f['projected_daily_avg'])} {c.cur} pro Tag). Im Rücktest über {f['days_available']} Tage lag die Tagesabweichung im Schnitt bei {c.n(err)}%. Kampagnen, Saison und Wechselkurse sind nicht enthalten.",
+            f"Beklenen aralık {c.n(f['projected_low'])} ile {c.n(f['projected_high'])} {c.cur}. Günde ortalama {c.n(f['projected_daily_avg'])} {c.cur} satışa dayanır. Aynı yöntem {f['days_available']} günlük geçmişte denendiğinde günlük tahminler ortalama %{c.n(err)} saptı. Kampanya, sezon ve kur etkisi dahil değildir.",
+            f"The expected range is {c.n(f['projected_low'])} to {c.n(f['projected_high'])} {c.cur}. It rests on {c.n(f['projected_daily_avg'])} {c.cur} a day. Tested on {f['days_available']} past days, the daily figures were off by {c.n(err)}% on average. Campaigns, season and exchange rates are not included.",
+            f"Die erwartete Spanne reicht von {c.n(f['projected_low'])} bis {c.n(f['projected_high'])} {c.cur}. Basis sind {c.n(f['projected_daily_avg'])} {c.cur} pro Tag. Im Rücktest über {f['days_available']} Tage lag die Tagesabweichung im Schnitt bei {c.n(err)}%. Kampagnen, Saison und Wechselkurse sind nicht enthalten.",
         ),
     )
 

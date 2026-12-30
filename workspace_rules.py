@@ -209,9 +209,11 @@ def answer(mode: str, fig: Dict[str, Any], payload: Dict[str, Any], lang: str) -
     if mode == "forecast":
         if f30.get("projected_revenue"):
             head = t(f"Önümüzdeki 30 gün için tahmin: {money(f30['projected_revenue'])} ciro", f"Next 30 days: {money(f30['projected_revenue'])} revenue forecast", f"Prognose für 30 Tage: {money(f30['projected_revenue'])} Umsatz")
-            note = t(f"Yaklaşık {f30.get('projected_orders')} sipariş ve {money(f30.get('projected_net_profit') or 0)} katkı kârı. Son satış hızına dayanır, garanti değildir.",
-                     f"About {f30.get('projected_orders')} orders and {money(f30.get('projected_net_profit') or 0)} contribution profit. Based on recent sales pace, not guaranteed.",
-                     f"Etwa {f30.get('projected_orders')} Bestellungen und {money(f30.get('projected_net_profit') or 0)} Deckungsbeitrag. Basiert auf dem aktuellen Tempo, keine Garantie.")
+            kept = f30.get("projected_net_profit")
+            span = f"{money(f30['revenue_low'])} – {money(f30['revenue_high'])}"
+            note = t(f"Beklenen aralık {span}, yaklaşık {f30.get('projected_orders')} sipariş. " + (f"Katkı kârı yaklaşık {money(kept)}. " if kept is not None else "Katkı kârı bilinmiyor. ") + "Geçmiş satışlara dayanır, garanti değildir.",
+                     f"Expected range {span}, about {f30.get('projected_orders')} orders. " + (f"Contribution profit about {money(kept)}. " if kept is not None else "Contribution profit is unknown. ") + "Based on past sales, not guaranteed.",
+                     f"Erwartete Spanne {span}, etwa {f30.get('projected_orders')} Bestellungen. " + (f"Deckungsbeitrag etwa {money(kept)}. " if kept is not None else "Deckungsbeitrag unbekannt. ") + "Basiert auf bisherigen Verkäufen, keine Garantie.")
         else:
             head, note = t("Tahmin için henüz yeterli satış yok.", "Not enough sales for a forecast yet.", "Noch nicht genug Verkäufe für eine Prognose."), summary
         return {"headline": head, "projected_note": note, "levers": actions}
