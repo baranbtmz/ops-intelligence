@@ -2062,7 +2062,7 @@ def build_experience_2_bundle(
     has_prev = bool(connected and prev and prev.get("net_sales"))
     rev_cmp, prof_cmp, margin_cmp = cur_period.get("net_sales"), cur_period.get("net_profit"), cur_period.get("net_margin_pct")
     rev_delta = round(((float(rev_cmp or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cmp is not None else None
-    prof_delta = round(((float(prof_cmp or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cmp is not None else None
+    prof_delta = round(((float(prof_cmp or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cmp is not None and prev.get("net_profit") is not None else None
     margin_delta = round(float(margin_cmp or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and margin_cmp is not None and prev.get("net_margin_pct") is not None else None
     monthly_series = list((lp.get("demand_forecast") or {}).get("monthly_series") or [])
 
