@@ -126,6 +126,7 @@ TEXTS = {
     "stockOut": ("{n} ürün 0 adet", "{n} at zero", "{n} mit Bestand 0"),
     "stockLow": ("{n} ürün azalıyor", "{n} running low", "{n} knapp"),
     "stockBoth": ("{n} ürüne bak", "{n} to check", "{n} prüfen"),
+    "stockUnknown": ("{n} ürün takipsiz", "{n} not tracked", "{n} nicht erfasst"),
     "stockFine": ("Eksik görünmüyor", "Nothing missing", "Nichts fehlt"),
     "checkHead": ("Hızlı kontrol", "Quick check", "Schnellcheck"),
     "checkedAt": ("Son kontrol: {t}", "Last check: {t}", "Letzter Check: {t}"),
@@ -292,7 +293,6 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       {_logo()}
       <span class="sh-store" title="{escape(shop)}"><i></i><span>{escape(shop)}</span></span>
       <label class="sh-lang"><span class="sh-vh" {t("language")}</span><select id="embLang" class="exp2-select">{options}</select></label>
-      <button type="button" class="exp2-btn exp2-btn-sm" onclick="openOpsDashboard()" {t("openFullBtn")}</button>
     </header>
     {notice}
     <section class="od-hero">
@@ -303,7 +303,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
           <button type="button" class="exp2-btn exp2-btn-primary" onclick="openOpsDashboard()" {t("openFullBtn")}</button>
           <button type="button" class="exp2-btn" onclick="runAnalysis()" {t("quickCheckBtn")}</button>
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
-          <a class="exp2-btn" id="sh-sample" hidden href="https://opsintelligence.org/app.html?demo=1" target="_blank" rel="noopener" {t("seeSample")}</a>
+          <a class="exp2-btn exp2-btn-tertiary" id="sh-sample" href="https://opsintelligence.org/app.html?demo=1&amp;lang={lang}" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
         <div class="sh-path" id="sh-path" hidden></div>
       </div>
@@ -346,6 +346,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       if (section) u.searchParams.set('section', section);
       u.searchParams.set('embedded', '1');
       u.searchParams.set('lang', document.documentElement.lang);
+      window.OPS_LEAVING = true;
       window.location.assign(u.toString());
     }}
     function readApiError(data, fallback) {{

@@ -7,24 +7,24 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | Sıra | Paket | Durum | Kanıt | Açık kalan |
 |---|---|---|---|---|
 | 1 | 06A Müşteri verisi koruma (PCD) | Yayında, dış onay | PR 48, `f24af86` | `shopify app deploy`; yedek, iki adımlı giriş ve personel erişimi kanıtı Baran'da; formun gönderimi |
-| 2 | 05A Günlük özet ve stok güveni | Kod ve test hazır | bu PR, `test_stock_and_shares.py` | 14 ve 30 gün hâlâ OPS varsayımı; öneriyi tedarik süresine bağlamak 05B2'de |
-| 3 | 06B Shopify veri mutabakatı | Kısmi: kod tarafı hazır | bu PR, `test_shopify_reconciliation.py` | Test mağazasında rakam rakam karşılaştırma; `read_customers` yeniden yetki; `read_all_orders` onayı gelmedi |
+| 2 | 05A Günlük özet ve stok güveni | Yayında | PR 50 `a83002b`, `test_stock_and_shares.py` | 14 ve 30 gün hâlâ OPS varsayımı; öneriyi tedarik süresine bağlamak 05B2'de |
+| 3 | 06B Shopify veri mutabakatı | Kısmi: test mağazasıyla karşılaştırıldı | PR 50 `a83002b`, PR 51, `test_shopify_reconciliation.py` | Vergi, indirim, iade ve iptal için test siparişi; kargo geliri ve hediye kartı satışının ayrılması; `read_customers` yeniden yetki; `read_all_orders` onayı gelmedi |
 | 4 | 06C Yayın, listeleme, başvuru | Başlamadı | Listeleme taslağı `claude/project-thread-t70v7w` | 06B kanıtı, sonra `shopify app deploy` (Baran'ın onayı ve hesabı), tarih ve portal kontrolü |
 | 5 | 01 Durum bildirimi, hesap ayrımı, sol panel | Yayında | PR 41, `57c2a02` | Gerçek Safari ve telefon denenmedi |
 | 6 | 02 Ayarlar, mağaza merkezi, demo | Yayında | PR 42, `d301d64` | Demoda giriş, ödeme ve kampanya adımı denenemez |
 | 7 | 03 Ana sayfa sahnesi | Yayında | PR 42, `d301d64` | Gerçek Safari ve telefon denenmedi |
 | 8 | 04 Benim OPS'im | Kısmi | PR 44 `a26bcdb`, PR 45 `d011a62` | Logo yükleme; konu başına bildirim ayarı |
-| 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49 | Plan maddeleri tek tek kontrol edilmedi: çift düğme, z-index, WebKit iframe, hız ölçümü |
+| 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi sonraki PR | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
 | 10 | 05B1 Talep tahmini | Kısmi | 7 günlük ortalama ve geriye dönük test var | Ürün bazında test, naive karşılaştırma, tahmin aralığı |
 | 11 | 05B2 Stok ve tedarik planı | Kısmi | PR 45, 46 (EOQ, ROP, emniyet stoku, en az sipariş, koli) | Bütçe sınırı, tedarikçi listesi, tüketilen nakit |
-| 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı bu PR | Sipariş bazında izlenebilir rapor, kargo geliri ile kargo maliyetinin ayrılması |
+| 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı PR 50 | Sipariş bazında izlenebilir rapor, kargo geliri ile kargo maliyetinin ayrılması |
 | 13 | 05C2 Müşteri içgörüleri | Kısmi | Tekrar alım, aylık gruplar | CAC ve geri kazanım; müşteri izni gerekir |
 | 14 | 05D Üretim planlama | Başlamadı | | Önce kullanıcı ihtiyacı |
 | 15 | 08A–E Kimlik, Circle, HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 
-**Sıradaki:** 06B'nin test mağazası karşılaştırması, ardından 06C hazırlığı. Dış onay beklenirken 07.
+**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleriyle tamamlanması, ardından 06C hazırlığı.
 
 Yayın kuralı: güvenli ve doğrulanmış web yayını için onay beklenmez. `shopify app deploy`, App Store başvurusu, üretim veritabanı değişikliği ve Shopify izin değişikliği ayrı onay ister.
 

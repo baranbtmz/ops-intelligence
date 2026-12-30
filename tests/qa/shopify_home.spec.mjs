@@ -55,6 +55,16 @@ for (const [width, locale, words] of [[1440, 'tr', ['Katkı kârı', 'Mağazanda
     await ops.locator('[data-3d-mode="tower"]').click();
     await expect(ops.locator('.od-next li')).toHaveCount(3);
     await expect(ops.locator('.sh-mod')).toHaveCount(6);
+    // One way into the full workspace, and the sample store is always in reach, in the language on the page.
+    await expect(ops.locator('[data-t="openFullBtn"]')).toHaveCount(1);
+    await expect(ops.locator('#sh-sample')).toBeVisible();
+    await expect(ops.locator('#sh-sample')).toHaveAttribute('href', new RegExp(`demo=1&lang=${locale}$`));
+for (const name of ['mindmap', 'stairs', 'vault', 'towers']) {
+      await ops.locator(`[data-3d-mode="${name}"]`).click();
+      await expect(ops.locator(`[data-3d-mode="${name}"]`)).toHaveAttribute('aria-pressed', 'true');
+      expect(await frameOf(page).evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+    await ops.locator('[data-3d-mode="tower"]').click();
     await expect(ops.locator('.sh-plan')).toHaveCount(4);
 
     // No address field, nothing wider than the frame, no jargon left over from the old page.
@@ -82,6 +92,8 @@ test('A floor, a step and a module open inside the frame, in the language on the
   const ops = await open(page);
   const asked = [];
   await page.route('**/shopify/app/launch?**', (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ status: 204, body: '' }); });
+  // The made-up launch leaves the page in place, and Safari cancels what is still loading: the figures must be in before the clicks.
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
   await expect(ops.locator('.ops-iso-floor')).toHaveCount(5);
   await ops.locator('#embLang').selectOption('de');
   await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
@@ -97,7 +109,7 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await page.route('**/shopify/app/overview', async (r) => {
     const res = await r.fetch(), d = await res.json();
     Object.assign(d.bundle.kpis, { orders: 0, revenue: 0, net_profit: 0, margin_pct: 0, revenue_delta_pct: null, profit_delta_pct: null, margin_delta_pp: null });
-    d.bundle.facts = { products: 26, estimated_costs: 26, stock_out: 6, stock_low: 0, orders: 0, customers: null, read_at: d.bundle.facts.read_at };
+    d.bundle.facts = { products: 26, cost_items: 26, estimated_costs: 26, stock_out: 6, stock_low: 0, orders: 0, customers: null, read_at: d.bundle.facts.read_at };
     d.bundle.steps = [{ title: 'Enter the real cost of 26 products', why: 'Your profit moves from an estimate to a real figure', page: 'sku-profit' }, { title: 'Check the stock of 6 products', why: 'Shopify shows 0 in stock', page: 'inventory' }];
     d.ads = null;
     await r.fulfill({ response: res, json: d });
@@ -111,6 +123,7 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await expect(ops.locator('#sh-kpis .od-kpi').nth(2)).toContainText('No data');
   await expect(ops.locator('#ops-3d-cockpit')).toContainText('The margin is worked out from the first sale.');
   await expect(ops.locator('.sh-path')).toContainText('Real costs: 0 of 26');
+  await expect(ops.locator('#sh-src-inventory')).not.toHaveText('Nothing missing');
   if (process.env.OPS_SHOTS) {
     await page.waitForTimeout(1200);
     const h = await frameOf(page).evaluate(() => document.documentElement.scrollHeight);
@@ -125,6 +138,17 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('Stock that Shopify does not track is said to be untracked, not fine', async ({ page }) => {
+  await page.route('**/shopify/app/overview', async (r) => {
+    const res = await r.fetch(), d = await res.json();
+    Object.assign(d.bundle.facts, { products: 9, stock_out: 0, stock_low: 0, stock_unknown: 4 });
+    await r.fulfill({ response: res, json: d });
+  });
+  const ops = await open(page);
+  await expect(ops.locator('#sh-src-inventory')).toHaveText('4 not tracked');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('Figures that do not arrive are unknown, not zero, and can be asked for again', async ({ page }) => {
   let fail = true;
   await page.route('**/shopify/app/overview', (r) => (fail ? r.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"x"}' }) : r.continue()));
@@ -134,6 +158,34 @@ test('Figures that do not arrive are unknown, not zero, and can be asked for aga
   fail = false;
   await ops.getByRole('button', { name: 'Try again' }).click();
   await expect(ops.locator('#sh-kpis .od-kpi').first()).not.toContainText('No data');
+});
+
+test('Opening a module before the figures arrive shows no error on the way out', async ({ page }) => {
+  let cancel;
+  const held = new Promise((r) => { cancel = r; });
+  await page.route('**/shopify/app/overview', async (r) => { await held; await r.abort(); });
+  await page.route('**/shopify/app/launch?**', (r) => r.fulfill({ status: 204, body: '' }));
+  const ops = await open(page);
+  // Safari drops the request at the click itself, so listen before it.
+  const gone = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/shopify/app/overview'));
+  await ops.locator('.sh-mod').nth(3).click();
+  cancel();
+  await gone;
+  await page.waitForTimeout(300);
+  await expect(ops.locator('#sh-status')).toHaveText('Getting your store figures ready.');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('A refresh that fails keeps the figures and steps already read, and offers another try', async ({ page }) => {
+  const ops = await open(page);
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
+  const before = await ops.locator('#sh-kpis .exp2-kpi-val').nth(3).innerText();
+  await page.route('**/shopify/app/overview', (r) => r.abort());
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('#sh-retry')).toBeVisible();
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
+  expect((await ops.locator('#sh-kpis .exp2-kpi-val').nth(3).innerText()).replace(/\D/g, '')).toBe(before.replace(/\D/g, ''));
+  await expect(ops.locator('#sh-status')).not.toContainText('nicht abrufbar');
 });
 
 test('The quick check shows its result, and a failed one says why', async ({ page }) => {

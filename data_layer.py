@@ -48,6 +48,8 @@ ORDER_COLUMNS = [
 ]
 
 PRODUCT_COLUMNS = [
+    "on_sale",
+    "gift_card",
     "inventory_known",
     "sku_shared",
     "product_id",
@@ -420,6 +422,8 @@ query FetchProducts($first: Int!, $after: String) {{
       legacyResourceId
       title
       productType
+      status
+      isGiftCard
       createdAt
       featuredMedia {{
         preview {{
@@ -595,6 +599,8 @@ class ShopifyClient:
             "created_at": node.get("createdAt"),
             "featured_image": featured_url,
             "platform": "shopify",
+            "on_sale": str(node.get("status") or "ACTIVE").upper() not in ("DRAFT", "ARCHIVED"),
+            "gift_card": node.get("isGiftCard") is True,
             "variants": variants,
         }
 
@@ -961,6 +967,8 @@ class DataTransformer:
                         "cost":          _optional_cost(variant.get("cost", p.get("cost_per_item"))),
                         "inventory":     int(variant.get("inventory_quantity", p.get("inventory_quantity", 0)) or 0),
                         "inventory_known": _stock_is_known(variant, p),
+                        "on_sale": p.get("on_sale") is not False,
+                        "gift_card": p.get("gift_card") is True,
                         "_shopify":      p.get("platform") == "shopify",
                         "image_url":     _product_image_url(p, variant),
                         "created_at":    p.get("created_at"),
@@ -976,6 +984,8 @@ class DataTransformer:
                     "cost":          _optional_cost(p.get("cost_per_item")),
                     "inventory":     int(p.get("inventory_quantity", 0) or 0),
                     "inventory_known": _stock_is_known(p),
+                    "on_sale": p.get("on_sale") is not False,
+                    "gift_card": p.get("gift_card") is True,
                     "_shopify":      False,
                     "image_url":     p.get("image_url") or _product_image_url(p),
                     "created_at":    p.get("created_at"),
@@ -1161,6 +1171,7 @@ class MetricsEngine:
                 "price":         prod.get("price", 0),
                 "inventory":     prod["inventory"],
                 "inventory_known": prod.get("inventory_known") != False,  # noqa: E712 (numpy bool)
+                "on_shelf": prod.get("on_sale") != False and prod.get("gift_card") != True,  # noqa: E712 (numpy bools)
                 "image_url":     prod.get("image_url", ""),
                 "sold_units":    int(total_sold),
                 "turnover_rate": turnover,
@@ -1179,7 +1190,7 @@ class MetricsEngine:
             "period_days": period_days,
             "details": df,
             "avg_turnover": round(df["turnover_rate"].mean(), 2),
-            "critical_items": df[(df["inventory"] < 10) & df["inventory_known"]],
+            "critical_items": df[(df["inventory"] < 10) & df["inventory_known"] & df["on_shelf"]],
         }
 
     # ── 3. DÖNÜŞÜM VE GELİR ANALİZİ ────────────────

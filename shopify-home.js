@@ -32,7 +32,7 @@
 
   /* ── What visual-3d.js expects from its page ── */
   const state = { bundle: null, goalElsewhere: true };
-  let ads = null, mode = 'loading', overviewRun = 0, checkRun = null, result = { kind: 'idle' };
+  let ads = null, mode = 'loading', stale = false, overviewRun = 0, checkRun = null, result = { kind: 'idle' };
   window.opsLanguage = lang;
   window.opsFx = { currency: () => state.bundle?.currency || '', convert: (n, from, to) => (from === to ? n : null), format: (n, c) => money(n, c) };
   window.opsGetAdsSnapshot = () => ads;
@@ -66,12 +66,14 @@
     try {
       const d = await post('/shopify/app/overview', {}, 60000);
       if (mine !== overviewRun) return;
-      state.bundle = d.bundle; ads = d.ads || null;
+      state.bundle = d.bundle; ads = d.ads || null; stale = false;
       if (num(d.bundle.kpis?.orders) === 0) d.bundle.kpis.margin_pct = null; // a share of no sales is unknown, not 0%
       mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
     } catch (e) {
       if (mine !== overviewRun || expired(e)) return;
-      mode = 'error';
+      if (window.OPS_LEAVING && !e.status && !e.message) return; // cancelled because a module is opening: no error on the way out
+      // A refresh that fails (Safari also cancels it when a module is opened) does not take away figures already read.
+      if (state.bundle && mode !== 'error') stale = true; else mode = 'error';
     }
     paint();
     document.dispatchEvent(new Event('ops-bundle-updated'));
@@ -87,7 +89,7 @@
     const b = state.bundle, k = b?.connected ? b.kpis || {} : {}, cur = b?.currency, pct = window.OPS_DESIGN.pct;
     $('sh-status').dataset.t = { loading: 'heroLoading', live: 'heroLive', empty: 'heroEmpty', error: 'heroError' }[mode];
     $('sh-status').textContent = t($('sh-status').dataset.t);
-    $('sh-retry').hidden = mode !== 'error'; $('sh-sample').hidden = mode !== 'empty';
+    $('sh-retry').hidden = mode !== 'error' && !stale;
     const box = $('sh-kpis');
     box.setAttribute('aria-busy', String(mode === 'loading'));
     box.innerHTML = mode === 'loading' ? '<div class="od-kpi"><div class="sh-wait"></div></div>'.repeat(4) : [
@@ -119,17 +121,17 @@
     const put = (id, text) => { const el = $(`sh-src-${id}`); if (!el.closest('.off')) el.textContent = text ?? t('canRead'); };
     const known = (k) => (n(k) === null ? null : count(n(k)));
     put('orders', known('orders')); put('products', known('products')); put('customers', known('customers'));
-    put('inventory', n('stock_out') === null || n('stock_low') === null || !n('products') ? null : n('stock_out') && n('stock_low') ? fill('stockBoth', { n: count(n('stock_out') + n('stock_low')) }) : n('stock_out') ? fill('stockOut', { n: count(n('stock_out')) }) : n('stock_low') ? fill('stockLow', { n: count(n('stock_low')) }) : t('stockFine'));
+    put('inventory', n('stock_out') === null || n('stock_low') === null || !n('products') ? null : n('stock_out') && n('stock_low') ? fill('stockBoth', { n: count(n('stock_out') + n('stock_low')) }) : n('stock_out') ? fill('stockOut', { n: count(n('stock_out')) }) : n('stock_low') ? fill('stockLow', { n: count(n('stock_low')) }) : n('stock_unknown') ? fill('stockUnknown', { n: count(n('stock_unknown')) }) : t('stockFine'));
     $('sh-read-at').textContent = when(f.read_at) ? fill('readAt', { t: when(f.read_at) }) : '';
     document.querySelector('.sh-usage u').style.width = `${Math.min(100, S.used / S.limit * 100)}%`;
     $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
     $('sh-used').textContent = fill('usage', { n: count(S.used), m: count(S.limit) });
 
-    const path = $('sh-path'), all = n('products'), est = n('estimated_costs'), orders = n('orders');
+    const path = $('sh-path'), all = n('cost_items'), est = n('estimated_costs'), orders = n('orders');
     path.hidden = !all || est === null || orders === null;
     if (path.hidden) return;
     const real = Math.max(0, all - est);
-    const steps = [[1, t('pStore')], [1, fill('pProducts', { n: count(all) })], [real / all, fill('pCosts', { n: count(real), m: count(all) })], [orders > 0 ? 1 : 0, orders > 0 ? fill('pOrders', { n: count(orders) }) : t('pFirst')]];
+    const steps = [[1, t('pStore')], [1, fill('pProducts', { n: count(n('products')) })], [real / all, fill('pCosts', { n: count(real), m: count(all) })], [orders > 0 ? 1 : 0, orders > 0 ? fill('pOrders', { n: count(orders) }) : t('pFirst')]];
     path.innerHTML = `<h2>${esc(t('pathHead'))}</h2><ol>${steps.map(([part, text]) => `<li class="${part >= 1 ? 'done' : ''}"><i><u style="width:${Math.round(part * 100)}%"></u></i><span>${part >= 1 ? icon('check') : ''}${esc(text)}</span></li>`).join('')}</ol>`;
   }
   function score(value, label, noOrders) {
@@ -184,7 +186,9 @@
     localStorage.setItem('ops-embedded-lang', next); localStorage.setItem('ops-language', next);
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     $('embLang').value = next;
+    const sample = new URL($('sh-sample').href); sample.searchParams.set('lang', next); $('sh-sample').href = sample;
   }
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { window.OPS_LEAVING = false; loadOverview(); } }); // back from a module
   window.OPS_SHOPIFY_START = () => {
     try { sessionStorage.removeItem('ops-boot'); } catch (_) { /* only a counter */ }
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });

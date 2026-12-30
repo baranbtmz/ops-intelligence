@@ -259,7 +259,8 @@ def _stock_watch(skus: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "low": len(low), "out_selling": len(out),
         "out_idle": sum(1 for s in skus if s["reorder_status"] == "out_of_stock" and s["units_sold"] <= 0),
-        "unknown": sum(1 for s in skus if s["reorder_status"] == "unknown"),
+        "unknown": sum(1 for s in skus if s["reorder_status"] == "unknown" and s["stock_basis"] == "stocked"),
+        "stocked": sum(1 for s in skus if s["stock_basis"] == "stocked"),
         "weak_history": sum(1 for s in urgent if s["pace_basis"] != "ok"),
         "revenue_share_pct": round(sum(s["gross_revenue"] for s in urgent) / total * 100, 1) if urgent and total > 0 else None,
         "rows": [{k: s[k] for k in keep} for s in urgent[:3]],
@@ -324,6 +325,7 @@ def compute_live_profit_and_cohorts(
                 "inventory": None if p.get("inventory_known") == False else int(_safe_float(p.get("inventory"), 0)),
                 "product_id": str(p.get("product_id") or key),
                 "image_url": str(p.get("image_url") or ""),
+                "stock_basis": "gift_card" if p.get("gift_card") == True else ("not_on_sale" if p.get("on_sale") == False else "stocked"),  # noqa: E712 (numpy bools)
             }
             catalog[key] = entry
             if title:
@@ -714,8 +716,15 @@ def compute_live_profit_and_cohorts(
         orders_with = len(rec.get("order_refs") or ())
         # Under three orders or two weeks there is a rough pace but no basis for an order quantity.
         pace_basis = "no_sales" if units_sold <= 0 else ("ok" if orders_with >= MIN_ORDERS_FOR_PACE and sales_window_days >= MIN_DAYS_FOR_PACE else "insufficient_history")
-        days_left = round(max(0, inv_qty) / daily_vel, 1) if daily_vel > 0 and inv_qty is not None else None
-        if inv_qty is None:
+        # A gift card never runs out and a draft or archived product is not sold: neither can be "out of stock".
+        # A line typed into an order by hand is not on any shelf either.
+        in_catalogue = catalog.get(rec["sku_key"])
+        stock_basis = in_catalogue["stock_basis"] if in_catalogue else "not_in_catalogue"
+        no_shelf = stock_basis in ("gift_card", "not_on_sale")
+        days_left = round(max(0, inv_qty) / daily_vel, 1) if daily_vel > 0 and inv_qty is not None and not no_shelf else None
+        if no_shelf:
+            reorder_st = "not_needed"
+        elif inv_qty is None:
             reorder_st = "unknown"
         elif inv_qty <= 0:
             reorder_st = "out_of_stock"
@@ -725,7 +734,7 @@ def compute_live_profit_and_cohorts(
             reorder_st = "warning"
         else:
             reorder_st = "healthy"
-        suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty - 1e-9)) if pace_basis == "ok" and inv_qty is not None else 0
+        suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty - 1e-9)) if pace_basis == "ok" and inv_qty is not None and not no_shelf else 0
         sku_entry = {
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
@@ -750,6 +759,7 @@ def compute_live_profit_and_cohorts(
             "daily_velocity": round(daily_vel, 4),
             "days_of_stock_left": days_left,
             "reorder_status": reorder_st,
+            "stock_basis": stock_basis,
             "suggested_reorder_qty": suggested_reorder,
             "recent_sales": rec.get("recent_sales") or {},  # {day: [units, kept before ads]}, last 90 days
             "gross_revenue": g_rev,
@@ -1041,7 +1051,9 @@ def compute_live_profit_and_cohorts(
     y_ads = _ads_between(yesterday, yesterday) if y_known else None
     y_ad_revenue = _ads_between(yesterday, yesterday, "revenue") if y_known else 0.0
 
-    estimated_sku_count = sum(1 for s in sku_list if s["cost_source"] == "estimated")
+    # A cost is worth asking for when it changes a profit: sold, or on sale. Never for a gift card.
+    cost_items = [s for s in sku_list if s["stock_basis"] != "gift_card" and (s["units_sold"] > 0 or s["stock_basis"] == "stocked")]
+    estimated_sku_count = sum(1 for s in cost_items if s["cost_source"] == "estimated")
     critical_stock_skus = sum(1 for s in sku_list if s["reorder_status"] in ("critical", "out_of_stock"))
     out_of_stock_skus = sum(1 for s in sku_list if s["reorder_status"] == "out_of_stock")
 
@@ -1175,6 +1187,8 @@ def compute_live_profit_and_cohorts(
         "product_count": len({s["product_id"] for s in sku_list}),
         "stock_watch": _stock_watch(sku_list),
         "estimated_sku_count": estimated_sku_count,
+        "cost_item_count": len(cost_items),
+        "catalogue_products": len({c["product_id"] for c in catalog.values()}) if catalog else None,
         "critical_stock_skus": critical_stock_skus,
         "out_of_stock_skus": out_of_stock_skus,
         "customers": customers_list[:60],
