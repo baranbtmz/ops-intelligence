@@ -1,0 +1,51 @@
+{
+ "name": {"text": "OPS Intelligence", "limit": 30},
+ "subtitle": {"text": "See profit, ads and stock together, and know what to look at first."},
+ "introduction": {"text": "Understand your profit, track inventory, and turn store insights into daily actions.", "limit": 100},
+ "details": {"text": "OPS turns your store data into a clear picture of your business. See contribution profit by product after product cost, shipping, payment fees and ads. Walk through your business as a 3D building and a mind map. Compare ad channels, spot products that may run out and see the sales range to expect over the next 30 days. A daily brief and an action list show what to look at first, and you can ask about your own figures. When a figure is missing, OPS tells you.", "limit": 500},
+ "features": {"limit": 80, "items": [
+  "See contribution profit by product and the costs behind it",
+  "Explore your business as an interactive 3D building and mind map",
+  "Compare spend and return for each of your ad channels",
+  "See how long your stock will last and how much to reorder",
+  "Start the day with a brief and a prioritized action list",
+  "Ask about your store and see the figures behind the answer"]},
+ "terms": ["profit", "analytics", "inventory", "sales forecast", "ad spend"],
+ "category": "Store management > Operations > Analytics",
+ "category2": "Orders and shipping > Inventory > Inventory optimization",
+ "links": {
+  "Demo": "https://opsintelligence.org/app.html?demo=1",
+  "Support page": "https://opsintelligence.org/support.html",
+  "Support e-mail": "info@opsintelligence.org",
+  "Privacy policy": "https://opsintelligence.org/privacy.html",
+  "Terms": "https://opsintelligence.org/terms.html",
+  "Guide": "https://opsintelligence.org/guide.html"},
+ "images": [
+  {"file": "00-feature-image.png", "role": "Ana tanıtım görseli", "need": "İşletmemin bütününü görmek istiyorum", "alt": "A 3D model of a sample store as a five-floor building with signs for sales, advertising, tax vault, contribution profit and profit goal, next to ad towers, a customer pavilion and a vault. Heading: See your business clearly.", "proof": "Ana sayfadaki 3D sahnenin aynısı; tabelalarda örnek mağazanın uygulamadaki rakamları var. Uygulama ekranı değildir."},
+  {"file": "01-business-at-a-glance.png", "role": "Görsel 1", "need": "Bugün işler nasıl gidiyor?", "alt": "OPS overview screen with a greeting, three tasks for today and cards for revenue, contribution profit, profit margin and orders of a sample store.", "proof": "Genel Bakış ekranı"},
+  {"file": "02-3d-business.png", "role": "Görsel 2", "need": "Parçalar birbirine nasıl bağlı?", "alt": "A sample store drawn as a building whose floors show sales, advertising, tax vault, contribution profit and profit goal, beside a mind map linking finance, products, customers, marketing and operations.", "proof": "3D İşletme: Bina ve Zihin haritası"},
+  {"file": "03-contribution-profit.png", "role": "Görsel 3", "need": "Satıştan bana ne kalıyor?", "alt": "A flow chart splitting net sales into contribution profit, product cost, advertising, shipping and payment fees, and a card showing what one sale of a serum leaves before ads.", "proof": "Finans ve Ürün Kârlılığı"},
+  {"file": "04-ad-spend.png", "role": "Görsel 4", "need": "Reklam param geri dönüyor mu?", "alt": "Towers comparing ad spend with ad revenue for three channels of a sample store, beside a card explaining the average return, the break-even point and the next step.", "proof": "Reklam ekranı"},
+  {"file": "05-stock-and-forecast.png", "role": "Görsel 5", "need": "Ne zaman, ne kadar sipariş vermeliyim?", "alt": "A list of products with the days their stock will last and suggested reorder amounts, beside a chart of past sales and the range expected for the next 30 days.", "proof": "Stok ve Satış Tahmini"},
+  {"file": "06-next-action.png", "role": "Görsel 6", "need": "Şimdi ne yapmalıyım?", "alt": "A daily brief, an action to reorder three products, an answer from Ask OPS with stock days and a suggested order, and a remembered note about supplier lead time.", "proof": "Günlük Özet, Aksiyon Merkezi, OPS'a Sor ve İşletme Hafızası"},
+  {"file": "07-mobile.png", "role": "Mobil görsel", "need": "Telefondan da bakabilir miyim?", "alt": "Three phone-size OPS screens: the daily brief with a sales chart, the 3D business building and the Action Center.", "proof": "390 px genişlikte gerçek mobil görünüm"}
+ ],
+ "storyboard": [
+  ["0:00", "Ana sayfadaki 3D bina sabah ışığında, pencereler birer birer yanıyor", "Your store has a story. Can you see it?", "Animasyon"],
+  ["0:12", "Dağınık tablolar tek tek binanın katlarına yerleşiyor", "Sales, costs, ads and stock, finally in one place.", "Animasyon"],
+  ["0:28", "Kamera katlara yaklaşıyor: satış, reklam, vergi kasası, katkı kârı", "Every floor is a part of your business.", "Animasyon"],
+  ["0:45", "Para akışı: bir satışın ürün, kargo, ödeme ve reklam payları ayrılıyor", "See what is left after product cost, shipping, fees and ads.", "Ekran kaydı, 8 sn"],
+  ["1:02", "Reklam kuleleri yükseliyor, biri kısa kalıyor", "Find the channel that is not paying for itself.", "Animasyon"],
+  ["1:18", "Rafta azalan kutular, 14 gün çizgisi, önerilen sipariş", "Know what runs out first.", "Ekran kaydı, 8 sn"],
+  ["1:34", "Soru yazılıyor, yanıt ve sonraki adım geliyor, aksiyona ekleniyor", "Ask. Understand. Act.", "Ekran kaydı, 12 sn"],
+  ["1:52", "Telefonda günlük özet, ardından tüm bina ve logo", "OPS Intelligence. Understand. Act. Grow.", "Animasyon"]
+ ],
+ "open": [
+  ["Uygulama adı", "Önerdiğin “OPS Intelligence — Business Analytics” 37 karakter; Shopify sınırı 30. Resmi ad “OPS Intelligence” olduğu gibi kaldı. Ek istersen “OPS Intelligence: Analytics” 27 karakterle sığıyor."],
+  ["Demo bağlantısı", "Bağlantı açılıyor ama tarayıcısı İngilizce olan ziyaretçiye de Türkçe geliyor. Başvurudan önce demo İngilizce açılmalı."],
+  ["Para birimi hatası", "Canlı sürümde lira mağazasında USD seçilince Genel Bakış kartları rakamı çevirmeden yalnız işareti değiştiriyor (2.413.222 lira, $2,413,222 görünüyor). Görsellerde bu hata yok; örnek mağaza baştan dolarla kuruldu."],
+  ["Diller", "İngilizce arayüzde yer yer Türkçe kalıntı var (Satış Tahmini altındaki “Kaynak … sipariş · Marj” satırı gibi). Shopify yalnız tam desteklenen dillerin yazılmasını istiyor. Şimdilik yalnız İngilizceyi, kalıntılar temizlenince seçin; Almanca ve Türkçeyi sonra ekleyin."],
+  ["Reklam bağlantıları", "Reklam ekranı çalışıyor, fakat Meta, Google ve TikTok gerçek hesapla denenmedi. Bu yüzden metinlerde kanal adı yok. Görsel 4'teki adlar uygulamanın kendi ekranından geliyor."],
+  ["Kategori özellikleri", "Shopify, kategoriye özel özellik seçeneklerini yalnız başvuru formunda gösteriyor. Oradan seçilecek."]
+ ]
+}
