@@ -423,9 +423,18 @@
   function showTab(root) { const bar = root.querySelector('.oc-tabs'), on = bar.querySelector('.active'); if (on) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
 
   /* Redraw this screen only, keeping the cursor where it was. */
+  // A press lasts until its click arrives, or shortly after the finger leaves when no click follows.
+  let pressed = false, later = false;
+  const release = () => { pressed = false; if (later) { later = false; setTimeout(redraw, 0); } };
+  document.addEventListener('pointerdown', (e) => { pressed = Boolean(e.target.closest && e.target.closest('#ops-circle')); }, true);
+  document.addEventListener('click', release, true);
+  document.addEventListener('pointerup', () => { if (pressed) setTimeout(release, 400); }, true);
+  document.addEventListener('pointercancel', release, true);
+
   function redraw() {
     const root = document.getElementById('ops-circle');
     if (!root || !X) return;
+    if (pressed) { later = true; return; } // replacing a button in the middle of a press loses that press
     if (tab() === 'templates') return; // the workshop tools live in that slot and redraw themselves
     const act = document.activeElement, id = act && root.contains(act) ? act.id : '', pos = id && 'selectionStart' in act ? act.selectionStart : null;
     const key = act && root.contains(act) && !id && act.dataset.oc ? act.dataset : null;

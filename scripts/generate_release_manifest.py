@@ -20,6 +20,7 @@ TRACKED_FILES = [
     "ops-design.js",
     "ops-circle.css",
     "ops-circle.js",
+    "ops-plan.js",
     "home.css",
     "home-model.js",
     "home-scene.js",

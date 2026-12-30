@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import re
+import uuid
 import secrets
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 from zoneinfo import ZoneInfo
@@ -1657,6 +1658,76 @@ def update_my_ops(db: Any, email: str, patch: Dict[str, Any]) -> Dict[str, Any]:
     return new
 
 
+# Plans the owner saved. Only the owner's own choices are kept: opening one works it out again on that day's figures.
+SCENARIOS_KEY = "scenarios"
+MAX_SCENARIOS = 20
+
+
+def list_scenarios(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, SCENARIOS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_scenario(db: Any, email: str, *, scenario_id: str, name: str, sku_key: str, title: str, plan: Dict[str, Any], seen: Dict[str, Any]) -> Dict[str, Any]:
+    items = list_scenarios(db, email)
+    old = next((x for x in items if x["id"] == scenario_id), None) if scenario_id else None
+    if scenario_id and old is None:
+        raise KeyError("Scenario not found")
+    if old is None and len(items) >= MAX_SCENARIOS:
+        raise ValueError("scenario_limit")
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    item = {
+        "id": old["id"] if old else "sc_" + uuid.uuid4().hex[:12], "name": clean_name or str(title or sku_key)[:60], "sku_key": sku_key, "title": str(title or "")[:160],
+        "plan": plan, "seen": seen, "created_at": old["created_at"] if old else _now_iso(), "updated_at": _now_iso(),
+    }
+    state_put(db, email, SCENARIOS_KEY, {"items": [item] + [x for x in items if x is not old]})
+    return item
+
+
+def delete_scenario(db: Any, email: str, scenario_id: str) -> None:
+    items = list_scenarios(db, email)
+    kept = [x for x in items if x["id"] != scenario_id]
+    if len(kept) == len(items):
+        raise KeyError("Scenario not found")
+    state_put(db, email, SCENARIOS_KEY, {"items": kept})
+
+
+# Rent, salaries, subscriptions: costs that come back whether or not anything is sold.
+FIXED_COSTS_KEY = "fixed_costs"
+MAX_FIXED_COSTS = 40
+
+
+def list_fixed_costs(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, FIXED_COSTS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_fixed_cost(db: Any, email: str, *, name: str, amount: Any, every: str, currency: str, cost_id: str = "") -> Dict[str, Any]:
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        raise ValueError("amount must be a number")
+    if not clean_name or not 0 < value <= 1e10 or every not in analytics_ie_engine.FIXED_COST_YEARLY or not re.fullmatch(r"[A-Z]{3}", currency or ""):
+        raise ValueError("name, amount, period and currency are needed")
+    items = list_fixed_costs(db, email)
+    if cost_id and not any(x["id"] == cost_id for x in items):
+        raise KeyError("Fixed cost not found")
+    if not cost_id and len(items) >= MAX_FIXED_COSTS:
+        raise ValueError("fixed_cost_limit")
+    item = {"id": cost_id or "fc_" + uuid.uuid4().hex[:12], "name": clean_name, "amount": round(value, 2), "every": every, "currency": currency, "updated_at": _now_iso()}
+    state_put(db, email, FIXED_COSTS_KEY, {"items": [item if x["id"] == cost_id else x for x in items] if cost_id else items + [item]})
+    return item
+
+
+def delete_fixed_cost(db: Any, email: str, cost_id: str) -> None:
+    items = list_fixed_costs(db, email)
+    kept = [x for x in items if x["id"] != cost_id]
+    if len(kept) == len(items):
+        raise KeyError("Fixed cost not found")
+    state_put(db, email, FIXED_COSTS_KEY, {"items": kept})
+
+
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     cur = dict(get_notification_prefs(db, email))
     for k in ("brief_frequency", "timezone_name", "motivation_tone", "preferred_language", "preferred_theme"):
@@ -1816,8 +1887,11 @@ def run_ask_ops_turn(
     ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, manual_cur, _ = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    if not (is_live_sync or (is_demo_or_sample and bool(net_sales))) and summed:
+        cur = manual_cur
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     missing_inputs: List[str] = []
     if not is_live_sync:
@@ -2176,8 +2250,11 @@ def build_experience_2_bundle(
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
     display_name = (user_name or email.split("@")[0] or "Founder").strip().split(" ")[0]
 
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, left_out = ledger, 0
+    if not connected and ledger:
+        summed, cur, left_out = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     # Upcoming verified events ONLY from real sources (never invented team meetings!)
     upcoming_events: List[Dict[str, Any]] = []
@@ -2276,6 +2353,7 @@ def build_experience_2_bundle(
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
             "tax_currency": tx_prof.get("currency") or cur,
             "profit_basis": pnl.get("profit_basis", "contribution") if connected else "ledger",
+            "records_left_out": left_out,
             "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
             "period_comparison_available": has_prev,
             "revenue_delta_pct": rev_delta,

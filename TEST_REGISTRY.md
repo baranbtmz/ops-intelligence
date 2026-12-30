@@ -16,6 +16,9 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, focus, brief sections | `test_exp24_persistence.py` | `my_ops`, `two_devices` |
+| Product plans, saved scenarios | `test_product_plan.py` | `product_plan` |
+| Display currency, records in several currencies | `test_one_currency.py` | `display_currency` |
+| Profit statement, fixed costs | `test_profit_statement.py` | `profit_statement` |
 | Settings, store list, demo guard | `test_v2_ops_trust_and_enhancements.py` | `store_center` (also in WebKit), `settings_brief_3d`, `demo_experience` |
 | Store connection, error lines, side panel, `opsFetch` | `test_v2_ops_trust_and_enhancements.py` | `dashboard_focus`, `account_switch`, `load_once`, `live_refresh`, `settings_brief_3d` |
 | Shopify review: embedded opening, install, uninstall, `shop/redact`, API version | `test_shopify_review_readiness.py`, `test_app_store_compliance.py`, `test_shopify_review_billing.py`, `test_shopify_sandbox.py` | `shopify_embedded` |
@@ -29,6 +32,8 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Awaiting the next run |
+| 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Awaiting the next run |
 | 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
 | 2026-12-30 | `home_page` "fits every width" (en, de, 1280x720) | Wrong test scenario | Layout was read before the page applied the new size on a slow runner; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
 | 2026-12-30 | `account_switch` late answers | Wrong test scenario | A fixed 1 s pause; only one request was on its way after requests moved behind the summary. Reproduced with a slowed summary | 1: `2683bc7` | Solved, run 163301916180 |

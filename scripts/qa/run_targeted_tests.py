@@ -57,6 +57,7 @@ MODULE_TEST_MAP = {
     "admin.html": ["test_ops_hq_founder.py", "test_ops_qa_integration.py", "test_phase_regression_restored.py", "test_admin_controls.py"],
     "app.html": ["test_phase_regression_restored.py", "test_app_store_compliance.py", "test_experience_2_4.py"],
     "ops_circle.py": ["test_ops_circle.py", "test_app_store_compliance.py", "test_exp24_demo.py"],
+    "ops-plan.js": ["test_product_plan.py"],
     "ops-circle.js": ["test_ops_circle.py", "test_exp24_demo.py"],
     "index.html": ["test_phase_regression_restored.py", "test_experience_2_4.py", "test_shopify_review_billing.py", "test_v2_ops_trust_and_enhancements.py"],
     "marketing.js": ["test_shopify_review_billing.py"],

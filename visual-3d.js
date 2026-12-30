@@ -115,8 +115,11 @@
     const best = Math.max(0, ...(Array.isArray(bundle?.monthly_series) ? bundle.monthly_series.map((r) => num(r.revenue) || 0) : []));
     const f = (n, c) => {
       if (n === null || n === undefined) return none();
-      const r = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100;
-      return window.opsFx?.format ? window.opsFx.format(r, c || cur) : `${r.toLocaleString()} ${c || cur}`;
+      // In the currency picked for display; without a rate the amount keeps its own.
+      const from = String(c || cur).toUpperCase(), to = window.opsFx?.currency?.() || from, turned = window.opsFx?.convert ? window.opsFx.convert(n, from, to) : null;
+      const v = turned === null ? n : turned, unit = turned === null ? from : to;
+      const r = Math.abs(v) >= 1000 ? Math.round(v) : Math.round(v * 100) / 100;
+      return window.opsFx?.format ? window.opsFx.format(r, unit) : `${r.toLocaleString()} ${unit}`;
     };
     return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
   }

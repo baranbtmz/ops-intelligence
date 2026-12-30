@@ -1,0 +1,361 @@
+// "Sen karar ver, OPS hesaplasın": the owner changes a product's numbers, the server works out the month. Nothing is applied to the store.
+(function () {
+  'use strict';
+  const fresh = () => ({ sku: '', plan: {}, res: null, busy: false, failed: '', saved: null, savedFailed: false, id: '', name: '', confirm: '', note: '', bad: false });
+  let S = fresh(), X = null, seq = 0, timer = 0;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const num = (n) => (n === null || n === undefined ? t('Bilinmiyor', 'Unknown', 'Unbekannt') : Number(n).toLocaleString(locale(), { maximumFractionDigits: 1 }));
+  // The owner types in the store's currency, so the answer stays in it too.
+  const money = (n) => {
+    if (n === null || n === undefined) return t('Bilinmiyor', 'Unknown', 'Unbekannt');
+    try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: cur(), currencyDisplay: 'narrowSymbol', minimumFractionDigits: 0, maximumFractionDigits: Math.abs(n) >= 1000 || Number.isInteger(n) ? 0 : 2 }).format(n); } catch (_) { return num(n) + ' ' + cur(); }
+  };
+  const live = () => X.live() || {};
+  const cur = () => (S.res && S.res.currency) || live().currency || '';
+  const skus = () => (Array.isArray(live().skus) ? live().skus : []).filter((s) => s && s.sku_key);
+  const FIELDS = () => [
+    ['price', t('Satış fiyatı', 'Selling price', 'Verkaufspreis'), cur()],
+    ['unit_cost', t('Ürün maliyeti', 'Cost per unit', 'Stückkosten'), cur()],
+    ['units_month', t('Ayda kaç satış bekliyorsun?', 'Sales you expect a month', 'Erwartete Verkäufe im Monat'), ''],
+    ['ads_month', t('Ek aylık reklam', 'Extra ads a month', 'Zusätzliche Werbung im Monat'), cur()],
+  ];
+  const SUPPLY = () => [
+    ['lead_days', t('Tedarik süresi (gün)', 'Delivery time (days)', 'Lieferzeit (Tage)')],
+    ['on_order', t('Yolda olan adet', 'Already on the way', 'Bereits unterwegs')],
+    ['min_order', t('En az sipariş adedi', 'Smallest order', 'Mindestbestellung')],
+    ['pack_size', t('Koli içi adet', 'Units per box', 'Stück pro Karton')],
+  ];
+  const LIMIT = () => ({
+    no_sales: t('Bu üründe satış yok, bugünkü kâr bilinmiyor. Kargo ve ödeme kesintisi plana eklenemedi.', 'This product has no sales, so today’s profit is unknown. Shipping and payment fees could not be included.', 'Keine Verkäufe, daher ist der heutige Gewinn unbekannt. Versand und Zahlungsgebühren fehlen im Plan.'),
+    few_sales: t('10’dan az satış var, sonuç kolay değişir.', 'Fewer than 10 sales, so this can change easily.', 'Weniger als 10 Verkäufe, das Ergebnis schwankt leicht.'),
+    short_history: t('İki haftadan kısa geçmişe dayanıyor.', 'Based on less than two weeks.', 'Beruht auf weniger als zwei Wochen.'),
+    cost_unknown: t('Ürün maliyeti bilinmiyor. Yazarsan kâr hesaplanır.', 'The product cost is unknown. Enter it to see the profit.', 'Stückkosten unbekannt. Mit Eingabe wird der Gewinn berechnet.'),
+    cost_estimated: t('Bugünkü maliyet bir tahmin. Gerçek maliyeti yazarsan sonuç netleşir.', 'Today’s cost is an estimate. Enter the real one for a clearer result.', 'Die heutigen Kosten sind geschätzt. Mit echten Kosten wird es genauer.'),
+    demand_assumed: t('Beklenen satış senin tahminin.', 'The expected sales are your own estimate.', 'Die erwarteten Verkäufe sind Ihre Schätzung.'),
+    demand_unchanged: t('Satış adedi aynı kalır varsayıldı. Değişmesini bekliyorsan yaz.', 'Sales are assumed to stay the same. Enter a number if you expect a change.', 'Gleichbleibende Verkäufe angenommen. Tragen Sie eine Zahl ein, wenn Sie eine Änderung erwarten.'),
+  });
+
+  const field = (key, label, unit, base) => '<label class="od-field"><span>' + esc(label + (unit ? ' (' + unit + ')' : '')) + '</span><input id="od-plan-' + key + '" data-plan="' + key + '" class="exp2-input" type="number" inputmode="decimal" min="0" step="any" value="' + esc(S.plan[key] === undefined ? '' : S.plan[key]) + '" placeholder="' + esc(base === null || base === undefined ? '' : t('Bugün ', 'Today ', 'Heute ') + num(base)) + '"></label>';
+
+  function verdict(r) {
+    const d = r.profit_delta;
+    if (d === null) return t('Kâr için eksik bilgi var', 'Profit needs one more figure', 'Für den Gewinn fehlt eine Angabe');
+    if (!Object.keys(r.plan).length || !d) return t('Bir değeri değiştir, etkisini gör', 'Change a value to see its effect', 'Wert ändern und Wirkung sehen');
+    return d > 0 ? t('Ayda ' + money(d) + ' daha fazla kâr', money(d) + ' more profit a month', money(d) + ' mehr Gewinn im Monat') : t('Ayda ' + money(-d) + ' daha az kâr', money(-d) + ' less profit a month', money(-d) + ' weniger Gewinn im Monat');
+  }
+
+  function stockText(r) {
+    const s = r.stock;
+    if (s.status === 'needs_sales') return t('Satış adedi bilinmeden sipariş zamanı hesaplanamaz.', 'Order timing needs a number of sales.', 'Für den Bestellzeitpunkt fehlt die Verkaufszahl.');
+    if (s.status !== 'ok') return t('Tedarik süresini yaz, ne zaman ve kaç adet sipariş vereceğini gör.', 'Enter the delivery time to see when to order and how many.', 'Lieferzeit eingeben, um Zeitpunkt und Menge zu sehen.');
+    if (!s.order_qty) return t('Şimdilik sipariş gerekmiyor. Stok ve yoldaki ürün yeterli.', 'No order needed for now. Stock and goods on the way are enough.', 'Derzeit keine Bestellung nötig. Bestand und Lieferung reichen.');
+    const when = s.order_in_days ? t(s.order_in_days + ' gün içinde', 'within ' + s.order_in_days + ' days', 'innerhalb von ' + s.order_in_days + ' Tagen') : t('bugün', 'today', 'heute');
+    const cost = s.order_cost === null ? '' : t(', yaklaşık ', ', about ', ', etwa ') + money(s.order_cost);
+    return (s.runs_out_before_delivery ? t('Stok, yeni ürün gelmeden bitebilir. ', 'Stock may run out before a delivery arrives. ', 'Der Bestand kann vor der Lieferung ausgehen. ') : '') +
+      t(num(s.order_qty) + ' adet siparişi ' + when + ' ver' + cost + '.', 'Order ' + num(s.order_qty) + ' units ' + when + cost + '.', num(s.order_qty) + ' Stück ' + when + ' bestellen' + cost + '.');
+  }
+
+  function result() {
+    if (S.failed) return '<div role="alert" class="od-plan-bad"><p>' + esc(S.failed) + '</p><button type="button" class="exp2-btn exp2-btn-sm" data-plan-do="retry">' + esc(t('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>';
+    const r = S.res;
+    if (!r) return '<div aria-busy="true"><div class="exp2-skeleton" style="width:60%"></div><div class="exp2-skeleton" style="width:80%"></div><div class="exp2-skeleton" style="width:45%"></div></div>';
+    const a = r.today, b = r.planned;
+    const row = (label, x, y, strong) => '<tr' + (strong ? ' class="strong"' : '') + '><th scope="row">' + esc(label) + '</th><td>' + esc(x) + '</td><td>' + esc(y) + '</td></tr>';
+    const conf = { high: t('Güven yüksek', 'High confidence', 'Hohe Sicherheit'), medium: t('Güven orta', 'Medium confidence', 'Mittlere Sicherheit'), low: t('Güven düşük', 'Low confidence', 'Geringe Sicherheit') }[r.confidence];
+    const L = LIMIT(), s = r.stock;
+    return '<h3 class="od-plan-verdict' + (r.profit_delta > 0 ? ' good' : r.profit_delta < 0 ? ' bad' : '') + '" role="status">' + esc(verdict(r)) + '</h3>' +
+      '<table class="od-plan-table"><thead><tr><td></td><th scope="col">' + esc(t('Bugün', 'Today', 'Heute')) + '</th><th scope="col">' + esc(t('Planın', 'Your plan', 'Ihr Plan')) + '</th></tr></thead><tbody>' +
+        row(t('Aylık satış', 'Sales a month', 'Verkäufe im Monat'), num(a.units), num(b.units)) +
+        row(t('Satış başına kalan', 'Kept per sale', 'Bleibt je Verkauf'), money(a.per_unit), money(b.per_unit)) +
+        row(t('Aylık ciro', 'Revenue a month', 'Umsatz im Monat'), money(a.revenue), money(b.revenue)) +
+        row(t('Aylık katkı kârı', 'Contribution profit a month', 'Deckungsbeitrag im Monat'), money(a.profit), money(b.profit), true) + '</tbody></table>' +
+      (b.per_unit !== null && b.per_unit <= 0 ? '<p class="od-plan-line">' + esc(t('Bu fiyatla her satışta zarar edersin, daha çok satmak bunu düzeltmez.', 'At this price every sale loses money. Selling more does not repair that.', 'Zu diesem Preis verliert jeder Verkauf Geld. Mehr Verkäufe ändern das nicht.')) + '</p>'
+        : r.units_to_match !== null && Object.keys(r.plan).length ? '<p class="od-plan-line">' + esc(t('Bugünkü kârı korumak için ayda ' + num(r.units_to_match) + ' satış gerekir.', num(r.units_to_match) + ' sales a month are needed to keep today’s profit.', num(r.units_to_match) + ' Verkäufe im Monat sind für den heutigen Gewinn nötig.')) + '</p>' : '') +
+      '<div class="od-plan-stock"><b>' + esc(t('Sipariş zamanı', 'When to order', 'Wann bestellen')) + '</b><p>' + esc(stockText(r)) + '</p>' +
+        (s.status === 'ok' ? '<small>' + esc(t('Stokta ' + num(s.on_hand) + ', günde ' + num(s.daily_sales) + ' satış, ' + num(s.safety_stock) + ' adet yedek pay.', num(s.on_hand) + ' in stock, ' + num(s.daily_sales) + ' sold a day, ' + num(s.safety_stock) + ' kept as reserve.', num(s.on_hand) + ' auf Lager, ' + num(s.daily_sales) + ' Verkäufe am Tag, ' + num(s.safety_stock) + ' als Reserve.')) + '</small>' : '') + '</div>' +
+      '<details class="od-plan-why"><summary>' + esc(conf + '. ' + t('Neye dayanıyor?', 'What is it based on?', 'Worauf beruht das?')) + '</summary><ul>' +
+        '<li>' + esc(t('Bugün: son ' + num(r.window_days) + ' gündeki ' + num(r.units_sold) + ' satış, 30 güne çevrildi.', 'Today: ' + num(r.units_sold) + ' sales in the last ' + num(r.window_days) + ' days, scaled to 30 days.', 'Heute: ' + num(r.units_sold) + ' Verkäufe in ' + num(r.window_days) + ' Tagen, auf 30 Tage umgerechnet.')) + '</li>' +
+        r.limits.map((c) => (L[c] ? '<li>' + esc(L[c]) + '</li>' : '')).join('') +
+        '<li>' + esc(t('Kargo ve ödeme kesintisi düşülür. Mevcut reklam, sabit gider ve vergi dahil değildir.', 'Shipping and payment fees are taken off. Current ads, fixed costs and tax are not included.', 'Versand und Zahlungsgebühren sind abgezogen. Laufende Werbung, Fixkosten und Steuern fehlen.')) + '</li>' +
+        (s.status === 'ok' ? '<li>' + esc(t('Günlük satış dalgalanması ortalamadan tahmin edildi.', 'Day-to-day variation is estimated from the average.', 'Die Tagesschwankung ist aus dem Mittelwert geschätzt.')) + '</li>' : '') + '</ul></details>';
+  }
+
+  function savedList() {
+    if (S.savedFailed) return '<p class="od-note">' + esc(t('Kayıtlı planların şu anda okunamadı.', 'Your saved plans could not be read right now.', 'Gespeicherte Pläne sind gerade nicht lesbar.')) + '</p>';
+    if (!S.saved || !S.saved.length) return '';
+    return '<div class="od-plan-saved"><h3>' + esc(t('Kayıtlı planların', 'Your saved plans', 'Ihre gespeicherten Pläne')) + '</h3><ul>' + S.saved.map((p) => {
+      const gone = !skus().some((s) => String(s.sku_key) === p.sku_key);
+      return '<li' + (p.id === S.id ? ' class="on"' : '') + '><div class="od-grow"><b>' + esc(p.name) + '</b><small>' + esc(gone ? t('Bu ürün artık mağazada yok', 'This product is no longer in the store', 'Produkt nicht mehr im Shop') : p.title) + '</small></div>' +
+        (gone ? '' : '<button type="button" class="exp2-btn exp2-btn-sm" data-plan-do="open" data-id="' + esc(p.id) + '" aria-label="' + esc(t('Aç: ', 'Open: ', 'Öffnen: ') + p.name) + '">' + esc(t('Aç', 'Open', 'Öffnen')) + '</button>') +
+        '<button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-plan-do="delete" data-id="' + esc(p.id) + '" aria-label="' + esc((S.confirm === p.id ? t('Evet, sil: ', 'Yes, delete: ', 'Ja, löschen: ') : t('Sil: ', 'Delete: ', 'Löschen: ')) + p.name) + '">' + esc(S.confirm === p.id ? t('Evet, sil', 'Yes, delete', 'Ja, löschen') : t('Sil', 'Delete', 'Löschen')) + '</button></li>';
+    }).join('') + '</ul></div>';
+  }
+
+  function foot() {
+    const ready = S.res && !S.busy && !S.failed && Object.keys(S.plan).length;
+    return '<form class="od-plan-save" id="od-plan-save"><label class="od-field od-grow"><span>' + esc(t('Planın adı', 'Name of the plan', 'Name des Plans')) + '</span><input id="od-plan-name" class="exp2-input" type="text" maxlength="60" autocomplete="off" value="' + esc(S.name) + '" placeholder="' + esc(t('Yaz indirimi', 'Summer sale', 'Sommeraktion')) + '"></label>' +
+      '<div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary" aria-disabled="' + !ready + '">' + esc(S.id ? t('Değişikliği kaydet', 'Save changes', 'Änderungen speichern') : t('Planı kaydet', 'Save plan', 'Plan speichern')) + '</button>' +
+      '<button type="button" class="exp2-btn" data-plan-do="action" aria-disabled="' + !ready + '">' + esc(t('Aksiyonlarıma ekle', 'Add to my actions', 'Zu Aktionen')) + '</button>' +
+      (Object.keys(S.plan).length || S.id ? '<button type="button" class="exp2-btn exp2-btn-tertiary" data-plan-do="clear">' + esc(t('Bugüne dön', 'Back to today', 'Zurück zu heute')) + '</button>' : '') + '</div></form>' +
+      '<p class="od-plan-note' + (S.bad ? ' bad' : '') + '" role="' + (S.bad ? 'alert' : 'status') + '">' + esc(S.note) + '</p>';
+  }
+
+  function render(x) {
+    X = x;
+    const list = skus();
+    if (!list.length) return '';
+    if (!list.some((s) => String(s.sku_key) === S.sku)) { S = Object.assign(fresh(), { saved: S.saved, savedFailed: S.savedFailed }); S.sku = String(list[0].sku_key); }
+    const b = (S.res && S.res.baseline) || {};
+    return '<section class="exp2-card od-plan" id="od-plan" aria-labelledby="od-plan-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-plan-h">' + esc(t('Sen karar ver, OPS hesaplasın', 'You decide, OPS does the maths', 'Sie entscheiden, OPS rechnet')) + '</h2><p>' + esc(t('Boş bıraktığın her değer bugünkü gibi kalır. Mağazanda hiçbir şey değişmez, sipariş verilmez.', 'Anything left empty stays as it is today. Nothing changes in your store and nothing is ordered.', 'Leere Felder bleiben wie heute. In Ihrem Shop ändert sich nichts, es wird nichts bestellt.')) + '</p></div></div>' +
+      '<div class="od-plan-grid"><div class="od-plan-in"><label class="od-field"><span>' + esc(t('Ürün', 'Product', 'Produkt')) + '</span><select id="od-plan-sku" class="exp2-select">' + list.map((s) => '<option value="' + esc(s.sku_key) + '"' + (String(s.sku_key) === S.sku ? ' selected' : '') + '>' + esc(s.title || s.sku) + '</option>').join('') + '</select></label>' +
+        '<div class="od-plan-fields">' + FIELDS().map((f) => field(f[0], f[1], f[2], b[f[0]])).join('') + '</div>' +
+        '<h3>' + esc(t('Tedarik', 'Supply', 'Beschaffung')) + '</h3><div class="od-plan-fields">' + SUPPLY().map((f) => field(f[0], f[1], '', null)).join('') +
+          '<label class="od-field"><span>' + esc(t('Stokta bulunma hedefi', 'How often it must be in stock', 'Gewünschte Verfügbarkeit')) + '</span><select id="od-plan-service_level" data-plan="service_level" class="exp2-select">' + [90, 95, 98].map((v) => '<option value="' + v + '"' + (v === (S.plan.service_level || 95) ? ' selected' : '') + '>' + esc(t('100 günün ' + v + '’inde', v + ' of 100 days', v + ' von 100 Tagen')) + '</option>').join('') + '</select></label></div></div>' +
+      '<div class="od-plan-out" id="od-plan-out">' + result() + '</div></div><div id="od-plan-foot">' + foot() + '</div><div id="od-plan-list">' + savedList() + '</div></section>';
+  }
+
+  function paint() {
+    const put = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    put('od-plan-out', result());
+    put('od-plan-list', savedList());
+    // The name field keeps its text and focus while the answer arrives.
+    const name = document.getElementById('od-plan-name');
+    if (name && document.activeElement === name) {
+      const ready = S.res && !S.busy && !S.failed && Object.keys(S.plan).length;
+      document.querySelectorAll('#od-plan-foot [aria-disabled]').forEach((b) => b.setAttribute('aria-disabled', String(!ready)));
+    } else {
+      const act = document.activeElement, was = act && act.closest('#od-plan-foot') ? act.getAttribute('data-plan-do') || act.type : '';
+      put('od-plan-foot', foot());
+      const back = was && document.querySelector('#od-plan-foot ' + (was === 'submit' ? '[type="submit"]' : '[data-plan-do="' + was + '"]'));
+      if (back) back.focus({ preventScroll: true });
+    }
+    const b = (S.res && S.res.baseline) || {};
+    FIELDS().forEach((f) => { const el = document.getElementById('od-plan-' + f[0]); if (el && b[f[0]] !== undefined && b[f[0]] !== null) el.placeholder = t('Bugün ', 'Today ', 'Heute ') + num(b[f[0]]); });
+  }
+  const whole = () => X.renderMain();
+
+  function why(e) {
+    if (e && e.status === 400) return t('Bu değerlerden biri mümkün değil. Eksi, sıfır fiyat veya çok büyük sayı olmasın.', 'One of these values is not possible. Avoid negative or very large numbers and a price of zero.', 'Einer der Werte ist nicht möglich. Keine negativen oder sehr großen Zahlen und kein Preis von null.');
+    if (e && e.status === 404) return t('Bu ürün mağazanda bulunamadı.', 'This product was not found in your store.', 'Dieses Produkt wurde nicht gefunden.');
+    return t('Hesap şu anda yapılamadı. Yazdıkların duruyor.', 'This could not be worked out right now. Your values are kept.', 'Die Berechnung ist gerade nicht möglich. Ihre Werte bleiben erhalten.');
+  }
+  async function work() {
+    const mine = ++seq;
+    S.busy = true;
+    try {
+      const d = await X.apiSend('POST', '/exp2/plan', { sku_key: S.sku, plan: S.plan });
+      if (mine !== seq) return;
+      S.res = d.result; S.failed = '';
+    } catch (e) {
+      if (mine !== seq || (e && e.code === 'cancelled')) return;
+      S.failed = why(e); // an old answer must not stand next to new values
+    }
+    S.busy = false;
+    paint();
+  }
+  async function loadSaved() {
+    const mine = S;
+    try { const d = await X.apiGet('/exp2/scenarios'); if (mine === S) { S.saved = d.scenarios || []; S.savedFailed = false; } } catch (e) { if (mine !== S || (e && e.code === 'cancelled')) return; S.savedFailed = true; }
+    if (mine === S) paint();
+  }
+  const say = (text, bad) => { S.note = text; S.bad = Boolean(bad); };
+
+  async function save() {
+    if (!S.res || S.busy || S.failed || !Object.keys(S.plan).length) return;
+    const mine = S;
+    S.busy = true;
+    try {
+      const d = await X.apiSend('POST', '/exp2/scenarios', { sku_key: S.sku, plan: S.plan, name: S.name, id: S.id });
+      if (mine !== S) return;
+      S.id = d.scenario.id; S.name = d.scenario.name;
+      S.saved = [d.scenario].concat((S.saved || []).filter((p) => p.id !== d.scenario.id));
+      say(t('Plan kaydedildi. Açtığında o günkü rakamlarınla yeniden hesaplanır.', 'Plan saved. Opening it works it out again with that day’s figures.', 'Plan gespeichert. Beim Öffnen wird er mit den dann aktuellen Zahlen neu berechnet.'));
+    } catch (e) {
+      if (mine !== S || (e && e.code === 'cancelled')) return;
+      say(e && e.status === 409 ? t('En fazla 20 plan saklanır. Yenisi için birini sil.', 'Up to 20 plans are kept. Delete one to add another.', 'Es werden bis zu 20 Pläne gespeichert. Löschen Sie einen für einen neuen.')
+        : e && e.code === 'unconfirmed' ? t('Kaydın sonucu bilinmiyor. Yeniden denemeden önce listeye bak.', 'It is not known whether this was saved. Check the list before trying again.', 'Unklar, ob gespeichert wurde. Prüfen Sie zuerst die Liste.')
+        : t('Plan kaydedilemedi. Değerlerin duruyor, yeniden deneyebilirsin.', 'The plan was not saved. Your values are kept, you can try again.', 'Der Plan wurde nicht gespeichert. Ihre Werte bleiben, versuchen Sie es erneut.'), true);
+      if (e && e.code === 'unconfirmed') loadSaved();
+    }
+    S.busy = false;
+    paint();
+  }
+
+  const DO = {
+    retry: () => { S.failed = ''; S.res = null; paint(); work(); },
+    clear: () => { S.plan = {}; S.id = ''; S.name = ''; say(''); whole(); work(); },
+    open: (id) => { const p = (S.saved || []).find((x) => x.id === id); if (!p) return; S.sku = p.sku_key; S.plan = Object.assign({}, p.plan); S.id = p.id; S.name = p.name; S.res = null; S.failed = ''; S.confirm = ''; say(''); whole(); work(); const h = document.getElementById('od-plan-sku'); if (h) h.focus(); },
+    delete: async (id) => {
+      if (S.confirm !== id) { S.confirm = id; paint(); const b = document.querySelector('#od-plan-list [data-plan-do="delete"][data-id="' + id + '"]'); if (b) b.focus(); return; }
+      const mine = S;
+      S.confirm = '';
+      try {
+        await X.apiSend('DELETE', '/exp2/scenarios/' + encodeURIComponent(id));
+        if (mine !== S) return;
+        S.saved = S.saved.filter((p) => p.id !== id);
+        if (S.id === id) S.id = '';
+        say(t('Plan silindi.', 'Plan deleted.', 'Plan gelöscht.'));
+      } catch (e) { if (mine !== S || (e && e.code === 'cancelled')) return; say(t('Plan silinemedi.', 'The plan was not deleted.', 'Der Plan wurde nicht gelöscht.'), true); loadSaved(); }
+      paint();
+    },
+    action: () => {
+      if (!S.res || S.busy || S.failed || !Object.keys(S.plan).length) return;
+      const r = S.res, words = FIELDS().filter((f) => S.plan[f[0]] !== undefined).map((f) => f[1] + ': ' + (f[2] ? money(S.plan[f[0]]) : num(S.plan[f[0]])));
+      if (r.stock.status === 'ok') words.push(stockText(r));
+      X.addAction({ title: (r.title + ': ' + (S.name || verdict(r))).slice(0, 140), category: 'Profit', suggested_action: words.join('. '), target_page: 'simulator', description: verdict(r), evidence_text: t('Kendi planından eklendi. Sonuç bir tahmindir.', 'Added from your own plan. The result is an estimate.', 'Aus Ihrem eigenen Plan. Das Ergebnis ist eine Schätzung.'), status: 'New' });
+    },
+  };
+
+  function bind() {
+    const root = document.getElementById('od-plan');
+    if (!root) return;
+    if (!S.res && !S.busy && !S.failed) work();
+    if (S.saved === null && !S.savedFailed && !S.asked) { S.asked = true; loadSaved(); }
+    if (root.dataset.wired) return;
+    root.dataset.wired = '1';
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-plan-do]'); if (b) DO[b.dataset.planDo](b.dataset.id); });
+    root.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+    root.addEventListener('input', (e) => {
+      const key = e.target.dataset.plan;
+      if (e.target.id === 'od-plan-name') { S.name = e.target.value; return; }
+      if (!key) return;
+      const v = e.target.value;
+      if (v === '' || !Number.isFinite(Number(v))) delete S.plan[key]; else S.plan[key] = Number(v);
+      say('');
+      S.busy = true; seq++;
+      clearTimeout(timer); timer = setTimeout(work, 350);
+    });
+    root.addEventListener('change', (e) => { if (e.target.id === 'od-plan-sku') { const keep = { saved: S.saved, savedFailed: S.savedFailed, asked: S.asked }; seq++; S = Object.assign(fresh(), keep, { sku: e.target.value }); whole(); } });
+  }
+
+  document.addEventListener('ops-auth-changed', () => { seq++; clearTimeout(timer); S = fresh(); });
+  window.OPS_PLAN = { render, bind };
+})();
+
+// Profit statement with the owner's regular fixed costs, as a table and as a file.
+(function () {
+  'use strict';
+  const fresh = () => ({ d: null, busy: false, failed: false, asked: false, at: 0, edit: '', draft: { name: '', amount: '', every: 'month' }, confirm: '', note: '', bad: false, open: false });
+  let S = fresh(), X = null;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const none = () => t('Bilinmiyor', 'Unknown', 'Unbekannt');
+  const money = (n, c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n); } catch (_) { return Math.round(n).toLocaleString(locale()) + ' ' + c; } };
+  const LINE = () => ({
+    gross_revenue: t('Brüt satış', 'Gross sales', 'Bruttoumsatz'), refunds: t('İadeler', 'Refunds', 'Erstattungen'), net_sales: t('Net satış', 'Net sales', 'Nettoumsatz'),
+    product_costs: t('Ürün maliyeti', 'Product costs', 'Warenkosten'), shipping: t('Kargo', 'Shipping', 'Versand'), payment_fees: t('Ödeme ve pazaryeri kesintisi', 'Payment and marketplace fees', 'Zahlungs- und Marktplatzgebühren'),
+    ads: t('Reklam', 'Ads', 'Werbung'), contribution: t('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), fixed_costs: t('Sabit giderler', 'Fixed costs', 'Fixkosten'), after_fixed: t('Sabit giderlerden sonra kalan', 'Left after fixed costs', 'Bleibt nach Fixkosten'),
+  });
+  const EVERY = () => ({ month: t('her ay', 'every month', 'jeden Monat'), quarter: t('üç ayda bir', 'every quarter', 'jedes Quartal'), year: t('her yıl', 'every year', 'jedes Jahr') });
+  const SUM = ['net_sales', 'contribution', 'after_fixed'];
+
+  function notes(s) {
+    const L = {}; s.lines.forEach((l) => { L[l.key] = l.amount; });
+    return [
+      L.contribution === null && t('Reklam harcamasının bir kısmı bu güne ayrılamıyor, bu yüzden katkı kârı bilinmiyor.', 'Part of the ad spend cannot be assigned to these days, so contribution profit is unknown.', 'Ein Teil der Werbeausgaben lässt sich diesen Tagen nicht zuordnen, daher ist der Deckungsbeitrag unbekannt.'),
+      L.fixed_costs === null && !s.left_out.length && t('Sabit giderlerini eklersen gerçekte ne kaldığını görürsün.', 'Add your fixed costs to see what is really left.', 'Mit Ihren Fixkosten sehen Sie, was wirklich bleibt.'),
+      s.left_out.length && t('Başka para birimindeki giderler dahil değil: ', 'Not included, in another currency: ', 'Nicht enthalten, andere Währung: ') + s.left_out.join(', ') + '.',
+      s.estimated_costs && t(s.estimated_costs + ' üründe maliyet tahmini.', 'Costs are estimated for ' + s.estimated_costs + ' products.', 'Bei ' + s.estimated_costs + ' Produkten sind die Kosten geschätzt.'),
+      t('Vergi dahil değildir. Kayıtlarına elle girdiğin gelir ve giderler bu tabloya eklenmez.', 'Tax is not included. Income and expenses you entered by hand in your records are not added here.', 'Ohne Steuern. Von Hand erfasste Einnahmen und Ausgaben sind hier nicht enthalten.'),
+    ].filter(Boolean);
+  }
+
+  function body() {
+    if (S.failed) return '<div role="alert" class="od-plan-bad"><p>' + esc(t('Kâr zarar tablosu şu anda okunamadı.', 'The profit statement could not be read right now.', 'Die Gewinnübersicht ist gerade nicht lesbar.')) + '</p><button type="button" class="exp2-btn exp2-btn-sm" data-st="retry">' + esc(t('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>';
+    if (!S.d) return '<div aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:50%"></div></div>';
+    const s = S.d.statement, c = s.currency, L = LINE(), E = EVERY();
+    if (!s.available) return '<p class="od-note">' + esc(t('Mağazanı bağladığında tablo burada açılır.', 'The statement opens here once a store is connected.', 'Die Übersicht erscheint, sobald ein Shop verbunden ist.')) + '</p>';
+    const table = '<table class="od-plan-table od-st-table"><thead><tr><td></td><th scope="col">' + esc(t('Son ' + Math.round(s.days) + ' gün', 'Last ' + Math.round(s.days) + ' days', 'Letzte ' + Math.round(s.days) + ' Tage')) + '</th><th scope="col">' + esc(t('Satışın yüzdesi', 'Share of sales', 'Anteil am Umsatz')) + '</th></tr></thead><tbody>' + s.lines.map((l) =>
+      '<tr data-line="' + l.key + '"' + (SUM.includes(l.key) ? ' class="strong"' : '') + '><th scope="row">' + esc(L[l.key]) + '</th><td>' + esc(l.amount === null ? (l.key === 'fixed_costs' && !s.left_out.length ? t('Girilmedi', 'Not entered', 'Nicht erfasst') : none()) : money(l.amount, c)) + '</td><td>' + (l.share_pct === null ? '' : esc((l.share_pct / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 }))) + '</td></tr>').join('') + '</tbody></table>';
+    const D = S.draft;
+    const form = '<form class="od-st-form"><label class="od-field"><span>' + esc(t('Gider', 'Cost', 'Kosten')) + '</span><input id="od-st-name" class="exp2-input" maxlength="60" required autocomplete="off" value="' + esc(D.name) + '" placeholder="' + esc(t('Kira', 'Rent', 'Miete')) + '"></label><label class="od-field"><span>' + esc(t('Tutar', 'Amount', 'Betrag') + ' (' + c + ')') + '</span><input id="od-st-amount" class="exp2-input" type="number" inputmode="decimal" min="0.01" step="any" required value="' + esc(D.amount) + '"></label><label class="od-field"><span>' + esc(t('Ne sıklıkta?', 'How often?', 'Wie oft?')) + '</span><select id="od-st-every" class="exp2-select">' + Object.keys(E).map((k) => '<option value="' + k + '"' + (k === D.every ? ' selected' : '') + '>' + esc(E[k]) + '</option>').join('') + '</select></label><div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary"' + (S.busy ? ' disabled' : '') + '>' + esc(S.edit ? t('Kaydet', 'Save', 'Speichern') : t('Gideri ekle', 'Add cost', 'Hinzufügen')) + '</button>' + (S.edit ? '<button type="button" class="exp2-btn exp2-btn-tertiary" data-st="cancel">' + esc(t('Vazgeç', 'Cancel', 'Abbrechen')) + '</button>' : '') + '</div></form>';
+    const list = S.d.fixed_costs.length ? '<ul>' + S.d.fixed_costs.map((f) => '<li><div class="od-grow"><b>' + esc(f.name) + '</b><small>' + esc(money(f.amount, f.currency) + ', ' + E[f.every]) + '</small></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="edit" data-id="' + esc(f.id) + '" aria-label="' + esc(t('Düzelt: ', 'Edit: ', 'Ändern: ') + f.name) + '">' + esc(t('Düzelt', 'Edit', 'Ändern')) + '</button><button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-st="delete" data-id="' + esc(f.id) + '" aria-label="' + esc((S.confirm === f.id ? t('Evet, sil: ', 'Yes, delete: ', 'Ja, löschen: ') : t('Sil: ', 'Delete: ', 'Löschen: ')) + f.name) + '">' + esc(S.confirm === f.id ? t('Evet, sil', 'Yes, delete', 'Ja, löschen') : t('Sil', 'Delete', 'Löschen')) + '</button></li>').join('') + '</ul>' : '';
+    return table + (s.sales_to_cover_fixed_month !== null ? '<p class="od-plan-line">' + esc(t('Sabit giderlerini karşılamak için ayda ' + money(s.sales_to_cover_fixed_month, c) + ' net satış gerekir.', 'You need ' + money(s.sales_to_cover_fixed_month, c) + ' of net sales a month to cover your fixed costs.', 'Zur Deckung der Fixkosten sind ' + money(s.sales_to_cover_fixed_month, c) + ' Nettoumsatz im Monat nötig.')) + '</p>' : '') +
+      '<ul class="od-st-notes">' + notes(s).map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' +
+      '<details class="od-plan-why od-plan-saved" id="od-st-costs"' + (S.open ? ' open' : '') + '><summary>' + esc(t('Sabit giderlerin', 'Your fixed costs', 'Ihre Fixkosten') + (s.fixed_monthly === null ? '' : ': ' + money(s.fixed_monthly, c) + t(' / ay', ' a month', ' im Monat'))) + '</summary>' + list + form + '</details>' +
+      '<p class="od-plan-note' + (S.bad ? ' bad' : '') + '" role="' + (S.bad ? 'alert' : 'status') + '">' + esc(S.note) + '</p>';
+  }
+
+  function render(x) {
+    X = x;
+    return '<section class="exp2-card od-plan od-st" id="od-st" aria-labelledby="od-st-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-st-h">' + esc(t('Kâr zarar tablon', 'Your profit statement', 'Ihre Gewinnübersicht')) + '</h2><p>' + esc(t('Satıştan cebine kalana, adım adım.', 'From sales to what you keep, step by step.', 'Vom Umsatz bis zu dem, was bleibt.')) + '</p></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="file">' + esc(t('Excel için indir', 'Download for Excel', 'Für Excel laden')) + '</button></div><div id="od-st-body">' + body() + '</div></section>';
+  }
+  function paint() {
+    const el = document.getElementById('od-st-body');
+    if (!el) return;
+    const act = document.activeElement, id = act && el.contains(act) ? act.id : '';
+    el.innerHTML = body();
+    if (id && document.getElementById(id)) document.getElementById(id).focus({ preventScroll: true });
+  }
+  const say = (text, bad) => { S.note = text; S.bad = Boolean(bad); };
+
+  async function load() {
+    const mine = S;
+    try { const d = await X.apiGet('/exp2/profit-statement'); if (mine !== S) return; S.d = d; S.failed = false; } catch (e) { if (mine !== S) return; if (e && e.code === 'cancelled') { S.asked = false; return; } S.failed = true; }
+    paint();
+  }
+  async function send(method, path, data, done) {
+    if (S.busy) return;
+    const mine = S;
+    S.busy = true;
+    try {
+      const d = await X.apiSend(method, path, data);
+      if (mine !== S) return;
+      S.d = d; S.edit = ''; S.draft = fresh().draft; say(done);
+    } catch (e) {
+      if (mine !== S || (e && e.code === 'cancelled')) return;
+      say(e && e.status === 400 ? t('Bir ad ve sıfırdan büyük bir tutar yaz.', 'Enter a name and an amount above zero.', 'Bitte Name und Betrag über null eingeben.')
+        : e && e.status === 409 ? t('En fazla 40 sabit gider saklanır.', 'Up to 40 fixed costs are kept.', 'Es werden bis zu 40 Fixkosten gespeichert.')
+        : t('Kaydedilemedi. Yazdıkların duruyor, yeniden deneyebilirsin.', 'Not saved. What you typed is kept, you can try again.', 'Nicht gespeichert. Ihre Eingaben bleiben, versuchen Sie es erneut.'), true);
+      if (e && e.code === 'unconfirmed') load();
+    }
+    S.busy = false;
+    paint();
+  }
+
+  // Excel in Turkish and German reads ";" between columns and "," in numbers. A name can never become a formula.
+  function csv() {
+    const s = S.d.statement, L = LINE(), E = EVERY(), comma = X.lang() !== 'en', sep = comma ? ';' : ',';
+    const n = (v) => (v === null ? none() : comma ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
+    const text = (v) => { const x = String(v); return '"' + (/^[=+\-@\t\r]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+    const cell = (v) => (typeof v === 'number' || v === null ? (v === null ? text(none()) : n(v)) : text(v));
+    const rows = [[t('Kâr zarar tablosu', 'Profit statement', 'Gewinnübersicht'), t('Son ' + Math.round(s.days) + ' gün', 'Last ' + Math.round(s.days) + ' days', 'Letzte ' + Math.round(s.days) + ' Tage') + ', ' + new Date().toLocaleDateString(locale())], ['', s.currency, t('Satışın yüzdesi', 'Share of sales', 'Anteil am Umsatz')]]
+      .concat(s.lines.map((l) => [L[l.key], l.amount, l.share_pct === null ? '' : l.share_pct]), [['']], S.d.fixed_costs.map((f) => [f.name, f.amount, f.currency + ', ' + E[f.every]]), [['']], notes(s).map((x) => [x]));
+    return '\ufeff' + rows.map((r) => r.map(cell).join(sep)).join('\r\n');
+  }
+
+  const DO = {
+    retry: () => { S.failed = false; paint(); load(); },
+    file: () => {
+      if (!S.d || !S.d.statement.available) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
+      a.download = t('ops-kar-zarar-', 'ops-profit-statement-', 'ops-gewinnuebersicht-') + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    edit: (id) => { const f = S.d.fixed_costs.find((x) => x.id === id); if (!f) return; S.edit = id; S.draft = { name: f.name, amount: f.amount, every: f.every }; say(''); paint(); document.getElementById('od-st-name').focus(); },
+    cancel: () => { S.edit = ''; S.draft = fresh().draft; paint(); },
+    delete: (id) => {
+      if (S.confirm !== id) { S.confirm = id; paint(); const b = document.querySelector('#od-st [data-st="delete"][data-id="' + id + '"]'); if (b) b.focus(); return; }
+      S.confirm = '';
+      send('DELETE', '/exp2/fixed-costs/' + encodeURIComponent(id), undefined, t('Gider silindi.', 'Cost deleted.', 'Kosten gelöscht.'));
+    },
+  };
+  function bind() {
+    const root = document.getElementById('od-st');
+    if (!root) return;
+    if (!S.asked || Date.now() - S.at > 300000) { S.asked = true; S.at = Date.now(); load(); }
+    if (root.dataset.wired) return;
+    root.dataset.wired = '1';
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) DO[b.dataset.st](b.dataset.id); });
+    root.addEventListener('toggle', (e) => { if (e.target.id === 'od-st-costs') S.open = e.target.open; }, true);
+    root.addEventListener('input', (e) => { const k = { 'od-st-name': 'name', 'od-st-amount': 'amount', 'od-st-every': 'every' }[e.target.id]; if (k) S.draft[k] = e.target.value; });
+    root.addEventListener('submit', (e) => { e.preventDefault(); send('POST', '/exp2/fixed-costs', { name: S.draft.name, amount: Number(S.draft.amount), every: S.draft.every, id: S.edit }, t('Gider kaydedildi.', 'Cost saved.', 'Kosten gespeichert.')); });
+  }
+  document.addEventListener('ops-auth-changed', () => { S = fresh(); });
+  // New store figures: read the statement again the next time it is on screen.
+  document.addEventListener('ops-stores-changed', () => { S.asked = false; if (X) bind(); });
+  window.OPS_STATEMENT = { render, bind };
+})();
