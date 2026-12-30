@@ -200,3 +200,32 @@ def test_self_reported_goals_strictly_separate_from_verified_outcomes(tmp_path, 
     assert mom["self_reported_completed"] >= 1
     assert mom["verified_objectives_completed"] == 0
     assert mom["verified_progress_pct"] is None
+
+
+def test_owner_correction_and_forget_outlast_the_next_sync(tmp_path, monkeypatch):
+    """A corrected fact is not overwritten by data, a forgotten one is erased and not suggested again."""
+    db = SQLiteSupabaseDB(str(tmp_path / "memory_words.db"))
+    _wire_db(monkeypatch, db)
+    client = TestClient(main.app)
+    email = "owner@ops.test"
+    hdr = {"Authorization": f"Bearer {_tok(email)}"}
+
+    def sync(margin):
+        return ops_hq_v2.sync_living_memory_from_context(
+            db, email, raw_mem=ops_hq_v2._safe_db_select(db, "ops_business_memory", email) or [],
+            live_profit={"connected": True, "currency": "TRY", "pnl": {"net_sales": 50000, "net_margin_pct": margin}},
+            tax_summary=main._compute_tax_summary({"country": "TR", "business_type": "ltd", "revenue_ytd": 50000, "expenses_ytd": 18000, "reserve_saved": 4000, "currency": "TRY"}),
+        )
+
+    learned = {ops_hq_v2._decorate_memory_record(r)["fact_key"]: r for r in sync(28.0) if "auto_learned" in ops_hq_v2._parse_tags(r.get("tags"))}
+    assert len(learned) >= 2
+    corrected, forgotten = list(learned.values())[:2]
+    assert client.post(f"/v2/coo/memory/{corrected['id']}/decision", headers=hdr, json={"decision": "edit", "value_text": "Owner wording"}).status_code == 200
+    assert client.delete(f"/v2/coo/memory/{forgotten['id']}", headers=hdr).status_code == 200
+
+    ops_hq_v2._MEM_MEMORY.clear()
+    rows = sync(35.0)
+    view = ops_hq_v2.build_living_memory_overview(email, rows, True, db=db)
+    assert [m["value_text"] for m in view["visible_records"] if m["id"] == corrected["id"]] == ["Owner wording"]
+    assert all(m["fact_key"] != ops_hq_v2._decorate_memory_record(forgotten)["fact_key"] for m in view["visible_records"])
+    assert forgotten["value_text"] not in str(rows)

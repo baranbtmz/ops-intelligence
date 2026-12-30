@@ -2488,7 +2488,7 @@
     if (autoFillBtn) autoFillBtn.onclick = function () {
       var brief = (STATE.bundle && STATE.bundle.daily_brief && STATE.bundle.daily_brief.items) || [];
       var top = brief[0] || {};
-      var mem = (STATE.bundle && STATE.bundle.memory && STATE.bundle.memory[0]) || null;
+      var mem = ((STATE.bundle && STATE.bundle.living_memory && STATE.bundle.living_memory.learned_facts) || [])[0] || null;
       var dueDt = new Date(Date.now() + 7 * 86400 * 1000).toISOString().slice(0, 10);
       STATE.actionDraft.title = top.title || t3('Haftalık Net Marj & Stok Kontrolü', 'Weekly Net Margin & Stock Check', 'Wöchentlicher Margen- & Bestandscheck');
       STATE.actionDraft.category = top.domain === 'inventory' ? 'Inventory' : (top.domain === 'tax' ? 'Risk' : 'Profit');

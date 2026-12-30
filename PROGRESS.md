@@ -14,6 +14,7 @@ Newest first. One short entry per package. The plan is in `ROADMAP.md`, the test
 ## Packages
 | Date | Package | Files | Commit | Tests | Next |
 |---|---|---|---|---|---|
+| 2026-12-30 | Modules: My progress, Business memory, Business journal (E241-07); an owner's correction or "forget" now outlasts the next data sync | `ops-exp2.js`, `ops-design.css`, `ops-design.js`, `co-build.js`, `ops_hq_v2.py` | PR 37 | 65 targeted pytest, `progress_memory_journal` and 10 related Playwright tests | Analyses |
 | 2026-12-30 | Ask OPS answers with a drawing, effect and next step; Action Center opens with three decisions (#15, E241-07/09) | `ask_ops_answers.py`, `ops_hq_v2.py`, `ops-exp2.js`, `ops-design.css`, `fx.js` | PR 37 | 443 pytest; `ask_and_actions`, `readability`, `responsive_demo` | Progress, Memory and Journal screens |
 | 2026-12-30 | Joint release 2.4.1: PRs 31 (HQ), 32 (Circle credits), 33 (finance), 34 (speed), 35 (home page) with persistence and traceability | merge; `ops_hq_founder.py`, `test_audit_003_isolation.py` adjusted | see PR | 432 pytest locally, full suite in CI | Migrations 010-012, then release; rollback `55d90dd` |
 | 2026-12-30 | Release traceability: exact rollback commit, one release script, undefined-name check in CI, these records | `scripts/release_site.sh`, `scripts/generate_release_manifest.py`, `ops-qa.yml`, `CLAUDE.md`, `ROADMAP.md`, `PROGRESS.md`, `TEST_REGISTRY.md` | see PR | `test_release_traceability.py` | E241 module screens |

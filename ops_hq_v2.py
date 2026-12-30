@@ -1094,8 +1094,8 @@ def sync_living_memory_from_context(
             continue
         existing = by_fact.get(fk)
         if existing:
-            if existing["approval_status"] == "rejected":
-                continue
+            if existing["approval_status"] == "rejected" or existing.get("provenance") == "merchant_provided":
+                continue  # the owner said no, or wrote the correct value: data never overrules that
             if existing.get("value_text") == cand["value_text"]:
                 continue
             # Preserve existing approval_status cleanly if already approved
@@ -1242,10 +1242,21 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
 
 
 def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
-    if db is not None:
-        _safe_db_delete(db, "ops_business_memory", email, memory_id)
-    if email in _MEM_MEMORY:
-        _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
+    rows = _safe_db_select(db, "ops_business_memory", email) if db is not None else list(_MEM_MEMORY.get(email, []))
+    old = next((r for r in rows or [] if r.get("id") == memory_id and r.get("user_email", email) == email), None)
+    tags = _parse_tags((old or {}).get("tags"))
+    if old and "auto_learned" in tags and _tag_get(tags, "fact_key", ""):
+        # Only the marker "do not learn this again" stays; what was learned is erased.
+        kept = {**{k: old.get(k) for k in ("id", "category", "provenance", "confidence")}, "user_email": email, "title": "Removed record", "value_text": "",
+                "tags": _tag_set(tags, "status", "rejected"), "updated_at": _now_iso()}
+        if db is not None:
+            _safe_db_upsert(db, "ops_business_memory", kept)
+        _MEM_MEMORY[email] = [kept if m.get("id") == memory_id else m for m in _MEM_MEMORY.get(email, [])]
+    else:
+        if db is not None:
+            _safe_db_delete(db, "ops_business_memory", email, memory_id)
+        if email in _MEM_MEMORY:
+            _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
     _record_memory_change(db, email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
 
 
@@ -1748,7 +1759,8 @@ def run_ask_ops_turn(
     ads = ads_summary or {}
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
     db_mem_rows = _safe_db_select(db, "ops_business_memory", email) if db is not None else None
-    memory_items = list(db_mem_rows) if db_mem_rows is not None else _MEM_MEMORY.get(email, [])
+    memory_items = [r for r in (db_mem_rows if db_mem_rows is not None else _MEM_MEMORY.get(email, []))
+                    if "sys:auto_learn" not in _parse_tags(r.get("tags")) and _decorate_memory_record(r)["approval_status"] == "approved"]
 
     q_lower = (question or "").replace("İ", "i").replace("\u0307", "").lower()
     net_sales = pnl.get("net_sales")
