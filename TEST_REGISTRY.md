@@ -19,3 +19,13 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Release | `test_release_traceability.py` | none |
 
 Not covered by any test: real Shopify, Meta, Google, TikTok, Stripe accounts; real phones; the Safari app.
+
+## Failures
+One line per root cause. "Open" after two attempts means it is waiting for the independent audit.
+
+| Date | Test | Kind | Root cause and evidence | Attempts | State |
+|---|---|---|---|---|---|
+| 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Waiting for CI |
+| 2026-12-30 | `home_page` "fits every width" (en, de, 1280x720) | Wrong test scenario | Layout was read before the page applied the new size on a slow runner; run 52758902319 | 1: `a809b4b` | Waiting for CI |
+| 2026-12-30 | `account_switch` late answers | Wrong test scenario | A fixed 1 s pause; only one request was on its way after requests moved behind the summary. Reproduced with a slowed summary | 1: `2683bc7` | Waiting for CI |
+| 2026-12-30 | `ops-exp21-design-recovery` `.nav-more` | Unstable test | Timed out at 10 s with the element visible (PR 33 run). Likely cause, not proven: 3D drawn in software starves the page | 1: 30 s wait; PR 35 also stops 3D on very slow machines | Passed in run 52758902319 |
