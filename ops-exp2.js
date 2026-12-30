@@ -2362,7 +2362,11 @@
       ? '<section class="od-answers"><div><h3>' + esc(t3('Bu analiz şu anda açılamadı', 'This analysis could not be opened right now', 'Diese Analyse konnte gerade nicht geöffnet werden')) + '</h3><p>' + esc(healthText({ issue: STATE.insightFailed[dom] })[0]) + '.</p><button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-insight-retry">' + OD.icon('refresh') + esc(t3('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div></section>'
       : '<section class="od-answers" aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:45%"></div><div class="exp2-skeleton" style="width:60%"></div></section>';
 
-    return explorerHtml + head + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' +
+    var plan = dom === 'simulator' && window.OPS_PLAN ? window.OPS_PLAN.render({
+      apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, renderMain: renderMain, live: function () { return liveNumbers().profit; },
+      addAction: function (a) { safeRun(async function () { var made = await apiSend('POST', '/exp2/actions', a); await refreshBundle(); navigate('actions', { actionId: made.action && made.action.id }); }, t3('Aksiyon eklendi.', 'Action added.', 'Aktion hinzugefügt.')); },
+    }) : '';
+    return explorerHtml + head + plan + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' +
       (LEGACY_MOUNT_MAP['insights:' + dom] ? '<nav id="exp2-page-parts" class="od-parts" aria-label="' + esc(t3('Bu sayfada', 'On this page', 'Auf dieser Seite')) + '" hidden><h2>' + esc(t3('Ayrıntılar ve araçlar', 'Details and tools', 'Details und Werkzeuge')) + '</h2><div></div></nav>' : '') +
       '<div id="exp2-legacy-slot" data-fam="' + fam + '"></div>';
   }
@@ -3436,6 +3440,7 @@
     };
 
     if (STATE.view === 'community') window.OPS_CIRCLE.bind();
+    if (window.OPS_PLAN) window.OPS_PLAN.bind();
   }
 
   // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0

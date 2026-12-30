@@ -9755,6 +9755,64 @@ def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(veri
     return make_json_safe({"success": True, "insight": res})
 
 
+class ProductPlanRequest(BaseModel):
+    sku_key: str
+    plan: Dict[str, Any] = {}
+    name: str = ""
+    id: str = ""
+
+
+def _product_plan(email: str, req: ProductPlanRequest) -> Dict[str, Any]:
+    """Today's side always comes from the account's own figures, never from the request."""
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    lp = ctx["live_profit"] or {}
+    sku = next((s for s in lp.get("skus") or [] if str(s.get("sku_key")) == req.sku_key), None)
+    if sku is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    try:
+        return analytics_ie_engine.compute_product_plan(sku, window_days=lp.get("sales_window_days") or 0, currency=lp.get("currency") or "", plan=req.plan)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/exp2/plan")
+def post_exp2_plan(req: ProductPlanRequest, payload: dict = Depends(verify_token)):
+    """Works a plan out. Nothing is stored, ordered or changed in the store."""
+    return make_json_safe({"success": True, "result": _product_plan(payload["sub"].lower().strip(), req)})
+
+
+@app.get("/exp2/scenarios")
+def get_exp2_scenarios(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return {"success": True, "scenarios": ops_hq_v2.list_scenarios(_effective_db(email), email)}
+
+
+@app.post("/exp2/scenarios")
+def post_exp2_scenario(req: ProductPlanRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    res = _product_plan(email, req)
+    seen = {"currency": res["currency"], "today_profit": res["today"]["profit"], "planned_profit": res["planned"]["profit"], "profit_delta": res["profit_delta"]}
+    try:
+        item = ops_hq_v2.save_scenario(_effective_db(email), email, scenario_id=req.id, name=req.name, sku_key=req.sku_key, title=res["title"] or "", plan=res["plan"], seen=seen)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return make_json_safe({"success": True, "scenario": item, "result": res})
+
+
+@app.delete("/exp2/scenarios/{scenario_id}")
+def delete_exp2_scenario(scenario_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_scenario(_effective_db(email), email, scenario_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    return {"success": True, "deleted": scenario_id}
+
+
 @app.post("/exp2/actions")
 def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()

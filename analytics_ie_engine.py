@@ -866,6 +866,124 @@ def _connected_domain_insight(domain: str, lp: Dict[str, Any], pnl: Dict[str, An
     }
 
 
+# One product, today against the owner's plan. The owner sets the expected sales; OPS never guesses how demand reacts to a price.
+SERVICE_LEVEL_Z = {90: 1.28, 95: 1.65, 98: 2.05}
+PLAN_LIMITS = {
+    "price": (0.01, 1e9), "unit_cost": (0.0, 1e9), "units_month": (0.0, 1e7), "ads_month": (0.0, 1e9),
+    "lead_days": (1.0, 365.0), "service_level": (90, 98), "min_order": (0.0, 1e7), "pack_size": (1.0, 1e6), "on_order": (0.0, 1e7),
+}
+
+
+def clean_plan(raw: Any) -> Dict[str, Any]:
+    """Only known, finite and possible values. A missing value stays missing."""
+    out: Dict[str, Any] = {}
+    for key, (low, high) in PLAN_LIMITS.items():
+        value = (raw or {}).get(key) if isinstance(raw, dict) else None
+        if value is None or value == "" or isinstance(value, bool):
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number")
+        if not math.isfinite(number) or not low <= number <= high:
+            raise ValueError(f"{key} is out of range")
+        if key == "service_level" and int(number) not in SERVICE_LEVEL_Z:
+            raise ValueError("service_level must be 90, 95 or 98")
+        out[key] = int(number) if key == "service_level" else number
+    return out
+
+
+def compute_product_plan(sku: Dict[str, Any], *, window_days: float, currency: str, plan: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    A 30-day comparison built from the same product figures the profit screens show.
+    Today's profit equals the product's net_profit scaled to 30 days. Fees follow the price, shipping follows the units.
+    """
+    plan = clean_plan(plan)
+    sold = max(0.0, float(sku.get("units_sold") or 0))
+    window = float(window_days or 0)
+    gross = float(sku.get("gross_revenue") or 0.0)
+    source = str(sku.get("cost_source") or "")
+    cost = float(sku.get("unit_cost") or 0.0)
+    has_sales = sold > 0 and window > 0 and gross > 0
+    base: Dict[str, Any] = {
+        "price": round(gross / sold, 2) if has_sales else (float(sku.get("price") or 0.0) or None),
+        "unit_cost": cost if cost > 0 or source == "manual" else None,
+        "units_month": round(sold / window * 30.0, 1) if has_sales else None,
+    }
+    # Without a sale the fee and shipping of this product are not known, and are named as left out.
+    fee_rate = float(sku.get("gateway_alloc") or 0.0) / gross if has_sales else 0.0
+    ship = float(sku.get("shipping_alloc") or 0.0) / sold if has_sales else 0.0
+
+    def month(price: Optional[float], unit_cost: Optional[float], units: Optional[float], ads: float) -> Dict[str, Any]:
+        per_unit = None if price is None or unit_cost is None else price * (1.0 - fee_rate) - ship - unit_cost
+        revenue = None if price is None or units is None else price * units
+        profit = None if per_unit is None or units is None else per_unit * units - ads
+        return {
+            "price": price, "unit_cost": unit_cost, "units": units, "extra_ads": ads,
+            "revenue": None if revenue is None else round(revenue, 2),
+            "per_unit": None if per_unit is None else round(per_unit, 2),
+            "profit": None if profit is None else round(profit, 2),
+            "margin_pct": round(profit / revenue * 100.0, 1) if profit is not None and revenue else None,
+            "_per_unit": per_unit, "_profit": profit,
+        }
+
+    units_now = sold / window * 30.0 if has_sales else None
+    price_now = gross / sold if has_sales else base["price"]
+    today = month(price_now, base["unit_cost"], units_now, 0.0)
+    ads = plan.get("ads_month", 0.0)
+    planned = month(plan.get("price", price_now), plan.get("unit_cost", base["unit_cost"]), plan.get("units_month", units_now), ads)
+
+    match = None
+    if today["_profit"] is not None and planned["_per_unit"] is not None and planned["_per_unit"] > 0:
+        match = max(0, math.ceil((today["_profit"] + ads) / planned["_per_unit"] - 1e-9))
+    delta = None if today["_profit"] is None or planned["_profit"] is None else round(planned["_profit"] - today["_profit"], 2)
+
+    stock: Dict[str, Any] = {"status": "needs_lead_time"}
+    daily = None if planned["units"] is None else planned["units"] / 30.0
+    if daily is None or daily <= 0:
+        stock = {"status": "needs_sales"}
+    elif "lead_days" in plan:
+        lead, level = plan["lead_days"], plan.get("service_level", 95)
+        # Daily sales of one product are not stored, so their spread is taken from the average (Poisson).
+        ctrl = compute_inventory_controls(avg_daily_demand=daily, demand_std_daily=math.sqrt(daily), lead_time_days=lead, service_level_z=SERVICE_LEVEL_Z[level])
+        safety, point = ctrl["inventory_protection_safety_stock"], ctrl["smart_restock_reorder_point"]
+        on_hand, on_order = max(0.0, float(sku.get("inventory") or 0)), plan.get("on_order", 0.0)
+        position = on_hand + on_order
+        qty = max(0.0, point + daily * 30.0 - position)
+        if qty > 0:
+            qty = max(qty, plan.get("min_order", 0.0))
+            pack = plan.get("pack_size", 1.0)
+            qty = math.ceil(qty / pack - 1e-9) * pack
+        stock = {
+            "status": "ok", "on_hand": on_hand, "on_order": on_order, "daily_sales": round(daily, 2), "lead_days": lead, "service_level": level,
+            "safety_stock": math.ceil(safety), "reorder_point": math.ceil(point), "days_left": round(on_hand / daily, 1),
+            "order_in_days": max(0, math.floor((position - point) / daily)),
+            "runs_out_before_delivery": on_hand / daily < lead and on_order <= 0,
+            "order_qty": math.ceil(qty), "order_cost": None if planned["unit_cost"] is None else round(math.ceil(qty) * planned["unit_cost"], 2),
+        }
+
+    limits = [code for code, hit in (
+        ("no_sales", not has_sales),
+        ("few_sales", has_sales and sold < 10),
+        ("short_history", has_sales and window < 14),
+        ("cost_unknown", planned["unit_cost"] is None),
+        ("cost_estimated", source == "estimated" and "unit_cost" not in plan and base["unit_cost"] is not None),
+        ("demand_assumed", "units_month" in plan),
+        ("demand_unchanged", "units_month" not in plan and bool({"price", "ads_month"} & set(plan))),
+    ) if hit]
+    weak = {"no_sales", "few_sales", "cost_unknown"} & set(limits)
+    confidence = "low" if weak else "medium" if limits else "high"
+    for side in (today, planned):
+        side.pop("_per_unit"), side.pop("_profit")
+        for key in ("price", "units"):
+            side[key] = None if side[key] is None else round(side[key], 2 if key == "price" else 1)
+    return {
+        "currency": currency, "sku_key": sku.get("sku_key"), "title": sku.get("title") or sku.get("sku"), "window_days": window, "units_sold": sold,
+        "baseline": base, "plan": plan, "today": today, "planned": planned, "profit_delta": delta, "units_to_match": match,
+        "stock": stock, "confidence": confidence, "limits": limits,
+    }
+
+
 def compute_macro_operating_scenario(
     *,
     base_revenue: float,

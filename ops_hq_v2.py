@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import re
+import uuid
 import secrets
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 from zoneinfo import ZoneInfo
@@ -1655,6 +1656,40 @@ def update_my_ops(db: Any, email: str, patch: Dict[str, Any]) -> Dict[str, Any]:
     new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name") if k in patch}, "rev": cur["rev"] + 1})
     state_put(db, email, MY_OPS_KEY, new)
     return new
+
+
+# Plans the owner saved. Only the owner's own choices are kept: opening one works it out again on that day's figures.
+SCENARIOS_KEY = "scenarios"
+MAX_SCENARIOS = 20
+
+
+def list_scenarios(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, SCENARIOS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_scenario(db: Any, email: str, *, scenario_id: str, name: str, sku_key: str, title: str, plan: Dict[str, Any], seen: Dict[str, Any]) -> Dict[str, Any]:
+    items = list_scenarios(db, email)
+    old = next((x for x in items if x["id"] == scenario_id), None) if scenario_id else None
+    if scenario_id and old is None:
+        raise KeyError("Scenario not found")
+    if old is None and len(items) >= MAX_SCENARIOS:
+        raise ValueError("scenario_limit")
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    item = {
+        "id": old["id"] if old else "sc_" + uuid.uuid4().hex[:12], "name": clean_name or str(title or sku_key)[:60], "sku_key": sku_key, "title": str(title or "")[:160],
+        "plan": plan, "seen": seen, "created_at": old["created_at"] if old else _now_iso(), "updated_at": _now_iso(),
+    }
+    state_put(db, email, SCENARIOS_KEY, {"items": [item] + [x for x in items if x is not old]})
+    return item
+
+
+def delete_scenario(db: Any, email: str, scenario_id: str) -> None:
+    items = list_scenarios(db, email)
+    kept = [x for x in items if x["id"] != scenario_id]
+    if len(kept) == len(items):
+        raise KeyError("Scenario not found")
+    state_put(db, email, SCENARIOS_KEY, {"items": kept})
 
 
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
