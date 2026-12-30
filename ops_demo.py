@@ -180,7 +180,6 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
 
     ytd = round(_revenue_between(max(date(today.year, 1, 1), history_start(today)), today), 2)
     expenses = round(ytd * 0.72, 2)
-    post = {"user_email": "", "challenge_id": "", "metric_badge": "", "hide_financials": True, "is_demo": True, "saved_emails_json": []}
     return {
         "users": [{
             "id": f"demo-user-{email}", "email": email, "name": "Demo Kullanıcısı", "plan": "scale", "is_active": True, "is_admin": False,
@@ -210,18 +209,66 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
                 ("Atölye kirası", "expense", 18500.0, 4), ("Ambalaj ve kutu alımı", "expense", 9400.0, 9),
                 ("Pop-up stant satışı", "income", 26800.0, 12), ("Muhasebe hizmeti", "expense", 4200.0, 18), ("Kurumsal hediye siparişi", "income", 31500.0, 24)], 1)
         ],
+        **_seed_circle(ago),
+    }
+
+
+def _seed_circle(ago: Callable[[int], str]) -> Dict[str, List[Dict[str, Any]]]:
+    """A small sample community. Every name says that it is a sample, and .invalid addresses cannot belong to anyone."""
+    people = {
+        "a": ("Örnek Üye · Cilt Bakımı", "@ornek-atolye", "Kozmetik & Bakım", "Örnek profil: Küçük bir atölyede serum ve temizleyici üretiyoruz."),
+        "b": ("Örnek Üye · Ev", "@ornek-ev", "Ev & Yaşam", "Örnek profil: Keten ev tekstili. Stok planı üzerine notlar tutuyorum."),
+        "c": ("Örnek Üye · Takı", "@ornek-taki", "Teknoloji & Aksesuar", "Örnek profil: El yapımı takı, iki kişilik ekip."),
+        "d": ("Örnek Üye · Kahve", "@ornek-kahve", "Gıda & Takviye", "Örnek profil: Abonelikle kavrulmuş kahve."),
+        "e": ("Örnek Üye · Çocuk Giyim", "@ornek-cocuk", "Moda & Tekstil", "Örnek profil: Organik pamuk çocuk giyim."),
+    }
+    at = lambda days, hour=9: f"{ago(days)}T{hour if days else 0:02d}:00:00+00:00"
+    mail = lambda k: f"{k}@demo.invalid"
+
+    def post(n: int, who: str, days: int, kind: str, tag: str, title: str, body: str, **extra: Any) -> Dict[str, Any]:
+        name, handle, sector, _ = people[who]
+        return {"id": f"demo-post-{n}", "user_email": mail(who), "author_name": name, "author_handle": handle, "sector": sector, "tag": tag, "kind": kind, "title": title, "body": body,
+                "slides_json": [], "verified_json": {}, "status": "visible", "accepted_comment_id": "", "challenge_id": "", "metric_badge": "", "hide_financials": 1,
+                "created_at": at(days), "updated_at": at(days), **extra}
+
+    def comment(n: int, target: int, who: str, days: int, body: str, parent: str = "") -> Dict[str, Any]:
+        return {"id": f"demo-c-{n}", "post_id": f"demo-post-{target}", "parent_id": parent, "user_email": mail(who), "author_name": people[who][0], "author_handle": people[who][1], "body": body, "status": "visible", "created_at": at(days, 14 + n % 6)}
+
+    sample_win = {"key": "margin_up", "topic": "Kârlılık", "unit": "points", "value": 2.4, "before": 36.1, "after": 38.5, "days": 30, "financial": True, "sample": True, "measured_at": ago(2)}
+    likes = {1: "bcd", 2: "ad", 3: "ab", 4: "abce", 5: "c", 6: "abd"}
+    helpful = {1: "ac", 3: "be", 5: "a"}
+    react = lambda target, who, kind: {"target_id": target, "user_email": mail(who), "kind": kind, "created_at": at(1)}
+    return {
+        "ops_circle_profiles": [{"user_email": mail(k), "display_name": n, "handle": h, "sector": s, "bio": b, "hide_financials": True, "challenge_opt_in": False, "joined_sectors": [s],
+                                 "discoverable": True, "show_achievements": k in "ab", "created_at": at(60), "updated_at": at(60)} for k, (n, h, s, b) in people.items()],
         "ops_circle_posts": [
-            {**post, "id": "demo-post-1", "author_name": "Örnek Üye · Cilt Bakımı", "author_handle": "@ornek-atolye", "sector": "Kozmetik & Bakım", "tag": "Kârlılık",
-             "title": "Kargo payını görünce iki ürünü set yaptık",
-             "body": "Örnek paylaşım: Tek ürünlü siparişlerde kargo, sepetin büyük bir kısmını alıyordu. İki ürünü birlikte sunmaya başladık ve sepet ortalamasını haftalık takip ediyoruz.",
-             "likes_count": 3, "liked_emails_json": ["a@demo.invalid", "b@demo.invalid", "c@demo.invalid"],
-             "comments_json": [{"id": "demo-c-1", "author_name": "Örnek Üye · Ev", "author_handle": "@ornek-ev", "body": "Sette iade oranı değişti mi?", "created_at": ago(1)}],
-             "created_at": ago(2) + "T09:00:00+00:00", "updated_at": ago(2)},
-            {**post, "id": "demo-post-2", "author_name": "Örnek Üye · Ev", "author_handle": "@ornek-ev", "sector": "Ev & Yaşam", "tag": "Haftalık Mücadele",
-             "challenge_id": "chl-stock-turns", "title": "Yavaş dönen stoğu nakde çevirme denemesi",
-             "body": "Örnek paylaşım: 90 gündür satılmayan ürünleri ayırıp en çok satanların yanında önerdik. Sonucu iki hafta sonra burada yazacağım.",
-             "likes_count": 2, "liked_emails_json": ["a@demo.invalid", "d@demo.invalid"], "comments_json": [],
-             "created_at": ago(5) + "T09:00:00+00:00", "updated_at": ago(5)},
+            post(1, "a", 1, "lesson", "Kargo", "Kargo payını görünce iki ürünü set yaptık",
+                 "Örnek paylaşım: Tek ürünlü siparişlerde kargo, sepetin büyük bir kısmını alıyordu. Üç adımda nasıl ilerlediğimizi kaydırarak görebilirsin.",
+                 slides_json=[{"title": "Önce baktık", "text": "Tek ürünlü siparişlerde kargonun sepetteki payını çıkardık."}, {"title": "Sonra denedik", "text": "En çok birlikte alınan iki ürünü set olarak öne aldık."}, {"title": "Şimdi izliyoruz", "text": "Set satışını ve iadeyi her pazartesi yan yana kontrol ediyoruz."}]),
+            post(2, "b", 5, "lesson", "Stok", "Yavaş dönen stoğu nakde çevirme denemesi",
+                 "Örnek paylaşım: 90 gündür satılmayan ürünleri ayırıp en çok satanların yanında önerdik. Sonucu iki hafta sonra burada yazacağım.", challenge_id="chl-stock-turns"),
+            post(3, "c", 2, "question", "İade", "İade nedenini müşteriye nasıl soruyorsunuz?",
+                 "Örnek soru: İade formunda neden alanı çoğu zaman boş kalıyor. Kısa ama işe yarayan bir soru öneriniz var mı?", accepted_comment_id="demo-c-3"),
+            post(4, "d", 2, "win", "Kârlılık", "Marjı küçük paketle toparladık",
+                 "Örnek paylaşım: İndirim yerine deneme paketi koyduk. Birim marj yükseldi, satış adedi aynı kaldı.", verified_json=sample_win, hide_financials=0),
+            post(5, "e", 0, "question", "Fiyatlama", "Sezon sonu indirimini ne zaman başlatıyorsunuz?",
+                 "Örnek soru: Erken başlayınca marj eriyor, geç başlayınca stok kalıyor. Karar verirken neye bakıyorsunuz?"),
+            post(6, "a", 4, "lesson", "Müşteri", "İkinci siparişi hatırlatma değil, kullanım önerisi getirdi",
+                 "Örnek paylaşım: Teslimattan 20 gün sonra indirim yerine kısa bir kullanım önerisi gönderdik. Yanıt veren müşteri sayısı arttı."),
+        ],
+        "ops_circle_comments": [
+            comment(1, 1, "b", 1, "Sette iade oranı değişti mi?"),
+            comment(3, 3, "a", 2, "Üç seçenek ve bir boş alan koyduk: beden, beklenti, hasar. Doldurma oranı belirgin arttı."),
+            comment(4, 3, "e", 1, "Beden seçeneğine kalıp notu eklemek de işe yarıyor.", "demo-c-3"),
+            comment(5, 4, "c", 1, "Deneme paketinin fiyatını neye göre belirlediniz?"),
+        ],
+        "ops_circle_reactions": [react(f"demo-post-{n}", w, "like") for n, who in likes.items() for w in who] + [react(f"demo-c-{n}", w, "helpful") for n, who in helpful.items() for w in who],
+        "ops_circle_follows": [{"user_email": mail(w), "handle": "@ornek-atolye", "created_at": at(9)} for w in "bd"],
+        "feedback_submissions": [
+            {"id": 9001, "user_email": mail("b"), "user_name": "", "kind": "task", "category": "mission", "task_id": "mt_sector_term", "rating": None, "title": "", "bonus_awarded": 5, "peer_status": "pending", "helpful_votes": 1, "unhelpful_votes": 0,
+             "peer_reward_granted": False, "peer_voters": [mail("a")], "message": "Örnek yanıt: Gramaj, kumaşın bir metrekaresinin ağırlığıdır. 160 gramaj yazlık, 240 gramaj kışlık havlu gibi düşünülebilir.", "created_at": at(2)},
+            {"id": 9002, "user_email": mail("d"), "user_name": "", "kind": "task", "category": "mission", "task_id": "mt_layout_template", "rating": None, "title": "", "bonus_awarded": 5, "peer_status": "pending", "helpful_votes": 0, "unhelpful_votes": 0,
+             "peer_reward_granted": False, "peer_voters": [], "message": "Örnek yanıt: Dünkü sipariş sayısı, bugün kargolanacaklar ve bitmek üzere olan ürünler. Çünkü günün işini bu üçü belirliyor.", "created_at": at(1)},
         ],
     }
 
@@ -292,7 +339,9 @@ def db_for(email: str) -> "DemoDB":
 
 # ── The database double demo requests talk to ──────────────────────────────────────────────────────
 _KEYS = {"users": ["email"], "tax_profiles": ["user_email"], "daily_digest_settings": ["user_email"], "ops_notification_prefs": ["user_email"],
-         "ops_circle_profiles": ["user_email"], "ops_user_state": ["user_email", "state_key"], "cobuild_preferences": ["user_email"]}
+         "ops_circle_profiles": ["user_email"], "ops_user_state": ["user_email", "state_key"], "cobuild_preferences": ["user_email"],
+         "ops_circle_reactions": ["target_id", "user_email", "kind"], "ops_circle_follows": ["user_email", "handle"],
+         "ops_circle_entries": ["user_email", "challenge_id", "period_key"]}
 
 
 def _clip(v: Any) -> Any:
@@ -310,6 +359,8 @@ class DemoDB:
 
 
 class DemoQuery:
+    max_rows: Optional[int] = None
+
     def __init__(self, email: str, table: str):
         self._email, self._table = email, table
         self._op, self._payload, self._conflict = "select", None, None
@@ -340,6 +391,19 @@ class DemoQuery:
         self._where.append(lambda r: r.get(col) == val or (r.get(col) is not None and str(r.get(col)) == str(val)))
         return self
 
+    def in_(self, col: str, vals: Any) -> "DemoQuery":
+        allowed = {str(v) for v in vals}
+        self._where.append(lambda r: r.get(col) is not None and str(r.get(col)) in allowed)
+        return self
+
+    def gte(self, col: str, val: Any) -> "DemoQuery":
+        self._where.append(lambda r: r.get(col) is not None and str(r.get(col)) >= str(val))
+        return self
+
+    def lt(self, col: str, val: Any) -> "DemoQuery":
+        self._where.append(lambda r: r.get(col) is not None and str(r.get(col)) < str(val))
+        return self
+
     def contains(self, col: str, val: Any) -> "DemoQuery":
         def _has(row_v: Any) -> bool:
             if isinstance(row_v, list):
@@ -357,7 +421,7 @@ class DemoQuery:
         return self
 
     def _insert_one(self, rows: List[Dict[str, Any]], payload: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
-        if len(rows) >= MAX_ROWS_PER_TABLE:
+        if len(rows) >= (self.max_rows or MAX_ROWS_PER_TABLE):
             raise DemoLimitError(self._table)
         now = datetime.now(timezone.utc).isoformat()
         row = {"created_at": now, "updated_at": now, **{k: _clip(v) for k, v in payload.items()}}
@@ -369,9 +433,12 @@ class DemoQuery:
         rows.append(row)
         return row
 
+    def _workspace(self) -> Dict[str, Any]:
+        return seed_demo_workspace(self._email)
+
     def execute(self) -> SimpleNamespace:
         with _LOCK:
-            ws = seed_demo_workspace(self._email)
+            ws = self._workspace()
             rows = ws["tables"].setdefault(self._table, [])
             keys = _KEYS.get(self._table, ["id"])
             if self._op != "select":

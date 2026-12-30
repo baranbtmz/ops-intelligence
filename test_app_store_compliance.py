@@ -899,7 +899,9 @@ def test_welcome_email_and_referral_reward_on_checkout(monkeypatch):
     assert any("ops-logo-dark.png" in html for _to, _subj, html in sent_emails)
 
 
-def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch):
+def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch, tmp_path):
+    from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
+    community = SQLiteSupabaseDB(str(tmp_path / "community.db"))  # members, notices and the reward ledger use the real schema
     from types import SimpleNamespace
 
     users = {
@@ -959,7 +961,7 @@ def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch):
 
     class _FakeDB:
         def table(self, name):
-            return _FakeTable(name)
+            return community.table(name) if name.startswith(("ops_circle", "ops_reward")) else _FakeTable(name)
 
     monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
     tok = main.create_token("builder@example.com", "starter")
@@ -990,7 +992,9 @@ def test_feedback_microtask_awards_bonus_once_and_referrals_me(monkeypatch):
     assert r_ref.json()["bonus_analyses"] == 5
 
 
-def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
+def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch, tmp_path):
+    from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
+    community = SQLiteSupabaseDB(str(tmp_path / "community.db"))  # members, notices and the reward ledger use the real schema
     from types import SimpleNamespace
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
@@ -1094,7 +1098,7 @@ def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
 
     class _FakeDB:
         def table(self, name):
-            return _FakeTable(name)
+            return community.table(name) if name.startswith(("ops_circle", "ops_reward")) else _FakeTable(name)
 
     monkeypatch.setattr(main, "get_supabase", lambda: _FakeDB())
 

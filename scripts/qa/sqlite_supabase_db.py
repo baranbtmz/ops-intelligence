@@ -217,6 +217,14 @@ class SQLiteTableQuery:
         self._filters.append((col, "=", val))
         return self
 
+    def gte(self, col: str, val: Any):
+        self._filters.append((col, ">=", val))
+        return self
+
+    def in_(self, col: str, vals: Any):
+        self._filters.append((col, "IN", list(vals)))
+        return self
+
     def order(self, col: str, desc: bool = False):
         self._order_col = col
         self._order_desc = desc
@@ -233,6 +241,12 @@ class SQLiteTableQuery:
             raise sqlite3.OperationalError("Simulated SQLite read failure")
 
         conn = self.db._conn()
+        try:
+            return self._execute(conn)
+        finally:
+            conn.close()  # a refused insert must not keep the file locked for the next caller
+
+    def _execute(self, conn: sqlite3.Connection):
         cur = conn.cursor()
         info = cur.execute(f"PRAGMA table_info({self.table})").fetchall()
         known_cols = [r[1] for r in info]
@@ -276,15 +290,15 @@ class SQLiteTableQuery:
         where_sql = ""
         where_vals: list[Any] = []
         if self._filters:
-            where_sql = " WHERE " + " AND ".join(f"{c} {op} ?" for c, op, _ in self._filters)
-            where_vals = [v for _, _, v in self._filters]
+            where_sql = " WHERE " + " AND ".join(f"{c} IN ({', '.join('?' * len(v))})" if op == "IN" else f"{c} {op} ?" for c, op, v in self._filters)
+            where_vals = [x for _, op, v in self._filters for x in (v if op == "IN" else [v])]
 
         if self._op == "update":
             row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items()}
             sets = ", ".join(f"{k} = ?" for k in row.keys())
-            cur.execute(f"UPDATE {self.table} SET {sets}{where_sql}", list(row.values()) + where_vals)
+            # Like PostgREST: the rows that were changed, even when the change takes them out of the filter.
+            rows = cur.execute(f"UPDATE {self.table} SET {sets}{where_sql} RETURNING *", list(row.values()) + where_vals).fetchall()
             conn.commit()
-            rows = cur.execute(f"SELECT * FROM {self.table}{where_sql}", where_vals).fetchall()
             return SimpleNamespace(data=[_coerce_out(dict(r), types) for r in rows])
 
         if self._op == "delete":
