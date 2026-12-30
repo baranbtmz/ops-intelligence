@@ -290,7 +290,10 @@
   function loadLastAnalysis(){
     try{
       const raw=localStorage.getItem(analysisStorageKey());
-      return raw?JSON.parse(raw):null;
+      const saved=raw?JSON.parse(raw):null,churn=saved?.extended?.churn;
+      // Analyses saved before 2026-12-30 list customers' e-mail addresses in this browser.
+      if(churn&&churn.top_at_risk?.some(c=>c&&'customer_email' in c)){delete churn.top_at_risk;localStorage.setItem(analysisStorageKey(),JSON.stringify(saved));}
+      return saved;
     }catch{return null;}
   }
 

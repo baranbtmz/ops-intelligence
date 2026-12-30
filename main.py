@@ -43,6 +43,10 @@ from html import escape as html_escape
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("ops-intelligence")
+# Without its own level and handler Python drops INFO lines, and the customer data access log is made of them.
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
 
 # ── Analiz modülleri
 import sys
@@ -1263,6 +1267,34 @@ def _prune_expired_shopify_cache(ttl_seconds: float = 45.0) -> int:
     return removed
 
 
+def _sweep_customer_caches() -> int:
+    """Drop store downloads that hold customer records, whether or not anybody asks for data again.
+
+    A second below the 45 s promise, because the sweep itself runs once a second."""
+    removed = _prune_expired_shopify_cache(44.0)
+    now_ts = time.time()
+    for key, entry in list(_LIVE_MARKETPLACE_CACHE.items()):
+        if now_ts - entry[0] >= 299:
+            _LIVE_MARKETPLACE_CACHE.pop(key, None)
+            removed += 1
+    return removed
+
+
+def _customer_cache_sweeper(stop: threading.Event, every: float = 1.0) -> None:
+    while not stop.wait(every):
+        try:
+            _sweep_customer_caches()
+        except Exception as exc:
+            logger.warning("Customer cache sweep failed: %s", type(exc).__name__)
+
+
+@app.on_event("startup")
+def _start_customer_cache_sweeper() -> None:
+    # A thread of its own: a busy event loop must not delay the deletion.
+    if not any(t.name == "customer-cache-sweeper" and t.is_alive() for t in threading.enumerate()):
+        threading.Thread(target=_customer_cache_sweeper, args=(threading.Event(),), name="customer-cache-sweeper", daemon=True).start()
+
+
 def _audit_pii_access(actor_email: str, shop_domain: str, action: str, record_count: int = 0) -> None:
     actor_hash = hashlib.sha256((actor_email or "").lower().strip().encode("utf-8")).hexdigest()[:12]
     logger.info(
@@ -1765,25 +1797,6 @@ def shop_domain_from_privacy_payload(payload: dict, request: Request) -> str:
         or request.headers.get("X-Shopify-Shop-Domain", "")
     )
     return normalize_shop_domain(shop)
-
-
-def redact_customer_data(payload: dict) -> dict:
-    customer = payload.get("customer") if isinstance(payload.get("customer"), dict) else {}
-    return {
-        "customer_id": customer.get("id") or payload.get("customer_id"),
-        "redacted": True,
-        "stored_customer_profiles": 0,
-        "note": "OPS stores Shopify tokens and aggregate analysis output, not Shopify customer profiles.",
-    }
-
-
-def customer_data_response(payload: dict) -> dict:
-    customer = payload.get("customer") if isinstance(payload.get("customer"), dict) else {}
-    return {
-        "customer_id": customer.get("id") or payload.get("customer_id"),
-        "data": [],
-        "note": "OPS stores aggregate operational analysis output and does not persist Shopify customer profiles.",
-    }
 
 
 def get_connected_shop(email: str, requested_shop: Optional[str] = None) -> Optional[dict]:
@@ -2653,6 +2666,7 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
             use_mock=False,
             mock_order_count=200,
         ))
+        _audit_pii_access(payload["sub"], shop, "embedded_check_customers_sync", len(report.get("raw_customers") or []))
         _invalidate_shopify_cache(shop_domain=shop, email=payload["sub"])
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 502
@@ -3070,13 +3084,14 @@ async def shopify_privacy_webhook(request: Request):
 
     if topic == "customers/data_request":
         _audit_pii_access("shopify-webhook", shop_domain_from_privacy_payload(payload, request), "webhook_customers_data_request", 0)
-        return {"success": True, "request": customer_data_response(payload)}
+        # Nothing about a buyer is stored, so there is nothing to hand to the merchant. Shopify wants no data in the answer.
+        return {"success": True}
 
     if topic == "customers/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
         _invalidate_shopify_cache(shop_domain=shop)
         _audit_pii_access("shopify-webhook", shop, "webhook_customers_redact", 0)
-        return {"success": True, "request": redact_customer_data(payload)}
+        return {"success": True}
 
     if topic == "shop/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
@@ -3175,6 +3190,8 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
                 mock_order_count=200,
             )
             report = run_pipeline(shopify_config) if req.use_mock else run_shopify_live_pipeline(shopify_config)
+            if not req.use_mock:
+                _audit_pii_access(email, shop_domain, "live_analysis_customers_sync", len(report.get("raw_customers") or []))
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 502
         if platform == "woocommerce":
@@ -3265,7 +3282,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
     user_name = user_info.data[0]["name"] if user_info.data else email
     try:
         mail_sent = await send_analysis_email(email, user_name, result_data)
-        print(f"📧 Analysis email {'sent' if mail_sent else 'not sent'}: {email}")
+        print(f"📧 Analysis email {'sent' if mail_sent else 'not sent'}")
     except Exception as e:
         print(f"📧 Analysis email error: {e}")
 
@@ -3347,7 +3364,8 @@ def compact_ai_context(ctx: dict) -> dict:
             },
         },
         "extended": {
-            "churn": extended.get("churn") or {},
+            # The page sends this context; one saved before 2026-12-30 can still list customers' e-mail addresses.
+            "churn": {k: v for k, v in (extended.get("churn") or {}).items() if k != "top_at_risk"},
             "price_elasticity": extended.get("price_elasticity") or {},
             "forecast": {
                 **(extended.get("forecast") or {}),
@@ -3491,7 +3509,7 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
         parsed, response = await run_in_threadpool(
             create_json_response,
             model=os.environ.get("OPENAI_ASK_MODEL", "gpt-6-astra"),
-            system=system, user=json.dumps(user_prompt, ensure_ascii=False),
+            system=system, user=ai_client.without_emails(json.dumps(user_prompt, ensure_ascii=False)),
             max_output_tokens=4000, feature="ask_ops",
         )
         if not isinstance(parsed.get("answer"), str) or not parsed["answer"].strip():
@@ -4250,7 +4268,7 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
         role = "assistant" if item.role == "assistant" else "user"
         text = (item.content or "").strip()[:1200]
         if text:
-            cleaned.append({"role": role, "content": text})
+            cleaned.append({"role": role, "content": ai_client.without_emails(text)})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
     await run_in_threadpool(_guard_ai_usage, request, "")
@@ -4300,6 +4318,24 @@ def _guard_ai_usage(request: Request, user_email: str) -> None:
     limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
     if not ops_hq_v2.take_usage_slots(_limits_db(), limits):
         raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+
+
+def _without_customers(mode: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """What the AI provider may see. A buyer's name or e-mail address stays in OPS."""
+    if mode == "customer_outreach":
+        return {k: data[k] for k in ("orders", "spent", "status") if k in data}
+    rest = {k: v for k, v in data.items() if k != "customers"}
+    if isinstance(data.get("customers"), list):
+        rest["customer_count"] = len(data["customers"])
+    return rest
+
+
+def _with_customer_name(result: Dict[str, Any], name: Any) -> Dict[str, Any]:
+    """Put the name into the finished text here. A label that is an e-mail address or a number is not a name."""
+    label = re.sub(r"\s*\(#\d+\)$", "", str(name or "").strip())
+    if "@" in label or "#" in label:
+        label = ""
+    return {k: re.sub(r"( *)\{\{\s*name\s*\}\}", lambda m: m.group(1) + label if label else "", v) if isinstance(v, str) else v for k, v in result.items()}
 
 
 @app.post("/api/ai/workspace")
@@ -4410,7 +4446,11 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
         system_prompt += " Base every number on verified_store_figures; never state a figure that is not in it or derived from it."
     if memory_notes:
-        system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
+        system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + ai_client.without_emails("\n".join(memory_notes[:5]))
+
+    outgoing = _without_customers(mode, data)
+    if mode == "customer_outreach":
+        system_prompt += " The customer's name is withheld: write {{name}} where it belongs."
 
     def _run_ai() -> dict:
         from openai import OpenAI
@@ -4421,7 +4461,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps(data, ensure_ascii=False)[:4000]},
+                {"role": "user", "content": ai_client.without_emails(json.dumps(outgoing, ensure_ascii=False))[:4000]},
             ],
             max_tokens=650,
             temperature=0.35,
@@ -4434,6 +4474,8 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         parsed = await run_in_threadpool(_run_ai)
         if not isinstance(parsed, dict):
             raise ValueError("AI response must be a JSON object")
+        if mode == "customer_outreach":
+            parsed = _with_customer_name(parsed, data.get("name"))
         return {"success": True, "mode": mode, "result": parsed}
     except Exception as exc:
         logger.warning("Workspace AI fallback: %s", type(exc).__name__)

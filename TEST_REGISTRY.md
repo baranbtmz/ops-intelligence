@@ -21,6 +21,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Profit statement, fixed costs | `test_profit_statement.py` | `profit_statement` |
 | Settings, store list, demo guard | `test_v2_ops_trust_and_enhancements.py` | `store_center` (also in WebKit), `settings_brief_3d`, `demo_experience` |
 | Store connection, error lines, side panel, `opsFetch` | `test_v2_ops_trust_and_enhancements.py` | `dashboard_focus`, `account_switch`, `load_once`, `live_refresh`, `settings_brief_3d` |
+| Customer data: Shopify queries, memory time limit, AI texts, privacy webhooks, legal documents | `test_protected_customer_data.py`, `test_shopify_review_billing.py`, `test_exp24_workspace_ai.py` | none |
 | Shopify review: embedded opening, install, uninstall, `shop/redact`, API version | `test_shopify_review_readiness.py`, `test_app_store_compliance.py`, `test_shopify_review_billing.py`, `test_shopify_sandbox.py` | `shopify_embedded` |
 | OPS home inside Shopify Admin (`shopify_home.py`, `shopify-home.*`, `/shopify/app/*`) | `test_shopify_home.py`, `test_recovery.py`, `test_shopify_review_billing.py` | `shopify_home`, `shopify_embedded` |
 | Any screen's look or text | none | `readability`, `responsive_demo`, `legacy_parity` |
@@ -33,6 +34,7 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-30 | `test_read_ahead_never_answers_another_account...` | Wrong test scenario | A read sent ahead that nobody uses landed after the test had started counting, on a slow runner; reproduced locally with a delayed pool read; job 163540622772 | 1: the test waits for that read, all its checks kept | Fixed locally, CI pending |
 | 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |

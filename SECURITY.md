@@ -2,30 +2,33 @@
 
 **Operator:** Aurellia LLC (OPS Intelligence)  
 **Security & Privacy Contact:** info@opsintelligence.org  
-**Effective Date:** December 21, 2026
+**Effective Date:** December 30, 2026
 
 ## 1. Data Minimization (Shopify Protected Customer Data)
-- OPS Intelligence requests Level 1 customer data plus only `Name` (`read_customers`) and `Email` (`read_customers`) strictly required for merchant analytics, store management, and cohort views.
-- Buyer `Phone` and `Address` fields are **not** requested or collected.
+- OPS Intelligence requests Level 1 customer data plus two protected fields: `Email` matches orders of the same buyer and labels the buyer in the merchant's customer list; `Name` (first and last) labels buyers without an email.
+- Buyer phone numbers, addresses and countries are **not** requested. `displayName` is not used, because Shopify fills it with the email or phone number when the name is empty.
+- Order and customer change events ask Shopify for `id` and `updated_at` only (`include_fields`; active after `shopify app deploy`).
 
 ## 2. Retention & Storage Architecture
-- **Ephemeral RAM Cache (`45s` TTL):** Live Shopify order and customer records are processed transiently in-memory (`_LIVE_SHOPIFY_PROFIT_CACHE`) with a strict 45-second TTL and proactively pruned via `_prune_expired_shopify_cache(45.0)` in `main.py`.
-- **Zero Persistent Buyer PII Storage:** Customer PII records are not persisted to application database tables.
-- **Immediate Erasure:** `app/uninstalled`, `customers/data_request`, `customers/redact`, and `shop/redact` webhooks verify Shopify HMAC signatures and immediately clear associated shop caches/connections.
+- **Ephemeral RAM Cache (`45s` TTL):** Live Shopify order and customer records are held in memory (`_LIVE_SHOPIFY_PROFIT_CACHE`). A separate thread (`_customer_cache_sweeper` in `main.py`) deletes them every second, also when no request arrives.
+- **Zero Persistent Buyer PII Storage:** Customer PII records are not persisted to application database tables. The last analysis saved in the merchant's browser holds no customer name or email.
+- **Erasure (all webhooks verify the Shopify HMAC signature):** `customers/data_request` is logged; nothing is stored, so nothing is handed over. `customers/redact` clears the shop's cache. `app/uninstalled` clears the cache and access tokens. `shop/redact` deletes what is kept for the store (`shop_redaction.py`); notes, goals and entries the owner wrote in an account of their own, and refund records, stay.
+- **AI provider (OpenAI):** receives aggregate store figures and text the merchant writes. Customer lists and names are withheld and email addresses are masked before sending. A buyer's name typed by the merchant into free text is not detected.
 - **Test vs. Production Isolation:** Demo/simulation workspaces are logically isolated from connected live Shopify stores.
 
 ## 3. Encryption
 - **In Transit:** All browser, Shopify API, and backend communications use HTTPS / TLS 1.2+.
-- **At Rest & Backups:** Managed cloud PostgreSQL (Supabase) and hosting infrastructure (Railway) encrypt stored operational data and automated backups at rest.
+- **At Rest:** Supabase encrypts the managed PostgreSQL database at rest.
+- **Backups:** buyer records are not in the database, so they are not in any backup of it. A backup of the other data must be stored encrypted.
 
 ## 4. Access Control & Authentication
 - Embedded Shopify requests authenticate via verified Shopify App Bridge session tokens (`56bd549e8292a5a3ebbe356f40e2be63`).
 - Direct application accounts enforce bcrypt password hashing and strong password rules (`validate_strong_password`: minimum 8 characters with at least one letter and one digit) on registration and password reset.
-- Customer sync and privacy webhook invocations emit structured audit entries (`AUDIT_DATA_ACCESS` via `_audit_pii_access`) using SHA-256 hashed actor references with no raw buyer PII in log output.
+- Customer sync, store analysis and privacy webhook invocations emit structured audit entries (`AUDIT_DATA_ACCESS` via `_audit_pii_access`) using SHA-256 hashed actor references with no raw buyer PII in log output.
 
 ## 5. Data Loss Prevention & Operator Duties
 - Environment secrets (`JWT_SECRET`, `SHOPIFY_API_SECRET`, DB credentials) are stored exclusively in deployment environment variables and excluded via `.gitignore`.
-- Operator infrastructure accounts (GitHub, Railway, Supabase, Netlify, Shopify Partners) require 2FA.
+- Operator infrastructure accounts (GitHub, Railway, Supabase, Netlify, Shopify Partners) must use 2FA and a unique strong password. The owner confirms this account by account; it is not proven by this repository.
 
 ## 6. 72-Hour Security Incident Response Runbook
 1. **Contain (0–2h):** Revoke compromised API keys, Shopify tokens, or JWT signing secrets and invalidate active sessions.
