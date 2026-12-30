@@ -2677,7 +2677,26 @@
       : '';
   }
 
+  // Replacing a button between the press and its click loses the click, so a redraw waits until the press is over.
+  var pressing = false, heldDraw = null, pressTimer = null;
+  function endPress() {
+    clearTimeout(pressTimer);
+    pressing = false;
+    if (!heldDraw) return;
+    setTimeout(function () { var held = heldDraw; if (held && !pressing) { heldDraw = null; renderMain(held.keep); } }, 0);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    pressing = Boolean(e.target.closest && e.target.closest('#exp2-root'));
+    clearTimeout(pressTimer);
+    if (pressing) pressTimer = setTimeout(endPress, 3000);
+  }, true);
+  document.addEventListener('click', endPress, true);
+  document.addEventListener('pointerup', function () { if (pressing) { clearTimeout(pressTimer); pressTimer = setTimeout(endPress, 400); } }, true); // no click follows a drag
+  document.addEventListener('pointercancel', endPress, true);
+
   function renderMain(keepTyped) {
+    if (pressing) { heldDraw = { keep: keepTyped === true && (!heldDraw || heldDraw.keep) }; return; }
+    heldDraw = null;
     ensureShellDOM();
     var root = document.getElementById('exp2-root');
     if (!root) return;
@@ -3584,6 +3603,7 @@
       if (now !== screenOwner) STATE.actionDraft = { title: '', category: 'Profit', due_date: '', suggested_action: '', client_request_id: '' };
       screenOwner = now;
       // Never show one account's figures to the next one while (or if) its own data is still loading.
+      pressing = false; // and never wait for a finger to do it
       dropBundleFlight();
       STATE.bundle = null;
       STATE.activeConvId = null;

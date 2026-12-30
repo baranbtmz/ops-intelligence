@@ -120,3 +120,63 @@ def test_the_quick_check_leaves_gift_cards_and_drafts_out_of_critical_stock():
     products = [product("A", 3), {**product("G", 0), "isGiftCard": True}, {**product("D", 0), "status": "DRAFT"}]
     engine = MetricsEngine(DataTransformer.orders_to_dataframe([ShopifyClient._map_order(order(1, 1))]), DataTransformer.products_to_dataframe([ShopifyClient._map_product(p) for p in products]))
     assert list(engine.full_report()["inventory"]["critical_items"]["sku"]) == ["A"]
+
+
+def sold(i, days_ago, *, goods=100.0, ship=0.0, ship_back=0.0, gift=0.0, gift_left=1, refunded=0.0, status="PAID", needs_shipping=True):
+    """One product line, shipping the buyer pays, and optionally a gift card in the same order."""
+    o = order(i, days_ago, price=goods)
+    o["lineItems"]["nodes"][0].update(isGiftCard=False, requiresShipping=needs_shipping, currentQuantity=1)
+    if not goods:
+        o["lineItems"]["nodes"].clear()
+    if gift:
+        o["lineItems"]["nodes"].append({"title": "Gift Card", "quantity": 1, "currentQuantity": gift_left, "isGiftCard": True, "requiresShipping": False, "sku": "", "originalUnitPriceSet": money(gift), "variant": {"legacyResourceId": "g1"}})
+    o.update(totalPriceSet=money(goods + ship + gift), totalTaxSet=money(0), currentTotalTaxSet=money(0), taxesIncluded=False, totalRefundedSet=money(refunded), displayFinancialStatus=status,
+             totalShippingPriceSet=money(ship), currentShippingPriceSet=money(ship - ship_back), totalRefundedShippingSet=money(ship_back))
+    return o
+
+
+def with_cost(monkeypatch, per_order):
+    import test_stock_and_shares as shares
+    monkeypatch.setattr(shares, "CFG", [{**shares.CFG[0], "shipping_per_order": per_order}])
+
+
+def test_shipping_the_buyer_paid_is_income_and_its_cost_only_an_estimate():
+    lp = store([sold(1, 9, ship=30), sold(2, 1)], [product("A", 5, cost=40)])
+    p = lp["pnl"]
+    assert (p["net_sales"], p["shipping_income"], p["total_shipping"], p["shipping_assumed"], p["shipping_unknown_orders"]) == (230.0, 30.0, 30.0, 30.0, 1)
+    assert p["net_profit"] == 120.0 == lp["skus"][0]["net_profit"]  # the product was charged for shipping its buyer had paid
+    assert {"shipping_income", "shipping_assumed"} <= set(codes(lp))
+
+
+def test_the_shipping_cost_the_merchant_entered_beats_what_the_buyer_paid(monkeypatch):
+    with_cost(monkeypatch, 12)
+    lp = store([sold(1, 9, ship=5), sold(2, 5, ship=30), sold(3, 1, needs_shipping=False)], [product("A", 5, cost=40)])
+    p = lp["pnl"]
+    assert (p["net_sales"], p["shipping_income"], p["total_shipping"], p["shipping_assumed"], p["shipping_unknown_orders"]) == (335.0, 35.0, 24.0, 0.0, 0)
+    assert p["net_profit"] == 191.0 and lp["skus"][0]["shipping_alloc"] == 7.0  # 12 - 5; the buyer covered the other order
+    assert "shipping_assumed" not in codes(lp)
+
+
+def test_shipping_given_back_was_still_paid_to_the_carrier():
+    p = store([sold(1, 9, ship=30, ship_back=30, refunded=30, status="PARTIALLY_REFUNDED")], [product("A", 5, cost=40)])["pnl"]
+    assert (p["net_sales"], p["shipping_income"], p["total_shipping"], p["net_profit"]) == (100.0, 0.0, 30.0, 30.0)
+
+
+def test_a_gift_card_is_no_sale_and_costs_nothing_to_ship(monkeypatch):
+    with_cost(monkeypatch, 12)
+    rows = [sold(1, 9, gift=50), sold(2, 5, goods=0, gift=25), sold(3, 3, gift=50, gift_left=0, refunded=50, status="PARTIALLY_REFUNDED"),
+            sold(4, 1, goods=0, gift=25, gift_left=0, refunded=25, status="REFUNDED")]
+    lp = store(rows, [product("A", 5, cost=40)])
+    p = lp["pnl"]
+    assert (p["gross_revenue"], p["net_sales"], p["refunded_amount"], p["gift_card_sales"]) == (200.0, 200.0, 0.0, 75.0)
+    assert (p["total_cogs"], p["total_shipping"], p["net_profit"]) == (80.0, 24.0, 96.0) and "gift_cards" in codes(lp)
+    assert sum(s["gross_revenue"] for s in lp["skus"]) == 200.0 and lp["total_return_bleed"] == 0
+    frame = DataTransformer.orders_to_dataframe([ShopifyClient._map_order(o) for o in rows])
+    assert MetricsEngine(frame, DataTransformer.products_to_dataframe([])).revenue_metrics()["total_revenue"] == 200.0
+
+
+def test_gift_cards_and_shipping_change_currency_with_the_order():
+    import fx_rates
+    frame = DataTransformer.orders_to_dataframe([ShopifyClient._map_order(sold(1, 1, ship=10, gift=50))])
+    row = fx_rates.convert_orders(frame, "EUR", "USD", lambda *a: 2.0)[0].iloc[0]
+    assert (row["total_price"], row["shipping_income"], row["gift_card_sales"], row["shipping_cost"]) == (320.0, 20.0, 100.0, 20.0)

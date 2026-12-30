@@ -455,6 +455,7 @@ class EtsyClient:
                 "total_price": gt,
                 "subtotal_price": st_amt,
                 "shipping_cost": ship_amt,
+                "shipping_income": ship_amt,
                 "customer_email": r.get("buyer_email") or f"etsy-{r.get('buyer_user_id', 'anon')}@etsy.customer",
                 "customer_country": r.get("country_iso") or "US",
                 "shipping_carrier": "Etsy Shipping",

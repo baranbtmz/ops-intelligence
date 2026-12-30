@@ -19,7 +19,7 @@ from contextvars import copy_context
 from datetime import datetime, timedelta
 from dateutil import parser as date_parser
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 random.seed(42)
 np.random.seed(42)
 
@@ -37,6 +37,9 @@ ORDER_COLUMNS = [
     "current_tax",
     "taxes_included",
     "shipping_cost",
+    "shipping_income",
+    "gift_card_sales",
+    "gift_card_refunded",
     "item_count",
     "line_items",
     "product_titles",
@@ -360,6 +363,16 @@ query FetchOrders($first: Int!, $after: String) {{
           amount
         }}
       }}
+      currentShippingPriceSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
+      totalRefundedShippingSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
       fulfillments(first: 5) {{
         createdAt
       }}
@@ -370,6 +383,9 @@ query FetchOrders($first: Int!, $after: String) {{
         nodes {{
           title
           quantity
+          currentQuantity
+          isGiftCard
+          requiresShipping
           sku
           originalUnitPriceSet {{
             shopMoney {{
@@ -469,6 +485,29 @@ def _line_discount(item: dict) -> float:
     return round(max(0.0, (_money(full) - _money(paid)) * _money(item.get("quantity"), 1.0)), 2)
 
 
+def _shipping_charged(node: dict) -> Any:
+    """Shipping the buyer paid after discounts, before any of it was given back: a returned order was still shipped."""
+    amount = lambda key: ((node.get(key) or {}).get("shopMoney") or {}).get("amount")
+    now, back = amount("currentShippingPriceSet"), amount("totalRefundedShippingSet")
+    if now is None:
+        return amount("totalShippingPriceSet")
+    return round(_money(now) + _money(back or 0), 2)
+
+
+def _gift_card_amounts(items: Any) -> tuple[float, float]:
+    """Paid for gift cards in an order, and how much of it was given back. A gift card is a debt until it is spent, not a sale."""
+    sold = back = 0.0
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or it.get("gift_card") is not True:
+            continue
+        qty = max(1.0, _money(it.get("quantity"), 1.0))
+        paid = max(0.0, _money(it.get("price")) * qty - _money(it.get("total_discount") or 0))
+        left = it.get("current_quantity")
+        sold += paid
+        back += paid * (1 - min(qty, max(0.0, _money(left))) / qty) if left is not None else 0.0
+    return round(sold, 2), round(back, 2)
+
+
 class ShopifyClient:
     """
     Gerçek Shopify GraphQL Admin API ile iletişim kurar.
@@ -548,9 +587,10 @@ class ShopifyClient:
             "subtotal_price": ((node.get("subtotalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "total_shipping_price_set": {
                 "shop_money": {
-                    "amount": ((node.get("totalShippingPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+                    "amount": _shipping_charged(node),
                 }
             },
+            "shipping_income": ((node.get("currentShippingPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "tags": tags,
             "line_items": [
                 {
@@ -558,6 +598,9 @@ class ShopifyClient:
                     "variant_id": (item.get("variant") or {}).get("legacyResourceId") or _graphql_legacy_id((item.get("variant") or {}).get("id")),
                     "title": item.get("title", ""),
                     "quantity": item.get("quantity", 1),
+                    "current_quantity": item.get("currentQuantity"),
+                    "gift_card": item.get("isGiftCard") is True,
+                    "requires_shipping": item.get("requiresShipping"),
                     "price": ((item.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount"),
                     "total_discount": _line_discount(item),
                     "sku": item.get("sku") or "",
@@ -876,6 +919,7 @@ class DataTransformer:
         for o in raw_orders:
             # line_items'dan ürün kategorilerini çıkar
             items = o.get("line_items", [])
+            gift_sold, gift_back = _gift_card_amounts(items)
             product_titles = [item.get("title", "") for item in items]
             total_qty = sum(int(item.get("quantity", 1) or 1) for item in items)
             customer = o.get("customer") or {}
@@ -917,6 +961,9 @@ class DataTransformer:
                 "current_tax":        _optional_cost(o.get("current_tax")),
                 "taxes_included":     bool(o.get("taxes_included")),
                 "shipping_cost":      _money(o.get("total_shipping_price_set", {}).get("shop_money", {}).get("amount") if isinstance(o.get("total_shipping_price_set"), dict) else o.get("shipping_cost")),
+                "shipping_income":    _optional_cost(o.get("shipping_income")),
+                "gift_card_sales":    gift_sold,
+                "gift_card_refunded": gift_back,
                 "item_count":         total_qty,
                 "line_items":         items,
                 "product_titles":     ", ".join(product_titles[:2]),
@@ -1213,11 +1260,12 @@ class MetricsEngine:
 
         valid = self.orders[~self.orders["fulfillment_status"].isin(["cancelled", "refunded"])]
 
-        # The same sales as the profit figures: without the tax collected for the state and without the money given back.
+        # The same sales as the profit figures: without the tax collected for the state, gift cards sold and the money given back.
         amounts = lambda key: pd.to_numeric(valid[key], errors="coerce") if key in valid.columns else pd.Series(np.nan, index=valid.index)
         tax = amounts("total_tax").fillna(0)
-        back = (amounts("refunded_amount").fillna(0) - (tax - amounts("current_tax").fillna(tax))).clip(lower=0)
-        sales = (valid["total_price"] - tax - back).clip(lower=0)
+        gift, gift_back = amounts("gift_card_sales").fillna(0), amounts("gift_card_refunded").fillna(0)
+        back = (amounts("refunded_amount").fillna(0) - (tax - amounts("current_tax").fillna(tax)) - gift_back).clip(lower=0)
+        sales = (valid["total_price"] - tax - gift - back).clip(lower=0)
         daily_revenue = sales.groupby(valid["created_at"].dt.date).sum()
 
         return {
