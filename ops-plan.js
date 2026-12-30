@@ -73,7 +73,8 @@
       (b.per_unit !== null && b.per_unit <= 0 ? '<p class="od-plan-line">' + esc(t('Bu fiyatla her satışta zarar edersin, daha çok satmak bunu düzeltmez.', 'At this price every sale loses money. Selling more does not repair that.', 'Zu diesem Preis verliert jeder Verkauf Geld. Mehr Verkäufe ändern das nicht.')) + '</p>'
         : r.units_to_match !== null && Object.keys(r.plan).length ? '<p class="od-plan-line">' + esc(t('Bugünkü kârı korumak için ayda ' + num(r.units_to_match) + ' satış gerekir.', num(r.units_to_match) + ' sales a month are needed to keep today’s profit.', num(r.units_to_match) + ' Verkäufe im Monat sind für den heutigen Gewinn nötig.')) + '</p>' : '') +
       '<div class="od-plan-stock"><b>' + esc(t('Sipariş zamanı', 'When to order', 'Wann bestellen')) + '</b><p>' + esc(stockText(r)) + '</p>' +
-        (s.status === 'ok' ? '<small>' + esc(t('Stokta ' + num(s.on_hand) + ', günde ' + num(s.daily_sales) + ' satış, ' + num(s.safety_stock) + ' adet yedek pay.', num(s.on_hand) + ' in stock, ' + num(s.daily_sales) + ' sold a day, ' + num(s.safety_stock) + ' kept as reserve.', num(s.on_hand) + ' auf Lager, ' + num(s.daily_sales) + ' Verkäufe am Tag, ' + num(s.safety_stock) + ' als Reserve.')) + '</small>' : '') + '</div>' +
+        (s.status === 'ok' ? '<small>' + esc(t('Stokta ' + num(s.on_hand) + ', günde ' + num(s.daily_sales) + ' satış, ' + num(s.safety_stock) + ' adet yedek pay.', num(s.on_hand) + ' in stock, ' + num(s.daily_sales) + ' sold a day, ' + num(s.safety_stock) + ' kept as reserve.', num(s.on_hand) + ' auf Lager, ' + num(s.daily_sales) + ' Verkäufe am Tag, ' + num(s.safety_stock) + ' als Reserve.')) + '</small>' : '') +
+        (s.order_qty ? '<button type="button" class="exp2-btn exp2-btn-sm" data-plan-do="draft">' + esc(t('Sipariş taslağını indir', 'Download order draft', 'Bestellentwurf laden')) + '</button>' : '') + '</div>' +
       '<details class="od-plan-why"><summary>' + esc(conf + '. ' + t('Neye dayanıyor?', 'What is it based on?', 'Worauf beruht das?')) + '</summary><ul>' +
         '<li>' + esc(t('Bugün: son ' + num(r.window_days) + ' gündeki ' + num(r.units_sold) + ' satış, 30 güne çevrildi.', 'Today: ' + num(r.units_sold) + ' sales in the last ' + num(r.window_days) + ' days, scaled to 30 days.', 'Heute: ' + num(r.units_sold) + ' Verkäufe in ' + num(r.window_days) + ' Tagen, auf 30 Tage umgerechnet.')) + '</li>' +
         r.limits.map((c) => (L[c] ? '<li>' + esc(L[c]) + '</li>' : '')).join('') +
@@ -81,12 +82,21 @@
         (s.status === 'ok' ? '<li>' + esc(t('Günlük satış dalgalanması ortalamadan tahmin edildi.', 'Day-to-day variation is estimated from the average.', 'Die Tagesschwankung ist aus dem Mittelwert geschätzt.')) + '</li>' : '') + '</ul></details>';
   }
 
+  function outcome(p) {
+    const o = p.outcome;
+    if (!o) return '';
+    const line = o.planned_units === null || o.planned_units === undefined ? t('Kaydettiğinden beri ayda ' + num(o.units_month) + ' satış hızı', 'Since you saved it: ' + num(o.units_month) + ' sales a month', 'Seit dem Speichern: ' + num(o.units_month) + ' Verkäufe im Monat')
+      : t('Planın ayda ' + num(o.planned_units) + ' satıştı, gerçekleşen hız ' + num(o.units_month), 'Planned ' + num(o.planned_units) + ' sales a month, actual pace ' + num(o.units_month), 'Geplant ' + num(o.planned_units) + ' Verkäufe im Monat, tatsächlich ' + num(o.units_month));
+    const kept = o.planned_kept === null ? '' : t(' Reklam öncesi kalan: plan ' + money(o.planned_kept) + ', gerçekleşen ' + money(o.kept_month) + '.', ' Kept before ads: planned ' + money(o.planned_kept) + ', actual ' + money(o.kept_month) + '.', ' Rest vor Werbung: geplant ' + money(o.planned_kept) + ', tatsächlich ' + money(o.kept_month) + '.');
+    return '<small class="od-plan-real">' + esc(line + '.' + kept + ' ' + t(o.days + ' güne göre', 'Based on ' + o.days + ' days', 'Basis: ' + o.days + ' Tage') + (o.early ? t(', henüz erken.', ', still early.', ', noch früh.') : '.')) + '</small>';
+  }
+
   function savedList() {
     if (S.savedFailed) return '<p class="od-note">' + esc(t('Kayıtlı planların şu anda okunamadı.', 'Your saved plans could not be read right now.', 'Gespeicherte Pläne sind gerade nicht lesbar.')) + '</p>';
     if (!S.saved || !S.saved.length) return '';
     return '<div class="od-plan-saved"><h3>' + esc(t('Kayıtlı planların', 'Your saved plans', 'Ihre gespeicherten Pläne')) + '</h3><ul>' + S.saved.map((p) => {
       const gone = !skus().some((s) => String(s.sku_key) === p.sku_key);
-      return '<li' + (p.id === S.id ? ' class="on"' : '') + '><div class="od-grow"><b>' + esc(p.name) + '</b><small>' + esc(gone ? t('Bu ürün artık mağazada yok', 'This product is no longer in the store', 'Produkt nicht mehr im Shop') : p.title) + '</small></div>' +
+      return '<li' + (p.id === S.id ? ' class="on"' : '') + '><div class="od-grow"><b>' + esc(p.name) + '</b><small>' + esc(gone ? t('Bu ürün artık mağazada yok', 'This product is no longer in the store', 'Produkt nicht mehr im Shop') : p.title) + '</small>' + outcome(p) + '</div>' +
         (gone ? '' : '<button type="button" class="exp2-btn exp2-btn-sm" data-plan-do="open" data-id="' + esc(p.id) + '" aria-label="' + esc(t('Aç: ', 'Open: ', 'Öffnen: ') + p.name) + '">' + esc(t('Aç', 'Open', 'Öffnen')) + '</button>') +
         '<button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-plan-do="delete" data-id="' + esc(p.id) + '" aria-label="' + esc((S.confirm === p.id ? t('Evet, sil: ', 'Yes, delete: ', 'Ja, löschen: ') : t('Sil: ', 'Delete: ', 'Löschen: ')) + p.name) + '">' + esc(S.confirm === p.id ? t('Evet, sil', 'Yes, delete', 'Ja, löschen') : t('Sil', 'Delete', 'Löschen')) + '</button></li>';
     }).join('') + '</ul></div>';
@@ -198,6 +208,23 @@
         say(t('Plan silindi.', 'Plan deleted.', 'Plan gelöscht.'));
       } catch (e) { if (mine !== S || (e && e.code === 'cancelled')) return; say(t('Plan silinemedi.', 'The plan was not deleted.', 'Der Plan wurde nicht gelöscht.'), true); loadSaved(); }
       paint();
+    },
+    // A file for the owner to check and send. OPS sends nothing to a supplier.
+    draft: () => {
+      const r = S.res, q = r && r.stock;
+      if (!q || !q.order_qty || S.busy) return;
+      const comma = X.lang() !== 'en', n = (v) => (v === null ? t('Bilinmiyor', 'Unknown', 'Unbekannt') : comma ? String(v).replace('.', ',') : String(v));
+      const cell = (v) => { const x = String(v); return '"' + (/^[=+\-@\t\r]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+      const by = new Date(Date.now() + q.order_in_days * 864e5);
+      const hit = skus().find((x) => String(x.sku_key) === S.sku) || {};
+      const rows = [[t('Sipariş taslağı', 'Order draft', 'Bestellentwurf'), t('Gönderilmedi, önce kontrol et', 'Not sent, check it first', 'Nicht gesendet, bitte zuerst prüfen')], [t('En geç sipariş tarihi', 'Order by', 'Spätestens bestellen am'), by.toLocaleDateString(locale())], [t('Tedarik süresi (gün)', 'Delivery time (days)', 'Lieferzeit (Tage)'), n(q.lead_days)], [''],
+        [t('Ürün', 'Product', 'Produkt'), t('Stok kodu', 'Stock code', 'Artikelnummer'), t('Adet', 'Units', 'Menge'), t('Birim maliyet', 'Unit cost', 'Stückkosten') + ' (' + r.currency + ')', t('Toplam', 'Total', 'Summe') + ' (' + r.currency + ')'],
+        [r.title, hit.sku || '', n(q.order_qty), n(r.planned.unit_cost), n(q.order_cost)]];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((x) => x.map(cell).join(comma ? ';' : ',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = t('ops-siparis-taslagi-', 'ops-order-draft-', 'ops-bestellentwurf-') + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     action: () => {
       if (!S.res || S.busy || S.failed || !Object.keys(S.plan).length) return;

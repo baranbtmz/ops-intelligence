@@ -474,6 +474,10 @@ def compute_live_profit_and_cohorts(
                     rec["total_cogs"] += l_cogs
                     rec["shipping_alloc"] += l_ship
                     rec["gateway_alloc"] += l_gw
+                    if (today - order_dt.date()).days <= 90:
+                        day = rec.setdefault("recent_sales", {}).setdefault(order_dt.date().isoformat(), [0, 0.0])
+                        day[0] += qty
+                        day[1] = round(day[1] + l_gross - l_cogs - l_ship - l_gw, 2)
 
                     arb_key = (s_raw or title).strip().lower()[:120]
                     arb_ch = sku_channel_stats.setdefault(arb_key, {}).setdefault(o_ch, {
@@ -657,6 +661,7 @@ def compute_live_profit_and_cohorts(
             "days_of_stock_left": days_left,
             "reorder_status": reorder_st,
             "suggested_reorder_qty": suggested_reorder,
+            "recent_sales": rec.get("recent_sales") or {},  # {day: [units, kept before ads]}, last 90 days
             "gross_revenue": g_rev,
             "total_cogs": c_tot,
             "shipping_alloc": sh_tot,
