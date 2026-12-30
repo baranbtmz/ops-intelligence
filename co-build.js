@@ -966,13 +966,19 @@
         let curRev = null;
         let curProfit = null;
         let beforeAds = false;
+        let ledgerCur = null, leftOut = 0;
         if (isLive) {
           const known = (v) => (v === null || v === undefined || !isFinite(Number(v)) ? null : Number(v) * toMonth);
           curRev = known(live.pnl.net_sales);
           beforeAds = known(live.pnl.net_profit) === null && known(live.pnl.profit_before_ads) !== null;
           curProfit = known(live.pnl.net_profit ?? live.pnl.profit_before_ads);
         } else if (typeof window.opsGetLedgerItems === 'function' && window.opsGetLedgerItems().length) {
-          const its = window.opsGetLedgerItems();
+          // Amounts in different currencies are never added up: lira if there are any, else the most used one.
+          const all = window.opsGetLedgerItems(), codes = all.map((x) => String(x.currency || 'TRY').toUpperCase());
+          const used = (c) => codes.filter((x) => x === c).length;
+          ledgerCur = codes.includes('TRY') ? 'TRY' : [...new Set(codes)].sort().reduce((a, c) => (used(c) > used(a) ? c : a));
+          const its = all.filter((x, i) => codes[i] === ledgerCur);
+          leftOut = all.length - its.length;
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
           const out = its.filter((x) => x.type === 'expense').reduce((a, x) => a + Number(x.amount || 0), 0);
           curRev = inc;
@@ -986,7 +992,7 @@
         const fmtMoney = (n) => (isLive && window.opsFx && typeof window.opsFx.format === 'function')
           ? window.opsFx.format(n, live.currency || 'TRY')
           : (window.opsFx && typeof window.opsFx.format === 'function')
-          ? window.opsFx.format(n, window.opsFx.currency())
+          ? window.opsFx.format(n, ledgerCur || window.opsFx.currency())
           : `${Math.round(n).toLocaleString()} TRY`;
         const goalLine = (cur, target, pct) => {
           const now = cur === null ? lang3('Henüz veri yok', 'No data yet', 'Noch keine Daten') : fmtMoney(cur);
@@ -1020,6 +1026,7 @@
               <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit || 0}%;background:${theme.accent}"></div></div>
             </div>
           </div>
+          ${leftOut ? `<p class="ops-p-goal-left" style="margin:0;font-size:12.5px;color:var(--ops-muted,#786f60)">${esc(lang3(`${leftOut} kayıt başka para biriminde, bu toplama girmedi.`, `${leftOut} records in another currency are not in this total.`, `${leftOut} Buchungen in anderer Währung sind nicht enthalten.`))}</p>` : ''}
           ${goalsArr.length ? `
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               ${goalsArr.slice(0, 4).map((g) => `
@@ -1546,21 +1553,7 @@
         low_stock: Number(live.critical_stock_skus || 0),
       };
     }
-    let customerCount = 0;
-    const custRows = document.querySelectorAll('#customers > .card.panel:not(#ops-cohort-card) table tbody tr:not(.ops-empty-row)');
-    if (custRows.length) customerCount = custRows.length;
-    const orderRows = document.querySelectorAll('#transactions tr:not(.ops-empty-row)');
-    const ordersCount = orderRows.length || 3;
-    const txt = (document.querySelector('#overview')?.innerText || '').replace(/\./g, '').replace(',', '.');
-    const pctMatch = txt.match(/%\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*%/);
-    const margin = pctMatch ? Number(pctMatch[1] || pctMatch[2] || 42.5) : 42.5;
-    return {
-      profit_margin: Number.isFinite(margin) ? margin : 42.5,
-      expenses_ratio: 57.5,
-      customer_count: customerCount,
-      orders_count: ordersCount,
-      low_stock: 2,
-    };
+    return {}; // no connected store: every figure is unknown, none is made up
   }
 
   function ensureSidebarAndSections() {
@@ -2578,8 +2571,11 @@
       autoEval.onclick = async () => {
         autoEval.disabled = true; autoEval.textContent = words.sending;
         try {
-          const d = await apiCall('/cobuild/automations/evaluate', collectWorkspaceSnapshot());
-          state.notice = { text: tr3(`${d.evaluated || 0} kural kontrol edildi, ${(d.triggered || []).length} kural tetiklendi.`, `Evaluated ${d.evaluated || 0} rules, ${(d.triggered || []).length} triggered.`, `${d.evaluated || 0} Regeln geprüft, ${(d.triggered || []).length} ausgelöst.`), ok: true };
+          const d = await apiCall('/cobuild/automations/evaluate', {}); // the server reads the account's own figures
+          const hit = (d.triggered || []).length, gap = (d.unknown || []).length, unsent = (d.triggered || []).filter((x) => x.email_sent === false).length;
+          state.notice = { text: tr3(`${d.evaluated || 0} kural kontrol edildi, ${hit} tanesi gerçekleşti.`, `${d.evaluated || 0} rules checked, ${hit} came true.`, `${d.evaluated || 0} Regeln geprüft, ${hit} eingetreten.`)
+            + (gap ? ' ' + tr3(`${gap} kural için rakam bilinmiyor, kontrol edilemedi.`, `${gap} could not be checked because the figure is unknown.`, `${gap} nicht prüfbar, der Wert ist unbekannt.`) : '')
+            + (unsent ? ' ' + tr3(`${unsent} uyarı e-postası gönderilemedi.`, `${unsent} alert e-mails could not be sent.`, `${unsent} Warn-E-Mails konnten nicht gesendet werden.`) : ''), ok: !unsent };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };

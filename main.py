@@ -39,6 +39,8 @@ import numpy as np
 from urllib.parse import parse_qs, urlencode, quote
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone, date
+from html import escape as html_escape
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("ops-intelligence")
 # Without its own level and handler Python drops INFO lines, and the customer data access log is made of them.
@@ -5490,11 +5492,21 @@ class AutomationRuleRequest(BaseModel):
 
 
 class AutomationEvaluateRequest(BaseModel):
-    profit_margin: Optional[float] = 0.0
-    expenses_ratio: Optional[float] = 0.0
-    customer_count: Optional[float] = 0.0
-    orders_count: Optional[float] = 0.0
-    low_stock: Optional[float] = 0.0
+    """Only used for an account without a connected store. A figure that is not given is unknown, never zero."""
+    profit_margin: Optional[float] = None
+    expenses_ratio: Optional[float] = None
+    customer_count: Optional[float] = None
+    orders_count: Optional[float] = None
+    low_stock: Optional[float] = None
+
+
+def _rule_metrics(live: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    pnl, ltv = live.get("pnl") or {}, live.get("ltv_summary") or {}
+    margin = pnl.get("net_margin_pct") if pnl.get("net_profit") is not None and (pnl.get("net_sales") or 0) > 0 else None
+    return {
+        "profit_margin": margin, "expenses_ratio": None if margin is None else round(100.0 - margin, 1), "orders_count": pnl.get("orders"),
+        "customer_count": ltv.get("total_unique_customers") if ltv.get("data_available") else None, "low_stock": live.get("critical_stock_skus"),
+    }
 
 
 def _compare_metric(val: float, op: str, threshold: float) -> bool:
@@ -5576,35 +5588,33 @@ async def evaluate_automations(req: AutomationEvaluateRequest, payload: dict = D
     db = get_supabase()
     res = db.table("automation_rules").select("*").eq("user_email", email).eq("is_active", True).execute()
     rules = res.data or []
-    metrics = {
-        "profit_margin": float(req.profit_margin or 0),
-        "expenses_ratio": float(req.expenses_ratio or 0),
-        "customer_count": float(req.customer_count or 0),
-        "orders_count": float(req.orders_count or 0),
-        "low_stock": float(req.low_stock or 0),
-    }
+    live = await run_in_threadpool(_compute_user_live_profit_sync, db, email) or {}
+    metrics = _rule_metrics(live) if live.get("connected") else req.model_dump()
     triggered: List[Dict[str, Any]] = []
+    unknown: List[Dict[str, Any]] = []
     now_iso = datetime.utcnow().isoformat() + "Z"
     for rule in rules:
-        m = rule.get("metric")
-        op = rule.get("operator")
-        th = float(rule.get("threshold") or 0)
-        val = metrics.get(m, 0.0)
-        if _compare_metric(val, op, th):
-            act = rule.get("action_type") or "email_alert"
-            if act == "email_alert":
-                note = f"Uyarı e-postası gönderildi ({m}: {val} {op} {th})"
-                try:
-                    await send_email(email, f"OPS Otomasyon Uyarısı: {rule.get('name')}", f"<p><b>{rule.get('name')}</b> kuralınız tetiklendi: <code>{m} = {val}</code> ({op} {th}).</p>")
-                except Exception:
-                    pass
-            elif act == "ai_price_audit":
-                note = f"AI marj & fiyat optimizasyonu tetiklendi ({m}: {val} {op} {th})"
-            else:
-                note = f"VIP geri kazanım kampanya taslağı hazırlandı ({m}: {val} {op} {th})"
-            db.table("automation_rules").update({"last_triggered_at": now_iso, "last_result": note}).eq("id", rule["id"]).execute()
-            triggered.append({"id": rule["id"], "name": rule.get("name"), "metric": m, "value": val, "action_type": act, "result": note})
-    return {"success": True, "evaluated": len(rules), "triggered": triggered}
+        m, op, th = rule.get("metric"), rule.get("operator"), float(rule.get("threshold") or 0)
+        val = metrics.get(m)
+        if val is None:
+            unknown.append({"id": rule["id"], "name": rule.get("name"), "metric": m})
+            continue
+        if not _compare_metric(float(val), op, th):
+            continue
+        act = rule.get("action_type") or "email_alert"
+        sent = None
+        if act == "email_alert":
+            title = html_escape(str(rule.get("name") or ""))
+            sent = bool(await send_email(email, f"OPS uyarısı: {rule.get('name')}", f"<p><b>{title}</b> kuralın gerçekleşti. Şu anki değer: {val}. Sınırın: {html_escape(str(op))} {th}.</p>"))
+            note = "Uyarı e-postası gönderildi." if sent else "Kural gerçekleşti ama e-posta gönderilemedi."
+        elif act == "ai_price_audit":
+            note = "Kural gerçekleşti. Fiyatlarını Analizler, Ürünler ekranında gözden geçir."
+        else:
+            note = "Kural gerçekleşti. Müşteri kampanyanı Analizler, Müşteriler ekranında hazırlayabilirsin."
+        note += f" (Değer: {val})"
+        db.table("automation_rules").update({"last_triggered_at": now_iso, "last_result": note}).eq("id", rule["id"]).eq("user_email", email).execute()
+        triggered.append({"id": rule["id"], "name": rule.get("name"), "metric": m, "value": val, "action_type": act, "email_sent": sent, "result": note})
+    return {"success": True, "evaluated": len(rules) - len(unknown), "unknown": unknown, "triggered": triggered}
 
 
 class QAQuestionRequest(BaseModel):
@@ -9237,14 +9247,23 @@ def post_exp2_plan(req: ProductPlanRequest, payload: dict = Depends(verify_token
 @app.get("/exp2/scenarios")
 def get_exp2_scenarios(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    return {"success": True, "scenarios": ops_hq_v2.list_scenarios(_effective_db(email), email)}
+    items = ops_hq_v2.list_scenarios(_effective_db(email), email)
+    if items:
+        lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+        skus = {str(x.get("sku_key")): x for x in lp.get("skus") or []}
+        try:
+            today = datetime.now(ZoneInfo(lp.get("time_zone") or "UTC")).date()
+        except (KeyError, ValueError):
+            today = datetime.now(timezone.utc).date()
+        items = [{**x, "outcome": analytics_ie_engine.plan_outcome(x, skus.get(str(x.get("sku_key"))), currency=lp.get("currency") or "", window_days=lp.get("sales_window_days") or 0, today=today)} for x in items]
+    return make_json_safe({"success": True, "scenarios": items})
 
 
 @app.post("/exp2/scenarios")
 def post_exp2_scenario(req: ProductPlanRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     res = _product_plan(email, req)
-    seen = {"currency": res["currency"], "today_profit": res["today"]["profit"], "planned_profit": res["planned"]["profit"], "profit_delta": res["profit_delta"]}
+    seen = {"currency": res["currency"], "today_profit": res["today"]["profit"], "planned_profit": res["planned"]["profit"], "planned_units": res["planned"]["units"], "profit_delta": res["profit_delta"]}
     try:
         item = ops_hq_v2.save_scenario(_effective_db(email), email, scenario_id=req.id, name=req.name, sku_key=req.sku_key, title=res["title"] or "", plan=res["plan"], seen=seen)
     except KeyError:

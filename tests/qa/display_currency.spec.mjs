@@ -42,3 +42,17 @@ test('without a rate the amounts keep the currency of the store', async ({ page 
   const revenue = await page.evaluate(() => window.OPS_EXP2.state.bundle.kpis.revenue);
   await expect(figure(page, 'Revenue')).toContainText(await money(page, revenue, 'TRY'));
 });
+
+test('the goal card never adds records of different currencies', async ({ page }) => {
+  await open(page, 'USD', true);
+  await page.evaluate(() => {
+    const snap = window.opsGetLiveProfitSnapshot;
+    window.opsGetLiveProfitSnapshot = () => ({ ...(snap?.() || {}), connected: false });
+    window.opsGetLedgerItems = () => [{ type: 'income', amount: 1000, currency: 'TRY' }, { type: 'expense', amount: 400, currency: 'TRY' }, { type: 'income', amount: 70, currency: 'USD' }];
+    window.OPS_EXP2.navigate('progress');
+    document.dispatchEvent(new Event('ops-fx-change'));
+    document.dispatchEvent(new Event('ops-language-change'));
+  });
+  await expect(page.locator('#ops-pers-goal-val')).toContainText(await money(page, 600, 'TRY'));
+  await expect(page.locator('.ops-p-goal-left')).toContainText('1 records in another currency');
+});
