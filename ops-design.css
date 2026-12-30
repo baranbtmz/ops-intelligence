@@ -311,6 +311,11 @@ html body.exp2-active #exp2-root .od-answers h3 { margin: 0 0 5px; font-size: 14
 .od-tile:hover > span { background: var(--f-mid); color: #17130A; }
 .od-tile b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; line-height: 1.25; } .od-tile em { font-style: normal; font-size: 13.5px; margin-top: 2px; } .od-tile i { font-style: normal; font-size: clamp(16px, 2vw, 25px); font-weight: 600; letter-spacing: -.03em; margin-top: auto; }
 .od-tile.small > span { padding: 7px 9px; border-radius: 10px; } .od-tile.small em, .od-tile.small i { display: none; } .od-tile.small b { font-size: 12px; }
+/* A tile only prints the words that fit it; the full reading stays in its title and label. */
+.od-tile { container-type: size; }
+@container (max-height: 92px) { .od-tile i { display: none; } }
+@container (max-height: 58px) { .od-tile em { display: none; } }
+@container (max-width: 64px) or (max-height: 30px) { .od-tile b { display: none; } }
 .od-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ops-muted); } .od-legend span::before { content: ''; display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; background: color-mix(in srgb, var(--f-mid) 24%, var(--ops-surface)); }
 .od-legend .od-tier-a::before { background: color-mix(in srgb, var(--f-mid) 66%, var(--ops-surface)); } .od-legend .od-tier-b::before { background: color-mix(in srgb, var(--f-mid) 40%, var(--ops-surface)); }
 
@@ -556,3 +561,6 @@ html[data-theme="dark"] body.exp2-active :is(select, option) { background-color:
 @media (prefers-reduced-motion: reduce) {
   html body.exp2-active *, html body.exp2-active *::before, html body.exp2-active *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* First load */
+.od-first-load { display: grid; gap: 14px; min-height: 240px; align-content: center; padding: 40px; } .od-first-load p { margin: 0 0 6px; font-size: 17px; } .od-first-load .exp2-skeleton { height: 14px; border-radius: 7px; }

@@ -270,15 +270,29 @@
   })();
   function iconSvg(name) { return OD.icon(name); }
 
-  // Backend sentences carry raw amounts ("62410.0 TRY"); show them the way the rest of the screen shows money.
+  // The server writes amounts either raw ("62410.0") or already grouped for the reader ("1.724.518", "1,724,518", "3,37").
+  // Read all of them to the same number: a separator is decimal only when it cannot be a thousands group.
+  function readAmount(text) {
+    var t = String(text), dot = t.lastIndexOf('.'), com = t.lastIndexOf(',');
+    if (dot >= 0 && com >= 0) {
+      var dec = dot > com ? '.' : ',';
+      return Number(t.split(dec === '.' ? ',' : '.').join('').replace(dec, '.'));
+    }
+    var sep = dot >= 0 ? '.' : (com >= 0 ? ',' : '');
+    if (!sep) return Number(t);
+    if (/^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(t)) return Number(t.split(sep).join(''));
+    return t.split(sep).length === 2 ? Number(t.replace(sep, '.')) : NaN;
+  }
+
+  // Show amounts inside server sentences the way the rest of the screen shows money.
   function humanText(s, prose) {
-    var out = String(s == null ? '' : s).replace(/(-?\d[\d,]*(?:\.\d+)?)\s?\(?(TRY|USD|EUR)\)?(?![A-Za-z])/g, function (m, n, c) {
-      var v = Number(String(n).replace(/,/g, ''));
-      return isFinite(v) ? fmtMoney(v, c) : m;
+    var out = String(s == null ? '' : s).replace(/(-?\d(?:[\d.,]*\d)?)\s?(?:\((TRY|USD|EUR)\)|(TRY|USD|EUR)(?![A-Za-z]))/g, function (m, n, c1, c2) {
+      var v = readAmount(n);
+      return isFinite(v) ? fmtMoney(v, c1 || c2) : m;
     });
     // Bare amounts that carry no currency code but are followed by what they measure.
-    out = out.replace(/(\d{4,}(?:\.\d+)?)(?=\s+(?:net satış|net kâr|net sales|net profit|Nettoumsatz|Nettogewinn))/g, function (m) { return fmtMoney(Number(m), (STATE.bundle || {}).currency); });
-    if (prose) out = out.replace(/(^|\s)(\d{5,})(?=[\s,.;)]|$)/g, function (m, p, n) { return p + Number(n).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')); });
+    out = out.replace(/(^|[^\d.,])(\d{4,}(?:\.\d+)?)(?=\s+(?:net satış|net kâr|net sales|net profit|Nettoumsatz|Nettogewinn))/g, function (m, p, n) { return p + fmtMoney(Number(n), (STATE.bundle || {}).currency); });
+    if (prose) out = out.replace(/(^|\s)(\d{5,}(?:\.\d+)?|\d{4}\.\d+)(?=[\s,.;)]|$)/g, function (m, p, n) { return p + Number(n).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 2 }); });
     out = out.replace(/(\d+)\.0(?!\d)/g, '$1');
     if (lang() !== 'en') out = out.replace(/%(\d+)\.(\d+)/g, '%$1,$2');
     return out.replace(/\s*->\s*/g, ' › ');
@@ -347,8 +361,11 @@
       var isDemo = !!(b && b.is_demo);
       var connected = !!(b && b.connected);
       var reauth = !!(b && b.needs_reauth);
-      var dotCls = isDemo ? 'exp2-dot' : (connected ? (reauth ? 'exp2-dot warn' : 'exp2-dot') : 'exp2-dot off');
-      var lbl = isDemo
+      var arriving = firstLoad();
+      var dotCls = isDemo || arriving ? 'exp2-dot' : (connected ? (reauth ? 'exp2-dot warn' : 'exp2-dot') : 'exp2-dot off');
+      var lbl = arriving
+        ? t3('Bağlanıyor', 'Connecting', 'Verbindet')
+        : isDemo
         ? t3('Örnek veri', 'Sample data', 'Beispieldaten')
         : connected
           ? (reauth ? t3('Shopify izni yenilenmeli', 'Shopify needs reconnecting', 'Shopify neu verbinden') : t3('Shopify canlı', 'Shopify live', 'Shopify live'))
@@ -583,12 +600,21 @@
   }
 
   var bundleSeq = 0;
+  // Signed in, but this account's figures have not arrived yet. Not the same as having no data, so nothing may say "no data".
+  function firstLoad() { return Boolean(STATE.loading && !STATE.bundle && token()); }
+  function loadingText() { return t3('Verilerin getiriliyor…', 'Getting your data…', 'Ihre Daten werden geladen…'); }
+  function renderFirstLoad() {
+    return '<section class="exp2-card od-first-load" role="status" aria-busy="true"><p>' + esc(loadingText()) + '</p>' +
+      '<div class="exp2-skeleton" style="width:46%"></div><div class="exp2-skeleton" style="width:72%"></div><div class="exp2-skeleton" style="width:60%"></div></section>';
+  }
+
   async function refreshBundle(throwOnError, background) {
     if (!token()) return;
     // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
     // otherwise a slow older one brings back the state from before the last save.
     var seq = ++bundleSeq;
     STATE.loading = true;
+    if (firstLoad()) syncHeaderUtilities();
     if (!background) renderMain(); // the form that was just sent is empty again; anything typed from here on is kept
     try {
       var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
@@ -1625,7 +1651,7 @@
   function vizCard(o) {
     return '<section class="exp2-card od-viz">' +
       '<div class="od-section-head"><div class="od-grow"><h2>' + esc(o.title) + '</h2>' + (o.sub ? '<p>' + esc(o.sub) + '</p>' : '') + '</div>' + (o.side || '') + '</div>' +
-      (o.body || '<p class="od-empty">' + esc(o.empty) + '</p>') + (o.body && o.note ? '<p class="od-note">' + esc(o.note) + '</p>' : '') +
+      (o.body || '<p class="od-empty">' + esc(firstLoad() ? loadingText() : o.empty) + '</p>') + (o.body && o.note ? '<p class="od-note">' + esc(o.note) + '</p>' : '') +
     '</section>';
   }
 
@@ -2167,7 +2193,8 @@
       : '';
 
     var html = '';
-    if (STATE.view === 'overview') html = renderOverview(b);
+    if (firstLoad() && ['overview', 'brief', 'actions', 'progress', 'memory'].indexOf(STATE.view) >= 0) html = renderFirstLoad();
+    else if (STATE.view === 'overview') html = renderOverview(b);
     else if (STATE.view === 'brief') html = renderBrief(b);
     else if (STATE.view === 'ask') html = renderAskOps(b);
     else if (STATE.view === 'actions') html = renderActions(b);

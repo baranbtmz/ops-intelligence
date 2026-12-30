@@ -68,7 +68,8 @@
       rev = num(k.revenue); profit = num(k.net_profit); margin = num(k.margin_pct);
     } else if (num(pnl.net_sales) !== null) {
       rev = num(pnl.net_sales); profit = num(pnl.net_profit); margin = num(pnl.net_margin_pct);
-    } else {
+    } else if (bundle) {
+      // Hand-entered records stand in only once the account has answered that it has no store figures.
       const items = typeof window.opsGetLedgerItems === 'function' ? (window.opsGetLedgerItems() || []) : [];
       if (items.length) {
         let inc = 0, out = 0;
@@ -81,19 +82,21 @@
     }
     if (margin === null && rev > 0 && profit !== null) margin = Math.round((profit / rev) * 1000) / 10;
 
-    let adSpend = num(pnl.ad_spend), roas = num(pnl.blended_roas);
+    let adSpend = num(pnl.ad_spend), roas = null;
     if (!(adSpend > 0) && num(sm.total_spend) > 0) {
       const adsCur = sm.currency || (Array.isArray(adsSnap.campaigns) && adsSnap.campaigns[0]?.currency) || cur;
       adSpend = num(sm.total_spend);
       if (adsCur !== cur) adSpend = window.OPS_TRUST?.convertAmount ? num(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur)) : null;
     }
-    if (!(roas > 0)) roas = num(sm.roas) || num(sm.blended_roas) || null;
+    // Return on ads is what the ads brought in, as on the Ads page. Total sales over spend (pnl.blended_roas) is a wider ratio and only the last resort.
+    roas = num(sm.roas) || num(sm.blended_roas) || null;
     if (!(adSpend > 0)) { adSpend = null; roas = null; }
     // Channels that add up to the same spend give the blended return exactly; a partial list does not.
     if (adSpend && !(roas > 0) && Array.isArray(adsSnap.channels)) {
       const sp = adsSnap.channels.reduce((a, c) => a + (num(c.spend) || 0), 0), back = adsSnap.channels.reduce((a, c) => a + (num(c.revenue) || 0), 0);
       if (Math.abs(sp - adSpend) <= adSpend * 0.01 && back > 0) roas = back / sp;
     }
+    if (adSpend && !(roas > 0)) roas = num(pnl.blended_roas) || null;
 
     const tax = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
     const calc = tax.calculations || {}, prof = tax.profile || {};
