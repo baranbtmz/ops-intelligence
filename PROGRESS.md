@@ -14,6 +14,7 @@ Newest first. One short entry per package. The plan is in `ROADMAP.md`, the test
 ## Packages
 | Date | Package | Files | Commit | Tests | Next |
 |---|---|---|---|---|---|
+| 2026-12-30 | Release of PRs 38 and 39 (Circle comparison speed, keyboard focus) | see the two entries below | PR 40, live `9cc4069` | 445 pytest, 88 Playwright, WebKit job, no retries; finished after the release, which the owner asked not to hold | Rollback `0fff28a`; next: evidence notes on issues 11 to 20 |
 | 2026-12-30 | Circle comparison opens faster: the shop's four ratios come with the first load, the profit statement is not worked out twice (server work about 280 ms to 5 ms locally; 0.9 to 7.7 s seen live before) | `main.py`, `ops-circle.js` | PR from `claude/project-thread-4zibo1` | 42 pytest, 13 Playwright | Measure live after release |
 | 2026-12-30 | Module screens: Ask OPS, Action Center, Progress, Memory, Journal, 11 analyses, Settings, Daily brief, 3D; failing-test protocol | screens, `ask_ops_answers.py`, `ops_hq_v2.py`, `analytics_ie_engine.py`, `CLAUDE.md` | PR 37, live `0fff28a` | 444 pytest, 88 Playwright (1 passed on retry), WebKit job | Cause of the retry; rollback `9f39fb2` |
 | 2026-12-30 | Keyboard focus survives background redraws on every screen (E241-08) | `ops-exp2.js`, `visual-3d.js`, `settings_brief_3d.spec.mjs` | next PR | `settings_brief_3d` and the affected module specs | Release, rollback `0fff28a` |
