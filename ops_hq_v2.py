@@ -1692,6 +1692,42 @@ def delete_scenario(db: Any, email: str, scenario_id: str) -> None:
     state_put(db, email, SCENARIOS_KEY, {"items": kept})
 
 
+# Rent, salaries, subscriptions: costs that come back whether or not anything is sold.
+FIXED_COSTS_KEY = "fixed_costs"
+MAX_FIXED_COSTS = 40
+
+
+def list_fixed_costs(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, FIXED_COSTS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_fixed_cost(db: Any, email: str, *, name: str, amount: Any, every: str, currency: str, cost_id: str = "") -> Dict[str, Any]:
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        raise ValueError("amount must be a number")
+    if not clean_name or not 0 < value <= 1e10 or every not in analytics_ie_engine.FIXED_COST_YEARLY or not re.fullmatch(r"[A-Z]{3}", currency or ""):
+        raise ValueError("name, amount, period and currency are needed")
+    items = list_fixed_costs(db, email)
+    if cost_id and not any(x["id"] == cost_id for x in items):
+        raise KeyError("Fixed cost not found")
+    if not cost_id and len(items) >= MAX_FIXED_COSTS:
+        raise ValueError("fixed_cost_limit")
+    item = {"id": cost_id or "fc_" + uuid.uuid4().hex[:12], "name": clean_name, "amount": round(value, 2), "every": every, "currency": currency, "updated_at": _now_iso()}
+    state_put(db, email, FIXED_COSTS_KEY, {"items": [item if x["id"] == cost_id else x for x in items] if cost_id else items + [item]})
+    return item
+
+
+def delete_fixed_cost(db: Any, email: str, cost_id: str) -> None:
+    items = list_fixed_costs(db, email)
+    kept = [x for x in items if x["id"] != cost_id]
+    if len(kept) == len(items):
+        raise KeyError("Fixed cost not found")
+    state_put(db, email, FIXED_COSTS_KEY, {"items": kept})
+
+
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     cur = dict(get_notification_prefs(db, email))
     for k in ("brief_frequency", "timezone_name", "motivation_tone", "preferred_language", "preferred_theme"):

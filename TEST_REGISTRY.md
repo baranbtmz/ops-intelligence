@@ -16,6 +16,8 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, focus, brief sections | `test_exp24_persistence.py` | `my_ops`, `two_devices` |
+| Product plans, saved scenarios | `test_product_plan.py` | `product_plan` |
+| Profit statement, fixed costs | `test_profit_statement.py` | `profit_statement` |
 | Settings, store list, demo guard | `test_v2_ops_trust_and_enhancements.py` | `store_center` (also in WebKit), `settings_brief_3d`, `demo_experience` |
 | Store connection, error lines, side panel, `opsFetch` | `test_v2_ops_trust_and_enhancements.py` | `dashboard_focus`, `account_switch`, `load_once`, `live_refresh`, `settings_brief_3d` |
 | Shopify review: embedded opening, install, uninstall, `shop/redact`, API version | `test_shopify_review_readiness.py`, `test_app_store_compliance.py`, `test_shopify_review_billing.py`, `test_shopify_sandbox.py` | `shopify_embedded` |

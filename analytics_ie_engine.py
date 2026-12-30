@@ -984,6 +984,53 @@ def compute_product_plan(sku: Dict[str, Any], *, window_days: float, currency: s
     }
 
 
+# Profit statement: the store's own profit figures, then the fixed costs the owner entered, spread over the same days.
+FIXED_COST_YEARLY = {"month": 12.0, "quarter": 4.0, "year": 1.0}
+
+
+def build_profit_statement(live_profit: Dict[str, Any], fixed_costs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Unknown stays unknown: without ad spend there is no contribution profit, and without fixed costs there is no profit after them.
+    A fixed cost in another currency is left out and named, never converted or added as if it were the same.
+    """
+    lp = live_profit or {}
+    pnl = lp.get("pnl") or {}
+    days = float(lp.get("sales_window_days") or 0)
+    currency = str(lp.get("currency") or "")
+    if not lp.get("connected", True) or not currency or days <= 0 or pnl.get("net_sales") is None:
+        return {"available": False, "currency": currency}
+    same = [c for c in fixed_costs if c["currency"] == currency]
+    other = [c["name"] for c in fixed_costs if c["currency"] != currency]
+    monthly = sum(c["amount"] * FIXED_COST_YEARLY[c["every"]] / 12.0 for c in same)
+    fixed = monthly * 12.0 / 365.0 * days if same else None
+    contribution = pnl.get("net_profit")
+    # One cost left out would make the result look better than it is.
+    after = None if contribution is None or fixed is None or other else contribution - fixed
+    sales = float(pnl["net_sales"])
+    ratio = contribution / sales if contribution is not None and sales > 0 else None
+
+    def share(value: Optional[float]) -> Optional[float]:
+        return None if value is None or sales <= 0 else round(value / sales * 100.0, 1)
+
+    def cost(value: Any) -> Optional[float]:
+        return None if value is None else -abs(float(value))
+
+    values = [
+        ("gross_revenue", pnl.get("gross_revenue")), ("refunds", cost(pnl.get("refunded_amount"))), ("net_sales", sales),
+        ("product_costs", cost(pnl.get("total_cogs"))), ("shipping", cost(pnl.get("total_shipping"))), ("payment_fees", cost(pnl.get("total_gateway"))),
+        # The total is always known; whether it belongs to these days is what an unknown contribution profit says.
+        ("ads", cost(pnl.get("ad_spend")) if contribution is not None else None), ("contribution", contribution),
+        ("fixed_costs", cost(fixed)), ("after_fixed", after),
+    ]
+    return {
+        "available": True, "currency": currency, "days": round(days, 1), "orders": pnl.get("orders"),
+        "lines": [{"key": k, "amount": None if v is None else round(float(v), 2) + 0.0, "share_pct": share(v)} for k, v in values],
+        "fixed_monthly": round(monthly, 2) if same else None,
+        "sales_to_cover_fixed_month": round(monthly / ratio, 2) if same and not other and ratio and ratio > 0 else None,
+        "left_out": other, "estimated_costs": sum(1 for x in lp.get("skus") or [] if x.get("cost_source") == "estimated" and x.get("units_sold")),
+    }
+
+
 def compute_macro_operating_scenario(
     *,
     base_revenue: float,

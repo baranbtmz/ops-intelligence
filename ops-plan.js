@@ -232,3 +232,130 @@
   document.addEventListener('ops-auth-changed', () => { seq++; clearTimeout(timer); S = fresh(); });
   window.OPS_PLAN = { render, bind };
 })();
+
+// Profit statement with the owner's regular fixed costs, as a table and as a file.
+(function () {
+  'use strict';
+  const fresh = () => ({ d: null, busy: false, failed: false, asked: false, at: 0, edit: '', draft: { name: '', amount: '', every: 'month' }, confirm: '', note: '', bad: false, open: false });
+  let S = fresh(), X = null;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const none = () => t('Bilinmiyor', 'Unknown', 'Unbekannt');
+  const money = (n, c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n); } catch (_) { return Math.round(n).toLocaleString(locale()) + ' ' + c; } };
+  const LINE = () => ({
+    gross_revenue: t('Brüt satış', 'Gross sales', 'Bruttoumsatz'), refunds: t('İadeler', 'Refunds', 'Erstattungen'), net_sales: t('Net satış', 'Net sales', 'Nettoumsatz'),
+    product_costs: t('Ürün maliyeti', 'Product costs', 'Warenkosten'), shipping: t('Kargo', 'Shipping', 'Versand'), payment_fees: t('Ödeme ve pazaryeri kesintisi', 'Payment and marketplace fees', 'Zahlungs- und Marktplatzgebühren'),
+    ads: t('Reklam', 'Ads', 'Werbung'), contribution: t('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), fixed_costs: t('Sabit giderler', 'Fixed costs', 'Fixkosten'), after_fixed: t('Sabit giderlerden sonra kalan', 'Left after fixed costs', 'Bleibt nach Fixkosten'),
+  });
+  const EVERY = () => ({ month: t('her ay', 'every month', 'jeden Monat'), quarter: t('üç ayda bir', 'every quarter', 'jedes Quartal'), year: t('her yıl', 'every year', 'jedes Jahr') });
+  const SUM = ['net_sales', 'contribution', 'after_fixed'];
+
+  function notes(s) {
+    const L = {}; s.lines.forEach((l) => { L[l.key] = l.amount; });
+    return [
+      L.contribution === null && t('Reklam harcamasının bir kısmı bu güne ayrılamıyor, bu yüzden katkı kârı bilinmiyor.', 'Part of the ad spend cannot be assigned to these days, so contribution profit is unknown.', 'Ein Teil der Werbeausgaben lässt sich diesen Tagen nicht zuordnen, daher ist der Deckungsbeitrag unbekannt.'),
+      L.fixed_costs === null && !s.left_out.length && t('Sabit giderlerini eklersen gerçekte ne kaldığını görürsün.', 'Add your fixed costs to see what is really left.', 'Mit Ihren Fixkosten sehen Sie, was wirklich bleibt.'),
+      s.left_out.length && t('Başka para birimindeki giderler dahil değil: ', 'Not included, in another currency: ', 'Nicht enthalten, andere Währung: ') + s.left_out.join(', ') + '.',
+      s.estimated_costs && t(s.estimated_costs + ' üründe maliyet tahmini.', 'Costs are estimated for ' + s.estimated_costs + ' products.', 'Bei ' + s.estimated_costs + ' Produkten sind die Kosten geschätzt.'),
+      t('Vergi dahil değildir. Kayıtlarına elle girdiğin gelir ve giderler bu tabloya eklenmez.', 'Tax is not included. Income and expenses you entered by hand in your records are not added here.', 'Ohne Steuern. Von Hand erfasste Einnahmen und Ausgaben sind hier nicht enthalten.'),
+    ].filter(Boolean);
+  }
+
+  function body() {
+    if (S.failed) return '<div role="alert" class="od-plan-bad"><p>' + esc(t('Kâr zarar tablosu şu anda okunamadı.', 'The profit statement could not be read right now.', 'Die Gewinnübersicht ist gerade nicht lesbar.')) + '</p><button type="button" class="exp2-btn exp2-btn-sm" data-st="retry">' + esc(t('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>';
+    if (!S.d) return '<div aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:50%"></div></div>';
+    const s = S.d.statement, c = s.currency, L = LINE(), E = EVERY();
+    if (!s.available) return '<p class="od-note">' + esc(t('Mağazanı bağladığında tablo burada açılır.', 'The statement opens here once a store is connected.', 'Die Übersicht erscheint, sobald ein Shop verbunden ist.')) + '</p>';
+    const table = '<table class="od-plan-table od-st-table"><thead><tr><td></td><th scope="col">' + esc(t('Son ' + Math.round(s.days) + ' gün', 'Last ' + Math.round(s.days) + ' days', 'Letzte ' + Math.round(s.days) + ' Tage')) + '</th><th scope="col">' + esc(t('Satışın yüzdesi', 'Share of sales', 'Anteil am Umsatz')) + '</th></tr></thead><tbody>' + s.lines.map((l) =>
+      '<tr data-line="' + l.key + '"' + (SUM.includes(l.key) ? ' class="strong"' : '') + '><th scope="row">' + esc(L[l.key]) + '</th><td>' + esc(l.amount === null ? (l.key === 'fixed_costs' && !s.left_out.length ? t('Girilmedi', 'Not entered', 'Nicht erfasst') : none()) : money(l.amount, c)) + '</td><td>' + (l.share_pct === null ? '' : esc((l.share_pct / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 }))) + '</td></tr>').join('') + '</tbody></table>';
+    const D = S.draft;
+    const form = '<form class="od-st-form"><label class="od-field"><span>' + esc(t('Gider', 'Cost', 'Kosten')) + '</span><input id="od-st-name" class="exp2-input" maxlength="60" required autocomplete="off" value="' + esc(D.name) + '" placeholder="' + esc(t('Kira', 'Rent', 'Miete')) + '"></label><label class="od-field"><span>' + esc(t('Tutar', 'Amount', 'Betrag') + ' (' + c + ')') + '</span><input id="od-st-amount" class="exp2-input" type="number" inputmode="decimal" min="0.01" step="any" required value="' + esc(D.amount) + '"></label><label class="od-field"><span>' + esc(t('Ne sıklıkta?', 'How often?', 'Wie oft?')) + '</span><select id="od-st-every" class="exp2-select">' + Object.keys(E).map((k) => '<option value="' + k + '"' + (k === D.every ? ' selected' : '') + '>' + esc(E[k]) + '</option>').join('') + '</select></label><div class="od-btns"><button type="submit" class="exp2-btn exp2-btn-primary"' + (S.busy ? ' disabled' : '') + '>' + esc(S.edit ? t('Kaydet', 'Save', 'Speichern') : t('Gideri ekle', 'Add cost', 'Hinzufügen')) + '</button>' + (S.edit ? '<button type="button" class="exp2-btn exp2-btn-tertiary" data-st="cancel">' + esc(t('Vazgeç', 'Cancel', 'Abbrechen')) + '</button>' : '') + '</div></form>';
+    const list = S.d.fixed_costs.length ? '<ul>' + S.d.fixed_costs.map((f) => '<li><div class="od-grow"><b>' + esc(f.name) + '</b><small>' + esc(money(f.amount, f.currency) + ', ' + E[f.every]) + '</small></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="edit" data-id="' + esc(f.id) + '" aria-label="' + esc(t('Düzelt: ', 'Edit: ', 'Ändern: ') + f.name) + '">' + esc(t('Düzelt', 'Edit', 'Ändern')) + '</button><button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-st="delete" data-id="' + esc(f.id) + '" aria-label="' + esc((S.confirm === f.id ? t('Evet, sil: ', 'Yes, delete: ', 'Ja, löschen: ') : t('Sil: ', 'Delete: ', 'Löschen: ')) + f.name) + '">' + esc(S.confirm === f.id ? t('Evet, sil', 'Yes, delete', 'Ja, löschen') : t('Sil', 'Delete', 'Löschen')) + '</button></li>').join('') + '</ul>' : '';
+    return table + (s.sales_to_cover_fixed_month !== null ? '<p class="od-plan-line">' + esc(t('Sabit giderlerini karşılamak için ayda ' + money(s.sales_to_cover_fixed_month, c) + ' net satış gerekir.', 'You need ' + money(s.sales_to_cover_fixed_month, c) + ' of net sales a month to cover your fixed costs.', 'Zur Deckung der Fixkosten sind ' + money(s.sales_to_cover_fixed_month, c) + ' Nettoumsatz im Monat nötig.')) + '</p>' : '') +
+      '<ul class="od-st-notes">' + notes(s).map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' +
+      '<details class="od-plan-why od-plan-saved" id="od-st-costs"' + (S.open ? ' open' : '') + '><summary>' + esc(t('Sabit giderlerin', 'Your fixed costs', 'Ihre Fixkosten') + (s.fixed_monthly === null ? '' : ': ' + money(s.fixed_monthly, c) + t(' / ay', ' a month', ' im Monat'))) + '</summary>' + list + form + '</details>' +
+      '<p class="od-plan-note' + (S.bad ? ' bad' : '') + '" role="' + (S.bad ? 'alert' : 'status') + '">' + esc(S.note) + '</p>';
+  }
+
+  function render(x) {
+    X = x;
+    return '<section class="exp2-card od-plan od-st" id="od-st" aria-labelledby="od-st-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-st-h">' + esc(t('Kâr zarar tablon', 'Your profit statement', 'Ihre Gewinnübersicht')) + '</h2><p>' + esc(t('Satıştan cebine kalana, adım adım.', 'From sales to what you keep, step by step.', 'Vom Umsatz bis zu dem, was bleibt.')) + '</p></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="file">' + esc(t('Excel için indir', 'Download for Excel', 'Für Excel laden')) + '</button></div><div id="od-st-body">' + body() + '</div></section>';
+  }
+  function paint() {
+    const el = document.getElementById('od-st-body');
+    if (!el) return;
+    const act = document.activeElement, id = act && el.contains(act) ? act.id : '';
+    el.innerHTML = body();
+    if (id && document.getElementById(id)) document.getElementById(id).focus({ preventScroll: true });
+  }
+  const say = (text, bad) => { S.note = text; S.bad = Boolean(bad); };
+
+  async function load() {
+    const mine = S;
+    try { const d = await X.apiGet('/exp2/profit-statement'); if (mine !== S) return; S.d = d; S.failed = false; } catch (e) { if (mine !== S) return; if (e && e.code === 'cancelled') { S.asked = false; return; } S.failed = true; }
+    paint();
+  }
+  async function send(method, path, data, done) {
+    if (S.busy) return;
+    const mine = S;
+    S.busy = true;
+    try {
+      const d = await X.apiSend(method, path, data);
+      if (mine !== S) return;
+      S.d = d; S.edit = ''; S.draft = fresh().draft; say(done);
+    } catch (e) {
+      if (mine !== S || (e && e.code === 'cancelled')) return;
+      say(e && e.status === 400 ? t('Bir ad ve sıfırdan büyük bir tutar yaz.', 'Enter a name and an amount above zero.', 'Bitte Name und Betrag über null eingeben.')
+        : e && e.status === 409 ? t('En fazla 40 sabit gider saklanır.', 'Up to 40 fixed costs are kept.', 'Es werden bis zu 40 Fixkosten gespeichert.')
+        : t('Kaydedilemedi. Yazdıkların duruyor, yeniden deneyebilirsin.', 'Not saved. What you typed is kept, you can try again.', 'Nicht gespeichert. Ihre Eingaben bleiben, versuchen Sie es erneut.'), true);
+      if (e && e.code === 'unconfirmed') load();
+    }
+    S.busy = false;
+    paint();
+  }
+
+  // Excel in Turkish and German reads ";" between columns and "," in numbers. A name can never become a formula.
+  function csv() {
+    const s = S.d.statement, L = LINE(), E = EVERY(), comma = X.lang() !== 'en', sep = comma ? ';' : ',';
+    const n = (v) => (v === null ? none() : comma ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
+    const text = (v) => { const x = String(v); return '"' + (/^[=+\-@\t\r]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+    const cell = (v) => (typeof v === 'number' || v === null ? (v === null ? text(none()) : n(v)) : text(v));
+    const rows = [[t('Kâr zarar tablosu', 'Profit statement', 'Gewinnübersicht'), t('Son ' + Math.round(s.days) + ' gün', 'Last ' + Math.round(s.days) + ' days', 'Letzte ' + Math.round(s.days) + ' Tage') + ', ' + new Date().toLocaleDateString(locale())], ['', s.currency, t('Satışın yüzdesi', 'Share of sales', 'Anteil am Umsatz')]]
+      .concat(s.lines.map((l) => [L[l.key], l.amount, l.share_pct === null ? '' : l.share_pct]), [['']], S.d.fixed_costs.map((f) => [f.name, f.amount, f.currency + ', ' + E[f.every]]), [['']], notes(s).map((x) => [x]));
+    return '\ufeff' + rows.map((r) => r.map(cell).join(sep)).join('\r\n');
+  }
+
+  const DO = {
+    retry: () => { S.failed = false; paint(); load(); },
+    file: () => {
+      if (!S.d || !S.d.statement.available) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
+      a.download = t('ops-kar-zarar-', 'ops-profit-statement-', 'ops-gewinnuebersicht-') + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    edit: (id) => { const f = S.d.fixed_costs.find((x) => x.id === id); if (!f) return; S.edit = id; S.draft = { name: f.name, amount: f.amount, every: f.every }; say(''); paint(); document.getElementById('od-st-name').focus(); },
+    cancel: () => { S.edit = ''; S.draft = fresh().draft; paint(); },
+    delete: (id) => {
+      if (S.confirm !== id) { S.confirm = id; paint(); const b = document.querySelector('#od-st [data-st="delete"][data-id="' + id + '"]'); if (b) b.focus(); return; }
+      S.confirm = '';
+      send('DELETE', '/exp2/fixed-costs/' + encodeURIComponent(id), undefined, t('Gider silindi.', 'Cost deleted.', 'Kosten gelöscht.'));
+    },
+  };
+  function bind() {
+    const root = document.getElementById('od-st');
+    if (!root) return;
+    if (!S.asked || Date.now() - S.at > 300000) { S.asked = true; S.at = Date.now(); load(); }
+    if (root.dataset.wired) return;
+    root.dataset.wired = '1';
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) DO[b.dataset.st](b.dataset.id); });
+    root.addEventListener('toggle', (e) => { if (e.target.id === 'od-st-costs') S.open = e.target.open; }, true);
+    root.addEventListener('input', (e) => { const k = { 'od-st-name': 'name', 'od-st-amount': 'amount', 'od-st-every': 'every' }[e.target.id]; if (k) S.draft[k] = e.target.value; });
+    root.addEventListener('submit', (e) => { e.preventDefault(); send('POST', '/exp2/fixed-costs', { name: S.draft.name, amount: Number(S.draft.amount), every: S.draft.every, id: S.edit }, t('Gider kaydedildi.', 'Cost saved.', 'Kosten gespeichert.')); });
+  }
+  document.addEventListener('ops-auth-changed', () => { S = fresh(); });
+  // New store figures: read the statement again the next time it is on screen.
+  document.addEventListener('ops-stores-changed', () => { S.asked = false; if (X) bind(); });
+  window.OPS_STATEMENT = { render, bind };
+})();

@@ -9813,6 +9813,52 @@ def delete_exp2_scenario(scenario_id: str, payload: dict = Depends(verify_token)
     return {"success": True, "deleted": scenario_id}
 
 
+class FixedCostRequest(BaseModel):
+    name: str
+    amount: float
+    every: str = "month"
+    id: str = ""
+
+
+def _profit_statement(email: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    items = ops_hq_v2.list_fixed_costs(ctx["db"], email)
+    return {"statement": analytics_ie_engine.build_profit_statement(ctx["live_profit"], items), "fixed_costs": items}
+
+
+@app.get("/exp2/profit-statement")
+def get_exp2_profit_statement(payload: dict = Depends(verify_token)):
+    return make_json_safe({"success": True, **_profit_statement(payload["sub"].lower().strip())})
+
+
+@app.post("/exp2/fixed-costs")
+def post_exp2_fixed_cost(req: FixedCostRequest, payload: dict = Depends(verify_token)):
+    """The amount is in the store's own currency, so the statement never mixes two."""
+    email = payload["sub"].lower().strip()
+    before = _profit_statement(email)["statement"]
+    if not before["available"]:
+        raise HTTPException(status_code=409, detail="Connect a store first")
+    try:
+        ops_hq_v2.save_fixed_cost(_effective_db(email), email, name=req.name, amount=req.amount, every=req.every, currency=before["currency"], cost_id=req.id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Fixed cost not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409 if str(e) == "fixed_cost_limit" else 400, detail=str(e))
+    return make_json_safe({"success": True, **_profit_statement(email)})
+
+
+@app.delete("/exp2/fixed-costs/{cost_id}")
+def delete_exp2_fixed_cost(cost_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_fixed_cost(_effective_db(email), email, cost_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Fixed cost not found")
+    return make_json_safe({"success": True, **_profit_statement(email)})
+
+
 @app.post("/exp2/actions")
 def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
