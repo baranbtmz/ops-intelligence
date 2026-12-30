@@ -9176,7 +9176,8 @@ def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
         return {}
     low, out = lp.get("critical_stock_skus"), lp.get("out_of_stock_skus")
     return {
-        "products": lp.get("sku_count"),
+        "products": lp.get("catalogue_products"),  # counted like Shopify's own product list
+        "cost_items": lp.get("cost_item_count"),
         "estimated_costs": lp.get("estimated_sku_count"),
         "stock_out": out,
         "stock_low": None if low is None or out is None else max(0, int(low) - int(out)),

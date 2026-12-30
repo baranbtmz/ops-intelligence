@@ -109,7 +109,7 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await page.route('**/shopify/app/overview', async (r) => {
     const res = await r.fetch(), d = await res.json();
     Object.assign(d.bundle.kpis, { orders: 0, revenue: 0, net_profit: 0, margin_pct: 0, revenue_delta_pct: null, profit_delta_pct: null, margin_delta_pp: null });
-    d.bundle.facts = { products: 26, estimated_costs: 26, stock_out: 6, stock_low: 0, orders: 0, customers: null, read_at: d.bundle.facts.read_at };
+    d.bundle.facts = { products: 26, cost_items: 26, estimated_costs: 26, stock_out: 6, stock_low: 0, orders: 0, customers: null, read_at: d.bundle.facts.read_at };
     d.bundle.steps = [{ title: 'Enter the real cost of 26 products', why: 'Your profit moves from an estimate to a real figure', page: 'sku-profit' }, { title: 'Check the stock of 6 products', why: 'Shopify shows 0 in stock', page: 'inventory' }];
     d.ads = null;
     await r.fulfill({ response: res, json: d });
@@ -166,8 +166,9 @@ test('Opening a module before the figures arrive shows no error on the way out',
   await page.route('**/shopify/app/overview', async (r) => { await held; await r.abort(); });
   await page.route('**/shopify/app/launch?**', (r) => r.fulfill({ status: 204, body: '' }));
   const ops = await open(page);
+  // Safari drops the request at the click itself, so listen before it.
+  const gone = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/shopify/app/overview'));
   await ops.locator('.sh-mod').nth(3).click();
-  const gone = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/shopify/app/overview')).catch(() => {});
   cancel();
   await gone;
   await page.waitForTimeout(300);

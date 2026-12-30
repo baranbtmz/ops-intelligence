@@ -127,11 +127,11 @@
     $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
     $('sh-used').textContent = fill('usage', { n: count(S.used), m: count(S.limit) });
 
-    const path = $('sh-path'), all = n('products'), est = n('estimated_costs'), orders = n('orders');
+    const path = $('sh-path'), all = n('cost_items'), est = n('estimated_costs'), orders = n('orders');
     path.hidden = !all || est === null || orders === null;
     if (path.hidden) return;
     const real = Math.max(0, all - est);
-    const steps = [[1, t('pStore')], [1, fill('pProducts', { n: count(all) })], [real / all, fill('pCosts', { n: count(real), m: count(all) })], [orders > 0 ? 1 : 0, orders > 0 ? fill('pOrders', { n: count(orders) }) : t('pFirst')]];
+    const steps = [[1, t('pStore')], [1, fill('pProducts', { n: count(n('products')) })], [real / all, fill('pCosts', { n: count(real), m: count(all) })], [orders > 0 ? 1 : 0, orders > 0 ? fill('pOrders', { n: count(orders) }) : t('pFirst')]];
     path.innerHTML = `<h2>${esc(t('pathHead'))}</h2><ol>${steps.map(([part, text]) => `<li class="${part >= 1 ? 'done' : ''}"><i><u style="width:${Math.round(part * 100)}%"></u></i><span>${part >= 1 ? icon('check') : ''}${esc(text)}</span></li>`).join('')}</ol>`;
   }
   function score(value, label, noOrders) {
