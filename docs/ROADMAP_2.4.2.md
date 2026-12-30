@@ -14,7 +14,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 6 | 02 Ayarlar, mağaza merkezi, demo | Yayında | PR 42, `d301d64` | Demoda giriş, ödeme ve kampanya adımı denenemez |
 | 7 | 03 Ana sayfa sahnesi | Yayında | PR 42, `d301d64` | Gerçek Safari ve telefon denenmedi |
 | 8 | 04 Benim OPS'im | Kısmi | PR 44 `a26bcdb`, PR 45 `d011a62` | Logo yükleme; konu başına bildirim ayarı |
-| 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49 | Plan maddeleri tek tek kontrol edilmedi: çift düğme, z-index, WebKit iframe, hız ölçümü |
+| 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi sonraki PR | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
 | 10 | 05B1 Talep tahmini | Kısmi | 7 günlük ortalama ve geriye dönük test var | Ürün bazında test, naive karşılaştırma, tahmin aralığı |
 | 11 | 05B2 Stok ve tedarik planı | Kısmi | PR 45, 46 (EOQ, ROP, emniyet stoku, en az sipariş, koli) | Bütçe sınırı, tedarikçi listesi, tüketilen nakit |
 | 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı PR 50 | Sipariş bazında izlenebilir rapor, kargo geliri ile kargo maliyetinin ayrılması |

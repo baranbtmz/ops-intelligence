@@ -87,7 +87,7 @@
     const b = state.bundle, k = b?.connected ? b.kpis || {} : {}, cur = b?.currency, pct = window.OPS_DESIGN.pct;
     $('sh-status').dataset.t = { loading: 'heroLoading', live: 'heroLive', empty: 'heroEmpty', error: 'heroError' }[mode];
     $('sh-status').textContent = t($('sh-status').dataset.t);
-    $('sh-retry').hidden = mode !== 'error'; $('sh-sample').hidden = mode !== 'empty';
+    $('sh-retry').hidden = mode !== 'error';
     const box = $('sh-kpis');
     box.setAttribute('aria-busy', String(mode === 'loading'));
     box.innerHTML = mode === 'loading' ? '<div class="od-kpi"><div class="sh-wait"></div></div>'.repeat(4) : [
@@ -119,7 +119,7 @@
     const put = (id, text) => { const el = $(`sh-src-${id}`); if (!el.closest('.off')) el.textContent = text ?? t('canRead'); };
     const known = (k) => (n(k) === null ? null : count(n(k)));
     put('orders', known('orders')); put('products', known('products')); put('customers', known('customers'));
-    put('inventory', n('stock_out') === null || n('stock_low') === null || !n('products') ? null : n('stock_out') && n('stock_low') ? fill('stockBoth', { n: count(n('stock_out') + n('stock_low')) }) : n('stock_out') ? fill('stockOut', { n: count(n('stock_out')) }) : n('stock_low') ? fill('stockLow', { n: count(n('stock_low')) }) : t('stockFine'));
+    put('inventory', n('stock_out') === null || n('stock_low') === null || !n('products') ? null : n('stock_out') && n('stock_low') ? fill('stockBoth', { n: count(n('stock_out') + n('stock_low')) }) : n('stock_out') ? fill('stockOut', { n: count(n('stock_out')) }) : n('stock_low') ? fill('stockLow', { n: count(n('stock_low')) }) : n('stock_unknown') ? fill('stockUnknown', { n: count(n('stock_unknown')) }) : t('stockFine'));
     $('sh-read-at').textContent = when(f.read_at) ? fill('readAt', { t: when(f.read_at) }) : '';
     document.querySelector('.sh-usage u').style.width = `${Math.min(100, S.used / S.limit * 100)}%`;
     $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
@@ -184,6 +184,7 @@
     localStorage.setItem('ops-embedded-lang', next); localStorage.setItem('ops-language', next);
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     $('embLang').value = next;
+    const sample = new URL($('sh-sample').href); sample.searchParams.set('lang', next); $('sh-sample').href = sample;
   }
   window.OPS_SHOPIFY_START = () => {
     try { sessionStorage.removeItem('ops-boot'); } catch (_) { /* only a counter */ }

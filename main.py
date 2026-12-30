@@ -2546,7 +2546,8 @@ async def shopify_app_home(request: Request):
 def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1", lang: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
-    sync_user_shopify_billing(payload["sub"], None, force=True)
+    # The home page has just asked Shopify for this store's plan; asking again on every click only makes the module open later.
+    sync_user_shopify_billing(payload["sub"], None)
     db = get_supabase()
     user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
     plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
@@ -9179,6 +9180,7 @@ def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
         "estimated_costs": lp.get("estimated_sku_count"),
         "stock_out": out,
         "stock_low": None if low is None or out is None else max(0, int(low) - int(out)),
+        "stock_unknown": (lp.get("stock_watch") or {}).get("unknown"),
         "orders": (lp.get("pnl") or {}).get("orders"),
         "customers": (lp.get("ltv_summary") or {}).get("total_unique_customers") if lp.get("customers_auth_ok") else None,
         "read_at": lp.get("freshness_at"),

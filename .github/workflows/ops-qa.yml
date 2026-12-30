@@ -231,6 +231,8 @@ jobs:
           # The opening scene and the store screen; frames are drawn in software here, so the scene needs longer.
           npx playwright test tests/qa/home_page.spec.mjs -g zones --timeout 180000 --retries 0
           npx playwright test tests/qa/store_center.spec.mjs --timeout 60000 --retries 0 --max-failures 3
+          # OPS inside Shopify Admin, in Safari's engine.
+          npx playwright test tests/qa/shopify_home.spec.mjs --timeout 60000 --retries 0 --max-failures 3
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

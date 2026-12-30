@@ -109,7 +109,8 @@ def test_store_facts_say_unknown_instead_of_zero():
     facts = main._store_facts({"connected": True, "sku_count": 26, "estimated_sku_count": 26, "critical_stock_skus": 6, "out_of_stock_skus": 4,
                                "pnl": {"orders": 0}, "customers_auth_ok": False, "ltv_summary": {"total_unique_customers": 0}})
     assert facts["products"] == 26 and facts["orders"] == 0 and (facts["stock_out"], facts["stock_low"]) == (4, 2)
-    assert facts["customers"] is None and facts["read_at"] is None
+    assert facts["customers"] is None and facts["read_at"] is None and facts["stock_unknown"] is None
+    assert main._store_facts({"connected": True, "stock_watch": {"unknown": 3}})["stock_unknown"] == 3
 
 
 def test_a_permission_that_is_missing_is_shown_as_missing():

@@ -64,7 +64,7 @@ html body.sh-home .sh-check h3 { margin: 0; font-size: 17px; font-weight: 600; }
   .sh-store-block, .sh-home .od-hero, html body.sh-home .ops-3d-grid { grid-template-columns: minmax(0, 1fr); } .sh-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
-  html body.sh-home main { padding: 12px 12px 96px; gap: 14px; } .sh-bar { flex-wrap: wrap; } .sh-store { order: 3; width: 100%; } .sh-logo { margin-right: auto; } .sh-bar > .exp2-btn { display: none; }
+  html body.sh-home main { padding: 12px 12px 96px; gap: 14px; } .sh-bar { flex-wrap: wrap; } .sh-store { order: 3; width: 100%; } .sh-logo { margin-right: auto; }
   .sh-block { border-radius: 22px; } .sh-home .od-hero-main .exp2-btn { flex: 1 1 100%; }
   .sh-path ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sh-srcs, .sh-plans, .sh-bill-head { grid-template-columns: minmax(0, 1fr); } .sh-store-foot { flex-wrap: wrap; } .sh-plan-top { min-height: 0; } .sh-check { padding: 18px; }
 }

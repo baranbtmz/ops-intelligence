@@ -55,6 +55,16 @@ for (const [width, locale, words] of [[1440, 'tr', ['Katkı kârı', 'Mağazanda
     await ops.locator('[data-3d-mode="tower"]').click();
     await expect(ops.locator('.od-next li')).toHaveCount(3);
     await expect(ops.locator('.sh-mod')).toHaveCount(6);
+    // One way into the full workspace, and the sample store is always in reach, in the language on the page.
+    await expect(ops.locator('[data-t="openFullBtn"]')).toHaveCount(1);
+    await expect(ops.locator('#sh-sample')).toBeVisible();
+    await expect(ops.locator('#sh-sample')).toHaveAttribute('href', new RegExp(`demo=1&lang=${locale}$`));
+for (const name of ['mindmap', 'stairs', 'vault', 'towers']) {
+      await ops.locator(`[data-3d-mode="${name}"]`).click();
+      await expect(ops.locator(`[data-3d-mode="${name}"]`)).toHaveAttribute('aria-pressed', 'true');
+      expect(await frameOf(page).evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+    await ops.locator('[data-3d-mode="tower"]').click();
     await expect(ops.locator('.sh-plan')).toHaveCount(4);
 
     // No address field, nothing wider than the frame, no jargon left over from the old page.
@@ -111,6 +121,7 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await expect(ops.locator('#sh-kpis .od-kpi').nth(2)).toContainText('No data');
   await expect(ops.locator('#ops-3d-cockpit')).toContainText('The margin is worked out from the first sale.');
   await expect(ops.locator('.sh-path')).toContainText('Real costs: 0 of 26');
+  await expect(ops.locator('#sh-src-inventory')).not.toHaveText('Nothing missing');
   if (process.env.OPS_SHOTS) {
     await page.waitForTimeout(1200);
     const h = await frameOf(page).evaluate(() => document.documentElement.scrollHeight);
@@ -122,6 +133,17 @@ test('A store without orders is told what is known, without a sales pace or a sc
   await expect(ops.locator('#result')).toContainText('Health score after the first order');
   await expect(ops.locator('#result')).not.toContainText('25/100');
   await expect(ops.locator('#sh-left')).toHaveText(String(left - 1));
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('Stock that Shopify does not track is said to be untracked, not fine', async ({ page }) => {
+  await page.route('**/shopify/app/overview', async (r) => {
+    const res = await r.fetch(), d = await res.json();
+    Object.assign(d.bundle.facts, { products: 9, stock_out: 0, stock_low: 0, stock_unknown: 4 });
+    await r.fulfill({ response: res, json: d });
+  });
+  const ops = await open(page);
+  await expect(ops.locator('#sh-src-inventory')).toHaveText('4 not tracked');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
