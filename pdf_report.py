@@ -835,7 +835,7 @@ class PDFReportGenerator:
     def _forecast_section(self) -> list:
         story = []
         forecast = self.extended.get("forecast", {})
-        if not forecast or forecast.get("error"):
+        if not forecast or forecast.get("error") or forecast.get("total_predicted_revenue") is None:
             return story
 
         story.append(PageBreak())
@@ -847,7 +847,7 @@ class PDFReportGenerator:
             ("PREDICTED REVENUE", self._money(forecast.get('total_predicted_revenue',0), compact=True)),
             ("DAILY AVERAGE", self._money(forecast.get('avg_daily_predicted',0), compact=True)),
             ("PEAK DAY", str(forecast.get("peak_day",{}).get("date","—"))),
-            ("PEAK REVENUE", self._money(forecast.get('peak_day',{}).get('predicted_revenue',0), compact=True)),
+            ("PEAK REVENUE", self._money(forecast["peak_day"]["predicted_revenue"], compact=True) if forecast.get("peak_day") else "—"),
         ]
         self._kpi_row(story, kpis)
         story.append(self._spacer(4))

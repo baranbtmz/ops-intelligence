@@ -12,6 +12,7 @@ import pandas as pd
 import requests as req_lib
 import ad_daily
 import fx_rates
+from analytics_ie_engine import forecast_demand
 from commerce_model import fmt_num
 from fastapi import HTTPException
 
@@ -258,6 +259,24 @@ def _ads_in(currency: str, rows: List[Dict[str, Any]], today: Any, fx: fx_rates.
 
 
 MIN_ORDERS_FOR_PACE = 3
+
+
+def _units_by_day(rec: Dict[str, Any], first_day: Any, today: Any, sold_out: bool) -> tuple:
+    """(units sold on each full day of the last 90, days left out, whether it also sold before that). A product new to the shop starts at its first sale.
+    Days after the last sale of a product that is sold out now say nothing about demand, so they are left out."""
+    sold = {d: max(0, v[0]) for d, v in (rec.get("recent_sales") or {}).items() if d < today.isoformat()}
+    older = int(rec["units_sold"] or 0) > sum(v[0] for v in (rec.get("recent_sales") or {}).values())
+    if not sold or first_day is None:
+        return [], 0, older
+    day = max(first_day, today - timedelta(days=90))
+    if not older:
+        day = max(day, datetime.strptime(min(sold), "%Y-%m-%d").date())
+    end, last = today, datetime.strptime(max(sold), "%Y-%m-%d").date() + timedelta(days=1)
+    if sold_out and (today - last).days >= 3:
+        end = last
+    return [sold.get((day + timedelta(days=i)).isoformat(), 0) for i in range(max(0, (end - day).days))], (today - end).days, older
+
+
 MIN_DAYS_FOR_PACE = 14.0  # the same two weeks the sales forecast asks for
 
 
@@ -762,6 +781,16 @@ def compute_live_profit_and_cohorts(
         in_catalogue = catalog.get(rec["sku_key"])
         stock_basis = in_catalogue["stock_basis"] if in_catalogue else "not_in_catalogue"
         no_shelf = stock_basis in ("gift_card", "not_on_sale")
+        demand = None
+        if pace_basis == "ok":
+            units_by_day, cut, older = _units_by_day(rec, first_order_day, today, sold_out=not no_shelf and inv_qty is not None and inv_qty <= 0)
+            if not older or sum(1 for u in units_by_day if u) >= MIN_ORDERS_FOR_PACE:
+                demand = forecast_demand(units_by_day, 30)
+                if demand["daily"] is not None:
+                    daily_vel, demand["sold_out_days_left_out"] = demand["daily"], cut
+                else:
+                    pace_basis, demand = "insufficient_history", None  # new to the shop: two weeks are not over yet
+            # else: a slow seller; its average over the whole history says more than one sale in three months
         days_left = round(max(0, inv_qty) / daily_vel, 1) if daily_vel > 0 and inv_qty is not None and not no_shelf else None
         if no_shelf:
             reorder_st = "not_needed"
@@ -792,6 +821,7 @@ def compute_live_profit_and_cohorts(
             "units_sold": units_sold,
             "orders_with_product": orders_with,
             "pace_basis": pace_basis,
+            "demand": demand and {k: round(v, 4) if isinstance(v, float) else v for k, v in demand.items()},
             "refunded_units": ref_units,
             "refunded_amount": ref_amt,
             "wasted_shipping": wasted_ship,
@@ -1121,30 +1151,34 @@ def compute_live_profit_and_cohorts(
                 peak_day_label = day_names[top_wd] if 0 <= top_wd < 7 else ""
                 peak_day_orders = int(counts.iloc[0])
 
-    damped_mult = 1.0 + (momentum_pct / 100.0) * 0.5
     daily_rev_rate = (net_sales / sales_window_days) if sales_window_days > 0 else 0.0
     daily_ord_rate = (active_orders_count / sales_window_days) if sales_window_days > 0 else 0.0
     margin_ratio = None if net_profit is None else ((net_profit / net_sales) if net_sales > 0 else 0.0)
 
+    actuals = history["daily_actuals"]
+
     def _horizon(days: int) -> Dict[str, Any]:
-        proj_rev = round(daily_rev_rate * days * damped_mult, 2)
-        proj_ord = max(0, int(round(daily_ord_rate * days * damped_mult)))
+        rev, ords = (forecast_demand([d[k] for d in actuals], days) for k in ("revenue", "orders"))
+        proj_rev = round(rev["expected"], 2)
+        proj_ord = int(round(ords["expected"] or 0))
         proj_profit = None if margin_ratio is None else round(proj_rev * margin_ratio, 2)
         return {
             "days": days,
             "projected_orders": proj_ord,
             "projected_revenue": proj_rev,
+            "revenue_low": round(rev["low"], 2),
+            "revenue_high": round(rev["high"], 2),
             "projected_net_profit": proj_profit,
         }
 
     sku_demand: List[Dict[str, Any]] = []
     for s in sku_list[:35]:
-        vel = _safe_float(s.get("daily_velocity"), 0.0) * damped_mult
+        vel, demand = _safe_float(s.get("daily_velocity"), 0.0), s.get("demand") or {}
         f_30_units = round(vel * 30.0, 1)
         inv, enough = s.get("inventory"), s["pace_basis"] != "insufficient_history"
-        gap_qty = max(0, math.ceil(vel * 30.0 - inv - 1e-9)) if enough and vel > 0 and inv is not None else 0
+        gap_qty = s["suggested_reorder_qty"]  # the same advice on every screen
         f_30_rev = round(f_30_units * _safe_float(s.get("price"), 0.0), 2)
-        days_cov = round(max(0, inv) / vel, 1) if vel > 0 and inv is not None else None
+        days_cov = s["days_of_stock_left"]
         sku_demand.append({
             "sku_key": s["sku_key"],
             "sku": s["sku"],
@@ -1155,13 +1189,21 @@ def compute_live_profit_and_cohorts(
             "pace_basis": s["pace_basis"],
             "forecast_30d_units": f_30_units if enough else None,
             "forecast_30d_revenue": f_30_rev if enough else None,
+            "forecast_30d_low": demand.get("low"),
+            "forecast_30d_high": demand.get("high"),
+            "forecast_method": demand.get("method"),
+            "forecast_confidence": demand.get("confidence"),
+            "forecast_error_pct": demand.get("error_pct"),
+            "forecast_tested_weeks": demand.get("tested_weeks") or 0,
+            "sold_out_days_left_out": demand.get("sold_out_days_left_out") or 0,
             "stock_coverage_days": days_cov,
             "recommended_buy_qty": gap_qty,
         })
     sku_demand.sort(key=lambda x: (x["recommended_buy_qty"], x["forecast_30d_revenue"] or 0), reverse=True)
 
-    confidence = "yüksek" if active_orders_count >= 25 else ("orta" if active_orders_count >= 5 else "başlangıç")
-    forecastable = active_orders_count >= MIN_ORDERS_FOR_PACE and sales_window_days >= MIN_DAYS_FOR_PACE
+    outlook = forecast_demand([d["revenue"] for d in actuals], 30)
+    confidence = {"high": "yüksek", "medium": "orta"}.get(outlook["confidence"], "başlangıç")
+    forecastable = active_orders_count >= MIN_ORDERS_FOR_PACE and sales_window_days >= MIN_DAYS_FOR_PACE and outlook["expected"] is not None
     demand_forecast = {
         "momentum_pct": momentum_pct,
         "confidence": confidence,
@@ -1170,6 +1212,10 @@ def compute_live_profit_and_cohorts(
         "daily_avg_revenue": round(daily_rev_rate, 2),
         "daily_avg_orders": round(daily_ord_rate, 2),
         "status": "ok" if forecastable else "insufficient_history",
+        "method": outlook["method"],
+        "tested_weeks": outlook["tested_weeks"],
+        "error_pct": outlook["error_pct"],
+        "baseline_error_pct": outlook["baseline_error_pct"],
         "horizons": [_horizon(30), _horizon(60), _horizon(90)] if forecastable else [],
         "sku_demand": sku_demand[:20],
         "daily_actuals": history["daily_actuals"],

@@ -9,7 +9,7 @@ pip install openai --break-system-packages
 import os
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 from typing import Optional
 import numpy as np
@@ -718,79 +718,53 @@ def run_price_elasticity(orders_df, products_df) -> dict:
 # 3. SEASONAL FORECASTING ENGINE
 # ─────────────────────────────────────────────
 
-def run_seasonal_forecast(orders_df) -> dict:
-    """
-    Önümüzdeki 30 günün gelir tahmini.
-    Geçmiş trend + mevsimsel etkileri kullanır.
-    """
+def run_seasonal_forecast(orders_df, daily_sales=None) -> dict:
+    """The next 30 days with the forecast every screen uses (`forecast_demand`). Too little history gives no figure.
+
+    `daily_sales` is the {day: net sales} series of the revenue metrics. The expected total is spread over the days
+    by how strong each weekday has been, once four of each are known."""
     try:
         import pandas as pd
+        from analytics_ie_engine import forecast_demand
 
-        orders_df = orders_df.copy()
-        orders_df["created_at"] = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce")
-        orders_df["date"] = orders_df["created_at"].dt.date
-        orders_df["total_price"] = pd.to_numeric(orders_df["total_price"], errors="coerce").fillna(0)
-
-        daily = orders_df.groupby("date").agg(
-            revenue=("total_price", "sum"),
-            orders=("order_id", "count")
-        ).reset_index()
-
-        if len(daily) < 7:
-            # Yeterli veri yok — mock tahmin, revenue'dan hesapla
-            total_rev = orders_df["total_price"].sum()
-            total_orders = len(orders_df)
-            avg_daily = total_rev / 30 if total_rev > 0 else 500
-            avg_order_val = total_rev / max(total_orders, 1)
-            forecast = []
-            for i in range(1, 31):
-                date = (datetime.now() + timedelta(days=i)).date()
-                weekday = date.weekday()
-                multiplier = 1.3 if weekday in [4, 5] else 0.85 if weekday == 6 else 1.0
-                pred_rev = round(avg_daily * multiplier, 2)
-                forecast.append({
-                    "date": str(date),
-                    "predicted_revenue": pred_rev,
-                    "predicted_orders": max(1, round(pred_rev / max(avg_order_val, 1))),
-                    "confidence": "medium"
-                })
-        else:
-            daily["date"] = pd.to_datetime(daily["date"])
-            daily["weekday"] = daily["date"].dt.weekday
-            avg_daily = daily["revenue"].mean()
-            trend = (daily["revenue"].iloc[-7:].mean() - daily["revenue"].iloc[:7].mean()) / max(daily["revenue"].iloc[:7].mean(), 1)
-
-            weekday_factors = daily.groupby("weekday")["revenue"].mean() / avg_daily
-            weekday_factors = weekday_factors.reindex(range(7), fill_value=1.0)
-
-            forecast = []
-            for i in range(1, 31):
-                date = (datetime.now() + timedelta(days=i)).date()
-                weekday = date.weekday()
-                factor = weekday_factors.get(weekday, 1.0)
-                predicted = avg_daily * float(factor) * (1 + trend * i / 30)
-                forecast.append({
-                    "date": str(date),
-                    "predicted_revenue": round(max(0, predicted), 2),
-                    "predicted_orders": max(1, round(predicted / max(avg_daily / daily["orders"].mean(), 1))),
-                    "confidence": "high" if len(daily) >= 30 else "medium"
-                })
-
-        total_forecast = sum(f["predicted_revenue"] for f in forecast)
-        peak_day = max(forecast, key=lambda x: x["predicted_revenue"])
-        low_day = min(forecast, key=lambda x: x["predicted_revenue"])
-
+        when = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce")
+        live = ~orders_df["fulfillment_status"].isin(["cancelled", "refunded"]) if "fulfillment_status" in orders_df else when.notna()
+        orders = when[live].dt.date.value_counts()
+        sales = daily_sales if daily_sales is not None else pd.to_numeric(orders_df["total_price"], errors="coerce").fillna(0)[live].groupby(when[live].dt.date).sum()
+        today = datetime.now(timezone.utc).date()
+        empty = {"status": "insufficient_history", "forecast_30_days": [], "total_predicted_revenue": None, "avg_daily_predicted": None}
+        if not len(sales):
+            return empty
+        first = max(min(sales.index), today - timedelta(days=90))
+        days = [first + timedelta(days=i) for i in range((today - first).days)]  # a day without orders is a zero; today is not over
+        plan = forecast_demand([float(sales.get(d, 0) or 0) for d in days], 30)
+        if plan["expected"] is None:
+            return empty
+        order_plan = forecast_demand([float(orders.get(d, 0)) for d in days], 30)
+        coming = [today + timedelta(days=i) for i in range(1, 31)]
+        weight = [1.0] * 30
+        if len(days) >= 28 and plan["expected"] > 0:
+            of_day = {w: [float(sales.get(d, 0) or 0) for d in days if d.weekday() == w] for w in range(7)}
+            weight = [sum(of_day[d.weekday()]) / len(of_day[d.weekday()]) for d in coming]
+        scale = 1 / sum(weight) if sum(weight) else 0
+        forecast = [{"date": str(d), "predicted_revenue": round(plan["expected"] * w * scale, 2),
+                     "predicted_orders": round((order_plan["expected"] or 0) * w * scale, 1), "confidence": plan["confidence"]} for d, w in zip(coming, weight)]
+        known = len(days) >= 28
         return {
+            "status": plan["status"],
             "forecast_30_days": forecast,
-            "total_predicted_revenue": round(total_forecast, 2),
-            "avg_daily_predicted": round(total_forecast / 30, 2),
-            "peak_day": peak_day,
-            "lowest_day": low_day,
-            "insight": f"Next 30 days projected revenue: €{round(total_forecast, 0)}. Peak expected on {peak_day['date']} (€{peak_day['predicted_revenue']}).",
-            "recommendation": "Increase ad spend on peak days. Prepare inventory for projected demand spikes."
+            "total_predicted_revenue": round(plan["expected"], 2),
+            "range_low": round(plan["low"], 2),
+            "range_high": round(plan["high"], 2),
+            "avg_daily_predicted": round(plan["daily"], 2),
+            "peak_day": max(forecast, key=lambda x: x["predicted_revenue"]) if known else {},
+            "lowest_day": min(forecast, key=lambda x: x["predicted_revenue"]) if known else {},
+            "insight": f"Expected net sales for the next 30 days: {plan['expected']:,.0f}, with a likely range of {plan['low']:,.0f} to {plan['high']:,.0f}. "
+                       + (f"Tried on {plan['tested_weeks']} past weeks, it was off by {plan['error_pct']}% a week on average." if plan["error_pct"] is not None else "The history is too short to test this forecast."),
+            "recommendation": "An estimate from past sales. Season, campaigns and price changes are not included.",
         }
     except Exception as e:
-        return {"error": str(e), "forecast_30_days": [], "total_predicted_revenue": 0}
+        return {"error": str(e), "forecast_30_days": [], "total_predicted_revenue": None}
 
 
 # ─────────────────────────────────────────────
@@ -887,7 +861,7 @@ def run_extended_analysis(report: dict, openai_client=None) -> dict:
         result["price_elasticity"] = run_price_elasticity(orders_df, products_df) if products_df is not None else {}
 
         print("📈 Seasonal Forecast hesaplanıyor...")
-        result["forecast"] = run_seasonal_forecast(orders_df)
+        result["forecast"] = run_seasonal_forecast(orders_df, (report.get("revenue") or {}).get("daily_revenue_series"))
 
     print("🏆 Competitor Benchmarking yapılıyor...")
     result["benchmark"] = run_competitor_benchmark(metrics)

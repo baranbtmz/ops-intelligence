@@ -17,6 +17,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, logo, focus, brief sections; alerts in the bell and their topics | `test_exp24_persistence.py`, `test_alerts_and_logo.py` | `my_ops`, `two_devices` |
+| Demand forecast, range, same advice on every screen | `test_demand_forecast.py`, `test_stock_and_shares.py`, `test_product_plan.py` | `forecast`, `insights_modules` |
 | Stock advice, shares, variants, daily brief stock line | `test_stock_and_shares.py`, `test_ask_evidence.py` | `settings_brief_3d` |
 | What Shopify sends: tax, discounts, refunds, limits | `test_shopify_reconciliation.py`, `test_exp24_engine_contract.py` | none |
 | Product plans, saved scenarios | `test_product_plan.py` | `product_plan` |

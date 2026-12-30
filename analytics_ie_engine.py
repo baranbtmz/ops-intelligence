@@ -100,6 +100,89 @@ def compute_forecast_metrics(actuals: List[float], preds: List[float]) -> Dict[s
     }
 
 
+# Demand over a coming period. Each way of working out a daily pace is tried on past weeks in date order, seeing only what
+# was known at that time. "Same as last week" is the simplest guess: another way is used only where it was closer.
+FORECAST_MIN_DAYS = 14      # below this there is no figure
+FORECAST_TEST_DAYS = 56     # four weeks to learn from and at least four weeks to be tested on
+FORECAST_TEST_SALES = 8     # days with a sale; with fewer, one lucky week would pick the way
+_FORECAST_START = 28
+_SES_ALPHA = 0.1
+
+
+def _paces(series: List[float]) -> Dict[str, Any]:
+    """{way: f(t) -> daily pace seen from day t, using days before t only}, in O(1) per question."""
+    total, smooth, weighted, level = [0.0], [0.0], [0.0], None
+    for i, x in enumerate(series):
+        weighted.append(weighted[-1] + i * x)
+        total.append(total[-1] + x)
+        level = x if level is None else level + _SES_ALPHA * (x - level)
+        smooth.append(level)
+    # A smoothed level started on one day leans on that day; the plain average so far is mixed in until it has faded.
+    faded = lambda t: (1 - _SES_ALPHA) ** t
+    return {
+        "last_week": lambda t: (total[t] - total[max(0, t - 7)]) / min(7, t),
+        "last_4_weeks": lambda t: (total[t] - total[max(0, t - 28)]) / min(28, t),
+        "all_days": lambda t: total[t] / t,
+        "smoothed": lambda t: smooth[t] * (1 - faded(t)) + total[t] / t * faded(t),
+        "trend": lambda t: _line_at(total[t], weighted[t], t),
+    }
+
+
+def _line_at(total: float, weighted: float, t: int, ahead: float = 3.5) -> float:
+    """The straight line through days 0..t-1, read `ahead` days after the last one. Never below zero."""
+    mid = (t - 1) / 2
+    slope = (weighted - mid * total) / (t * (t * t - 1) / 12) if t > 1 else 0.0
+    return max(0.0, total / t + slope * (t - 1 + ahead - mid))
+
+
+def _memory(way: str, t: int) -> float:
+    """How many days a pace effectively averages: fewer days, less certain."""
+    return {"last_week": min(7, t), "last_4_weeks": min(28, t), "all_days": t, "trend": max(1, t // 4), "smoothed": min((2 - _SES_ALPHA) / _SES_ALPHA, t)}[way]
+
+
+def forecast_demand(daily: List[float], horizon_days: int = 30) -> Dict[str, Any]:
+    """Expected total for the coming days with a range that should hold about 8 times in 10, and how the pace was chosen.
+
+    The range assumes that days vary independently around a steady pace. Season, campaigns and price changes are not in it."""
+    series = [max(0.0, float(x or 0.0)) for x in daily or []]
+    n, h = len(series), max(1, int(horizon_days))
+    if n < FORECAST_MIN_DAYS or not any(series):
+        return {"status": "insufficient_history", "days": n, "horizon_days": h, "daily": None, "expected": None, "low": None, "high": None,
+                "method": None, "tested_weeks": 0, "error_pct": None, "baseline_error_pct": None, "confidence": "low"}
+    ways = _paces(series)
+    # A line is not followed further than two weeks ahead: what grew so far need not go on.
+    pace_of = lambda w: _line_at(sum(series), sum(i * x for i, x in enumerate(series)), n, min(h / 2, 14)) if w == "trend" else ways[w](n)
+    # One quiet week does not mean that nothing sells any more, so a way that says so is no candidate.
+    usable = [w for w in ways if pace_of(w) > 0 or not any(series[-28:])]
+    method, weeks, error, base_error = "all_days", 0, None, None
+    day_var = _safe_std(series) ** 2
+    if n >= FORECAST_TEST_DAYS and sum(1 for x in series if x) >= FORECAST_TEST_SALES:
+        # Whole weeks counted back from the last day, so the newest weeks are always part of the test.
+        starts = list(range(n - 7, _FORECAST_START - 1, -7))
+        actual = [sum(series[t:t + 7]) for t in starts]
+        misses = {w: [pace(t) * 7 - y for t, y in zip(starts, actual)] for w, pace in ways.items()}
+        off = {w: sum(abs(e) for e in m) for w, m in misses.items()}
+        best = min(usable, key=lambda w: (off[w], w))
+        method = "last_week" if "last_week" in usable and off["last_week"] <= off[best] else best
+        weeks, sold = len(starts), sum(actual)
+        if sold > 0:
+            error, base_error = round(off[method] / sold * 100.0, 1), round(off["last_week"] / sold * 100.0, 1)
+        # What a day must vary by to explain the weekly misses; never less than the days themselves show.
+        spread = sum(e * e for e in misses[method]) / weeks
+        day_var = max(day_var, spread / (7 + 49 / sum(_memory(method, t) for t in starts) * weeks))
+    daily_pace = pace_of(method)
+    expected = daily_pace * h
+    half = 1.28 * math.sqrt(day_var * (h + h * h / _memory(method, n)))
+    # Ways that see different paces are a sign that the pace is moving, so the range reaches as far as they do.
+    others = [pace_of(w) * h for w in ways if w != "last_week" or method == "last_week"]
+    low, high = max(0.0, min(expected - half, *others)), max(expected + half, *others)
+    share = (high - low) / 2 / expected if expected > 0 else None
+    confidence = "low" if not weeks or share is None or share > 0.5 else "medium" if share > 0.25 else "high"
+    return {"status": "tested" if weeks else "untested", "days": n, "horizon_days": h, "daily": daily_pace, "expected": expected,
+            "low": low, "high": high, "method": method, "tested_weeks": weeks,
+            "error_pct": error, "baseline_error_pct": base_error, "confidence": confidence}
+
+
 def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, window: int = 7) -> Dict[str, Any]:
     """
     Holdout backtest using rolling weighted moving average over actual daily revenue
@@ -124,32 +207,27 @@ def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, 
             "methodology": "Requires at least 14 continuous daily observations (including zero-demand days) before issuing validated holdout errors.",
         }
 
-    k = max(3, min(window, n // 2))
-    actuals_eval: List[float] = []
-    preds_eval: List[float] = []
-    for idx in range(k, n):
-        hist_slice = series[idx - k:idx]
-        preds_eval.append(sum(hist_slice) / len(hist_slice))
-        actuals_eval.append(series[idx])
-
-    err = compute_forecast_metrics(actuals_eval, preds_eval)
-    recent = series[-k:]
-    daily_avg = sum(recent) / len(recent)
-    proj_total = daily_avg * max(1, int(horizon_days))
-    wape = err.get("wape")
-    conf = "High" if (wape is not None and wape <= 20.0) else ("Medium" if (wape is not None and wape <= 45.0) else "Low")
+    plan = forecast_demand(series, horizon_days)
+    pace, k = _paces(series)[plan["method"]], max(3, min(window, n // 2))
+    err = compute_forecast_metrics(series[k:], [pace(t) for t in range(k, n)])
     return {
         "label": FRIENDLY_LABELS["forecast"]["customer_label"],
         "technical_name": FRIENDLY_LABELS["forecast"]["technical_name"],
         "status": "validated",
         "days_available": n,
         "zero_demand_days": zero_days,
-        "projected_daily_avg": round(daily_avg, 2),
-        "projected_horizon_total": round(proj_total, 2),
+        "projected_daily_avg": round(plan["daily"], 2),
+        "projected_horizon_total": round(plan["expected"], 2),
+        "projected_low": round(plan["low"], 2),
+        "projected_high": round(plan["high"], 2),
         "horizon_days": int(horizon_days),
+        "method": plan["method"],
+        "tested_weeks": plan["tested_weeks"],
+        "weekly_error_pct": plan["error_pct"],
+        "weekly_baseline_error_pct": plan["baseline_error_pct"],
         "validation_metrics": err,
-        "confidence": conf,
-        "methodology": f"Rolling {k}-day moving average validated with one-step-ahead walk-forward backtest across {len(actuals_eval)} periods.",
+        "confidence": plan["confidence"].capitalize(),
+        "methodology": f"Daily pace by '{plan['method']}'. " + (f"Chosen on {plan['tested_weeks']} past weeks in date order against 'same as last week'." if plan["tested_weeks"] else f"Not yet compared on past weeks; that needs {FORECAST_TEST_DAYS} days.") + " The range should hold about 8 times in 10 while demand stays steady.",
     }
 
 

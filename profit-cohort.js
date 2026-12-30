@@ -781,6 +781,28 @@
   }
 
   const stockText = (n) => (n === null || n === undefined ? tr3('bilinmiyor', 'unknown', 'unbekannt') : Number(n));
+  // How the pace was chosen, in plain words. Without past weeks to compare, it says so.
+  const paceName = (m) => ({
+    last_week: tr3('son 7 günün ortalaması', 'the average of the last 7 days', 'Durchschnitt der letzten 7 Tage'),
+    last_4_weeks: tr3('son 4 haftanın ortalaması', 'the average of the last 4 weeks', 'Durchschnitt der letzten 4 Wochen'),
+    all_days: tr3('son 90 güne kadar tüm günlerin ortalaması', 'the average of all days, up to the last 90', 'Durchschnitt aller Tage, höchstens der letzten 90'),
+    smoothed: tr3('yeni günlere daha çok ağırlık veren ortalama', 'an average that gives newer days more weight', 'Durchschnitt mit mehr Gewicht auf neueren Tagen'),
+    trend: tr3('artış veya düşüş eğilimi', 'the upward or downward trend', 'Auf- oder Abwärtstrend'),
+  })[m] || '';
+  function forecastBasis(df) {
+    if (df.status !== 'ok' || !paceName(df.method)) return '';
+    const num = (v) => Number(v).toLocaleString(tr3('tr-TR', 'en-US', 'de-DE'));
+    const way = paceName(df.method), w = df.tested_weeks, e = df.error_pct == null ? null : num(df.error_pct), b = num(df.baseline_error_pct);
+    if (!w || e == null) return tr3(`Yöntem: ${way}. Geçmiş, tahmini sınamak için henüz kısa ya da satış az.`, `Method: ${way}. The history is still too short, or sales too few, to test the forecast.`, `Methode: ${way}. Für eine Prüfung der Prognose ist der Verlauf noch zu kurz oder es gibt zu wenige Verkäufe.`);
+    if (df.method === 'last_week') return tr3(`Yöntem: ${way}. Geçmiş ${w} haftada denendi; haftalık sapma ortalama %${e}. Diğer yöntemler daha iyi sonuç vermedi.`, `Method: ${way}. Tried on ${w} past weeks; it was off by ${e}% a week on average. No other method did better.`, `Methode: ${way}. An ${w} vergangenen Wochen erprobt; mittlere Abweichung ${e} % pro Woche. Keine andere Methode war besser.`);
+    return tr3(`Yöntem: ${way}. Geçmiş ${w} haftada denendi; haftalık sapma ortalama %${e}. “Geçen haftanın aynısı” demek %${b} saptırıyordu.`, `Method: ${way}. Tried on ${w} past weeks; it was off by ${e}% a week on average. Simply repeating last week was off by ${b}%.`, `Methode: ${way}. An ${w} vergangenen Wochen erprobt; mittlere Abweichung ${e} % pro Woche. „Wie letzte Woche“ lag ${b} % daneben.`);
+  }
+  function skuForecastNote(s) {
+    if (s.forecast_30d_high == null) return '';
+    const conf = ({ high: tr3('güven yüksek', 'high confidence', 'hohe Konfidenz'), medium: tr3('güven orta', 'medium confidence', 'mittlere Konfidenz'), low: tr3('güven düşük', 'low confidence', 'geringe Konfidenz') })[s.forecast_confidence] || '';
+    const gone = Number(s.sold_out_days_left_out || 0);
+    return `<div style="font-size:11.5px;color:var(--ops-muted,#786f60)">${Math.floor(s.forecast_30d_low)}–${Math.ceil(s.forecast_30d_high)} · ${esc(conf)}</div>` + (gone ? `<div style="font-size:11.5px;color:var(--ops-muted,#786f60)">${tr3(`Stoksuz görünen son ${gone} gün sayılmadı`, `Last ${gone} days, probably without stock, not counted`, `Letzte ${gone} Tage, vermutlich ohne Bestand, nicht gezählt`)}</div>` : '');
+  }
   function renderForecastTab(p, fmt) {
     const df = p.demand_forecast || {};
     const horizons = Array.isArray(df.horizons) ? df.horizons : [];
@@ -792,7 +814,8 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
             <h3 style="margin:0">${tr3('Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', 'Sales &amp; Stock Needs Forecast', 'Absatz- &amp; Bestandsprognose')}</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, katkı kârı ve ürün stok ihtiyacınız.', 'Expected revenue, contribution profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Deckungsbeitrag und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Son 90 günlük satışına göre gelecek 30 / 60 / 90 günde beklenen ciro, katkı kârı ve ürün ihtiyacı. Bunlar tahmindir; sezon, kampanya ve fiyat değişikliği hesaba katılmaz.', 'Expected revenue, contribution profit and stock needs for the next 30 / 60 / 90 days, from your last 90 days of sales. These are estimates; season, campaigns and price changes are not included.', 'Erwarteter Umsatz, Deckungsbeitrag und Bedarf für 30 / 60 / 90 Tage aus Ihren letzten 90 Verkaufstagen. Es sind Schätzungen; Saison, Kampagnen und Preisänderungen sind nicht enthalten.')}</p>
+            <p class="ops-cb-muted" data-forecast-basis style="margin:4px 0 0">${esc(forecastBasis(df))}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">${tr3('Talep İvmesi:', 'Demand momentum:', 'Nachfragetrend:')} <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
@@ -806,6 +829,7 @@
             <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:15px;background:var(--od-well,#fcfbf8)">
               <div style="font-size:11.5px;font-weight:700;color:var(--od-accent-text,#9a702a);text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
               <div style="font-size:24px;font-weight:800;margin:6px 0;color:var(--ops-ink,#171510)">${fmt(h.projected_revenue)}</div>
+              ${h.revenue_high != null ? `<div data-forecast-range style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Beklenen aralık:', 'Expected range:', 'Erwartete Spanne:')} <b>${fmt(h.revenue_low)} – ${fmt(h.revenue_high)}</b></div>` : ''}
               <div style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Tahmini katkı kârı:', 'Est. contribution profit:', 'Erw. Deckungsbeitrag:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(h.projected_net_profit)}</b></div>
               <div style="font-size:12px;color:var(--ops-muted,#786f60);margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
             </div>
@@ -831,7 +855,7 @@
                     </td>
                     <td><b>${stockText(s.inventory)}</b></td>
                     <td>${Number(s.daily_velocity || 0).toFixed(2)} ${tr3('/ gün</td', '/ day</td', '/ Tag</td')}>
-                    <td><b>${s.forecast_30d_units === null ? '—' : Number(s.forecast_30d_units || 0) + ' ' + tr3('adet', 'units', 'Stk.')}</b></td>
+                    <td><b>${s.forecast_30d_units === null ? '—' : Number(s.forecast_30d_units || 0) + ' ' + tr3('adet', 'units', 'Stk.')}</b>${skuForecastNote(s)}</td>
                     <td>${s.forecast_30d_revenue === null ? '—' : fmt(s.forecast_30d_revenue || 0)}</td>
                     <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} ${tr3('gün', 'days', 'Tage')}` : '—'}</td>
                     <td>${s.pace_basis !== 'ok' || s.inventory === null ? `<span class="ops-at-badge manual">${s.inventory === null ? tr3('Stok bilinmiyor', 'Stock unknown', 'Bestand unbekannt') : s.pace_basis === 'no_sales' ? tr3('Satış yok', 'No sales', 'Keine Verkäufe') : tr3('Geçmiş yetersiz', 'Too little history', 'Zu wenig Verlauf')}</span>` : Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
