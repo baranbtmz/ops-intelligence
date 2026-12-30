@@ -73,11 +73,11 @@ def test_circle_reactions_stay_inside_one_demo(env):
     h1, _ = _start(c)
     h2, _ = _start(c)
     feed = c.get("/v2/circle", headers=h1).json()
-    assert feed["is_demo"] and len(feed["posts"]) == 2 and feed["posts"][0]["comments_count"] == 1
+    assert feed["is_demo"] and len(feed["posts"]) == 6 and all("Örnek" in p["author_name"] for p in feed["posts"])
     liked = c.post("/v2/circle/posts/demo-post-1/react", headers=h1, json={"action": "like"}).json()["post"]
     assert liked["liked_by_me"] and liked["likes_count"] == 4
     c.post("/v2/circle/posts", headers=h1, json={"title": "Benim paylaşımım", "body": "Deneme metni"})
-    assert len(c.get("/v2/circle", headers=h2).json()["posts"]) == 2
+    assert len(c.get("/v2/circle", headers=h2).json()["posts"]) == 6
     assert db.table("ops_circle_posts").select("*").execute().data == []
 
 

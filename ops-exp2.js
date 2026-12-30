@@ -118,8 +118,6 @@
     memoryCategoryFilter: 'all',
     insightGroup: 'finance',
     circleTab: 'feed',
-    circleSectorFilter: 'all',
-    circleBundle: null,
     hqPreviewOpen: false,
     hqPreviewData: null,
     journalMode: 'month',
@@ -263,7 +261,7 @@
     onboarding: { view: 'settings', settingTab: 'onboarding' },
     plans: { view: 'settings', settingTab: 'billing' },
     personalize: { view: 'settings', settingTab: 'preferences' },
-    cobuild: { view: 'community', circleTab: 'missions' },
+    cobuild: { view: 'community', circleTab: 'templates' },
     community: { view: 'community', circleTab: 'feed' },
     settings: { view: 'settings', settingTab: 'connections' },
   };
@@ -548,7 +546,7 @@
     var pages = document.querySelectorAll('main .page, main .section');
     var activeLegacyKey = STATE.view === 'insights'
       ? ('insights:' + STATE.insightDomain)
-      : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'missions' ? 'community' : ''));
+      : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'templates' ? 'community' : ''));
     var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
 
     var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
@@ -608,6 +606,7 @@
     opts = opts || {};
     var mapped = LEGACY_TO_EXP2[dest] || { view: dest };
     STATE.view = mapped.view || 'overview';
+    if (STATE.view !== 'community') window.OPS_CIRCLE.close();
     if (opts.insightDomain || mapped.insightDomain) STATE.insightDomain = opts.insightDomain || mapped.insightDomain;
     if (opts.settingTab || mapped.settingTab) STATE.settingTab = opts.settingTab || mapped.settingTab;
     if (opts.circleTab || mapped.circleTab) STATE.circleTab = opts.circleTab || mapped.circleTab;
@@ -616,7 +615,7 @@
     renderSidebar();
     updateCrumb();
     renderMain();
-    if (STATE.view === 'community') document.dispatchEvent(new CustomEvent('ops-community-open'));
+    if (STATE.view === 'community') document.dispatchEvent(new CustomEvent('ops-community-open', { detail: { subTab: STATE.circleTab === 'templates' ? 'templates' : '' } }));
     if (STATE.view === 'insights' && STATE.insightDomain !== 'stage3d' && !STATE.insightCache[STATE.insightDomain]) {
       loadInsightDomain(STATE.insightDomain);
     }
@@ -1967,172 +1966,9 @@
   }
 
   // ── OPS CIRCLE 2.0: SOCIAL FOUNDERS COMMUNITY + OPT-IN CHALLENGES ──
-  var circleSeq = 0;
-  async function loadCircleBundle() {
-    if (!token()) return;
-    var seq = ++circleSeq;
-    try {
-      var tab = STATE.circleTab === 'missions' ? 'feed' : (STATE.circleTab || 'feed');
-      var sec = STATE.circleSectorFilter || 'all';
-      var res = await apiGet('/v2/circle?tab=' + encodeURIComponent(tab) + '&sector=' + encodeURIComponent(sec) + '&lang=' + encodeURIComponent(lang()));
-      if (seq !== circleSeq) return;
-      STATE.circleBundle = res;
-      STATE.circleFailed = false;
-    } catch (_) {
-      if (seq !== circleSeq) return;
-      STATE.circleFailed = true; // an outage must not look like an empty community
-    }
-    if (STATE.view === 'community') renderMain(true);
-  }
-
-  function circleHandle(h) { return '@' + String(h || '').replace(/^@+/, ''); }
-
-  function renderCommunity(b) {
-    var cb = STATE.circleBundle;
-    if (!cb && token() && !STATE.circleFailed) setTimeout(loadCircleBundle, 20);
-    var cData = cb || { is_demo: Boolean(b && b.is_demo) };
-    var tab = STATE.circleTab || 'feed';
-    var posts = Array.isArray(cData.posts) ? cData.posts : [];
-    var challenges = Array.isArray(cData.challenges) ? cData.challenges : [];
-    var sectors = (Array.isArray(cData.sectors) ? cData.sectors : []).map(function (s) { return [s.name, s.label || s.name]; });
-    var prof = cData.profile || {};
-    var following = Array.isArray(prof.following_handles) ? prof.following_handles : [];
-    var notes = Array.isArray(cData.notifications) ? cData.notifications : [];
-    var blocked = Array.isArray(cData.blocked_authors) ? cData.blocked_authors : [];
-    var draft = STATE.circleDraft || {};
-    var opts = function (list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
-    var same = function (list) { return list.map(function (x) { return [x, x]; }); };
-
-    var navHtml = '<div class="exp2-subtabs">' +
-      [
-        { id: 'feed', label: t3('Akış', 'Feed', 'Feed') },
-        { id: 'following', label: t3('Takip Edilenler', 'Following', 'Folge ich') },
-        { id: 'explore', label: t3('Keşfet & Sektörler', 'Explore', 'Entdecken') },
-        { id: 'challenges', label: t3('Mücadeleler', 'Challenges', 'Challenges') },
-        { id: 'saved', label: t3('Kaydedilenler', 'Saved', 'Gespeichert') },
-        { id: 'missions', label: t3('OPS Missions (+Kredi)', 'OPS Missions', 'OPS Missions') },
-      ].map(function (t) {
-        return '<button type="button" class="exp2-subtab' + (tab === t.id ? ' active' : '') + '" data-circle-tab="' + t.id + '">' + esc(t.label) + '</button>';
-      }).join('') +
-    '</div>';
-
-    var demoNotice = cData.is_demo
-      ? '<div class="exp2-demo-banner"><div><strong>' + esc(t3('Örnek Demo Topluluk Ortamı', 'Sample Demo Community', 'Demo-Community')) + '</strong> · <span style="font-size:12.5px">' + esc(t3('Demo modundaki paylaşımlar ve meydan okumalar örnek veridir; gerçek mağaza sahiplerinin verisiyle karışmaz.', 'Posts and challenges in demo mode are illustrative samples and stay isolated from live founders.', 'Beiträge im Demo-Modus sind isoliert.')) + '</span></div></div>'
-      : '';
-
-    if (tab === 'missions') {
-      return '<div class="ops-circle2-shell">' +
-        '<div>' +
-        '<h1 class="exp2-h1">' + esc(t3('Birlikte büyüyelim & Görevlerle kredi kazan.', 'Grow together & earn credits.', 'Gemeinsam wachsen & Guthaben verdienen.')) + '</h1>' +
-        '<p class="exp2-subtitle">' + esc(t3('Topluluk soruları, isteğe bağlı faydalı OPS Missions görevleri ve doğrulanmış analiz kredileri.', 'Founder Q&A, optional helpful OPS Missions & verified analysis credits.', 'Community-Q&A und optionale OPS Missions.')) + '</p></div>' +
-        demoNotice + navHtml + '<div id="exp2-legacy-slot"></div>' +
-      '</div>';
-    }
-
-    var composerHtml = '<div class="exp2-card exp2-stack-sm">' +
-      '<div class="exp2-row"><strong>' + esc(t3('Kurucu Paylaşımı Oluştur', 'Share a Founder Playbook or Question', 'Beitrag teilen')) + '</strong><span class="exp2-pill info">' + esc(t3('Kişisel Veri Korunur', 'PII Protected', 'Datenschutz aktiv')) + '</span></div>' +
-      '<input id="exp2-c-title" class="exp2-input" value="' + esc(draft.title || '') + '" placeholder="' + esc(t3('Kısa başlık (ör. İade oranını %2.4 düşürdüğümüz yöntem)', 'Headline (e.g. How we trimmed return rate by 2.4%)', 'Titel')) + '" />' +
-      '<textarea id="exp2-c-body" class="exp2-input" rows="3" placeholder="' + esc(t3('Deneyimini veya sorunu paylaş… (Varsayılan olarak ciro/finansal tutarlar gizli kalır)', 'Share lessons learned or ask other Shopify founders…', 'Erfahrung oder Frage teilen…')) + '">' + esc(draft.body || '') + '</textarea>' +
-      '<div class="exp2-grid-3">' +
-        '<select id="exp2-c-sector" class="exp2-select">' + opts(sectors, draft.sector || prof.sector) + '</select>' +
-        '<select id="exp2-c-tag" class="exp2-select">' + opts([['Ders', t3('Deneyim / Ders', 'Lesson Learned', 'Erfahrung')], ['Soru', t3('Topluluk Sorusu', 'Question', 'Frage')], ['İpucu', t3('ROAS & Marj İpucu', 'ROAS & Margin Tip', 'Tipp')]], draft.tag) + '</select>' +
-        '<select id="exp2-c-challenge" class="exp2-select">' + opts([['', t3('Mücadeleye bağlama', 'No challenge', 'Keine Challenge')]].concat(challenges.filter(function (c) { return c.joined; }).map(function (c) { return [c.id, c.title]; })), draft.challenge_id || '') + '</select>' +
-        '<input id="exp2-c-metric" class="exp2-input" maxlength="64" value="' + esc(draft.metric_badge || '') + '" placeholder="' + esc(t3('İsteğe bağlı sonuç (ör. marj +3 puan)', 'Optional result (e.g. margin +3 pts)', 'Optionales Ergebnis (z. B. Marge +3 Pp.)')) + '" />' +
-        '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer"><input id="exp2-c-hide-fin" type="checkbox"' + ((draft.hide_financials === undefined ? prof.hide_financials !== false : draft.hide_financials) ? ' checked' : '') + ' /> ' + esc(t3('Finansal rakamları gizle', 'Hide financials (Recommended)', 'Finanzen verbergen')) + '</label>' +
-      '</div>' +
-      '<div><button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-c-publish-btn">' + esc(t3('OPS Circle’da Paylaş', 'Publish to OPS Circle', 'Veröffentlichen')) + '</button></div>' +
-    '</div>';
-
-    var postsHtml = STATE.circleFailed
-      ? '<div class="exp2-card exp2-row"><span>' + esc(t3('Topluluk akışına şu anda ulaşılamıyor.', 'The community feed cannot be reached right now.', 'Der Community-Feed ist gerade nicht erreichbar.')) + '</span><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-c-retry">' + esc(t3('Tekrar dene', 'Try again', 'Erneut versuchen')) + '</button></div>'
-      : !cb
-      ? '<div class="exp2-card"><p style="margin:0;color:var(--ops-muted)">' + esc(t3('Paylaşımlar yükleniyor…', 'Loading posts…', 'Beiträge werden geladen…')) + '</p></div>'
-      : posts.length
-      ? posts.map(function (p) {
-          var isFollowing = p.author_handle && following.indexOf(p.author_handle) >= 0;
-          var initials = String(p.author_name || 'OP').slice(0, 2).toUpperCase();
-          var comms = Array.isArray(p.comments) ? p.comments : [];
-          return '<div class="ops-circle2-post" data-circle-post="' + esc(p.id) + '">' +
-            '<div class="ops-circle2-head">' +
-              '<div class="ops-circle2-author">' +
-                '<div class="ops-circle2-avatar">' + esc(initials) + '</div>' +
-                '<div style="min-width:0">' +
-                  '<div style="font-weight:700;font-size:14px">' + esc(p.author_name || p.author_handle) + ' <span style="font-weight:400;color:var(--ops-muted);font-size:12px">' + esc(circleHandle(p.author_handle)) + '</span></div>' +
-                  '<div style="font-size:11.5px;color:var(--ops-muted)">' + esc(p.sector_label || p.sector || 'E-Commerce') + ' · ' + esc(String(p.created_at || '').slice(0, 10)) + '</div>' +
-                '</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:6px;align-items:center">' +
-                '<span class="exp2-pill info">' + esc(p.tag || 'Playbook') + '</span>' +
-                (p.author_handle && !p.is_mine
-                  ? '<button type="button" class="exp2-btn exp2-btn-sm ' + (isFollowing ? 'exp2-btn-primary' : '') + '" data-circle-follow="' + esc(p.author_handle) + '">' + esc(isFollowing ? t3('Takip Ediliyor', 'Following', 'Folge ich') : t3('Takip Et', 'Follow', 'Folgen')) + '</button>'
-                  : '') +
-              '</div>' +
-            '</div>' +
-            (p.title ? '<div style="font-weight:700;font-size:15.5px">' + esc(p.title) + '</div>' : '') +
-            '<p style="margin:0;font-size:13.5px;line-height:1.55">' + esc(p.body) + '</p>' +
-            (p.metric_badge ? '<div class="exp2-pill verified">' + esc(p.metric_badge) + '</div>' : '') +
-            '<div class="ops-circle2-actions">' +
-              '<button type="button" class="exp2-btn exp2-btn-sm ' + (p.liked_by_me ? 'exp2-btn-primary' : '') + '" data-circle-react="like" data-post-id="' + esc(p.id) + '">' + esc(t3('Beğen', 'Like', 'Gefällt mir')) + ' ' + esc(p.likes_count || 0) + '</button>' +
-              '<button type="button" class="exp2-btn exp2-btn-sm ' + (p.saved_by_me ? 'exp2-btn-primary' : '') + '" data-circle-react="save" data-post-id="' + esc(p.id) + '">' + esc(t3('Kaydet', 'Save', 'Merken')) + ' ' + esc(p.saves_count || 0) + '</button>' +
-              (p.is_mine
-                ? '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-delete="' + esc(p.id) + '">' + esc(STATE.circleConfirmDelete === p.id ? t3('Silmeyi onayla', 'Confirm delete', 'Löschen bestätigen') : t3('Sil', 'Delete', 'Löschen')) + '</button>'
-                : '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-report="' + esc(p.id) + '">' + esc(t3('Bildir', 'Report', 'Melden')) + '</button>' +
-                  '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-block="' + esc(p.author_handle) + '">' + esc(t3('Engelle', 'Block', 'Blockieren')) + '</button>') +
-            '</div>' +
-            (comms.length ? '<div class="exp2-stack-sm">' + comms.map(function (cm) {
-              return '<div class="ops-circle2-comment"><b>' + esc(circleHandle(cm.author_handle)) + ':</b> ' + esc(cm.body) + '</div>';
-            }).join('') + '</div>' : '') +
-            '<div style="display:flex;gap:8px">' +
-              '<input id="exp2-cc-' + esc(p.id) + '" class="exp2-input" placeholder="' + esc(t3('Yorum ekle…', 'Add a comment…', 'Kommentar…')) + '" />' +
-              '<button type="button" class="exp2-btn exp2-btn-sm" data-circle-comment-send="' + esc(p.id) + '">' + esc(t3('Gönder', 'Reply', 'Senden')) + '</button>' +
-            '</div>' +
-          '</div>';
-        }).join('')
-      : '<div class="exp2-card"><p style="margin:0;color:var(--ops-muted)">' + esc(t3('Bu görünümde henüz paylaşım yok. İlk deneyimi sen paylaşabilir veya Demo modunda örnek topluluğu inceleyebilirsin.', 'No posts in this view yet. Share the first founder lesson above or try Demo mode.', 'Noch keine Beiträge.')) + '</p></div>';
-
-    var sideHtml = '<div class="exp2-stack-sm">' +
-      '<div class="exp2-card exp2-stack-sm">' +
-        '<strong>' + esc(t3('Profilin & Gizlilik', 'Your Circle Profile', 'Dein Profil')) + '</strong>' +
-        '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(circleHandle(prof.handle)) + '</div>' +
-        '<input id="exp2-cp-name" class="exp2-input" maxlength="60" value="' + esc(prof.display_name || '') + '" aria-label="' + esc(t3('Görünen ad', 'Display name', 'Anzeigename')) + '" />' +
-        '<select id="exp2-cp-sector" class="exp2-select" aria-label="' + esc(t3('Sektörün', 'Your sector', 'Deine Branche')) + '">' + opts(sectors, prof.sector) + '</select>' +
-        '<textarea id="exp2-cp-bio" class="exp2-input" rows="2" maxlength="240" placeholder="' + esc(t3('Kısa tanıtım (isteğe bağlı)', 'Short bio (optional)', 'Kurzprofil (optional)')) + '">' + esc(prof.bio || '') + '</textarea>' +
-        '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer"><input id="exp2-cp-hide" type="checkbox"' + (prof.hide_financials !== false ? ' checked' : '') + ' /> ' + esc(t3('Rakamlarımı varsayılan olarak gizle', 'Hide my figures by default', 'Meine Zahlen standardmäßig verbergen')) + '</label>' +
-        '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-cp-save">' + esc(t3('Profili Kaydet', 'Save profile', 'Profil speichern')) + '</button>' +
-        (blocked.length ? '<div style="font-size:12.5px;color:var(--ops-muted)">' + esc(t3('Engellediklerin', 'Blocked members', 'Blockierte Mitglieder')) + '</div>' + blocked.map(function (h) {
-          return '<div class="exp2-row"><span>' + esc(circleHandle(h)) + '</span><button type="button" class="exp2-btn exp2-btn-sm" data-circle-unblock="' + esc(h) + '">' + esc(t3('Engeli kaldır', 'Unblock', 'Entsperren')) + '</button></div>';
-        }).join('') : '') +
-      '</div>' +
-      (notes.length ? '<div class="exp2-card exp2-stack-sm"><strong>' + esc(t3('Bildirimler', 'Notifications', 'Mitteilungen')) + '</strong>' + notes.slice(0, 8).map(function (n) {
-        return '<div style="font-size:12.5px">' + esc(n.text) + ' <span style="color:var(--ops-muted)">' + esc(String(n.at || '').slice(0, 10)) + '</span></div>';
-      }).join('') + '</div>' : '') +
-      '<div class="exp2-card exp2-stack-sm">' +
-        '<strong>' + esc(t3('Sektöre göre süz', 'Filter by sector', 'Nach Branche filtern')) + '</strong>' +
-        '<select id="exp2-c-sector-filter" class="exp2-select">' +
-          '<option value="all">' + esc(t3('Tüm Sektörler', 'All Sectors', 'Alle Branchen')) + '</option>' +
-          opts(sectors, STATE.circleSectorFilter) +
-        '</select>' +
-      '</div>' +
-      '<div class="exp2-card exp2-stack-sm">' +
-        '<strong>' + esc(t3('İsteğe Bağlı Haftalık Mücadeleler', 'Opt-in Weekly Challenges', 'Optionale Challenges')) + '</strong>' +
-        challenges.map(function (ch) {
-          var joined = !!ch.joined;
-          return '<div class="ops-circle2-challenge">' +
-            '<div style="font-weight:700;font-size:13.5px">' + esc(ch.title) + '</div>' +
-            '<div style="font-size:12px;color:var(--ops-muted)">' + esc(ch.desc) + '</div>' +
-            '<button type="button" class="exp2-btn exp2-btn-sm ' + (joined ? 'exp2-btn-primary' : '') + '" data-circle-join-ch="' + esc(ch.id) + '">' + esc(joined ? t3('Katıldın', 'Joined', 'Dabei') : t3('İsteğe Bağlı Katıl', 'Join Challenge', 'Teilnehmen')) + '</button>' +
-          '</div>';
-        }).join('') +
-      '</div>' +
-    '</div>';
-
-    return '<div class="ops-circle2-shell">' +
-      '<div>' +
-      '<h1 class="exp2-h1">' + esc(t3('Shopify kurucularıyla güvenli büyüme ağı.', 'Independent founder social space.', 'Unabhängiges Gründer-Netzwerk.')) + '</h1>' +
-      '<p class="exp2-subtitle">' + esc(t3('Sektör bazlı deneyimler, takip ettiğin kurucular ve gizlilik korumalı haftalık gelişim mücadeleleri.', 'Follow founders by sector, share operational playbooks cleanly, and join optional privacy-first challenges.', 'Folgen Sie Gründern, teilen Sie Playbooks und wachsen Sie gemeinsam.')) + '</p></div>' +
-      demoNotice + navHtml + composerHtml +
-      '<div class="ops-circle2-grid"><div class="exp2-stack-sm">' + postsHtml + '</div>' + sideHtml + '</div>' +
-    '</div>';
+  // OPS Circle has its own files (ops-circle.js, ops-circle.css); this is all it needs from the shell.
+  function renderCommunity() {
+    return window.OPS_CIRCLE.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, token: token, pageHead: pageHead, state: STATE, renderMain: renderMain });
   }
 
   // ── UX-219 & UX-220: SETTINGS HUB ──
@@ -2202,7 +2038,7 @@
       if (!el.closest('#exp2-legacy-slot')) out.open.push(el.parentNode.id || el.textContent);
     });
     root.querySelectorAll('input[id],textarea[id],select[id]').forEach(function (el) {
-      if (/^exp2-(c|na)-/.test(el.id)) return; // these forms already keep their draft in STATE
+      if (/^(exp2-(c|na)|oc)-/.test(el.id)) return; // these forms already keep their draft in STATE
       if (el.closest('#exp2-legacy-slot') || el.type === 'password' || el.type === 'file') return;
       var box = el.type === 'checkbox' || el.type === 'radio';
       var dirty = box ? el.checked !== el.defaultChecked
@@ -2287,7 +2123,7 @@
     else if (STATE.view === 'journal') html = renderJournal(b);
     else if (STATE.view === 'insights') html = renderInsights();
     else if (STATE.view === 'settings') html = renderSettings(b);
-    else if (STATE.view === 'community') html = renderCommunity(b);
+    else if (STATE.view === 'community') html = renderCommunity();
 
     var statusBanner = (STATE.lastError || STATE.toast)
       ? '<div class="exp2-card exp2-card-compact ' + (STATE.lastError ? 'exp2-pill critical' : 'exp2-card-soft-gold') + '" style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
@@ -2911,133 +2747,7 @@
       }, t3('Aksiyon sonucu kanıtla doğrulandı.', 'Action outcome verified with evidence.', 'Ergebnis verifiziert.'));
     };
 
-    // Circle 2.0 handlers
-    root.querySelectorAll('[data-circle-tab]').forEach(function (ctab) {
-      ctab.onclick = function () {
-        STATE.circleTab = ctab.getAttribute('data-circle-tab') || 'feed';
-        if (STATE.circleTab === 'missions') {
-          renderMain();
-          document.dispatchEvent(new CustomEvent('ops-community-open'));
-        } else {
-          loadCircleBundle();
-          renderMain();
-        }
-      };
-    });
-    var cSecFilter = document.getElementById('exp2-c-sector-filter');
-    if (cSecFilter) cSecFilter.onchange = function () {
-      STATE.circleSectorFilter = cSecFilter.value || 'all';
-      loadCircleBundle();
-    };
-    var cRetry = document.getElementById('exp2-c-retry');
-    if (cRetry) cRetry.onclick = function () { STATE.circleFailed = false; STATE.circleBundle = null; renderMain(); };
-    // Keep what the member is writing: a like or a follow re-renders this view.
-    var cField = function (id) { return document.getElementById(id) || {}; };
-    ['title', 'body', 'sector', 'tag', 'challenge', 'metric', 'hide-fin'].forEach(function (k) {
-      var el = document.getElementById('exp2-c-' + k);
-      if (el) el.oninput = el.onchange = function () {
-        STATE.circleDraft = {
-          title: cField('exp2-c-title').value, body: cField('exp2-c-body').value, sector: cField('exp2-c-sector').value, tag: cField('exp2-c-tag').value,
-          challenge_id: cField('exp2-c-challenge').value, metric_badge: cField('exp2-c-metric').value, hide_financials: cField('exp2-c-hide-fin').checked,
-        };
-      };
-    });
-    var cpSave = document.getElementById('exp2-cp-save');
-    if (cpSave) cpSave.onclick = function () {
-      var body = { display_name: cField('exp2-cp-name').value, sector: cField('exp2-cp-sector').value, bio: cField('exp2-cp-bio').value, hide_financials: cField('exp2-cp-hide').checked };
-      safeRun(async function () {
-        await apiSend('POST', '/v2/circle/profile', body);
-        await loadCircleBundle();
-      }, t3('Profilin kaydedildi.', 'Profile saved.', 'Profil gespeichert.'));
-    };
-    [['data-circle-block', true], ['data-circle-unblock', false]].forEach(function (pair) {
-      root.querySelectorAll('[' + pair[0] + ']').forEach(function (btn) {
-        btn.onclick = function () {
-          safeRun(async function () {
-            await apiSend('POST', '/cobuild/block', { author_handle: btn.getAttribute(pair[0]), block: pair[1] });
-            await loadCircleBundle();
-          }, pair[1] ? t3('Bu üyenin paylaşımlarını artık görmeyeceksin.', 'You will no longer see posts from this member.', 'Beiträge dieses Mitglieds werden ausgeblendet.') : t3('Engel kaldırıldı.', 'Member unblocked.', 'Mitglied entsperrt.'));
-        };
-      });
-    });
-    root.querySelectorAll('[data-circle-report]').forEach(function (btn) {
-      btn.onclick = function () {
-        safeRun(async function () {
-          await apiSend('POST', '/v2/circle/posts/' + encodeURIComponent(btn.getAttribute('data-circle-report')) + '/report', {});
-        }, t3('Bildirimin moderasyona iletildi.', 'Your report was sent to moderation.', 'Deine Meldung wurde an die Moderation gesendet.'));
-      };
-    });
-    root.querySelectorAll('[data-circle-delete]').forEach(function (btn) {
-      btn.onclick = function () {
-        var pid = btn.getAttribute('data-circle-delete');
-        if (STATE.circleConfirmDelete !== pid) { STATE.circleConfirmDelete = pid; renderMain(); return; }
-        STATE.circleConfirmDelete = null;
-        safeRun(async function () {
-          await apiSend('DELETE', '/v2/circle/posts/' + encodeURIComponent(pid));
-          await loadCircleBundle();
-        }, t3('Paylaşımın silindi.', 'Your post was deleted.', 'Dein Beitrag wurde gelöscht.'));
-      };
-    });
-    var cPubBtn = document.getElementById('exp2-c-publish-btn');
-    if (cPubBtn) cPubBtn.onclick = function () {
-      var title = ((document.getElementById('exp2-c-title') || {}).value || '').trim();
-      var body = ((document.getElementById('exp2-c-body') || {}).value || '').trim();
-      var sector = (document.getElementById('exp2-c-sector') || {}).value || 'Genel E-Ticaret';
-      var tag = (document.getElementById('exp2-c-tag') || {}).value || 'Ders';
-      var hideFinEl = document.getElementById('exp2-c-hide-fin');
-      var hideFin = hideFinEl ? hideFinEl.checked : true;
-      if (!body || body.length < 4) {
-        STATE.lastError = t3('Paylaşmak için kısa bir metin yazın.', 'Write a short lesson or question before publishing.', 'Bitte Text eingeben.');
-        renderMain();
-        return;
-      }
-      safeRun(async function () {
-        await apiSend('POST', '/v2/circle/posts', { title: title, body: body, sector: sector, tag: tag, hide_financials: hideFin, challenge_id: cField('exp2-c-challenge').value || '', metric_badge: cField('exp2-c-metric').value || '' });
-        STATE.circleDraft = null;
-        await loadCircleBundle();
-      }, t3('OPS Circle’da paylaşıldı.', 'Published to OPS Circle.', 'Veröffentlicht.'));
-    };
-    root.querySelectorAll('[data-circle-follow]').forEach(function (fbtn) {
-      fbtn.onclick = function () {
-        var h = fbtn.getAttribute('data-circle-follow');
-        safeRun(async function () {
-          await apiSend('POST', '/v2/circle/profile', { toggle_follow: h });
-          await loadCircleBundle();
-        });
-      };
-    });
-    root.querySelectorAll('[data-circle-react]').forEach(function (rbtn) {
-      rbtn.onclick = function () {
-        var act = rbtn.getAttribute('data-circle-react');
-        var pid = rbtn.getAttribute('data-post-id');
-        safeRun(async function () {
-          await apiSend('POST', '/v2/circle/posts/' + encodeURIComponent(pid) + '/react', { action: act });
-          await loadCircleBundle();
-        });
-      };
-    });
-    root.querySelectorAll('[data-circle-comment-send]').forEach(function (cbtn) {
-      cbtn.onclick = function () {
-        var pid = cbtn.getAttribute('data-circle-comment-send');
-        var inp = document.getElementById('exp2-cc-' + pid);
-        var txt = (inp && inp.value || '').trim();
-        if (!txt) return;
-        safeRun(async function () {
-          await apiSend('POST', '/v2/circle/posts/' + encodeURIComponent(pid) + '/comment', { body: txt });
-          inp.value = '';
-          await loadCircleBundle();
-        });
-      };
-    });
-    root.querySelectorAll('[data-circle-join-ch]').forEach(function (jbtn) {
-      jbtn.onclick = function () {
-        var cid = jbtn.getAttribute('data-circle-join-ch');
-        safeRun(async function () {
-          await apiSend('POST', '/v2/circle/profile', { toggle_challenge_id: cid });
-          await loadCircleBundle();
-        }, t3('Mücadele tercihiniz güncellendi.', 'Challenge preference updated.', 'Challenge-Status aktualisiert.'));
-      };
-    });
+    if (STATE.view === 'community') window.OPS_CIRCLE.bind();
   }
 
   // Override BOTH legacy `go` and `goTo` cleanly so every module button routes into Experience 2.0
@@ -3135,7 +2845,7 @@
       if (!token() || document.documentElement.classList.contains('ops-auth-locked')) return;
       lastSyncAt = now;
       refreshBundle(false, true);
-      if (STATE.view === 'community' && STATE.circleTab !== 'missions') loadCircleBundle();
+      if (STATE.view === 'community') window.OPS_CIRCLE.load();
     }
     window.addEventListener('focus', maybeSyncWorkspace);
     window.addEventListener('online', maybeSyncWorkspace);
@@ -3154,12 +2864,10 @@
       STATE.lastError = '';
       STATE.toast = '';
       STATE.insightCache = {};
-      STATE.circleBundle = null;
-      STATE.circleFailed = false;
-      STATE.circleDraft = null;
+      window.OPS_CIRCLE.reset();
       if (token()) {
         refreshBundle();
-        if (STATE.view === 'community' && STATE.circleTab !== 'missions') loadCircleBundle();
+        if (STATE.view === 'community') window.OPS_CIRCLE.load();
       } else {
         renderMain();
       }

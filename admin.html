@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="design-system.css?v=20261230-2" />
   <link rel="stylesheet" href="ops-design.css?v=20261230-2" />
-  <link rel="stylesheet" href="ops-hq.css?v=20261230-1" />
+  <link rel="stylesheet" href="ops-hq.css?v=20261230-2" />
 </head>
 <body class="exp2-active hq hq-locked">
 
@@ -53,7 +53,7 @@
       <button type="button" class="exp2-nav-btn od-mod" data-tab="customers" data-fam="customers" data-ico="community">Müşteriler<span class="hq-count" id="navCustCount"></span></button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="stores" data-fam="products" data-ico="building">Mağazalar<span class="hq-count" id="navStoreCount"></span></button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="notify" data-fam="marketing" data-ico="note">Kampanya ve duyuru</button>
-      <button type="button" class="exp2-nav-btn od-mod" data-tab="feedback" data-fam="customers" data-ico="ask">Circle ve geri bildirim<span class="hq-count" id="navFbCount"></span></button>
+      <button type="button" class="exp2-nav-btn od-mod" data-tab="feedback" data-fam="customers" data-ico="ask">Circle ve geri bildirim<span class="hq-count" id="navFbCount"></span><b class="exp2-nav-badge" id="navModCount" hidden></b></button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="system" data-fam="reports" data-ico="settings">Sistem</button>
     </nav>
     <div class="exp2-side-footer">
@@ -123,7 +123,9 @@
     </section>
 
     <section id="tab-feedback" class="hq-tab" data-fam="customers" hidden>
-      <div class="hq-head"><div class="od-grow"><h1 class="exp2-h1">Circle ve geri bildirim</h1><p class="exp2-subtitle">Topluluk etkinliği, görevler ve kullanıcıların yazdıkları.</p></div></div>
+      <div class="hq-head"><div class="od-grow"><h1 class="exp2-h1">Circle ve geri bildirim</h1><p class="exp2-subtitle">Şikâyetler, itirazlar, ödüller ve kullanıcıların yazdıkları.</p></div></div>
+      <div id="modBox"></div>
+      <h2 class="hq-gap">Topluluk etkinliği</h2>
       <div id="circleBox"></div>
       <h2 class="hq-gap">Geri bildirimler ve görev gönderimleri</h2>
       <div id="feedbackBody"></div>
@@ -158,10 +160,11 @@
 
   <dialog id="confirmDialog" class="hq-confirm" aria-labelledby="confirmTitle">
     <form method="dialog"><h2 id="confirmTitle"></h2><p id="confirmText"></p>
-      <div class="od-btns"><button value="yes" class="exp2-btn exp2-btn-primary" id="confirmYes"></button><button value="no" class="exp2-btn">Vazgeç</button></div></form>
+      <label class="od-field" id="confirmNoteField" hidden><span id="confirmNoteLabel"></span><textarea id="confirmNote" class="exp2-textarea" rows="3" maxlength="300"></textarea></label>
+      <div class="od-btns"><button value="yes" class="exp2-btn exp2-btn-primary" id="confirmYes"></button><button value="no" class="exp2-btn" formnovalidate>Vazgeç</button></div></form>
   </dialog>
 
   <script src="ops-design.js?v=20261230-2"></script>
-  <script src="ops-hq.js?v=20261230-1"></script>
+  <script src="ops-hq.js?v=20261230-2"></script>
 </body>
 </html>
