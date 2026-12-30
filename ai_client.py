@@ -2,9 +2,18 @@
 import json
 import logging
 import os
+import re
 from openai import OpenAI
 
 logger = logging.getLogger(__name__)
+
+
+_EMAIL = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def without_emails(text):
+    """Text for the AI provider: an e-mail address never leaves OPS, whoever typed or sent it."""
+    return _EMAIL.sub("[e-mail]", str(text or ""))
 
 
 on_usage = None  # set by main.py: called with (feature, response) after every model call

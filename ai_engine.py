@@ -639,7 +639,7 @@ def run_churn_prediction(orders_df, openai_client=None) -> dict:
             "high_risk_count": int((rfm["churn_risk"] >= 60).sum()),
             "avg_customer_value": round(float(avg_clv), 2),
             "potential_revenue_at_risk": round(float(high_risk["monetary"].sum()), 2),
-            "top_at_risk": high_risk[["customer_email","recency_days","monetary","churn_risk"]].head(5).to_dict("records"),
+            "top_at_risk": high_risk[["recency_days","monetary","churn_risk"]].head(5).to_dict("records"),
             "recommendation": "Re-engage customers inactive for 30+ days with a personalized win-back email offering 15% discount.",
         }
     except Exception as e:

@@ -373,7 +373,7 @@ def test_shopify_orders_with_customer_sync_customers_and_cohorts_consistently(mo
                     'legacyResourceId': '501',
                     'name': '#1001',
                     'email': '',
-                    'customer': {'id': 'gid://shopify/Customer/77', 'legacyResourceId': '77', 'displayName': 'Ada Lovelace', 'email': ''},
+                    'customer': {'id': 'gid://shopify/Customer/77', 'legacyResourceId': '77', 'firstName': 'Ada', 'lastName': 'Lovelace', 'email': ''},
                     'createdAt': '2026-11-10T10:00:00Z',
                     'displayFinancialStatus': 'PAID',
                     'displayFulfillmentStatus': 'FULFILLED',
@@ -387,7 +387,7 @@ def test_shopify_orders_with_customer_sync_customers_and_cohorts_consistently(mo
                     'legacyResourceId': '502',
                     'name': '#1002',
                     'email': 'bob@shop.test',
-                    'customer': {'id': 'gid://shopify/Customer/88', 'legacyResourceId': '88', 'displayName': 'Bob Builder', 'email': 'bob@shop.test'},
+                    'customer': {'id': 'gid://shopify/Customer/88', 'legacyResourceId': '88', 'firstName': 'Bob', 'lastName': 'Builder', 'email': 'bob@shop.test'},
                     'createdAt': '2026-12-05T12:00:00Z',
                     'displayFinancialStatus': 'PAID',
                     'displayFulfillmentStatus': 'FULFILLED',
@@ -418,8 +418,8 @@ def test_shopify_id_only_and_direct_customers_merge(monkeypatch):
     client = data_layer.ShopifyClient(cfg)
 
     def fake_gql(q, _v=None):
-        if 'displayName' in q and 'orders(' in q:
-            raise data_layer.requests.HTTPError('Shopify GraphQL error: Access denied for email/displayName')
+        if 'firstName' in q and 'orders(' in q:
+            raise data_layer.requests.HTTPError('Shopify GraphQL error: Access denied for email/firstName')
         if 'orders(' in q:
             return {
                 'orders': {
@@ -443,8 +443,8 @@ def test_shopify_id_only_and_direct_customers_merge(monkeypatch):
             'customers': {
                 'pageInfo': {'hasNextPage': False, 'endCursor': None},
                 'nodes': [
-                    {'id': 'gid://shopify/Customer/42', 'legacyResourceId': '42', 'displayName': 'tester 74', 'email': 't74@test.com', 'numberOfOrders': 1, 'createdAt': '2026-12-01T10:00:00Z', 'amountSpent': {'amount': '50.00'}},
-                    {'id': 'gid://shopify/Customer/43', 'legacyResourceId': '43', 'displayName': 'John Tester', 'email': '', 'numberOfOrders': 0, 'createdAt': '2026-12-02T10:00:00Z', 'amountSpent': {'amount': '0.00'}},
+                    {'id': 'gid://shopify/Customer/42', 'legacyResourceId': '42', 'firstName': 'tester', 'lastName': '74', 'email': 't74@test.com', 'numberOfOrders': 1, 'createdAt': '2026-12-01T10:00:00Z', 'amountSpent': {'amount': '50.00'}},
+                    {'id': 'gid://shopify/Customer/43', 'legacyResourceId': '43', 'firstName': 'John', 'lastName': 'Tester', 'email': '', 'numberOfOrders': 0, 'createdAt': '2026-12-02T10:00:00Z', 'amountSpent': {'amount': '0.00'}},
                 ],
             }
         }
