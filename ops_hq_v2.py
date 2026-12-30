@@ -259,7 +259,7 @@ def build_daily_brief(
             "title": _lang_pick(lang, "Shopify müşteri yetkilendirmesi yenilenmeli", "Shopify customer authorization requires renewal", "Shopify-Kundenberechtigung erneuern"),
             "what_happened": _lang_pick(lang, "Bağlı mağazada read_customers / Protected Customer Data erişimi eksik veya süresi dolmuş.", "Connected store read_customers / Protected Customer Data access is missing or expired.", "Für den Shop fehlt die Berechtigung read_customers."),
             "why_it_matters": _lang_pick(lang, "Tekrar satın alma oranı ve müşteri LTV değerleri doğrulanamıyor.", "Repeat purchase rates and customer LTV cohorts cannot be verified until reauthorized.", "Wiederkaufraten und Kunden-LTV bleiben sonst gesperrt."),
-            "next_action": _lang_pick(lang, "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify ile yeniden bağlanın.", "Reconnect Shopify inside Settings -> Store Connections.", "Shopify unter Einstellungen -> Shop-Verbindungen neu verbinden."),
+            "next_action": _lang_pick(lang, "Ayarlar › Mağaza Bağlantıları üzerinden Shopify ile yeniden bağlanın.", "Reconnect Shopify inside Settings › Store Connections.", "Shopify unter Einstellungen › Shop-Verbindungen neu verbinden."),
             "confidence": "High",
             "source": "live_sync",
             "target_page": "connections",
@@ -288,11 +288,18 @@ def build_daily_brief(
                 f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
                 f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
             ),
-            "why_it_matters": _lang_pick(lang, "Birim maliyet (COGS), kargo ve ödeme kesintileri düşülmüş gerçek tablodur.", "Reflects contribution profit after COGS, shipping, discounts, refunds and fees.", "Zeigt den echten Gewinn nach COGS, Versand, Retouren und Gebühren."),
+            "why_it_matters": _lang_pick(lang, "Ürün maliyeti, kargo ve ödeme kesintileri düşülmüştür.", "Reflects contribution profit after COGS, shipping, discounts, refunds and fees.", "Zeigt den echten Gewinn nach COGS, Versand, Retouren und Gebühren."),
+            "action_title": _lang_pick(
+                lang,
+                f"{est_skus} ürünün gerçek maliyetini gir" if est_skus > 0 else "En kârlı ürünlerin reklamını koru",
+                f"Enter the real cost of {est_skus} {'product' if est_skus == 1 else 'products'}" if est_skus > 0 else "Protect ads on your best earners",
+                f"Echte Kosten für {est_skus} {'Produkt' if est_skus == 1 else 'Produkte'} eintragen" if est_skus > 0 else "Werbung für die besten Produkte halten",
+            ),
+            "impact_text": _lang_pick(lang, "Net kâr hesabı tahminden gerçeğe döner", "Net profit moves from an estimate to a real figure", "Der Nettogewinn wird von der Schätzung zum echten Wert") if est_skus > 0 else "",
             "next_action": _lang_pick(
                 lang,
-                f"{est_skus} tahmini SKU için gerçek COGS değerlerini girin." if est_skus > 0 else "En kârlı SKU'larda reklam ölçeğini koruyun.",
-                f"Enter exact COGS for {est_skus} estimated SKU(s) to sharpen margin precision." if est_skus > 0 else "Protect acquisition efficiency on top-margin SKUs.",
+                f"{est_skus} ürünün maliyeti tahmini. Gerçek maliyeti Analizler › Ürün Kârlılığı ekranına gir." if est_skus > 0 else "En kârlı ürünlerinde reklam bütçesini koru.",
+                f"{est_skus} {'product uses' if est_skus == 1 else 'products use'} an estimated cost. Enter the real one under Insights › Product Profitability." if est_skus > 0 else "Protect acquisition efficiency on top-margin SKUs.",
                 f"Exakte COGS für {est_skus} geschätzte SKUs eintragen." if est_skus > 0 else "Werbeeffizienz auf margienstarken SKUs sichern.",
             ),
             "confidence": "High" if est_skus == 0 else "Medium",
@@ -300,16 +307,20 @@ def build_daily_brief(
             "target_page": "sku-profit",
         })
         if crit_stock > 0:
+            low_skus = [x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")]
+            low_share = analytics_ie_engine.revenue_share_pct(low_skus, lp.get("skus") or [])
             items.append({
                 "id": "brief-stock",
+                "action_title": _lang_pick(lang, f"{crit_stock} ürün tükenmeden sipariş ver", f"Reorder {crit_stock} {'product before it runs' if crit_stock == 1 else 'products before they run'} out", f"{crit_stock} {'Produkt' if crit_stock == 1 else 'Produkte'} rechtzeitig nachbestellen"),
+                "impact_text": "" if low_share is None else _lang_pick(lang, f"Bu ürünler satışlarının %{fmt_num(low_share, lang, 0)} kadarını getiriyor", f"These products bring in {fmt_num(low_share, lang, 0)}% of your sales", f"Diese Produkte bringen {fmt_num(low_share, lang, 0)}% Ihres Umsatzes"),
                 "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
                 "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} SKU(s) below 14-day stock cover", f"{crit_stock} SKU(s) unter 14 Tagen Reichweite"),
-                "what_happened": _lang_pick(lang, "Güncel satış hızına göre kritik stok eşiği altında ürünler var.", "Active sell-through places key SKUs below safe stock coverage.", "Aktuelle Verkaufsgeschwindigkeit bringt SKUs unter den Sicherheitsbestand."),
-                "why_it_matters": _lang_pick(lang, "Stok tükenmesi reklam ROAS'ını ve ciroyu durdurur.", "Stockouts halt high-converting ad campaigns and lose organic momentum.", "Fehlbestände stoppen profitable Kampagnen und kosten Umsatz."),
-                "next_action": _lang_pick(lang, "İçgörüler -> Stok Zekâsı üzerinden tedarik süresine göre sipariş planlayın.", "Review Smart Restock (ROP) inside Insights -> Inventory.", "Bestellmengen unter Erkenntnisse -> Bestand planen."),
+                "what_happened": _lang_pick(lang, f"Bugünkü satış hızıyla {crit_stock} ürünün stoku 14 günden önce bitiyor.", f"At today's sales pace, stock of {crit_stock} {'product' if crit_stock == 1 else 'products'} runs out within 14 days.", f"Beim aktuellen Absatz reicht der Bestand von {crit_stock} {'Produkt' if crit_stock == 1 else 'Produkten'} keine 14 Tage."),
+                "why_it_matters": _lang_pick(lang, "Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
+                "next_action": _lang_pick(lang, "Analizler › Stok ekranındaki sıraya göre sipariş ver.", "Reorder in the order shown under Insights › Inventory.", "Nach der Reihenfolge unter Analysen › Bestand nachbestellen."),
                 "confidence": "High",
                 "source": "live_sync",
-                "target_page": "sku-profit",
+                "target_page": "inventory",
             })
     else:
         items.append({
@@ -318,7 +329,7 @@ def build_daily_brief(
             "title": _lang_pick(lang, "Henüz canlı mağaza verisi senkronize edilmedi", "No live store data synchronized yet", "Noch keine Live-Shop-Daten synchronisiert"),
             "what_happened": _lang_pick(lang, "Şu an defterdeki manuel kayıtlar üzerinden özet gösteriliyor.", "Overview currently relies on manual ledger inputs only.", "Die Übersicht stützt sich aktuell auf manuelle Buchungen."),
             "why_it_matters": _lang_pick(lang, "Gerçek net marj ve cohort oranları için canlı sipariş bağlantısı gerekir.", "Live Shopify synchronization unlocks exact unit margins and cohort tracking.", "Live-Shopify-Sync schaltet exakte Margen und Kohorten frei."),
-            "next_action": _lang_pick(lang, "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.", "Connect Shopify inside Settings -> Store Connections.", "Shopify unter Einstellungen -> Shop-Verbindungen verknüpfen."),
+            "next_action": _lang_pick(lang, "Ayarlar › Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.", "Connect Shopify inside Settings › Store Connections.", "Shopify unter Einstellungen › Shop-Verbindungen verknüpfen."),
             "confidence": "High",
             "source": "unavailable",
             "target_page": "connections",
@@ -332,6 +343,8 @@ def build_daily_brief(
         items.append({
             "id": "brief-tax",
             "category": _lang_pick(lang, "Vergi & Kasa", "Tax & Cash", "Steuern & Liquidität"),
+            "action_title": _lang_pick(lang, f"Vergi kasasına {tgap} {tcur} ayır", f"Set aside {tgap} {tcur} for tax", f"{tgap} {tcur} für Steuern zurücklegen"),
+            "impact_text": _lang_pick(lang, "Tahmini vergin tamamen karşılanır", "Your estimated tax is fully covered", "Die geschätzte Steuer ist voll gedeckt"),
             "title": _lang_pick(lang, f"Vergi kasasında {tgap} {tcur} açık", f"Tax Vault shortfall of {tgap} {tcur}", f"Steuerrücklage-Lücke von {tgap} {tcur}"),
             "what_happened": _lang_pick(
                 lang,
@@ -340,7 +353,7 @@ def build_daily_brief(
                 f"Geschätztes Steuerziel {tdue} {tcur}, aktuell reserviert {tsaved} {tcur}.",
             ),
             "why_it_matters": _lang_pick(lang, "Tahsil edilen cironun tamamı harcanabilir kâr değildir.", "Collected revenue includes tax obligations that are not spendable profit.", "Nicht jeder vereinnahmte Umsatz ist frei verfügbarer Gewinn."),
-            "next_action": _lang_pick(lang, "İçgörüler -> Vergi & Kasa sekmesinden rezerv ayırın.", "Allocate reserve inside Insights -> Tax & Cash.", "Rücklage unter Erkenntnisse -> Steuern anpassen."),
+            "next_action": _lang_pick(lang, "Analizler › Vergi Kasası ekranından bu tutarı ayır.", "Set this amount aside under Insights › Tax Vault.", "Legen Sie den Betrag unter Analysen › Steuertresor zurück."),
             "confidence": "Medium",
             "source": "estimated",
             "target_page": "tax",
@@ -369,7 +382,7 @@ def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> Lis
         actions.append({
             "id": _tenant_id(email, f"act-{b['id']}"),
             "category": b["category"],
-            "title": b["title"],
+            "title": b.get("action_title") or b["title"],
             "description": b["what_happened"],
             "evidence_text": b["why_it_matters"],
             "suggested_action": b["next_action"],
@@ -379,7 +392,7 @@ def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> Lis
             "ease_score": ease,
             "priority_score": compute_action_priority_score(impact, urgency, conf, ease),
             "status": "New",
-            "estimated_impact": _lang_pick(lang, "Veri doğrulandıktan sonra ölçülür", "Measured after verification", "Wird nach Verifizierung gemessen"),
+            "estimated_impact": b.get("impact_text") or _lang_pick(lang, "Veri doğrulandıktan sonra ölçülür", "Measured after verification", "Wird nach Verifizierung gemessen"),
             "actual_outcome": "",
             "target_page": b.get("target_page", "overview"),
             "updated_at": _now_iso(),
@@ -529,7 +542,7 @@ ALLOWED_ACTION_TRANSITIONS: Dict[str, set] = {
     "Measuring": {"Measuring", "Verified", "Completed", "Dismissed"},
     "Verified": {"Verified", "Measuring"},
     "Dismissed": {"Dismissed", "New", "Reviewing"},
-    "Snoozed": {"Snoozed", "New", "Reviewing", "Accepted", "Dismissed"},
+    "Snoozed": {"Snoozed", "New", "Reviewing", "Accepted", "In Progress", "Dismissed"},
 }
 
 
@@ -684,11 +697,16 @@ def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[D
     }
 
 
-def _validate_action_transition(current_status: str, new_status: str) -> None:
+def _validate_action_transition(current_status: str, new_status: str, lang: str = "en") -> None:
     if new_status not in ALLOWED_ACTION_STATUSES:
         raise ValueError("Invalid action status")
     if new_status not in ALLOWED_ACTION_TRANSITIONS.get(current_status, ALLOWED_ACTION_STATUSES):
-        raise ValueError(f"Transition from '{current_status}' to '{new_status}' is not allowed.")
+        raise ValueError(_lang_pick(
+            lang,
+            "Bu aksiyon şu anki durumundan oraya geçemez. Önce başlat, sonra tamamlandı olarak işaretle.",
+            f"Transition from '{current_status}' to '{new_status}' is not allowed. Start the action first, then mark it done.",
+            "Diese Aktion kann nicht direkt dorthin wechseln. Starten Sie sie zuerst und markieren Sie sie dann als erledigt.",
+        ))
 
 
 def _apply_action_evidence(
@@ -738,7 +756,7 @@ def update_coo_action(
         raise KeyError("Action not found")
     a = dict(bucket[idx])  # change a copy: a refused or failed update must leave no trace in memory
     cur_status = str(a.get("status") or "New")
-    _validate_action_transition(cur_status, new_status)
+    _validate_action_transition(cur_status, new_status, lang)
     outcome = (actual_outcome or a.get("actual_outcome") or "")[:300]
     _apply_action_evidence(a, cur_status, new_status, (measurement_source or "self_reported").strip(), outcome, context, lang=lang)
     a["status"] = new_status
@@ -1542,7 +1560,7 @@ def upsert_action_item_extended(
     )
     status = str(payload.get("status") or "New")
     cur_status = str((existing or {}).get("status") or "New")
-    _validate_action_transition(cur_status, status)
+    _validate_action_transition(cur_status, status, lang)
     outcome = str(payload.get("actual_outcome") or (existing or {}).get("actual_outcome") or "")[:300]
     rec = dict(existing or {})
     rec.update({
@@ -1658,26 +1676,28 @@ def run_ask_ops_turn(
     if not ledger:
         missing_inputs.append("manual_ledger_entries")
 
+    store_figs = is_live_sync or (is_demo_or_sample and bool(net_sales))
+    fig_source = "live" if is_live_sync else "demo"
     inline_metrics = [
         {
             "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
-            "value": f"{fmt_num(net_profit if is_live_sync else (manual_inc - manual_exp), lang)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
+            "value": f"{fmt_num(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
-            "value": f"{fmt_num(net_sales if is_live_sync else manual_inc, lang)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
+            "value": f"{fmt_num(net_sales if store_figs else manual_inc, lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Kâr Marjı", "Profit Margin", "Gewinnmarge"),
-            "value": f"%{fmt_num(margin_pct, lang, 1)}" if (is_live_sync and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
-            "source": "live" if (is_live_sync and margin_pct is not None) else "unavailable",
+            "value": (f"{fmt_num(margin_pct, lang, 1)}%" if l == "en" else f"%{fmt_num(margin_pct, lang, 1)}") if (store_figs and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "source": fig_source if (store_figs and margin_pct is not None) else "unavailable",
         },
         {
             "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
             "value": f"{fmt_num(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
-            "source": "live" if (is_live_sync and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
+            "source": fig_source if (store_figs and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
         },
     ]
 
@@ -1702,15 +1722,15 @@ def run_ask_ops_turn(
             ))
     elif is_demo_or_sample:
         findings.append(pick(
-            "Örnek (demo/sandbox) mağaza verisi algılandı — canlı Shopify verisi gibi raporlanmaz; gerçek veri için mağaza bağlayın.",
-            "Sample/demo store dataset detected — withheld from Live claims; connect a production Shopify store for verified telemetry.",
-            "Beispiel-/Demo-Shop-Daten erkannt — werden nicht als Live gemeldet.",
+            "Bu yanıt örnek mağazanın verisiyle hazırlandı. Kendi mağazanı bağladığında aynı soruyu kendi rakamlarınla yanıtlarım.",
+            "This answer uses the sample store's data. Connect your own store and I will answer with your figures.",
+            "Diese Antwort nutzt die Daten des Beispiel-Shops. Mit Ihrem eigenen Shop antworte ich mit Ihren Zahlen.",
         ))
     else:
         findings.append(pick(
-            f"Canlı Shopify bağlantısı yok; yanıt {len(ledger)} manuel defter kaydı ve {len(memory_items)} İşletme Hafızası kaydı üzerinden deterministik yedek modda üretildi.",
-            f"No live Shopify store connected; deterministic fallback grounded strictly on {len(ledger)} manual ledger record(s) and {len(memory_items)} Business Memory entry(s).",
-            f"Kein Live-Shopify-Shop verbunden; deterministischer Fallback basiert auf {len(ledger)} manuellen Buchungen und {len(memory_items)} Speicher-Einträgen.",
+            f"Bağlı mağaza yok. Yanıt, defterindeki {len(ledger)} kayda ve İşletme Hafızandaki {len(memory_items)} bilgiye dayanıyor.",
+            f"No store is connected. The answer rests on {len(ledger)} ledger record(s) and {len(memory_items)} Business Memory entry(s).",
+            f"Kein Shop verbunden. Die Antwort beruht auf {len(ledger)} manuellen Buchungen und {len(memory_items)} Speicher-Einträgen.",
         ))
 
     if needs_reauth:
@@ -1735,8 +1755,8 @@ def run_ask_ops_turn(
             "Prüfen Sie die Break-even-Absatzsteigerung vor jedem Rabatt.",
         )
         summary = pick(
-            "Örneğin %40 katkı marjlı bir üründe %20 indirim yaparsanız, aynı toplam kârı korumak için satış adedinizin %100 artması gerekir. İçgörüler -> What-if Simülatörü ile kendi SKU rakamlarınızı doğrulayabilirsiniz.",
-            "On a 40% contribution margin SKU, a 20% price cut halves unit contribution and requires +100% unit volume just to keep total contribution flat. Verify your exact SKU threshold inside Insights -> What-if Simulator.",
+            "Örneğin %40 katkı marjlı bir üründe %20 indirim yaparsanız, aynı toplam kârı korumak için satış adedinizin %100 artması gerekir. Analizler › Senaryo Simülatörü ile kendi SKU rakamlarınızı doğrulayabilirsiniz.",
+            "On a 40% contribution margin SKU, a 20% price cut halves unit contribution and requires +100% unit volume just to keep total contribution flat. Verify your exact SKU threshold inside Insights › What-if Simulator.",
             "Bei 40% Deckungsbeitrag halbiert ein 20%-Rabatt den Stückbeitrag und erfordert +100% Absatzmenge für gleichen Gesamtgewinn.",
         )
     elif "stok" in q_lower or "reorder" in q_lower or "stock" in q_lower or "bestand" in q_lower:
@@ -1746,8 +1766,8 @@ def run_ask_ops_turn(
             "Nachbestellungen basieren auf Smart Restock (Meldebestand) und Sicherheitsbestand.",
         )
         summary = pick(
-            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar -> Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.",
-            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings -> Store Connections first.",
+            f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar › Mağaza Bağlantıları üzerinden Shopify'ı bağlayın.",
+            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
             f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if (is_live_sync or is_demo_or_sample) else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
         )
     elif not is_live_sync and not is_demo_or_sample and not ledger:
@@ -1775,18 +1795,28 @@ def run_ask_ops_turn(
 
     rec_actions = [
         {
-            "title": pick("Yüksek öncelikli birim maliyet (COGS) veya marj kontrolünü incele", "Audit unit COGS and margin protection", "Stückkosten (COGS) und Margenschutz prüfen"),
+            "title": pick("Ürün maliyetlerini ve marjları kontrol et", "Check product costs and margins", "Stückkosten und Margen prüfen"),
             "category": "Profit",
-            "suggested_action": pick("İçgörüler -> Ürün Kârlılığı sekmesinde eksik maliyetleri tamamlayın.", "Complete missing unit costs in Insights -> Product Profitability.", "Fehlende COGS unter Erkenntnisse -> Produktrentabilität ergänzen."),
+            "suggested_action": pick("Analizler › Ürün Kârlılığı ekranında eksik maliyetleri tamamla.", "Fill in the missing unit costs under Insights › Product Profitability.", "Fehlende Stückkosten unter Analysen › Produktrentabilität ergänzen."),
             "target_page": "insights:product",
         },
         {
             "title": pick("Vergi kasası rezerv hedefini gözden geçir", "Verify Tax Vault reserve gap", "Tax-Vault-Steuerrücklage prüfen"),
             "category": "Risk",
-            "suggested_action": pick("İçgörüler -> Vergi & Kasa altından güncel vergi diliminizi kaydedin.", "Confirm active tax jurisdiction and reserve rate in Insights -> Tax Planning.", "Steuergebiet und Rücklage unter Erkenntnisse -> Steuern aktualisieren."),
+            "suggested_action": pick("Analizler › Vergi Kasası ekranında vergi bilgilerini kontrol et.", "Check your tax details under Insights › Tax Vault.", "Steuerangaben unter Analysen › Steuertresor prüfen."),
             "target_page": "insights:tax",
         },
     ]
+
+    evidence = ask_ops_answers.evidence_from_figures(
+        q_lower, live_profit=lp if (is_live_sync or is_demo_or_sample) else {}, tax_summary=tax_summary or {},
+        ads_summary=ads, lang=l, currency=cur, pick=pick,
+    ) if computed else None
+    if evidence:
+        # Lead with the step that belongs to this question; keep a general check only while it still applies.
+        about_profit = evidence["intent"] in ("profit", "products", "discount", "change")
+        still_open = [a for a, on in zip(rec_actions, (about_profit and est_skus > 0, evidence["intent"] == "profit" and float(tx_calc.get("reserve_gap") or 0) > 0)) if on and a["target_page"] != evidence["action"]["target_page"]]
+        rec_actions = [evidence["action"], *still_open[:1]]
 
     sources = [
         {
@@ -1804,11 +1834,11 @@ def run_ask_ops_turn(
         follow_ups.append(pick("Mevcut gelir-gider defterime göre vergi kasası açığım nedir?", "Based on my manual ledger, what is my Tax Vault gap?", "Wie hoch ist meine Steuerlücke laut Buchhaltung?"))
     else:
         if crit_skus > 0:
-            follow_ups.append(pick(f"Kritik stoktaki {crit_skus} ürün için Smart Restock önerin nedir?", f"Which of my {crit_skus} low-stock SKU(s) should I reorder first?", f"Welche der {crit_skus} kritischen SKUs sollte ich zuerst nachbestellen?"))
+            follow_ups.append(pick(f"Stoku azalan {crit_skus} üründen hangisini önce sipariş etmeliyim?", f"Which of my {crit_skus} low-stock products should I reorder first?" if crit_skus > 1 else "When should I reorder my low-stock product?", f"Welches der {crit_skus} knappen Produkte sollte ich zuerst nachbestellen?" if crit_skus > 1 else "Wann sollte ich das knappe Produkt nachbestellen?"))
         if est_skus > 0:
-            follow_ups.append(pick(f"Tahmini maliyetli {est_skus} ürün kâr marjımı nasıl etkiliyor?", f"How do the {est_skus} estimated-cost product(s) affect net margin confidence?", f"Wie beeinflussen {est_skus} geschätzte Produktkosten meine Marge?"))
+            follow_ups.append(pick(f"Maliyeti tahmini olan {est_skus} ürün kâr marjımı nasıl etkiliyor?", f"How do the {est_skus} estimated product costs affect my margin?" if est_skus > 1 else "How does the estimated product cost affect my margin?", f"Wie beeinflussen {est_skus} geschätzte Produktkosten meine Marge?" if est_skus > 1 else "Wie beeinflussen geschätzte Produktkosten meine Marge?"))
         if ad_spend <= 0:
-            follow_ups.append(pick("Meta/Google reklam harcaması ekleyerek gerçek ROAS başabaş noktamı hesaplar mısın?", "How does tracking ad spend sharpen my true break-even ROAS?", "Wie verbessert Werbeausgaben-Tracking meinen Break-even-ROAS?"))
+            follow_ups.append(pick("Reklam harcamam kendini çıkarıyor mu?", "How does tracking ad spend sharpen my true break-even ROAS?", "Wie verbessert Werbeausgaben-Tracking meinen Break-even-ROAS?"))
     if needs_reauth:
         follow_ups.append(pick("Müşteri verisi izni yenilendiğinde hangi müşteri analizleri açılır?", "What customer retention insights unlock after renewing customer permissions?", "Welche Kundenanalysen werden nach Erneuerung der Berechtigung aktiv?"))
 
@@ -1830,6 +1860,14 @@ def run_ask_ops_turn(
         "status": pick(f"{len(permitted_notes)} izinli", f"{len(permitted_notes)} permitted", f"{len(permitted_notes)} erlaubt") if permitted_notes else pick("Özel (Varsayılan kapalı)", "Private by default", "Standardmäßig privat"),
         "detail": pick("Yalnızca sizin izin verdiğiniz notlar", "Only notes explicitly enabled for AI context", "Nur explizit freigegebene Notizen"),
     })
+    if evidence:
+        # Point to what has not been answered yet, not back to the question just asked.
+        follow_ups += [
+            pick("Kârım neden değişti?", "Why did my profit change?", "Warum hat sich mein Gewinn verändert?"),
+            pick("Reklam harcamam kendini çıkarıyor mu?", "Is my ad spend paying for itself?", "Rechnet sich meine Werbung?"),
+            pick("Vergi için yeterince para ayırdım mı?", "Have I set enough aside for tax?", "Habe ich genug für Steuern zurückgelegt?"),
+        ]
+        follow_ups = [f for f in dict.fromkeys(follow_ups) if ask_ops_answers.detect_intent(f.lower()) != evidence["intent"]]
     if len(follow_ups) < 3:
         follow_ups.append(pick("%15 indirim başabaş adetimi nasıl etkiler?", "How would a 15% discount affect break-even volume?", "Wie beeinflusst ein 15%-Rabatt den Break-even?"))
     follow_ups = follow_ups[:3]
@@ -1838,12 +1876,12 @@ def run_ask_ops_turn(
         pick("Canlı Mağaza Verisi", "Live Store Data", "Live-Shop-Daten")
         if is_live_sync
         else (
-            pick("Örnek Demo Verisi — Canlı Değil", "Sample Demo Data — Not Live", "Demo-Daten — Nicht Live")
+            pick("Örnek mağaza (demo)", "Sample store (demo)", "Beispiel-Shop (Demo)")
             if is_demo_or_sample
             else (
                 pick("Manuel Defter Verisi", "Manual Ledger Data", "Manuelle Buchungen")
                 if ledger
-                else pick("Mağaza Bağlı Değil — Rehber", "No Store Connected — Guide", "Kein Shop — Leitfaden")
+                else pick("Mağaza bağlı değil", "No store connected", "Kein Shop verbunden")
             )
         )
     )
@@ -1881,6 +1919,7 @@ def run_ask_ops_turn(
         "summary": summary,
         "inline_metrics": inline_metrics,
         "findings": findings,
+        "evidence": evidence,
         "recommended_actions": rec_actions,
         "sources": sources,
         "follow_ups": follow_ups,

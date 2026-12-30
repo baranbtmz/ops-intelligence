@@ -5,7 +5,7 @@
     tr:{
       navPlans:'Plan & Abonelik',
       briefBtn:'AI Günlük Brifing Al',briefWorking:'AI brifingi hazırlanıyor…',briefTag:'YAPAY ZEKÂ GÜNLÜK BRİFİNG',
-      ovPlanTitle:'AI Haftalık Yönetim Aksiyon Planı',ovPlanSub:'Mevcut ciro, kâr marjı ve giderlerinize göre bu hafta uygulanabilecek en yüksek etkili 3 adım.',ovPlanBtn:'Haftalık Plan Oluştur',
+      ovPlanTitle:'Bu haftanın planı',ovPlanSub:'Ciro, marj ve giderlerine bakıp bu hafta en çok işe yarayacak 3 adımı çıkarır.',ovPlanBtn:'Planı hazırla',
       finAiTitle:'Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin, giderleri denetleyin veya nakit akışı eşiklerinizi hesaplayın.',
       finPlaceholder:'Örn: Bugün Meta reklamlarına 4.500 TL harcadım',
       finAdd:'AI ile Ekle',finAudit:'AI Gider & Marj Denetimi',finCashflow:'Nakit Akışı & Başabaş',finWorking:'Yapay zekâ inceliyor…',
@@ -54,7 +54,7 @@
     en:{
       navPlans:'Plan & Billing',
       briefBtn:'Get AI Daily Brief',briefWorking:'Preparing AI brief…',briefTag:'AI DAILY EXECUTIVE BRIEF',
-      ovPlanTitle:'AI Weekly Founder Action Plan',ovPlanSub:'Top 3 highest-impact tasks for this week based on your revenue, expenses, and margin.',ovPlanBtn:'Generate Weekly Plan',
+      ovPlanTitle:'Plan for this week',ovPlanSub:'Looks at your sales, margin and costs and picks the 3 steps that will help most.',ovPlanBtn:'Prepare the plan',
       finAiTitle:'AI Finance Coach',finAiSub:'Add transactions in plain language, audit expenses, or check break-even cashflow thresholds.',
       finPlaceholder:'e.g. Spent $150 on Meta ads today',
       finAdd:'Add with AI',finAudit:'AI Margin & Expense Audit',finCashflow:'Cashflow & Break-Even',finWorking:'AI is analyzing…',
@@ -103,7 +103,7 @@
     de:{
       navPlans:'Tarif & Abrechnung',
       briefBtn:'KI-Tagesbriefing',briefWorking:'KI-Briefing wird erstellt…',briefTag:'KI-TAGESBERICHT',
-      ovPlanTitle:'KI-Wochenaktionsplan',ovPlanSub:'Die 3 wichtigsten Aufgaben dieser Woche basierend auf Umsatz, Kosten und Marge.',ovPlanBtn:'Wochenplan erstellen',
+      ovPlanTitle:'Plan für diese Woche',ovPlanSub:'Wählt aus Umsatz, Marge und Kosten die 3 Schritte, die am meisten bringen.',ovPlanBtn:'Plan erstellen',
       finAiTitle:'KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen sprachlich, prüfen Sie Ausgaben oder berechnen Sie Break-Even-Schwellen.',
       finPlaceholder:'z. B. Heute 120 € für Meta-Werbung ausgegeben',
       finAdd:'Mit KI erfassen',finAudit:'KI-Ausgabenprüfung',finCashflow:'Cashflow & Break-Even',finWorking:'KI analysiert…',
@@ -344,7 +344,7 @@
       planBox.innerHTML=`
         <div class="ops-ai-bar-head" style="margin-bottom:0">
           <div><strong style="font-size:15px">${esc(l.ovPlanTitle)}</strong><div class="muted" style="font-size:13px">${esc(l.ovPlanSub)}</div></div>
-          <button type="button" class="primary" id="ops-ov-plan-btn">${esc(l.ovPlanBtn)}</button>
+          <button type="button" class="exp2-btn" id="ops-ov-plan-btn">${esc(l.ovPlanBtn)}</button>
         </div>
         <div id="ops-ov-plan-out"></div>
       `;

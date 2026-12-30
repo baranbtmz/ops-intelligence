@@ -44,6 +44,12 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def revenue_share_pct(part: List[Dict[str, Any]], whole: List[Dict[str, Any]]) -> Optional[float]:
+    """Share of product revenue carried by some products, or None when nothing was sold."""
+    total = sum(float(x.get("gross_revenue") or 0) for x in whole)
+    return round(sum(float(x.get("gross_revenue") or 0) for x in part) / total * 100, 1) if total > 0 else None
+
+
 def ads_totals(ads_summary: Optional[Dict[str, Any]]) -> tuple:
     """(total spend, ROAS or None) from the ads overview; the totals live under "summary"."""
     ads = ads_summary or {}
@@ -596,9 +602,9 @@ def build_domain_insight_interpretation(
                 "Ohne verbundene Shop-Daten oder explizite Kosten trennt OPS reale Werte strikt von Schätzungen.",
             ),
             "recommended_action": pick(
-                "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify mağazanızı bağlayın veya ilk gelir/gider kaydınızı ekleyin.",
-                "Connect your Shopify store in Settings -> Store Connections or add your first income/expense record.",
-                "Verbinden Sie Ihren Shopify-Shop unter Einstellungen -> Shop-Verbindungen oder erfassen Sie Ihren ersten Eintrag.",
+                "Ayarlar › Mağaza Bağlantıları üzerinden Shopify mağazanızı bağlayın veya ilk gelir/gider kaydınızı ekleyin.",
+                "Connect your Shopify store in Settings › Store Connections or add your first income/expense record.",
+                "Verbinden Sie Ihren Shopify-Shop unter Einstellungen › Shop-Verbindungen oder erfassen Sie Ihren ersten Eintrag.",
             ),
             "how_calculated": {"formula": "Net Balance = Verified Income - Verified Expenses (missing inputs omitted from ratios)"},
             "reliability": "Manual" if ledger else "Insufficient Data",
@@ -653,9 +659,9 @@ def build_domain_insight_interpretation(
                 "OPS mischt niemals Beispieldaten unter Live-Kunden und gibt RFM-Scores nie als trainierte Abwanderungswahrscheinlichkeiten aus.",
             ),
             "recommended_action": pick(
-                "Ayarlar -> Mağaza Bağlantıları üzerinden Shopify OAuth bağlantısını yenileyin." if cust_auth_ok is False else "Tekrar sipariş potansiyeli yüksek segment için hedefli kampanya planlayın.",
-                "Reauthorize Shopify read_customers scope in Settings -> Store Connections." if cust_auth_ok is False else "Target repeat-buyer segments with lifecycle follow-up offers.",
-                "Erneuern Sie den Shopify-OAuth-Scope unter Einstellungen -> Shop-Verbindungen." if cust_auth_ok is False else "Sprechen Sie Wiederkäufer gezielt mit Folgeangeboten an.",
+                "Ayarlar › Mağaza Bağlantıları üzerinden Shopify OAuth bağlantısını yenileyin." if cust_auth_ok is False else "Tekrar sipariş potansiyeli yüksek segment için hedefli kampanya planlayın.",
+                "Reauthorize Shopify read_customers scope in Settings › Store Connections." if cust_auth_ok is False else "Target repeat-buyer segments with lifecycle follow-up offers.",
+                "Erneuern Sie den Shopify-OAuth-Scope unter Einstellungen › Shop-Verbindungen." if cust_auth_ok is False else "Sprechen Sie Wiederkäufer gezielt mit Folgeangeboten an.",
             ),
             "how_calculated": {"formula": "RFM descriptive frequency & monetary buckets (non-predictive, non-PII segmented summary)"},
             "reliability": "Restricted" if cust_auth_ok is False else ("High" if customers else "Insufficient Data"),
