@@ -128,7 +128,7 @@
       goalRevEyebrow: 'AYLIK CİRO HEDEFİ',
       exportBtn: 'Ayarları İndir (JSON)',
       importBtn: 'JSON Yükle',
-      goalCardEyebrow: 'KİŞİSEL KÂR & BÜYÜME HEDEFLERİ',
+      goalCardEyebrow: 'Kişisel kâr ve büyüme hedefleri',
       goalTargetLbl: 'Hedef',
       goalMarginLbl: 'Hedef Marj',
       goalRoasLbl: 'Min ROAS',
@@ -179,7 +179,7 @@
       goalRevEyebrow: 'MONTHLY REVENUE GOAL',
       exportBtn: 'Export JSON',
       importBtn: 'Import JSON',
-      goalCardEyebrow: 'PERSONAL PROFIT & GROWTH GOALS',
+      goalCardEyebrow: 'Personal profit and growth goals',
       goalTargetLbl: 'Goal',
       goalMarginLbl: 'Target Margin',
       goalRoasLbl: 'Min ROAS',
@@ -230,7 +230,7 @@
       goalRevEyebrow: 'MONATLICHES UMSATZZIEL',
       exportBtn: 'JSON exportieren',
       importBtn: 'JSON laden',
-      goalCardEyebrow: 'PERSÖNLICHE GEWINN- & WACHSTUMSZIELE',
+      goalCardEyebrow: 'Persönliche Gewinn- und Wachstumsziele',
       goalTargetLbl: 'Ziel',
       goalMarginLbl: 'Zielmarge',
       goalRoasLbl: 'Min ROAS',
@@ -991,7 +991,7 @@
         goalCard.innerHTML = `
           <div class="ops-p-goal-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:${theme.accentDark || theme.accent}">🎯 ${esc(pc.goalCardEyebrow)}${p.brandBadge ? ` · ${esc(p.brandBadge.toUpperCase())}` : ''}</span>
+              <span class="ops-p-goal-title">${esc(pc.goalCardEyebrow)}${p.brandBadge ? ` · ${esc(p.brandBadge)}` : ''}</span>
               ${p.goalDeadline ? `<span class="ops-mt-reward">${esc(p.goalDeadline)}</span>` : ''}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700">
