@@ -179,24 +179,25 @@ def test_memory_history_survives_a_restart_and_forgets_what_is_deleted(tmp_path)
 
 def test_a_ceiling_holds_across_processes_and_restarts(tmp_path):
     path = str(tmp_path / "u.db")
-    SQLiteSupabaseDB(path)
+    db = SQLiteSupabaseDB(path)
 
-    def call(_):
-        return ops_hq_v2.take_usage_slots(_open(path), [("ip:1", 5), ("visitors", 100)])
+    def call(_, db=db):
+        return ops_hq_v2.take_usage_slots(db, [("ip:1", 5), ("visitors", 100)])
 
     assert [call(0) for _ in range(7)] == [True] * 5 + [False] * 2
     ops_hq_v2._MEM_USAGE_SLOTS.clear()  # a new process
-    assert call(0) is False
-    conn = _open(path)._conn()
+    db = SQLiteSupabaseDB(path)
+    assert call(0, db) is False
+    conn = db._conn()
     stored = [dict(r) for r in conn.execute("SELECT * FROM ops_usage_slots")]
     assert len(stored) == 10 and "ip:1" not in json.dumps(stored)  # refused calls take no slot; the caller is not readable
 
 
 def test_requests_that_arrive_together_never_pass_the_ceiling(tmp_path):
     path = str(tmp_path / "r.db")
-    SQLiteSupabaseDB(path)
+    db = SQLiteSupabaseDB(path)
     with ThreadPoolExecutor(8) as pool:
-        got = list(pool.map(lambda _: ops_hq_v2.take_usage_slots(_open(path), [("u:x", 5)]), range(24)))
+        got = list(pool.map(lambda _: ops_hq_v2.take_usage_slots(db, [("u:x", 5)]), range(24)))
     assert sum(got) <= 5
 
 
@@ -207,9 +208,3 @@ def test_ceilings_still_work_without_the_table():
 
     ops_hq_v2._MEM_USAGE_SLOTS.clear()
     assert [ops_hq_v2.take_usage_slots(Gone(), [("k", 2)]) for _ in range(3)] == [True, True, False]
-
-
-def _open(path):
-    db = SQLiteSupabaseDB.__new__(SQLiteSupabaseDB)
-    db.db_path, db.fail_writes, db.fail_reads = path, False, False
-    return db

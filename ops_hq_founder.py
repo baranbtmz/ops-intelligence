@@ -16,6 +16,7 @@ import secrets
 from typing import Any, Dict, List, Optional
 
 import ops_circle
+import ops_credit
 import ops_hq_v2
 
 logger = logging.getLogger(__name__)
@@ -343,13 +344,13 @@ def build_reward_signals(db: Any, customers: List[Dict[str, Any]], now: datetime
         for r in live:
             if r["status"] == "applied":
                 per_day[str(r["created_at"])[:10]] += int(r["amount"])
-        full = [d for d, total in per_day.items() if total >= ops_circle.MAX_DAILY_CREDITS]
+        full = [d for d, total in per_day.items() if total >= ops_credit.MAX_DAILY_CREDITS]
         if len(full) >= 3:
-            add("daily_limit", [member], [r for r in live if str(r["created_at"])[:10] in full], days=len(full), limit=ops_circle.MAX_DAILY_CREDITS)
+            add("daily_limit", [member], [r for r in live if str(r["created_at"])[:10] in full], days=len(full), limit=ops_credit.MAX_DAILY_CREDITS)
         born = created.get(member)
         early = [r for r in live if born and (_parse(r["created_at"]) or now) - born < timedelta(days=7)]
         earned = sum(int(r["amount"]) for r in early)
-        if earned >= ops_circle.MAX_DAILY_CREDITS and (now - born).days < 30:
+        if earned >= ops_credit.MAX_DAILY_CREDITS and (now - born).days < 30:
             add("new_account", [member], early, amount=earned)
         undone = [r for r in rows if r["status"] == "reversed"]
         if len(undone) >= 2:

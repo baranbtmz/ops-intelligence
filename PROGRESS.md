@@ -14,6 +14,7 @@ Newest first. One short entry per package. The plan is in `ROADMAP.md`, the test
 ## Packages
 | Date | Package | Files | Commit | Tests | Next |
 |---|---|---|---|---|---|
+| 2026-12-30 | Joint release 2.4.1: PRs 31 (HQ), 32 (Circle credits), 33 (finance), 34 (speed), 35 (home page) with persistence and traceability | merge; `ops_hq_founder.py`, `test_audit_003_isolation.py` adjusted | see PR | 432 pytest locally, full suite in CI | Migrations 010-012, then release; rollback `55d90dd` |
 | 2026-12-30 | Release traceability: exact rollback commit, one release script, undefined-name check in CI, these records | `scripts/release_site.sh`, `scripts/generate_release_manifest.py`, `ops-qa.yml`, `CLAUDE.md`, `ROADMAP.md`, `PROGRESS.md`, `TEST_REGISTRY.md` | see PR | `test_release_traceability.py` | E241 module screens |
 | 2026-12-30 | Memory history and hourly ceilings in the database; tenant wall on every protected route (A003-06, 12) | `ops_hq_v2.py`, `main.py`, `migrations/011` | see PR | `test_audit_003_isolation.py` | Release traceability |
 | 2026-12-30 | Tax rules, one currency per total, contribution profit (A003-01 to 04) | `tax_model.py`, `fx_rates.py`, `ad_daily.py`, `profit_digest.py`, `ads-tax.js` | PR 33 | 345 pytest, 55 Playwright | Persistence |
