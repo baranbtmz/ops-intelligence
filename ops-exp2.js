@@ -1050,7 +1050,7 @@
     return { '': t3('Seçmedim', 'None', 'Keiner'), profit: t3('Kâr', 'Profit', 'Gewinn'), stock: t3('Stok', 'Stock', 'Bestand'), cash: t3('Nakit', 'Cash', 'Liquidität'), customers: t3('Müşteri', 'Customers', 'Kunden'), growth: t3('Büyüme', 'Growth', 'Wachstum') }[id];
   }
   function savedMark(at) {
-    return '<span class="od-saved" role="status">' + (Date.now() - (at || 0) < 4000 ? OD.icon('check') + esc(t3('Kaydedildi', 'Saved', 'Gespeichert')) : '') + '</span>';
+    return '<span class="od-mine-saved" role="status">' + (Date.now() - (at || 0) < 4000 ? OD.icon('check') + esc(t3('Kaydedildi', 'Saved', 'Gespeichert')) : '') + '</span>';
   }
   // Buttons, not only dragging: the same control works with a finger, a mouse and the keyboard.
   function moveRow(kind, id, name, i, last, extra) {
@@ -1059,7 +1059,7 @@
   }
   function homeEditor(k) {
     var my = myOps(), pins = getPins();
-    return '<section class="exp2-card od-prefs od-mine" aria-labelledby="od-mine-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-mine-h">' + esc(t3('Genel bakışını düzenle', 'Arrange your overview', 'Ihre Übersicht anordnen')) + '</h2><p>' + esc(t3('Değişiklikler hemen uygulanır ve bütün cihazlarına gelir. Gizlediğin her ekran menüde durur.', 'Changes apply at once and reach all your devices. Anything you hide stays in the menu.', 'Änderungen wirken sofort und auf allen Geräten. Ausgeblendetes bleibt im Menü.')) + '</p></div>' + savedMark(STATE.mySaid) + '</div>' +
+    return '<section class="exp2-card od-mine" aria-labelledby="od-mine-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-mine-h">' + esc(t3('Genel bakışını düzenle', 'Arrange your overview', 'Ihre Übersicht anordnen')) + '</h2><p>' + esc(t3('Değişiklikler hemen uygulanır ve bütün cihazlarına gelir. Gizlediğin her ekran menüde durur.', 'Changes apply at once and reach all your devices. Anything you hide stays in the menu.', 'Änderungen wirken sofort und auf allen Geräten. Ausgeblendetes bleibt im Menü.')) + '</p></div>' + savedMark(STATE.mySaid) + '</div>' +
       '<div class="od-mine-cols"><div><h3>' + esc(t3('Bölümler', 'Sections', 'Bereiche')) + '</h3><ol>' + my.sections.map(function (id, i) {
         var on = my.hidden.indexOf(id) < 0;
         return moveRow('sections', id, mySectionName(id), i, my.sections.length - 1, '<button type="button" class="od-switch" role="switch" aria-checked="' + on + '" data-my="show" data-my-id="' + id + '" aria-label="' + esc(mySectionName(id) + ': ' + t3('göster', 'show', 'anzeigen')) + '"><i></i></button>');
@@ -1075,7 +1075,7 @@
   // Who this business is, and what OPS should mention first. Shown in Settings › Preferences.
   function identityCard() {
     var my = myOps(), pick = function (id, on, label) { return '<button type="button" class="od-switch" role="switch" aria-checked="' + on + '" data-my="brief" data-my-id="' + id + '"><i></i><span><b>' + esc(label) + '</b></span></button>'; };
-    return '<section class="exp2-card od-prefs od-mine"><div class="od-section-head"><div class="od-grow"><h2>' + esc(t3('Benim OPS’im', 'My OPS', 'Mein OPS')) + '</h2><p>' + esc(t3('OPS sana ve işletmene göre konuşsun. Rakamların bundan etkilenmez.', 'Let OPS speak to you and your business. Your figures are not affected.', 'OPS spricht so, wie es zu Ihnen passt. Ihre Zahlen bleiben gleich.')) + '</p></div>' + savedMark(STATE.mySaid) + '</div>' +
+    return '<section class="exp2-card od-mine"><div class="od-section-head"><div class="od-grow"><h2>' + esc(t3('Benim OPS’im', 'My OPS', 'Mein OPS')) + '</h2><p>' + esc(t3('OPS sana ve işletmene göre konuşsun. Rakamların bundan etkilenmez.', 'Let OPS speak to you and your business. Your figures are not affected.', 'OPS spricht so, wie es zu Ihnen passt. Ihre Zahlen bleiben gleich.')) + '</p></div>' + savedMark(STATE.mySaid) + '</div>' +
       '<form class="od-pref" id="od-my-name-form"><div class="od-grow"><label for="od-my-name"><b>' + esc(t3('İşletmenin adı', 'Name of your business', 'Name Ihres Geschäfts')) + '</b></label><small>' + esc(t3('3D binanın tabelasında ve 3D ekranının başlığında görünür.', 'Shown on the sign of your 3D building and above it.', 'Steht auf dem Schild Ihres 3D-Gebäudes und darüber.')) + '</small></div><div class="od-mine-name"><input id="od-my-name" class="exp2-input" type="text" maxlength="40" autocomplete="organization" value="' + esc(my.name) + '"/><button type="submit" class="exp2-btn exp2-btn-secondary">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button></div></form>' +
       '<div class="od-pref od-mine-focus"><div class="od-grow"><b id="od-my-focus">' + esc(t3('Senin için en önemli konu', 'What matters most to you', 'Was Ihnen am wichtigsten ist')) + '</b><small>' + esc(t3('Günlük özet ve OPS’a sor önerileri bu konuyla başlar. Acil işlerin sırası değişmez.', 'The daily brief and the suggested questions start with it. Urgent work keeps its place.', 'Tagesbriefing und Fragevorschläge beginnen damit. Dringendes behält seinen Platz.')) + '</small></div><div class="od-mine-kpis" role="group" aria-labelledby="od-my-focus">' + ['profit', 'stock', 'cash', 'customers', 'growth', ''].map(function (id) { return '<button type="button" data-my="focus" data-my-id="' + id + '" aria-pressed="' + (my.focus === id) + '">' + esc(focusName(id)) + '</button>'; }).join('') + '</div></div>' +
       '<div class="od-pref od-mine-brief"><div class="od-grow"><b>' + esc(t3('Günlük özette göster', 'Show in the daily brief', 'Im Tagesbriefing zeigen')) + '</b><small>' + esc(t3('Bugünün en önemli işi ve bilmen gerekenler her zaman görünür.', 'Today’s most important job and what you should know always stay.', 'Die wichtigste Aufgabe und das Wissenswerte bleiben immer sichtbar.')) + '</small></div><div>' +
@@ -1098,7 +1098,7 @@
           if (at < 0 || to2 < 0 || to2 >= list.length) return;
           list.splice(at, 1); list.splice(to2, 0, id);
           if (pins) { savePins(list, true); STATE.mySaid = 0; renderSidebar(); renderMain(true); } else saveMyOps({ sections: list });
-          var say2 = document.querySelector('.od-mine .od-saved');
+          var say2 = document.querySelector('.od-mine .od-mine-saved');
           if (say2) say2.textContent = (pins ? getModuleMeta(id).title : mySectionName(id)) + ': ' + (to2 + 1) + ' / ' + list.length;
         } else if (what === 'show') saveMyOps({ hidden: flip(my.hidden, id) });
         else if (what === 'kpi') saveMyOps({ kpis: flip(my.kpis, id) });

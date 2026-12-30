@@ -97,7 +97,7 @@ test('a choice the server did not store is taken back and said so', async ({ bro
   await page.click(act('show', 'city'));
   await expect(page.locator('#exp2-root [role="alert"]')).toContainText('kaydedilemedi');
   await expect(page.locator(act('show', 'city'))).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.od-mine .od-saved')).toBeEmpty();
+  await expect(page.locator('.od-mine .od-mine-saved')).toBeEmpty();
   net.fail = false;
   await Promise.all([saved(page), page.click(act('show', 'city'))]);
   await expect(page.locator(act('show', 'city'))).toHaveAttribute('aria-checked', 'false');
