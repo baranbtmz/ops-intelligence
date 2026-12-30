@@ -1,6 +1,6 @@
 (()=>{
   const api=(()=>{try{return (localStorage.getItem('ops_api_base')||'https://ops-intelligence-production.up.railway.app').replace(/\/+$/,'');}catch{return 'https://ops-intelligence-production.up.railway.app';}})();
-  const sessionKey='ops_account_session',localKey='ops_token',savedKey='ops_saved_accounts',realBackupKey='ops_real_backup_session';
+  const sessionKey='ops_account_session',localKey='ops_token',savedKey='ops_saved_accounts',realBackupKey='ops_real_backup_session',demoTokenKey='ops_demo_token';
   const words={
     tr:{
       back:'← Ana sayfa',eyebrow:'OPS Hesabı',title:'Panele devam etmek için oturum açın',
@@ -28,6 +28,10 @@
       badEmail:'Lütfen geçerli bir e-posta adresi girin.',shortPass:'Şifre en az 8 karakter olmalı, en az 1 harf ve 1 rakam içermelidir.',
       mismatch:'Şifreler eşleşmiyor.',invalidLink:'Geçersiz veya eksik şifre sıfırlama bağlantısı.',
       genericErr:'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.',
+      code:'tr',
+      demoStartErr:'Örnek mağaza şu anda açılamadı. Lütfen biraz sonra tekrar deneyin.',
+      demoBackBtn:'← Gerçek Çalışma Alanına Dön',
+      demoOpenBtn:'✦ Canlı Demoyu Aç (12 Ay Veri)',
       timeoutErr:'Sunucu yanıtı gecikti. Lütfen birkaç saniye sonra tekrar deneyin.',
       legal:'Devam ederek <a href="legal.html#terms">kullanım koşullarını</a> ve <a href="legal.html#privacy">gizlilik bildirimini</a> inceleyebilirsiniz.'
     },
@@ -57,6 +61,10 @@
       badEmail:'Please enter a valid email address.',shortPass:'Password must be at least 8 characters and include a letter and a number.',
       mismatch:'Passwords do not match.',invalidLink:'Invalid or missing password reset link.',
       genericErr:'Unable to complete the request. Please check your details and try again.',
+      code:'en',
+      demoStartErr:'The sample store could not be opened. Please try again in a moment.',
+      demoBackBtn:'← Back to my workspace',
+      demoOpenBtn:'✦ Open the live demo (12 months)',
       timeoutErr:'Request timed out. Please try again in a few seconds.',
       legal:'By continuing you can review the <a href="legal.html#terms">terms of use</a> and <a href="legal.html#privacy">privacy notice</a>.'
     },
@@ -86,6 +94,10 @@
       badEmail:'Bitte geben Sie eine gültige E-Mail-Adresse ein.',shortPass:'Das Passwort muss mindestens 8 Zeichen sowie mind. 1 Buchstaben und 1 Zahl enthalten.',
       mismatch:'Passwörter stimmen nicht überein.',invalidLink:'Ungültiger oder fehlender Link zum Zurücksetzen.',
       genericErr:'Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Angaben.',
+      code:'de',
+      demoStartErr:'Der Beispiel-Shop konnte nicht geöffnet werden. Bitte versuchen Sie es gleich noch einmal.',
+      demoBackBtn:'← Zurück zu meinem Arbeitsbereich',
+      demoOpenBtn:'✦ Live-Demo öffnen (12 Monate)',
       timeoutErr:'Zeitüberschreitung der Anfrage. Bitte versuchen Sie es in wenigen Sekunden erneut.',
       legal:'Beim Fortfahren können Sie die <a href="legal.html#terms">Nutzungsbedingungen</a> und den <a href="legal.html#privacy">Datenschutzhinweis</a> lesen.'
     }
@@ -244,7 +256,7 @@
     .ops-acct-menu-wrap { position: relative; display: inline-flex; align-items: center; }
     .ops-acct-trigger { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 3px 12px 3px 4px; border-radius: 999px; border: 1px solid var(--ops-border, #E5E0D6); background: var(--ops-surface, #FFFFFF); color: var(--ops-ink, #191815); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .ops-acct-trigger:hover { border-color: var(--ops-gold, #C9963A); }
-    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ops-gold-soft, #F5E9CF); color: #141310; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
+    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ops-gold-soft, #F5E9CF); color: var(--od-accent-text, #141310); font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
     .ops-acct-trigger-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ops-acct-chev { font-size: 10px; color: var(--ops-muted, #716E66); margin-left: 2px; }
     .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; max-width: calc(100vw - 24px); overflow: hidden; background: var(--ops-surface, #FFFFFF); border: 1px solid var(--ops-border, #E5E0D6); border-radius: 14px; box-shadow: var(--ops-shadow-hover, 0 12px 32px rgba(20,19,16,.14)); padding: 10px; z-index: 200; }
@@ -375,9 +387,12 @@
   function renderWorkspaceControls(){
     const w=lang();
     const accounts=loadSavedAccounts();
-    const isAdmin=Boolean(currentUser&&currentUser.is_admin===true&&String(currentUser.email||'').toLowerCase().trim()==='baranbtmz@icloud.com');
+    const isAdmin=Boolean(currentUser&&currentUser.is_admin===true); // decided by the server
     const topRight=document.querySelector('header.top .topright');
     if(topRight){
+      // The "sample workspace" tag was shown to every signed-in store owner; it belongs to the demo only.
+      const sampleTag=topRight.querySelector(':scope > .demo');
+      if(sampleTag)sampleTag.style.display=String(currentUser&&currentUser.email||'').endsWith('@ops-demo.local')?'':'none';
       if(!topWrap){
         topWrap=document.createElement('div');
         topWrap.className='ops-acct-menu-wrap';
@@ -447,7 +462,7 @@
       const demoActBtn=document.createElement('button');
       demoActBtn.type='button';
       demoActBtn.className='ops-pop-btn';
-      demoActBtn.textContent=inDemo?'← Gerçek Çalışma Alanına Dön':'✦ Canlı Demoyu Aç (12 Ay Veri)';
+      demoActBtn.textContent=inDemo?w.demoBackBtn:w.demoOpenBtn;
       demoActBtn.onclick=()=>{popoverOpen=false;if(inDemo)exitDemoMode();else enterDemoMode();};
       acts.append(demoActBtn);
 
@@ -699,22 +714,44 @@
     if(token&&currentUser&&currentUser.email&&!String(currentUser.email).endsWith('@ops-demo.local')){
       safeSet(localStorage,realBackupKey,JSON.stringify({token,user:currentUser}));
     }
-    const existingDemo=safeGet(localStorage,'ops_demo_email');
-    const urlPath=existingDemo?('/demo/session?existing_email='+encodeURIComponent(existingDemo)):'/demo/session';
+    const savedDemo=safeGet(localStorage,demoTokenKey);
+    let message='';
     try{
-      const r=await fetch(api+urlPath,{method:'POST',headers:{'Content-Type':'application/json'}});
-      const d=await r.json();
+      // The saved demo token resumes the same sample store; without one the server starts a new one.
+      const headers={'Content-Type':'application/json','Accept-Language':lang().code};
+      if(savedDemo)headers.Authorization='Bearer '+savedDemo;
+      let r=await fetch(api+'/demo/session',{method:'POST',headers});
+      if(r.status===401&&savedDemo){
+        safeRemove(localStorage,demoTokenKey);
+        delete headers.Authorization;
+        r=await fetch(api+'/demo/session',{method:'POST',headers});
+      }
+      const d=await r.json().catch(()=>({}));
       if(r.ok&&d&&d.token){
         token=d.token;
         safeSet(sessionStorage,sessionKey,token);
         safeSet(localStorage,localKey,token);
-        safeSet(localStorage,'ops_demo_email',d.user.email);
+        safeSet(localStorage,demoTokenKey,token);
         if(url.searchParams.get('demo')==='1'){history.replaceState(null,'',url.pathname);}
         unlockDashboard({...d.user,is_demo:true});
         return true;
       }
+      message=typeof d.detail==='string'?d.detail:'';
     }catch{}
+    showDemoError(message||lang().demoStartErr);
     return false;
+  }
+
+  function showDemoError(text){
+    const old=document.getElementById('ops-demo-error');
+    if(old)old.remove();
+    const box=document.createElement('div');
+    box.id='ops-demo-error';
+    box.setAttribute('role','alert');
+    box.textContent=text;
+    box.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;max-width:min(92vw,440px);padding:12px 18px;border-radius:14px;background:#2c2a25;color:#fffdf8;font:500 14px/1.45 system-ui,sans-serif;box-shadow:0 12px 32px rgba(44,42,37,.22)';
+    document.body.append(box);
+    setTimeout(()=>box.remove(),8000);
   }
 
   async function exitDemoMode(){

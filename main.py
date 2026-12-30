@@ -35,8 +35,9 @@ from functools import lru_cache
 from postgrest.exceptions import APIError as DatabaseAPIError
 import pandas as pd
 import numpy as np
-from urllib.parse import urlencode, quote
-from datetime import datetime, timedelta, date
+from urllib.parse import parse_qs, urlencode, quote
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone, date
 
 logger = logging.getLogger("ops-intelligence")
 
@@ -45,6 +46,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from data_layer import ShopifyConfig, WooCommerceConfig, MetricsEngine, run_pipeline, run_shopify_live_pipeline, run_woocommerce_pipeline
 from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
+import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
 from meta_ads import MetaConfig, run_meta_analysis
@@ -52,20 +54,34 @@ from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
 import ops_hq_v2
+import ops_hq_founder
 import ops_demo
+from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
+import workspace_rules
 import analytics_ie_engine
 
 
 def _effective_db(email: str):
-    """Return None when inside an isolated @ops-demo.local session so real Supabase is never mutated."""
+    """The caller's database: the isolated demo workspace for @ops-demo.local, the real one otherwise.
+
+    Process memory is only a stand-in where no database is configured (local runs, unit tests). Falling back
+    to it in a deployed service would answer "saved" and lose the merchant's data at the next restart."""
     if ops_demo.is_demo_email(email):
-        return None
+        return ops_demo.db_for(email)
     try:
         return get_supabase()
-    except Exception:
+    except Exception as exc:
+        if _database_expected():
+            raise ops_hq_v2.DurablePersistenceError(f"Database client unavailable: {exc}") from exc
         return None
+
+
+def _database_expected() -> bool:
+    return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
+from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
+    _yesterday_line,
     build_daily_digest_html,
     build_daily_digest_text,
     compute_live_profit_and_cohorts,
@@ -205,6 +221,55 @@ async def download_fonts():
                 print(f"✅ Font indirildi: {fname}")
             except Exception as e:
                 print(f"⚠️ Font indirilemedi: {fname} — {e}")
+
+class DemoIsolationMiddleware:
+    """Tie every request made with a demo token to that token's workspace, before any route code runs."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        email = _demo_email_from_scope(scope) if scope["type"] == "http" else ""
+        if not email:
+            return await self.app(scope, receive, send)
+        if ops_demo.is_blocked(scope["method"], scope["path"]):
+            return await JSONResponse(status_code=403, content={
+                "detail": ops_hq_v2._lang_pick(
+                    _request_lang(scope),
+                    "Bu işlem gerçek bir hesap veya dış servis gerektirir, bu yüzden örnek mağazada kapalıdır.",
+                    "This needs a real account or an outside service, so it is switched off in the sample store.",
+                    "Dafür ist ein echtes Konto oder ein externer Dienst nötig; im Beispiel-Shop ist es deaktiviert.",
+                ),
+                "code": "demo_restricted",
+            })(scope, receive, send)
+        ctx = ops_demo.current_demo_email.set(email)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            ops_demo.current_demo_email.reset(ctx)
+            if scope["method"] != "OPTIONS":
+                await run_in_threadpool(ops_demo.flush, email)
+
+
+def _request_lang(scope) -> str:
+    query = parse_qs((scope.get("query_string") or b"").decode("latin-1")).get("lang", [""])[0]
+    header = next((v for k, v in scope.get("headers") or [] if k == b"accept-language"), b"").decode("latin-1")
+    code = (query or header)[:2].lower()
+    return code if code in ("tr", "en", "de") else "tr"
+
+
+def _demo_email_from_scope(scope) -> str:
+    raw = next((v for k, v in scope.get("headers") or [] if k == b"authorization"), b"").decode("latin-1")
+    if not raw.lower().startswith("bearer "):
+        return ""
+    try:
+        sub = jwt.decode(raw[7:].strip(), validate_jwt_secret(), algorithms=[JWT_ALGORITHM]).get("sub")
+    except Exception:
+        return ""  # the route's own check answers with 401
+    return str(sub).lower().strip() if ops_demo.is_demo_email(sub) else ""
+
+
+app.add_middleware(DemoIsolationMiddleware)
 
 # ── CORS
 app.add_middleware(
@@ -363,8 +428,14 @@ async def upstream_transport_error(request: Request, exc: httpx.TransportError):
     }, headers={"Retry-After": "5"})
 
 
-@lru_cache(maxsize=1)
 def get_supabase():
+    """The database of whoever is asking: a demo token only ever gets its own sample workspace."""
+    demo_email = ops_demo.current_demo_email.get()
+    return ops_demo.db_for(demo_email) if demo_email else _real_supabase()
+
+
+@lru_cache(maxsize=1)
+def _real_supabase():
     from supabase import create_client
     from supabase.client import ClientOptions
     key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or SUPABASE_KEY
@@ -377,6 +448,69 @@ def get_supabase():
             http2=False, limits=httpx.Limits(max_connections=30, max_keepalive_connections=0),
         )),
     ))
+
+
+def _record_ai_usage(feature: str, response: Any) -> None:
+    row = ops_hq_founder.usage_row(feature, response, datetime.now(timezone.utc))
+    if row:
+        _usage_writer.submit(_store_ai_usage, row)
+
+
+def _store_ai_usage(row: dict) -> None:
+    try:
+        _real_supabase().table("ai_usage_events").insert(row).execute()
+    except Exception as exc:
+        logger.info("AI usage not stored: %s", type(exc).__name__)
+
+
+# One background thread: the customer's answer never waits for the cost record.
+_usage_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-usage")
+ai_client.on_usage = _record_ai_usage
+
+
+@app.exception_handler(ops_demo.DemoLimitError)
+async def demo_limit_handler(request: Request, exc: ops_demo.DemoLimitError):
+    return JSONResponse(status_code=429, content={"detail": "Örnek çalışma alanı doldu. Devam etmek için demoyu sıfırlayın.", "code": "demo_full"})
+
+
+def _load_demo_tables(email: str) -> Optional[Dict[str, Any]]:
+    try:
+        doc = ops_hq_v2.state_get(_real_supabase(), email, ops_demo.STATE_KEY)
+    except Exception as exc:
+        logger.warning("Demo workspace could not be loaded: %s", type(exc).__name__)
+        return None
+    return doc.get("tables") if isinstance(doc, dict) else None
+
+
+def _save_demo_tables(email: str, tables: Dict[str, Any]) -> bool:
+    try:
+        return ops_hq_v2.state_put(_real_supabase(), email, ops_demo.STATE_KEY, {"tables": tables})
+    except Exception as exc:
+        logger.warning("Demo workspace could not be stored: %s", type(exc).__name__)
+        return False
+
+
+def _purge_expired_demos() -> None:
+    """Drop stored demo workspaces nobody has touched for EXPIRE_DAYS. Only demo snapshots match the key."""
+    db = _real_supabase()
+    if db is None:
+        return
+    cutoff = (datetime.utcnow() - timedelta(days=ops_demo.EXPIRE_DAYS)).isoformat()
+    try:
+        db.table("ops_user_state").delete().eq("state_key", ops_demo.STATE_KEY).lt("updated_at", cutoff).execute()
+    except Exception as exc:
+        logger.warning("Expired demo cleanup skipped: %s", type(exc).__name__)
+
+
+ops_demo.store_load, ops_demo.store_save = _load_demo_tables, _save_demo_tables
+
+
+@app.exception_handler(ops_hq_v2.DurablePersistenceError)
+async def durable_persistence_error_handler(request: Request, exc: ops_hq_v2.DurablePersistenceError):
+    if isinstance(exc.__cause__, ops_demo.DemoLimitError):
+        return await demo_limit_handler(request, exc.__cause__)
+    logger.error("Durable persistence failed path=%s error=%s", request.url.path, exc)
+    return JSONResponse(status_code=503, content={"detail": "Kayıt servisine şu anda ulaşılamıyor. Değişikliğiniz kaydedilmedi; lütfen tekrar deneyin.", "code": "persistence_unavailable"})
 
 
 @app.exception_handler(DatabaseAPIError)
@@ -1433,6 +1567,8 @@ def sync_user_shopify_billing(email: str, user_row: Optional[dict] = None, force
     """Refresh active Shopify subscription state from Admin GraphQL when connected."""
     db = get_supabase()
     row = user_row
+    if ops_demo.is_demo_email(email):
+        return row  # a sample store has no Shopify subscription to look up
     if row is None:
         res = db.table("users").select("email,name,plan,analyses_this_month,stores,bonus_analyses,referral_code,referred_by").eq("email", email).execute()
         row = res.data[0] if res.data else None
@@ -2132,16 +2268,16 @@ def reset_password(req: ResetPasswordRequest):
 def me(payload: dict = Depends(verify_read_or_owner_token)):
     email = payload["sub"].lower().strip()
     if ops_demo.is_demo_email(email):
-        ws = ops_demo.get_demo_workspace(email)
+        demo_user = ops_demo.db_for(email).table("users").select("*").eq("email", email).execute().data[0]
         return {
             "user": {
                 "email": email,
-                "name": ws["user_name"],
+                "name": demo_user["name"],
                 "plan": "demo",
-                "stores": ws["shopify_stores"],
+                "stores": [public_store(s) for s in demo_user["stores"]],
                 "is_admin": False,
                 "is_demo": True,
-                "bonus_analyses": 0,
+                "bonus_analyses": int(demo_user.get("bonus_analyses") or 0),
                 "referral_code": "DEMO",
             },
             "plan": {**PLANS.get("scale", PLANS["free"]), "name": "Live Demo"},
@@ -3890,7 +4026,7 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
             create_json_response,
             model=os.environ.get("OPENAI_ASK_MODEL", "gpt-6-astra"),
             system=system, user=json.dumps(user_prompt, ensure_ascii=False),
-            max_output_tokens=4000,
+            max_output_tokens=4000, feature="ask_ops",
         )
         if not isinstance(parsed.get("answer"), str) or not parsed["answer"].strip():
             raise ValueError("AI answer is empty")
@@ -4618,7 +4754,7 @@ async def get_public_fx_rates():
 
 
 @app.post("/api/chat")
-async def public_assistant_chat(req: PublicChatRequest):
+async def public_assistant_chat(req: PublicChatRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Assistant is not configured.")
@@ -4647,6 +4783,7 @@ async def public_assistant_chat(req: PublicChatRequest):
             cleaned.append({"role": role, "content": text})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    _guard_ai_usage(request, "")
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4658,6 +4795,7 @@ async def public_assistant_chat(req: PublicChatRequest):
             max_tokens=320,
             temperature=0.5,
         )
+        ai_client.report_usage("assistant", resp)
         return (resp.choices[0].message.content or "").strip()
 
     try:
@@ -4677,11 +4815,28 @@ class WorkspaceAIRequest(BaseModel):
     language: Optional[str] = "tr"
 
 
+_AI_CALLS: Dict[str, List[float]] = {}
+
+
+def _guard_ai_usage(request: Request, user_email: str) -> None:
+    """Every call costs money, and these endpoints also answer visitors without an account."""
+    caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    # The address header can be forged, so visitors also share one ceiling.
+    limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
+    now = time.time()
+    if len(_AI_CALLS) > 5000:
+        for key in [k for k, v in _AI_CALLS.items() if not v or now - v[-1] >= 3600]:
+            _AI_CALLS.pop(key, None)
+    recent = {key: [t for t in _AI_CALLS.get(key, []) if now - t < 3600] for key, _ in limits}
+    if any(len(recent[key]) >= cap for key, cap in limits):
+        raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+    for key, _ in limits:
+        _AI_CALLS[key] = recent[key] + [now]
+
+
 @app.post("/api/ai/workspace")
 async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Yapay zekâ servisi şu anda kullanılamıyor.")
 
     mode = (req.mode or "").strip().lower()
     lang_code = (req.language or "tr").lower()
@@ -4690,6 +4845,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     data = make_json_safe(req.payload or {})
 
     memory_notes: List[str] = []
+    u_email = ""
     auth_hdr = (request.headers.get("authorization") or "").strip()
     if auth_hdr.lower().startswith("bearer "):
         tok_raw = auth_hdr[7:].strip()
@@ -4763,6 +4919,28 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     system_prompt = prompts.get(mode)
     if not system_prompt:
         raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+
+    figures: Dict[str, Any] = {}
+    if u_email and mode not in ("parse_entry", "pricing_optimizer", "customer_outreach", "cohort_campaign"):
+        try:
+            figures = workspace_rules.store_figures(await run_in_threadpool(_compute_user_live_profit_sync, get_supabase(), u_email))
+        except Exception as exc:
+            logger.warning("Workspace AI store figures unavailable: %s", type(exc).__name__)
+
+    def _computed(unavailable: str, status: int) -> Dict[str, Any]:
+        result = workspace_rules.answer(mode, figures, data, lang_code)
+        if not result:
+            raise HTTPException(status_code=status, detail=unavailable)
+        return {"success": True, "mode": mode, "source": "computed", "result": result}
+
+    # The demo never reaches a paid service; its answers come from the sample store's own figures.
+    if not api_key or ops_demo.is_demo_email(u_email):
+        return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
+    _guard_ai_usage(request, u_email)
+
+    if figures:
+        data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
+        system_prompt += " Base every number on verified_store_figures; never state a figure that is not in it or derived from it."
     if memory_notes:
         system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
 
@@ -4780,6 +4958,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
             max_tokens=650,
             temperature=0.35,
         )
+        ai_client.report_usage("workspace", resp)
         raw = (resp.choices[0].message.content or "{}").strip()
         return json.loads(raw)
 
@@ -4788,10 +4967,9 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         if not isinstance(parsed, dict):
             raise ValueError("AI response must be a JSON object")
         return {"success": True, "mode": mode, "result": parsed}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=502, detail="Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.")
+    except Exception as exc:
+        logger.warning("Workspace AI fallback: %s", type(exc).__name__)
+        return _computed("Yapay zekâ yanıtı oluşturulamadı, lütfen tekrar deneyin.", 502)
 
 
 def require_admin(payload: dict = Depends(verify_token)) -> dict:
@@ -4823,16 +5001,27 @@ def _iso_from_unix(ts: Any) -> str:
         return ""
 
 
-def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
+def _stripe_monthly_usd(price: Any, quantity: Any) -> Optional[float]:
+    """What the subscription is billed per month before discounts; None when it is not a plain USD price."""
+    amount = getattr(price, "unit_amount", None)
+    recurring = getattr(price, "recurring", None)
+    months = {"month": 1, "year": 12}.get(getattr(recurring, "interval", ""))
+    if amount is None or not months or str(getattr(price, "currency", "")).lower() != "usd":
+        return None
+    return round(amount / 100 * int(quantity or 1) / (months * int(getattr(recurring, "interval_count", 1) or 1)), 2)
+
+
+def _fetch_stripe_subscriptions_by_email() -> Optional[dict[str, dict]]:
+    """Best subscription per customer e-mail. None means "could not look", which is not the same as "no subscriptions"."""
     api_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
     if not api_key:
-        return {}
+        return None
     try:
         import stripe as stripe_sdk
         stripe_sdk.api_key = api_key
         subs = stripe_sdk.Subscription.list(limit=100, status="all", expand=["data.customer"])
         by_email: dict[str, dict] = {}
-        for sub in getattr(subs, "data", []) or []:
+        for sub in subs.auto_paging_iter():
             cust = getattr(sub, "customer", None)
             email = (getattr(cust, "email", None) or "").lower().strip() if cust and not isinstance(cust, str) else ""
             if not email:
@@ -4845,20 +5034,24 @@ def _fetch_stripe_subscriptions_by_email() -> dict[str, dict]:
             prev_priority = {"active": 3, "trialing": 2, "past_due": 1}.get((existing or {}).get("status", ""), -1)
             if priority > prev_priority or (priority == prev_priority and (created or 0) > ((existing or {}).get("created_ts") or 0)):
                 items_data = getattr(getattr(sub, "items", None), "data", []) or []
-                price_id = getattr(getattr(items_data[0], "price", None), "id", "") if items_data else ""
+                price = getattr(items_data[0], "price", None) if items_data else None
+                # Newer Stripe API versions keep the period on the item instead of the subscription.
+                period_end = getattr(sub, "current_period_end", None) or (getattr(items_data[0], "current_period_end", None) if items_data else None)
                 by_email[email] = {
                     "subscription_id": getattr(sub, "id", ""),
                     "status": status,
-                    "plan": plan_from_price_id(price_id),
+                    "plan": stripe_plan_from_subscription(sub.to_dict()),
                     "created_ts": created,
                     "created_at": _iso_from_unix(created),
-                    "current_period_end": _iso_from_unix(getattr(sub, "current_period_end", None)),
+                    "current_period_end": _iso_from_unix(period_end),
+                    "canceled_at": _iso_from_unix(getattr(sub, "canceled_at", None)) if status == "canceled" else "",
+                    "monthly_usd": _stripe_monthly_usd(price, getattr(items_data[0], "quantity", 1) if items_data else 1),
                     "cancel_at_period_end": bool(getattr(sub, "cancel_at_period_end", False)),
                 }
         return by_email
     except Exception as exc:
         logger.warning("Admin Stripe lookup skipped: %s", type(exc).__name__)
-        return {}
+        return None
 
 
 @app.get("/admin/customers")
@@ -4868,7 +5061,9 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "id,email,name,plan,created_at,stores,analyses_this_month,last_analysis,is_active,bonus_analyses,referral_code,referred_by"
     ).execute()
     rows = res.data or []
-    stripe_map = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
+    stripe_lookup = await run_in_threadpool(_fetch_stripe_subscriptions_by_email)
+    stripe_map = stripe_lookup or {}
+    admin_emails = get_admin_emails()
     now = datetime.utcnow()
 
     mp_rows: List[Dict[str, Any]] = []
@@ -4993,6 +5188,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "subscription_age_days": subscription_age_days,
             "current_period_end": current_period_end,
             "cancel_at_period_end": cancel_at_period_end,
+            "payment_evidence": bool(active_shopify or (stripe_sub and stripe_sub.get("status") in ("active", "trialing", "past_due"))),
+            "subscription_monthly_usd": stripe_sub.get("monthly_usd") if stripe_sub and not active_shopify else None,
             "created_at": row.get("created_at") or "",
             "tenure_days": tenure_days,
             "analyses_this_month": analyses_count,
@@ -5004,19 +5201,16 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": (connected[0].get("api_version") if connected else ""),
             "stores": safe_stores,
             "marketplaces": user_mps,
-            "account_segment": ops_hq_v2.classify_account_segment(row),
+            "account_segment": ops_hq_founder.account_kind(row, admin_emails),
         })
 
     customers.sort(key=lambda c: c.get("created_at") or "", reverse=True)
     plan_breakdown = {"free": 0, "starter": 0, "growth": 0, "scale": 0}
-    mrr_usd = 0
     canceling_count = 0
     tenure_values = []
     for c in customers:
         p = c.get("plan") or "free"
         plan_breakdown[p if p in plan_breakdown else "free"] += 1
-        if p in PAID_PLANS:
-            mrr_usd += int(PLANS.get(p, {}).get("price", 0))
         if c.get("cancel_at_period_end") or c.get("billing_status") in ("canceling", "past_due", "canceled"):
             canceling_count += 1
         if isinstance(c.get("tenure_days"), (int, float)):
@@ -5048,115 +5242,13 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
         "active_digests": active_digests,
     }
 
-    # Growth Analytics & Customer Acquisition Forecast (30/60/90 days)
-    total_cust = len(customers)
-    new_last_7d = 0
-    new_last_30d = 0
-    new_prev_30d = 0
-    activated_customers = 0
-    referral_signups = 0
-    for c in customers:
-        cdt = _parse_iso_dt(c.get("created_at"))
-        cnaive = cdt.replace(tzinfo=None) if cdt else None
-        if cnaive:
-            days_ago = max(0, (now - cnaive).days)
-            if days_ago <= 7:
-                new_last_7d += 1
-            if days_ago <= 30:
-                new_last_30d += 1
-            elif days_ago <= 60:
-                new_prev_30d += 1
-        has_sh = any((s.get("status") == "connected") for s in (c.get("stores") or []))
-        has_mp = len(c.get("marketplaces") or []) > 0
-        if has_sh or has_mp or int(c.get("analyses_this_month") or 0) > 0:
-            activated_customers += 1
-        if str(c.get("referred_by") or "").strip():
-            referral_signups += 1
-
-    free_count = max(0, total_cust - paid_count)
-    free_to_paid_pct = round((paid_count / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
-    activation_rate_pct = round((activated_customers / max(1, total_cust)) * 100.0, 1) if total_cust > 0 else 0.0
-    arpu = round(mrr_usd / max(1, paid_count), 2) if paid_count > 0 else 49.0
-    if new_prev_30d > 0:
-        mom_growth_pct = round(max(-40.0, min(150.0, ((new_last_30d - new_prev_30d) / new_prev_30d) * 100.0)), 1)
-    else:
-        mom_growth_pct = round(min(100.0, new_last_30d * 10.0), 1) if new_last_30d > 0 else 10.0
-
-    monthly_acq_base = max(2, new_last_30d if new_last_30d > 0 else max(1, round(new_last_7d * 4)))
-    conv_rate = max(0.08, (free_to_paid_pct / 100.0) if paid_count > 0 else 0.15)
-    churn_rate = min(0.25, (canceling_count / max(1, paid_count)) if paid_count > 0 else 0.04)
-
-    def _build_scenarios(days: int) -> Dict[str, Any]:
-        months = days / 30.0
-        # 1. Conservative (flat monthly acquisition, base conversion)
-        c_new = int(round(monthly_acq_base * 0.85 * months))
-        c_tot = total_cust + c_new
-        c_paid = max(0, int(round(paid_count * ((1.0 - churn_rate) ** months) + (c_new * conv_rate))))
-        # 2. Baseline (momentum-adjusted growth)
-        mom_step = 1.0 + max(-0.15, min(0.35, mom_growth_pct / 100.0 * 0.45))
-        b_new = int(round(monthly_acq_base * (mom_step ** months) * months))
-        b_tot = total_cust + b_new
-        b_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.8) ** months) + (b_new * min(0.45, conv_rate * 1.15)))))
-        # 3. Accelerated (applying growth levers: +25% acquisition, +6pp conversion, referral boost)
-        a_new = int(round(monthly_acq_base * 1.35 * (mom_step ** months) * months))
-        a_tot = total_cust + a_new
-        a_conv = min(0.55, conv_rate + 0.06)
-        a_paid = max(0, int(round(paid_count * ((1.0 - churn_rate * 0.6) ** months) + (a_new * a_conv) + (free_count * 0.08 * min(2.0, months)))))
-        return {
-            "days": days,
-            "conservative": {"customers": c_tot, "new_customers": c_new, "paid": c_paid, "mrr_usd": round(c_paid * arpu)},
-            "baseline": {"customers": b_tot, "new_customers": b_new, "paid": b_paid, "mrr_usd": round(b_paid * arpu)},
-            "accelerated": {"customers": a_tot, "new_customers": a_new, "paid": a_paid, "mrr_usd": round(a_paid * arpu)},
-        }
-
-    unactivated = max(0, total_cust - activated_customers)
-    growth_levers = [
-        {
-            "key": "activation",
-            "title": "Mağaza Bağlamayanları Aktive Et (Kurulum Dönüşümü)",
-            "metric": f"{unactivated} kullanıcı henüz mağaza bağlamadı (%{(100 - activation_rate_pct):.0f})",
-            "impact": f"Yarısını Trendyol/Shopify ile bağlamak ~+{max(1, round(unactivated * 0.5 * conv_rate))} ücretli abone (+${max(49, round(unactivated * 0.5 * conv_rate * arpu))}/ay MRR) getirir.",
-            "action_segment": "free",
-            "action_subject": "Mağazanızı 2 Dakikada Bağlayıp Canlı Net Kârınızı Görün",
-            "action_message": "Merhaba,\n\nHesabınız hazır ancak henüz Shopify veya pazaryeri (Trendyol, Amazon, Etsy, Hepsiburada) bağlantısı tamamlamadınız.\n\nTek tıkla mağazanızı bağlayarak gerçek net kârınızı, kanal arbitrajını ve AI büyüme özetinizi hemen görebilirsiniz.",
-        },
-        {
-            "key": "free_to_paid",
-            "title": "Ücretsiz → Growth Dönüşüm Kampanyası (%20 Founder Teklifi)",
-            "metric": f"{free_count} ücretsiz hesap (Dönüşüm: %{free_to_paid_pct})",
-            "impact": f"Çoklu pazaryeri arbitrajını vurgulayarak %10 dönüşüm yakalamak ~+{max(1, round(free_count * 0.1))} abone (+${max(49, round(free_count * 0.1 * 49))}/ay MRR) sağlar.",
-            "action_segment": "free",
-            "action_subject": "3 Pazaryerini Tek Panelde Birleştirin: Growth Pakette Özel Başlangıç",
-            "action_message": "Merhaba,\n\nGrowth paketine geçerek Shopify, Trendyol, Amazon ve Etsy mağazalarınızı aynı anda bağlayabilir, Kanal Kârlılık Arbitrajı ve İndirim Başabaş Simülatörünü açabilirsiniz.\n\nPanelinizdeki Plan & Abonelik sekmesinden hemen yükseltebilirsiniz.",
-        },
-        {
-            "key": "referral_loop",
-            "title": "Viral Tavsiye Döngüsünü Hızlandır (Müşteri Getir %20 + +15 Analiz)",
-            "metric": f"Mevcut davetle gelen kayıt: {referral_signups} kişi",
-            "impact": "Ücretli kullanıcılara kendi referans linklerini hatırlatmak müşteri edinim maliyetini (CAC) sıfıra indirip aylık organik kaydı %25 artırabilir.",
-            "action_segment": "paid",
-            "action_subject": "Arkadaşınıza %20 İndirim Hediye Edin, +15 Yapay Zekâ Analizi Kazanın",
-            "action_message": "Merhaba,\n\nOPS Intelligence'tan memnunsanız panelinizdeki özel davet kodunu başka e-ticaret kurucularıyla paylaşabilirsiniz.\n\nDavet ettiğiniz her arkadaşınız ilk ayında %20 indirim kazanır, hesabınıza da otomatik +15 AI analiz kredisi tanımlanır.",
-        },
-    ]
-
-    growth_analytics = {
-        "total_customers": total_cust,
-        "paid_customers": paid_count,
-        "free_customers": free_count,
-        "activated_customers": activated_customers,
-        "activation_rate_pct": activation_rate_pct,
-        "free_to_paid_rate_pct": free_to_paid_pct,
-        "new_last_7d": new_last_7d,
-        "new_last_30d": new_last_30d,
-        "new_prev_30d": new_prev_30d,
-        "mom_growth_pct": mom_growth_pct,
-        "referral_signups": referral_signups,
-        "arpu_usd": arpu,
-        "churn_rate_pct": round(churn_rate * 100.0, 1),
-        "forecasts": [_build_scenarios(30), _build_scenarios(60), _build_scenarios(90)],
-        "growth_levers": growth_levers,
-    }
+    canceled_last_30d = None
+    if stripe_lookup is not None:
+        month_ago = (now - timedelta(days=30)).isoformat()
+        canceled_last_30d = sum(1 for sub in stripe_map.values() if (sub.get("canceled_at") or "") >= month_ago)
+    founder_pulse = await run_in_threadpool(
+        ops_hq_founder.build_founder_pulse, customers, db=db, payments_readable=stripe_lookup is not None, canceled_last_30d=canceled_last_30d,
+    )
 
     return {
         "admin": admin_payload["sub"],
@@ -5169,8 +5261,8 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "connected_marketplaces": len(mp_rows),
             "marketplace_breakdown": mp_channel_counts,
             "total_analyses_this_month": total_analyses,
-            "mrr_usd": mrr_usd,
-            "arr_usd": mrr_usd * 12,
+            "mrr_usd": founder_pulse["revenue"]["mrr_usd"],
+            "arr_usd": founder_pulse["revenue"]["arr_usd"],
             "canceling_count": canceling_count,
             "avg_tenure_days": avg_tenure,
             "plan_breakdown": plan_breakdown,
@@ -5179,7 +5271,7 @@ async def admin_list_customers(admin_payload: dict = Depends(require_admin)):
             "shopify_api_version": SHOPIFY_API_VERSION,
         },
         "system": system_health,
-        "growth_analytics": growth_analytics,
+        "founder_pulse": founder_pulse,
         "customers": customers,
         "marketplaces": mp_rows,
         "refund_requests": refund_requests,
@@ -5250,7 +5342,8 @@ async def admin_decide_refund(req: AdminRefundDecisionRequest, admin_payload: di
             await send_email(
                 target_email,
                 "OPS Intelligence İade Talebiniz Onaylandı",
-                f"<p>İade talebiniz onaylandı. {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alınmıştır ve hesabınız Standart sürüme güncellenmiştir.</p>",
+                (f"<p>İade talebiniz onaylandı. {refund_amount} {refund_currency} tutarındaki iadeniz Stripe üzerinden işleme alınmıştır ve hesabınız Standart sürüme güncellenmiştir.</p>"
+                 if refunded else "<p>İade talebiniz onaylandı ve hesabınız Standart sürüme güncellenmiştir. Ödemenizin iadesi için ekibimiz ayrıca ilgilenecektir.</p>"),
             )
         else:
             await send_email(
@@ -5385,18 +5478,6 @@ TASK_REWARDS = {
 @app.get("/feedback/summary")
 def feedback_summary(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        demo_tasks = [
-            k.split(":", 1)[1]
-            for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
-            if k.startswith(f"{email}:") and v.get("status") == "submitted"
-        ]
-        demo_bonus = sum(
-            int(v.get("credits") or 0)
-            for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
-            if k.startswith(f"{email}:")
-        )
-        return {"completed_tasks": sorted(set(demo_tasks)), "votes": {"ai_cfo_voice": 12, "tiktok_ads_v2": 9}, "my_votes": [], "bonus_analyses": demo_bonus, "is_demo": True}
     db = get_supabase()
     completed_tasks: List[str] = []
     votes: Dict[str, int] = {}
@@ -5438,18 +5519,6 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
     if ops_hq_v2.contains_pii_or_secret(title) or ops_hq_v2.contains_pii_or_secret(message):
         raise HTTPException(status_code=400, detail="Görev veya geri bildirim metninde e-posta, telefon veya gizli anahtar paylaşılamaz.")
 
-    if ops_demo.is_demo_email(email):
-        demo_awarded = TASK_REWARDS.get(task_id, 0) if kind == "task" and f"{email}:{task_id}" not in ops_hq_v2._MEM_MISSION_CLAIMS else 0
-        if kind == "task" and task_id in TASK_REWARDS:
-            ops_hq_v2._MEM_MISSION_CLAIMS[f"{email}:{task_id}"] = {
-                "status": "submitted",
-                "rewarded": demo_awarded > 0,
-                "credits": demo_awarded,
-                "at": datetime.utcnow().isoformat() + "Z",
-                "is_demo": True,
-            }
-        return {"success": True, "bonus_awarded": demo_awarded, "bonus_analyses": demo_awarded, "already_claimed": demo_awarded == 0 and kind == "task", "is_demo": True}
-
     db = get_supabase()
     user_name = ""
     current_bonus = 0
@@ -5464,31 +5533,19 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
 
     bonus_awarded = 0
     already_claimed = False
+    claims = ops_hq_v2.state_get(None, email, "mission_claims") if db is None else {}
     try:
         if kind == "task" and task_id in TASK_REWARDS:
+            today_prefix = datetime.utcnow().strftime("%Y-%m-%d")
             if db is not None:
-                dup = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "task").eq("task_id", task_id).execute()
-                already_claimed = bool(dup.data)
+                done = db.table("feedback_submissions").select("*").eq("user_email", email).eq("kind", "task").execute().data or []
+                already_claimed = any(r.get("task_id") == task_id for r in done)
+                today_credits = sum(int(r.get("bonus_awarded") or 0) for r in done if str(r.get("created_at") or "").startswith(today_prefix))
             else:
-                claim_key = f"{email}:{task_id}"
-                already_claimed = claim_key in ops_hq_v2._MEM_MISSION_CLAIMS and ops_hq_v2._MEM_MISSION_CLAIMS[claim_key].get("rewarded")
-            if not already_claimed:
-                # Server-enforced daily reward budget cap per user
-                today_prefix = datetime.utcnow().strftime("%Y-%m-%d")
-                today_credits = sum(
-                    int(v.get("credits") or 0)
-                    for k, v in ops_hq_v2._MEM_MISSION_CLAIMS.items()
-                    if k.startswith(f"{email}:") and str(v.get("at") or "").startswith(today_prefix)
-                )
-                candidate = TASK_REWARDS[task_id]
-                if today_credits + candidate <= MAX_DAILY_MISSION_CREDITS:
-                    bonus_awarded = candidate
-                    ops_hq_v2._MEM_MISSION_CLAIMS[f"{email}:{task_id}"] = {
-                        "status": "submitted",
-                        "rewarded": True,
-                        "credits": bonus_awarded,
-                        "at": datetime.utcnow().isoformat() + "Z",
-                    }
+                already_claimed = bool((claims.get(task_id) or {}).get("rewarded"))
+                today_credits = sum(int(v.get("credits") or 0) for v in claims.values() if str(v.get("at") or "").startswith(today_prefix))
+            if not already_claimed and today_credits + TASK_REWARDS[task_id] <= MAX_DAILY_MISSION_CREDITS:
+                bonus_awarded = TASK_REWARDS[task_id]
         elif kind == "vote" and task_id and db is not None:
             dup_v = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "vote").eq("task_id", task_id).execute()
             if dup_v.data:
@@ -5505,13 +5562,17 @@ async def submit_feedback(req: FeedbackSubmitRequest, payload: dict = Depends(ve
                 "message": message,
                 "bonus_awarded": bonus_awarded,
             }).execute()
-    except Exception:
-        pass
+    except Exception as exc:
+        # Paying a reward for a submission that was not stored would let the same task be paid again.
+        raise ops_hq_v2.DurablePersistenceError(f"Durable write failed for feedback_submissions: {exc}") from exc
+    if db is None and kind == "task" and task_id in TASK_REWARDS and not already_claimed:
+        claims[task_id] = {"status": "submitted", "rewarded": bonus_awarded > 0, "credits": bonus_awarded, "at": datetime.utcnow().isoformat() + "Z"}
+        ops_hq_v2.state_put(db, email, "mission_claims", claims)
 
     new_bonus = grant_bonus_analyses(email, bonus_awarded) if bonus_awarded > 0 else current_bonus
     if kind == "task":
         ops_hq_v2.record_circle_telemetry("mission_submitted", email, task_id=task_id, credits=bonus_awarded)
-    if kind in ("feedback", "task"):
+    if kind in ("feedback", "task") and not ops_demo.is_demo_email(email):
         for target in sorted(get_admin_emails())[:2]:
             try:
                 await send_email(
@@ -5530,11 +5591,13 @@ def claim_circle_mission(req: MissionClaimRequest, payload: dict = Depends(verif
     tid = (req.task_id or "").strip()[:80]
     if tid not in TASK_REWARDS:
         raise HTTPException(status_code=400, detail="Desteklenmeyen görev kimliği.")
-    ck = f"{email}:{tid}"
-    existing = ops_hq_v2._MEM_MISSION_CLAIMS.get(ck)
-    if existing and existing.get("rewarded"):
+    db = _effective_db(email)
+    claims = ops_hq_v2.state_get(db, email, "mission_claims")
+    stored = db.table("feedback_submissions").select("id").eq("user_email", email).eq("kind", "task").eq("task_id", tid).limit(1).execute().data if db is not None else []
+    if stored or (claims.get(tid) or {}).get("rewarded"):
         return {"success": True, "status": "approved", "task_id": tid}
-    ops_hq_v2._MEM_MISSION_CLAIMS[ck] = {"status": "claimed", "rewarded": False, "credits": 0, "at": datetime.utcnow().isoformat() + "Z"}
+    claims[tid] = {"status": "claimed", "rewarded": False, "credits": 0, "at": datetime.utcnow().isoformat() + "Z"}
+    ops_hq_v2.state_put(db, email, "mission_claims", claims)
     ops_hq_v2.record_circle_telemetry("mission_claimed", email, task_id=tid)
     return {"success": True, "status": "claimed", "task_id": tid}
 
@@ -5548,7 +5611,10 @@ def appeal_circle_mission(req: MissionAppealRequest, payload: dict = Depends(ver
         raise HTTPException(status_code=400, detail="İtiraz gerekçesi en az 8 karakter olmalıdır.")
     if ops_hq_v2.contains_pii_or_secret(reason):
         raise HTTPException(status_code=400, detail="İtiraz metninde gizli bilgi paylaşılamaz.")
-    ops_hq_v2._MEM_MISSION_APPEALS.insert(0, {"task_id": tid, "reason": reason, "status": "pending_review", "at": datetime.utcnow().isoformat() + "Z"})
+    db = _effective_db(email)
+    appeals = ops_hq_v2.state_get(db, email, "mission_appeals", [])
+    appeals.insert(0, {"task_id": tid, "reason": reason, "status": "pending_review", "at": datetime.utcnow().isoformat() + "Z"})
+    ops_hq_v2.state_put(db, email, "mission_appeals", appeals[:50])
     ops_hq_v2.record_circle_telemetry("mission_appealed", email, task_id=tid)
     return {"success": True, "status": "appealed", "task_id": tid}
 
@@ -5556,7 +5622,7 @@ def appeal_circle_mission(req: MissionAppealRequest, payload: dict = Depends(ver
 @app.post("/cobuild/block")
 def block_circle_author(req: CircleBlockRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    blocked = ops_hq_v2.toggle_author_block(email, req.author_handle, block=req.block)
+    blocked = ops_hq_v2.toggle_author_block(_effective_db(email), email, req.author_handle, block=req.block)
     return {"success": True, "blocked_authors": blocked}
 
 
@@ -5718,7 +5784,8 @@ async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends
     prompt = (
         "You are an executive SaaS & Shopify app growth advisor writing in Turkish for the OPS Intelligence founder. "
         "Analyze these aggregate platform KPIs and return JSON ONLY: "
-        "{headline: str, mrr_note: str, opportunities: [str, str, str], churn_watch: [str, str]}."
+        "{headline: str, mrr_note: str, opportunities: [str, str, str], churn_watch: [str, str]}. "
+        "Use only the figures given. A null figure is not measured yet: say so, never estimate it. Plain Turkish, no jargon."
     )
 
     def _run() -> dict:
@@ -5734,6 +5801,7 @@ async def admin_ai_brief(req: AdminAIBriefRequest, admin_payload: dict = Depends
             max_tokens=450,
             temperature=0.35,
         )
+        ai_client.report_usage("founder_brief", resp)
         return json.loads((resp.choices[0].message.content or "{}").strip())
 
     try:
@@ -5757,7 +5825,7 @@ def get_peer_review_queue(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     items: List[Dict[str, Any]] = []
-    blocked = set(ops_hq_v2.get_blocked_authors(email))
+    blocked = set(ops_hq_v2.get_blocked_authors(db, email))
     try:
         res = db.table("feedback_submissions").select("*").eq("kind", "task").order("created_at", desc=True).limit(30).execute()
         for row in (res.data or []):
@@ -6120,7 +6188,7 @@ def list_community_qa(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     questions: List[Dict[str, Any]] = []
-    blocked = set(ops_hq_v2.get_blocked_authors(email))
+    blocked = set(ops_hq_v2.get_blocked_authors(db, email))
     try:
         q_res = db.table("community_questions").select("*").order("created_at", desc=True).limit(25).execute()
         a_res = db.table("community_answers").select("*").order("created_at", desc=False).limit(100).execute()
@@ -6620,21 +6688,30 @@ def report_community_item(req: CommunityReportRequest, payload: dict = Depends(v
     target_type = (req.target_type or "").strip().lower()
     if target_type not in ("question", "answer", "template"):
         raise HTTPException(status_code=400, detail="Unsupported report target.")
-    db = get_supabase()
-    try:
-        db.table("feedback_submissions").insert({
-            "user_email": email,
-            "user_name": "",
-            "kind": "feedback",
-            "category": "moderation",
-            "task_id": f"report:{target_type}:{req.target_id}",
-            "title": f"İçerik Bildirimi ({target_type} #{req.target_id})",
-            "message": (req.reason or "Topluluk kural ihlali bildirimi")[:400],
-            "bonus_awarded": 0,
-        }).execute()
-    except Exception:
-        pass
-    ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=f"report:{target_type}:{req.target_id}")
+    return _store_moderation_report(email, target_type, req.target_id, req.reason)
+
+
+def _store_moderation_report(email: str, target_type: str, target_id: Any, reason: str) -> dict:
+    """Say "sent" only when the report is stored: a lost report used to be confirmed to the member."""
+    ref = f"report:{target_type}:{target_id}"
+    db = _effective_db(email)
+    if db is not None:
+        try:
+            known = db.table("feedback_submissions").select("id").eq("user_email", email).eq("task_id", ref).limit(1).execute().data
+            if not known:
+                db.table("feedback_submissions").insert({
+                    "user_email": email,
+                    "user_name": "",
+                    "kind": "feedback",
+                    "category": "moderation",
+                    "task_id": ref,
+                    "title": f"İçerik Bildirimi ({target_type} #{target_id})",
+                    "message": (reason or "Topluluk kural ihlali bildirimi")[:400],
+                    "bonus_awarded": 0,
+                }).execute()
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Moderation report not stored: {exc}") from exc
+    ops_hq_v2.record_circle_telemetry("moderation_report", email, task_id=ref)
     return {"success": True, "message": "Bildiriminiz moderasyon ekibine iletildi."}
 
 
@@ -6711,8 +6788,6 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 @app.get("/ads/overview")
 def get_ads_overview(payload: dict = Depends(verify_module_access("ads", write=False))):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        return make_json_safe(ops_demo.get_demo_workspace(email)["ads_summary"])
     db = get_supabase()
     rows: List[Dict[str, Any]] = []
     try:
@@ -7152,234 +7227,17 @@ class TaxProfileRequest(BaseModel):
     currency: str = "TRY"
 
 
-def _upcoming_tax_dates(country: str, business_type: str = "sole") -> List[Dict[str, Any]]:
-    from datetime import date as _date
-    today = _date.today()
-    y = today.year
-    btype = (business_type or "sole").lower()
-
-    def _next_monthly(day: int, title: str, kind: str) -> Dict[str, Any]:
-        m = today.month
-        yr = y
-        if today.day > day:
-            m += 1
-            if m > 12:
-                m = 1
-                yr += 1
-        dt = _date(yr, m, day)
-        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
-
-    def _next_quarterly(months_days: List[tuple], title: str, kind: str) -> Dict[str, Any]:
-        cands = []
-        for yr in (y, y + 1):
-            for mo, dy in months_days:
-                dt = _date(yr, mo, dy)
-                if dt >= today:
-                    cands.append(dt)
-        dt = min(cands)
-        return {"title": title, "kind": kind, "due_date": dt.isoformat(), "days_left": (dt - today).days}
-
-    if country == "DE":
-        return sorted([
-            _next_monthly(10, "Umsatzsteuer-Voranmeldung (USt)", "Aylık / Çeyreklik"),
-            _next_quarterly([(3, 10), (6, 10), (9, 10), (12, 10)], "Einkommensteuer / Körperschaftsteuer / Gewerbesteuer", "Üç Aylık Peşin"),
-            _next_quarterly([(7, 31)], "Yıllık Steuererklärung (ESt / KSt)", "Yıllık Beyan"),
-        ], key=lambda x: x["days_left"])
-    if country == "UK":
-        if btype == "ltd":
-            return sorted([
-                _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "HMRC UK VAT Return", "Çeyreklik"),
-                _next_quarterly([(10, 1)], "Corporation Tax Payment (9 months + 1 day post FYE)", "Yıllık"),
-                _next_quarterly([(12, 31)], "Companies House Confirmation & CT600 Filing", "Yıllık"),
-            ], key=lambda x: x["days_left"])
-        return sorted([
-            _next_quarterly([(1, 31), (7, 31)], "HMRC Self Assessment / Payment on Account", "Dönemsel"),
-            _next_quarterly([(2, 7), (5, 7), (8, 7), (11, 7)], "UK VAT Return", "Çeyreklik"),
-        ], key=lambda x: x["days_left"])
-    if country == "US":
-        if btype == "llc_single":
-            return sorted([
-                _next_quarterly([(4, 15)], "IRS Form 5472 + Pro-Forma 1120 (Foreign-Owned Single-Member LLC)", "Yıllık (Yabancı Ortaklı)"),
-                _next_quarterly([(6, 1)], "State Annual Report & Registered Agent Renewal (WY / DE)", "Eyalet Yıllık"),
-                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS 1040-ES Estimated Tax (Yalnızca ABD Mukimi / ECI Varsa)", "Koşullu Çeyreklik"),
-            ], key=lambda x: x["days_left"])
-        if btype in ("llc_multi", "s_corp"):
-            return sorted([
-                _next_quarterly([(3, 15)], "IRS Form 1065 / 1120-S & Schedule K-1 Filing", "Yıllık"),
-                _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax", "Çeyreklik"),
-                _next_quarterly([(6, 1)], "State Annual Report & Franchise Fee", "Eyalet Yıllık"),
-            ], key=lambda x: x["days_left"])
-        if btype == "c_corp":
-            return sorted([
-                _next_quarterly([(4, 15)], "IRS Form 1120 Corporate Income Tax Return", "Yıllık"),
-                _next_quarterly([(4, 15), (6, 15), (9, 15), (12, 15)], "IRS Corporate Quarterly Estimated Tax (Form 1120-W)", "Çeyreklik"),
-                _next_quarterly([(3, 1)], "State Franchise Tax & Annual Report (DE / WY)", "Eyalet Yıllık"),
-            ], key=lambda x: x["days_left"])
-        return sorted([
-            _next_quarterly([(1, 15), (4, 15), (6, 15), (9, 15)], "IRS Quarterly Estimated Tax (Schedule C / 1040-ES)", "Çeyreklik"),
-            _next_quarterly([(4, 15)], "Annual Federal Tax Filing (Form 1040)", "Yıllık"),
-        ], key=lambda x: x["days_left"])
-    return sorted([
-        _next_monthly(26, "Muhtasar ve Prim Hizmet Beyannamesi (Stopaj)", "Aylık"),
-        _next_monthly(28, "KDV Beyannamesi & Ödemesi", "Aylık"),
-        _next_quarterly([(2, 17), (5, 17), (8, 17), (11, 17)], "Geçici Vergi Beyannamesi & Ödemesi", "Üç Aylık"),
-        _next_quarterly([(3, 31)], "Yıllık Gelir / Kurumlar Vergisi Beyanı", "Yıllık"),
-    ], key=lambda x: x["days_left"])
-
-
-def _compute_tax_summary(profile: Dict[str, Any]) -> Dict[str, Any]:
-    country = (profile.get("country") or "TR").upper()
-    if country not in ("TR", "DE", "US", "UK"):
-        country = "TR"
-    raw_btype = (profile.get("business_type") or "sole").lower()
-    allowed_types = ("sole", "ltd", "ecommerce_micro", "llc_single", "llc_multi", "c_corp", "s_corp")
-    btype = raw_btype if raw_btype in allowed_types else "sole"
-    if country == "US" and btype == "ltd":
-        btype = "llc_single"
-    elif country != "US" and btype in ("llc_single", "llc_multi", "c_corp", "s_corp"):
-        btype = "ltd"
-    rev = max(0.0, float(profile.get("revenue_ytd") or 0.0))
-    exp = max(0.0, float(profile.get("expenses_ytd") or 0.0))
-    saved = max(0.0, float(profile.get("reserve_saved") or 0.0))
-    default_cur = "TRY" if country == "TR" else "EUR" if country == "DE" else "GBP" if country == "UK" else "USD"
-    currency = (profile.get("currency") or default_cur).upper()
-    net_profit = max(0.0, rev - exp)
-
-    exemption_limit = 0.0
-    effective_rate = 0.20
-    vat_note = ""
-    guidance: List[str] = []
-
-    if country == "TR":
-        if btype == "ecommerce_micro":
-            exemption_limit = 330000.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.15 if taxable_profit <= 158000 else (0.20 if taxable_profit <= 330000 else 0.27)
-            vat_note = "Genç Girişimci / mikro istisna sınırı rehberi (~330.000 TL kâr istisnası); KDV yükümlülüğü fatura türüne göre ayrıca takip edilmelidir."
-        elif btype == "ltd":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.25
-            vat_note = "Limited/A.Ş. şirketlerde %25 Kurumlar Vergisi + aylık KDV (%20) mahsuplaşması uygulanır."
-        else:
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.15 if net_profit <= 158000 else (0.20 if net_profit <= 330000 else (0.27 if net_profit <= 800000 else 0.35))
-            vat_note = "Şahıs işletmesinde artan oranlı gelir vergisi (%15'ten başlar) + aylık KDV ve 3 aylık geçici vergi geçerlidir."
-        guidance = [
-            f"Her satıştan gelen net kârın yaklaşık %{round(effective_rate * 100)}'ini vergi kasasına ayırmanız nakit sıkışmasını önler.",
-            "Reklam faturalarınızı (Meta/Google) ve kargo/tedarikçi giderlerinizi düzenli deftere işleyerek vergi matrahını düşürün.",
-            vat_note,
-        ]
-    elif country == "DE":
-        exemption_limit = 25000.0 if btype == "ecommerce_micro" else 24500.0
-        taxable_profit = max(0.0, (rev if btype == "ecommerce_micro" else net_profit) - exemption_limit)
-        effective_rate = 0.19 if btype == "ecommerce_micro" else (0.30 if btype == "ltd" else 0.24)
-        guidance = [
-            f"Kleinunternehmer / Gewerbesteuer referans eşiği (~€{int(exemption_limit):,}) takip ediliyor.",
-            "Meta/Google reklam faturalarında Reverse-Charge (USt-IdNr.) ve Vorsteuer indirimini muhasebecinizle doğrulayın.",
-        ]
-    elif country == "UK":
-        if btype == "ltd":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.19 if net_profit <= 50000 else 0.25
-            guidance = [
-                "UK Private Limited (Ltd): £50K kâr altında %19 Small Profits Rate, £250K üzerinde %25 Corporation Tax uygulanır.",
-                "£90.000 ciro eşiği geçildiğinde UK VAT kaydı zorunludur; Companies House & CT600 tarihlerini izleyin.",
-            ]
-        else:
-            exemption_limit = 12570.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.20 if taxable_profit <= 37700 else 0.40
-            guidance = [
-                "HMRC Personal Allowance (£12,570) üzerindeki kazançlar Income Tax + Class 4 NIC kapsamındadır.",
-                "31 Ocak ve 31 Temmuz Payment on Account tarihleri için düzenli nakit rezervi ayırın.",
-            ]
-    else:
-        if btype == "c_corp":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.21
-            guidance = [
-                "US C-Corporation: Net kurum kârı üzerinden sabit %21 Federal Kurumlar Vergisi (Form 1120) uygulanır.",
-                "Eyalet Franchise Tax (ör. Delaware / Wyoming) ve kâr dağıtımı stopajlarını CPA ile planlayın.",
-            ]
-        elif btype == "llc_single":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.20
-            guidance = [
-                "Single-Member LLC (Disregarded Entity): Yabancı ortaklı ABD LLC iseniz 15 Nisan'da Form 5472 + Pro-Forma 1120 beyanı zorunludur ($25.000 cezadan kaçınmak için süreyi kaçırmayın).",
-                "Pass-through kazançlar ikamet edilen ülkede (ör. Türkiye) vergilendirilebileceği için net kârın ~%20'sini vergi rezervi olarak ayırmanız önerilir.",
-                "Eyalet Annual Report (ör. Wyoming) ve eyalet bazlı Sales Tax Economic Nexus ($100K / 200 işlem) eşiklerini izleyin.",
-            ]
-        elif btype == "llc_multi":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.22
-            guidance = [
-                "Multi-Member LLC (Partnership): 15 Mart'ta Form 1065 + ortaklara Schedule K-1 düzenlenir; ABD bağlantılı gelirde Form 8804/8805 stopajı kontrol edilmelidir.",
-                "Eyalet yıllık raporu ve Sales Tax nexus yükümlülüklerini düzenli takip edin.",
-            ]
-        elif btype == "s_corp":
-            exemption_limit = 0.0
-            taxable_profit = net_profit
-            effective_rate = 0.21
-            guidance = [
-                "S-Corporation (Form 1120-S · 15 Mart): Reasonable salary ve pass-through dağıtım dengesi CPA ile belirlenir.",
-                "Quarterly Estimated Tax ödemeleri için her dağıtımda %21 civarı nakit ayırın.",
-            ]
-        else:
-            exemption_limit = 14600.0
-            taxable_profit = max(0.0, net_profit - exemption_limit)
-            effective_rate = 0.24
-            guidance = [
-                "Sole Proprietorship (Schedule C): Standart federal indirim sonrası net kâr gelir vergisi + Self-Employment vergisine tabidir.",
-                "IRS Quarterly Estimated Tax tarihleri (15 Oca / 15 Nis / 15 Haz / 15 Eyl) için her tahsilattan pay ayırın.",
-            ]
-
-    est_tax = round(taxable_profit * effective_rate, 2)
-    remaining_exemption = round(max(0.0, exemption_limit - (rev if (country == "DE" and btype == "ecommerce_micro") else net_profit)), 2)
-    reserve_gap = round(max(0.0, est_tax - saved), 2)
-    if est_tax > 0:
-        reserve_pct = round(min(100.0, (saved / est_tax) * 100.0), 1)
-        reserve_progress_status = "funded" if saved >= est_tax else ("partial" if saved > 0 else "empty")
-    else:
-        reserve_pct = None
-        reserve_progress_status = "no_tax_due"
-
-    return {
-        "profile": {
-            "country": country,
-            "business_type": btype,
-            "revenue_ytd": round(rev, 2),
-            "expenses_ytd": round(exp, 2),
-            "reserve_saved": round(saved, 2),
-            "currency": currency,
-        },
-        "calculations": {
-            "net_profit": round(net_profit, 2),
-            "exemption_limit": exemption_limit,
-            "remaining_until_taxable": remaining_exemption,
-            "taxable_profit": round(taxable_profit, 2),
-            "effective_rate_pct": round(effective_rate * 100, 1),
-            "estimated_tax_due": est_tax,
-            "reserve_gap": reserve_gap,
-            "reserve_progress_pct": reserve_pct,
-            "reserve_progress_status": reserve_progress_status,
-        },
-        "upcoming_dates": _upcoming_tax_dates(country, btype),
-        "guidance_notes": guidance,
-        "disclaimer": "Bu hesaplamalar nakit planlama ve vergi kasası birikimi amaçlı tahmini rehberdir; resmi beyan için Mali Müşavir / Muhasebeci / CPA onayı esas alınmalıdır.",
-    }
+@app.post("/tax/preview")
+def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
+    """Same estimate as the saved profile, for figures not saved yet. Reads and stores nothing."""
+    profile = req.model_dump()
+    profile["currency"] = None  # the country decides; an unsaved form can still carry the old one
+    return _compute_tax_summary(profile, lang)
 
 
 @app.get("/tax/overview")
-def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=False))):
+def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        return make_json_safe(ops_demo.get_demo_workspace(email)["tax_summary"])
     db = get_supabase()
     profile: Dict[str, Any] = {}
     try:
@@ -7388,11 +7246,11 @@ def get_tax_overview(payload: dict = Depends(verify_module_access("tax", write=F
             profile = res.data[0]
     except Exception:
         profile = {}
-    return _compute_tax_summary(profile)
+    return _compute_tax_summary(profile, lang)
 
 
 @app.post("/tax/profile")
-def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_module_access("tax", write=True))):
+def upsert_tax_profile(req: TaxProfileRequest, lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
     existing_rows = []
@@ -7423,7 +7281,7 @@ def upsert_tax_profile(req: TaxProfileRequest, payload: dict = Depends(verify_mo
     else:
         db.table("tax_profiles").insert(row_data).execute()
 
-    out = _compute_tax_summary(row_data)
+    out = _compute_tax_summary(row_data, lang)
     out["success"] = True
     return out
 
@@ -7492,6 +7350,8 @@ class DailyDigestSettingsRequest(BaseModel):
 
 
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
+    if ops_demo.is_demo_email(email):
+        return (*ops_demo.sample_frames("shopify"), "")
     _prune_expired_shopify_cache(45.0)
     cache_key = f"{email}::{shop_domain}"
     now_ts = time.time()
@@ -7529,6 +7389,8 @@ def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force
 
 def _get_live_marketplace_dfs(email: str, conn_row: dict, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
     ch = str(conn_row.get("channel") or "").lower()
+    if ops_demo.is_demo_email(email):
+        return (*ops_demo.sample_frames(ch), "")
     sid = str(conn_row.get("store_identifier") or "")
     cache_key = f"{email}::{ch}::{sid}"
     now_ts = time.time()
@@ -7652,6 +7514,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
     payload["connected"] = len(source_labels) > 0
     payload["data_source"] = "live_sync" if payload["connected"] else "unavailable"
+    if payload["connected"] and ops_demo.is_demo_email(email):
+        payload["data_source"], payload["demo"] = "demo", True
     payload["freshness_at"] = now_iso
     payload["customers_auth_ok"] = bool(shopify_cust_auth_ok)
     payload["customers_auth_error"] = shopify_cust_auth_error
@@ -7663,8 +7527,6 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
 @app.get("/profit/overview")
 async def get_profit_overview(shop: Optional[str] = None, refresh: int = 0, payload: dict = Depends(verify_module_access("profit", write=False))):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        return make_json_safe(ops_demo.get_demo_workspace(email)["live_profit"])
     db = get_supabase()
     res = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop, bool(refresh))
     return make_json_safe(res)
@@ -8379,6 +8241,7 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "", s
         yesterday_pnl=profit_data.get("yesterday_pnl") or {},
         top_skus=profit_data.get("skus") or [],
         currency=profit_data.get("currency", "USD"),
+        window_days=profit_data.get("sales_window_days"),
     )
     txt = build_daily_digest_text(
         shop_domain=profit_data.get("shop_domain", ""),
@@ -8386,10 +8249,12 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "", s
         yesterday_pnl=profit_data.get("yesterday_pnl") or {},
         top_skus=profit_data.get("skus") or [],
         currency=profit_data.get("currency", "USD"),
+        window_days=profit_data.get("sales_window_days"),
     )
     y_pnl = profit_data.get("yesterday_pnl") or {}
     cur = profit_data.get("currency", "USD")
-    subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · Net Kâr: {float(y_pnl.get('net_profit') or 0):,.2f} {cur} · ROAS: {float(y_pnl.get('roas') or 0):.2f}x"
+    y_label, y_profit, _ = _yesterday_line(y_pnl, cur)
+    subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · {y_label}: {fmt_num(y_profit, 'tr')} {cur}"
 
     ch_email = bool(settings_row.get("channel_email", True))
     ch_tg = bool(settings_row.get("channel_telegram", False))
@@ -8955,28 +8820,27 @@ class LedgerEntryRequest(BaseModel):
 @app.get("/ledger/items")
 def get_ledger_items(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        return {"success": True, "items": ops_demo.get_demo_workspace(email)["ledger_items"], "persistence": "demo_isolated", "data_source": "demo"}
+    db = _effective_db(email)
+    if db is None:
+        return {"success": True, "items": list(_MEM_LEDGER_STORE.get(email, [])), "persistence": "memory_fallback", "data_source": "manual"}
     try:
-        db = get_supabase()
         rows = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(250).execute().data or []
-        items = [
-            {
-                "id": str(r.get("id")),
-                "description": str(r.get("description") or ""),
-                "type": str(r.get("entry_type") or "income"),
-                "amount": float(r.get("amount") or 0),
-                "currency": str(r.get("currency") or "TRY"),
-                "date": str(r.get("entry_date") or ""),
-                "source": str(r.get("source") or "manual"),
-                "updated_at": str(r.get("updated_at") or r.get("created_at") or ""),
-            }
-            for r in rows
-        ]
-        return {"success": True, "items": items, "persistence": "supabase", "data_source": "manual"}
-    except Exception:
-        items = list(_MEM_LEDGER_STORE.get(email, []))
-        return {"success": True, "items": items, "persistence": "memory_fallback", "data_source": "manual"}
+    except Exception as exc:
+        raise ops_hq_v2.DurablePersistenceError(f"Durable read failed for ledger_entries: {exc}") from exc
+    items = [
+        {
+            "id": str(r.get("id")),
+            "description": str(r.get("description") or ""),
+            "type": str(r.get("entry_type") or "income"),
+            "amount": float(r.get("amount") or 0),
+            "currency": str(r.get("currency") or "TRY"),
+            "date": str(r.get("entry_date") or ""),
+            "source": str(r.get("source") or "manual"),
+            "updated_at": str(r.get("updated_at") or r.get("created_at") or ""),
+        }
+        for r in rows
+    ]
+    return {"success": True, "items": items, "persistence": "supabase", "data_source": "manual"}
 
 
 @app.post("/ledger/items")
@@ -8989,9 +8853,7 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
     amt = float(req.amount or 0)
     if amt <= 0:
         raise HTTPException(status_code=400, detail="amount must be positive")
-    if ops_demo.is_demo_email(email):
-        demo_row = ops_demo.add_demo_ledger_item(email, {"description": desc, "type": etype, "amount": amt, "currency": req.currency, "date": req.date})
-        return {"success": True, "item": demo_row, "persistence": "demo_isolated"}
+
     cur = str(req.currency or "TRY").upper()[:6]
     entry_date = str(req.date or "").strip()[:24] or datetime.utcnow().strftime("%d.%m.%Y")
     now_iso = datetime.utcnow().isoformat() + "Z"
@@ -9006,10 +8868,7 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
         "source": "manual",
         "updated_at": now_iso,
     }
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             db.table("ledger_entries").insert({
@@ -9026,7 +8885,7 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
             }).execute()
             return {"success": True, "item": item, "persistence": "supabase"}
         except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"Durable ledger write failed: {exc}")
+            raise ops_hq_v2.DurablePersistenceError(f"Durable write failed for ledger_entries: {exc}") from exc
     bucket = _MEM_LEDGER_STORE.setdefault(email, [])
     bucket.insert(0, item)
     return {"success": True, "item": item, "persistence": "memory_fallback"}
@@ -9035,18 +8894,12 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
 @app.delete("/ledger/items/{item_id}")
 def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        ops_demo.delete_demo_ledger_item(email, item_id)
-        return {"success": True, "deleted": item_id, "persistence": "demo_isolated"}
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             db.table("ledger_entries").delete().eq("id", item_id).eq("user_email", email).execute()
         except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"Durable ledger delete failed: {exc}")
+            raise ops_hq_v2.DurablePersistenceError(f"Durable delete failed for ledger_entries: {exc}") from exc
     if email in _MEM_LEDGER_STORE:
         _MEM_LEDGER_STORE[email] = [x for x in _MEM_LEDGER_STORE[email] if x.get("id") != item_id]
     return {"success": True, "deleted": item_id}
@@ -9060,9 +8913,10 @@ class V2ActionUpdateRequest(BaseModel):
     status: str
     actual_outcome: Optional[str] = ""
     measurement_source: Optional[str] = "self_reported"
-    verified_measurement: Optional[str] = ""
+    verified_measurement: Optional[str] = ""  # accepted for older clients, never trusted
     snoozed_until: Optional[str] = ""
     dismissal_reason: Optional[str] = ""
+    lang: str = "tr"
 
 
 class V2MemoryRequest(BaseModel):
@@ -9113,18 +8967,10 @@ class V2HQTaskRequest(BaseModel):
 @app.get("/v2/coo/state")
 async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        ws = ops_demo.get_demo_workspace(email)
-        state = ops_hq_v2.get_coo_v2_state(None, email, live_profit=ws["live_profit"], tax_summary=ws["tax_summary"], shopify_stores=ws["shopify_stores"])
-        return make_json_safe({"success": True, **state})
     live_profit: Dict[str, Any] = {}
     shopify_stores: List[Dict[str, Any]] = []
     tax_summary: Dict[str, Any] = {}
-    db = None
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
@@ -9146,6 +8992,13 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     return make_json_safe({"success": True, **state})
 
 
+def _measurement_context(email: str, status: str) -> Optional[Dict[str, Any]]:
+    """Server-side figures for action baselines and verification (only loaded when the step needs them)."""
+    if status in ops_hq_v2._BASELINE_STATUSES or status == "Verified":
+        return _collect_exp2_context_sync(email)
+    return None
+
+
 @app.post("/v2/coo/actions/{action_id}")
 def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -9157,14 +9010,13 @@ def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, pa
             req.status,
             req.actual_outcome or "",
             measurement_source=req.measurement_source or "self_reported",
-            verified_measurement=req.verified_measurement or "",
             snoozed_until=req.snoozed_until or "",
             dismissal_reason=req.dismissal_reason or "",
+            context=_measurement_context(email, req.status),
+            lang=req.lang,
             db=db,
         )
         return {"success": True, "action": act}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except KeyError:
@@ -9180,8 +9032,6 @@ def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(
         return {"success": True, "item": item}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/memory/{memory_id}/decision")
@@ -9197,32 +9047,20 @@ def decide_v2_coo_memory_endpoint(memory_id: str, req: V2MemoryDecisionRequest, 
         raise HTTPException(status_code=404, detail="Memory record not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/memory/auto-learn")
 def toggle_v2_coo_memory_autolearn_endpoint(req: V2MemoryAutoLearnRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
-        return {"success": True, **res}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
+    return {"success": True, **res}
 
 
 @app.post("/v2/coo/memory/sync")
 def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    if ops_demo.is_demo_email(email):
-        ws = ops_demo.get_demo_workspace(email)
-        state = ops_hq_v2.get_coo_v2_state(None, email, live_profit=ws["live_profit"], tax_summary=ws["tax_summary"])
-        return {"success": True, "living_memory": state.get("living_memory")}
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     live_profit: Dict[str, Any] = {}
     tax_summary: Dict[str, Any] = {}
     if db is not None:
@@ -9262,11 +9100,8 @@ def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = 
 def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
-        return {"success": True, "deleted": memory_id}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
+    return {"success": True, "deleted": memory_id}
 
 
 @app.post("/v2/coo/momentum")
@@ -9284,10 +9119,38 @@ def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depe
             db=db,
         )
         return {"success": True, "goal": goal}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Goal not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+
+
+def _collect_circle_metrics(db: Any) -> Dict[str, Any]:
+    """Circle figures from stored rows. In-process counters went back to zero at every deploy."""
+    try:
+        fb = db.table("feedback_submissions").select("user_email,kind,category,peer_status,bonus_awarded").execute().data or []
+        answers = db.table("community_answers").select("author_email,is_accepted").execute().data or []
+        posts = db.table("ops_circle_posts").select("user_email").execute().data or []
+    except Exception as exc:
+        logger.warning("Circle metrics unavailable: %s", type(exc).__name__)
+        return {}
+    missions = [r for r in fb if r.get("kind") == "task"]
+    circle = {
+        "submitted": len(missions),
+        "approved": sum(1 for r in missions if r.get("peer_status") == "approved"),
+        "reports": sum(1 for r in fb if r.get("category") == "moderation"),
+        "credits": sum(int(r.get("bonus_awarded") or 0) for r in fb),
+        "answers": len(answers),
+        "accepted": sum(1 for r in answers if r.get("is_accepted")),
+        "contributors": len({str(e).lower() for e in [r.get("user_email") for r in missions + posts] + [r.get("author_email") for r in answers] if e}),
+    }
+    try:
+        states = db.table("ops_user_state").select("state_key,value_json").eq("state_key", "mission_claims").execute().data or []
+        claims = [c for s in states for c in (s.get("value_json") or {}).values() if isinstance(c, dict)]
+        circle["claimed"] = len(claims)
+    except Exception:
+        pass  # table arrives with migration 007
+    return {"circle": circle}
 
 
 def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
@@ -9330,6 +9193,8 @@ def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
     except Exception:
         circle_opt_in_count = None
     return {
+        **_collect_circle_metrics(db),
+        "competitors": ops_hq_founder.COMPETITORS,
         "real_accounts": real_accounts,
         "test_accounts": test_accounts,
         "demo_accounts": demo_accounts,
@@ -9362,14 +9227,33 @@ def get_ops_hq_overview(admin_payload: dict = Depends(require_admin)):
     except Exception:
         db = None
     rm = _collect_hq_real_metrics(db)
-    return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm)})
+    return make_json_safe({"success": True, "ops_hq": ops_hq_v2.build_ops_hq_v2_snapshot(rm, db=db)})
+
+
+class FounderInputsRequest(BaseModel):
+    monthly_marketing_usd: Optional[float] = None
+    monthly_fixed_cost_usd: Optional[float] = None
+    cash_usd: Optional[float] = None
+
+
+@app.post("/ops-hq/inputs")
+def save_founder_inputs(req: FounderInputsRequest, admin_payload: dict = Depends(require_admin)):
+    """Spend and cash that no connected system knows; without them CAC and runway stay "Veri yok"."""
+    try:
+        values = ops_hq_founder.clean_inputs(req.model_dump(), datetime.now(timezone.utc))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    durable = ops_hq_v2.state_put(_effective_db(str(admin_payload.get("sub") or "")), ops_hq_v2.HQ_STATE_OWNER, ops_hq_founder.INPUTS_KEY, values)
+    return {"success": True, "inputs": values, "durable": durable}
 
 
 @app.post("/ops-hq/tasks/{task_id}")
 def update_ops_hq_task(task_id: str, req: V2HQTaskRequest, admin_payload: dict = Depends(require_admin)):
     try:
-        res = ops_hq_v2.approve_hq_task(task_id, req.actor_role, req.status or "", req.feedback or "")
+        res = ops_hq_v2.approve_hq_task(task_id, req.actor_role, req.status or "", req.feedback or "", db=_effective_db(str(admin_payload.get("sub") or "")))
         return {"success": True, "task": res}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Unknown HQ task")
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
 
@@ -9380,7 +9264,7 @@ def export_ops_hq_review(admin_payload: dict = Depends(require_admin)):
         db = get_supabase()
     except Exception:
         db = None
-    snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db))
+    snap = ops_hq_v2.build_ops_hq_v2_snapshot(_collect_hq_real_metrics(db), db=db)
     return {"success": True, "markdown": ops_hq_v2.export_hq_review_markdown(snap), "snapshot": snap}
 
 
@@ -9543,24 +9427,8 @@ class Exp2PrefsRequest(BaseModel):
     hot_corner_enabled: Optional[bool] = None
 
 
-def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
-    if ops_demo.is_demo_email(email):
-        ws = ops_demo.get_demo_workspace(email)
-        return {
-            "db": None,
-            "user_name": ws["user_name"],
-            "shopify_stores": ws["shopify_stores"],
-            "live_profit": ws["live_profit"],
-            "tax_summary": ws["tax_summary"],
-            "upcoming_dates": ws["upcoming_dates"],
-            "ads_summary": ws["ads_summary"],
-            "ledger_items": ws["ledger_items"],
-        }
-    db = None
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
+    db = _effective_db(email)
     user_name = ""
     shopify_stores: List[Dict[str, Any]] = []
     live_profit: Dict[str, Any] = {"connected": False}
@@ -9568,33 +9436,36 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
     upcoming_dates: List[Dict[str, Any]] = []
     ads_summary: Dict[str, Any] = {}
     ledger_items: List[Dict[str, Any]] = list(ops_hq_v2._MEM_MEMORY.get(f"__ledger::{email}", []))
+    sync_error = ""
     if db is not None:
+        # A failed read raises (503). Swallowing it told a connected merchant that they had no store, tax or ads.
         try:
             ures = db.table("users").select("name,stores").eq("email", email).limit(1).execute()
             urow = (ures.data or [{}])[0] if ures.data else {}
             user_name = str(urow.get("name") or "")
             stores = urow.get("stores") or []
             shopify_stores = [public_store(s) for s in stores if isinstance(s, dict) and s.get("platform") == "shopify"]
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             live_profit = _compute_user_live_profit_sync(db, email, None, False)
-        except Exception:
-            live_profit = {"connected": False}
+        except Exception as exc:
+            logger.exception("Live profit failed: %s", type(exc).__name__)
+            sync_error = "live_profit"
         try:
             tres = db.table("tax_profiles").select("*").eq("user_email", email).limit(1).execute()
             if tres.data:
                 tprof = tres.data[0]
-                tax_summary = _compute_tax_summary(tprof)
-                upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"))
-        except Exception:
-            pass
+                tax_summary = _compute_tax_summary(tprof, lang)
+                upcoming_dates = _upcoming_tax_dates(str(tprof.get("country") or "TR"), str(tprof.get("business_type") or "sole"), lang)
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             ares = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
             if ares.data:
                 ads_summary = _build_ads_overview(ares.data)
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
             lres = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute()
             if lres.data is not None:
@@ -9609,8 +9480,8 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
                     }
                     for r in lres.data
                 ]
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
     return {
         "db": db,
         "user_name": user_name,
@@ -9620,13 +9491,14 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
         "upcoming_dates": upcoming_dates,
         "ads_summary": ads_summary,
         "ledger_items": ledger_items,
+        "sync_error": sync_error,
     }
 
 
 @app.get("/exp2/bundle")
 async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],
         email=email,
@@ -9639,7 +9511,7 @@ async def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token
         upcoming_tax_dates=ctx["upcoming_dates"],
         lang=lang,
     )
-    return make_json_safe({"success": True, **bundle})
+    return make_json_safe({"success": True, **bundle, "sync_error": ctx.get("sync_error", "")})
 
 
 @app.post("/exp2/ask")
@@ -9648,7 +9520,7 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
     q = (req.question or "").strip()
     if len(q) < 2:
         raise HTTPException(status_code=400, detail="Question is too short.")
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, req.lang)
     out = ops_hq_v2.run_ask_ops_turn(
         ctx["db"],
         email=email,
@@ -9668,7 +9540,7 @@ async def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_toke
 @app.get("/exp2/insights/{domain}")
 async def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = await run_in_threadpool(_collect_exp2_context_sync, email)
+    ctx = await run_in_threadpool(_collect_exp2_context_sync, email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],
@@ -9685,10 +9557,10 @@ def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verif
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
     try:
-        item = ops_hq_v2.upsert_action_item_extended(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+        item = ops_hq_v2.upsert_action_item_extended(
+            db, email, req.model_dump(exclude_unset=True), context=_measurement_context(email, req.status),
+        )
         return make_json_safe({"success": True, "action": item})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -9705,33 +9577,24 @@ async def get_exp2_timeline(payload: dict = Depends(verify_token)):
 def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
-        return make_json_safe({"success": True, "entry": entry})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+    return make_json_safe({"success": True, "entry": entry})
 
 
 @app.delete("/exp2/timeline/{entry_id}")
 def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
-        return {"success": True, "deleted": entry_id}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
+    return {"success": True, "deleted": entry_id}
 
 
 @app.post("/exp2/preferences")
 def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
-        return make_json_safe({"success": True, "preferences": prefs})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
+    return make_json_safe({"success": True, "preferences": prefs})
 
 
 # ─────────────────────────────────────────────
@@ -9743,33 +9606,11 @@ def root():
     return {"status": "ok", "service": "OPS Intelligence API", "version": "2.0.0"}
 
 
+@lru_cache(maxsize=1)
 def _read_release_manifest() -> Dict[str, Any]:
-    manifest_path = os.path.join(os.path.dirname(__file__), "release-manifest.json")
-    env_sha = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GITHUB_SHA") or "").strip()
-    env_branch = (os.environ.get("RAILWAY_GIT_BRANCH") or os.environ.get("GITHUB_REF_NAME") or "").strip()
-    if os.path.isfile(manifest_path):
-        try:
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                if env_sha:
-                    data["commit_sha"] = env_sha
-                    data["short_sha"] = env_sha[:7]
-                if env_branch:
-                    data["branch"] = env_branch
-                return data
-        except Exception:
-            pass
-    sha = env_sha or "unknown"
-    return {
-        "service": "ops-intelligence",
-        "release_version": "2.0.0",
-        "commit_sha": sha,
-        "short_sha": sha[:7] if sha != "unknown" else "unknown",
-        "branch": os.environ.get("RAILWAY_GIT_BRANCH") or "unknown",
-        "rollback_target": "checkpoint-v2.0-pre-experience2",
-        "assets": {},
-    }
+    """Built from the files this process runs, so it cannot describe another release."""
+    from scripts.generate_release_manifest import build_manifest
+    return build_manifest()
 
 
 class V2JournalNoteRequest(BaseModel):
@@ -9809,21 +9650,16 @@ async def get_v2_coo_journal_endpoint(
 ):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, strict=False)
-        rems = ops_hq_v2.get_journal_due_reminders(notes)
-        live_profit: Dict[str, Any] = {}
-        if ops_demo.is_demo_email(email):
-            live_profit = ops_demo.get_demo_workspace(email)["live_profit"]
-        elif db is not None:
-            try:
-                live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
-            except Exception:
-                live_profit = {}
-        comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
-        return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
+    rems = ops_hq_v2.get_journal_due_reminders(notes)
+    live_profit: Dict[str, Any] = {}
+    if db is not None:
+        try:
+            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+        except Exception:
+            live_profit = {}
+    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
+    return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
 
 
 @app.post("/v2/coo/journal")
@@ -9838,8 +9674,6 @@ def upsert_v2_coo_journal_endpoint(req: V2JournalNoteRequest, payload: dict = De
         raise HTTPException(status_code=404, detail="Journal note not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.delete("/v2/coo/journal/{note_id}")
@@ -9851,8 +9685,6 @@ def delete_v2_coo_journal_endpoint(note_id: str, payload: dict = Depends(verify_
         return {"success": True, "deleted": note_id}
     except KeyError:
         raise HTTPException(status_code=404, detail="Journal note not found")
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/journal/{note_id}/complete-reminder")
@@ -9864,8 +9696,6 @@ def complete_v2_coo_journal_reminder_endpoint(note_id: str, req: V2JournalComple
         return make_json_safe({"success": True, "note": item})
     except KeyError:
         raise HTTPException(status_code=404, detail="Journal note not found")
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/journal/{note_id}/promote")
@@ -9879,27 +9709,35 @@ def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, 
         raise HTTPException(status_code=404, detail="Journal note not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+
+
+_DEMO_STARTS: Dict[str, List[float]] = {}
+MAX_DEMO_STARTS_PER_HOUR = 20
 
 
 @app.post("/demo/session")
-def create_demo_session_endpoint(existing_email: Optional[str] = None):
-    ws = ops_demo.seed_demo_workspace(existing_email)
-    demo_email = ws["demo_email"]
-    tok = create_token(demo_email, "scale")
-    return make_json_safe({
-        "success": True,
-        "demo": True,
-        "token": tok,
-        "user": {
-            "email": demo_email,
-            "name": ws["user_name"],
-            "plan": "demo",
-            "is_demo": True,
-            "is_admin": False,
-        },
-    })
+def create_demo_session_endpoint(request: Request):
+    """Start a demo. The visitor's own demo token resumes the same workspace; an address alone proves nothing."""
+    demo_email = ops_demo.current_demo_email.get()
+    resumed = bool(demo_email)
+    if not resumed:
+        caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+        now = time.time()
+        recent = [t for t in _DEMO_STARTS.get(caller, []) if now - t < 3600]
+        if len(recent) >= MAX_DEMO_STARTS_PER_HOUR:
+            raise HTTPException(status_code=429, detail="Kısa sürede çok fazla demo başlatıldı. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+        if len(_DEMO_STARTS) > 5000:
+            _DEMO_STARTS.clear()
+        _DEMO_STARTS[caller] = recent + [now]
+        demo_email = ops_demo.new_demo_email()
+        ops_demo.seed_demo_workspace(demo_email)
+        ops_demo.flush(demo_email)
+        _purge_expired_demos()
+    name = ops_demo.db_for(demo_email).table("users").select("name").execute().data[0]["name"]
+    return {
+        "success": True, "demo": True, "resumed": resumed, "token": create_token(demo_email, "scale"),
+        "user": {"email": demo_email, "name": name, "plan": "demo", "is_demo": True, "is_admin": False},
+    }
 
 
 @app.post("/demo/reset")
@@ -9907,8 +9745,8 @@ def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     if not ops_demo.is_demo_email(email):
         raise HTTPException(status_code=403, detail="Reset is available only inside the isolated Demo workspace.")
-    ws = ops_demo.seed_demo_workspace(email, reset=True)
-    return make_json_safe({"success": True, "demo": True, "reset": True, "demo_email": ws["demo_email"]})
+    ops_demo.seed_demo_workspace(email, reset=True)
+    return {"success": True, "demo": True, "reset": True, "demo_email": email}
 
 
 @app.get("/demo/hq-preview")
@@ -9953,14 +9791,19 @@ class CircleProfileUpdateRequest(BaseModel):
     challenge_opt_in: Optional[bool] = None
     toggle_follow: Optional[str] = None
     toggle_sector: Optional[str] = None
+    toggle_challenge_id: Optional[str] = None
+
+
+class CirclePostReportRequest(BaseModel):
+    reason: str = ""
 
 
 @app.get("/v2/circle")
-def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", payload: dict = Depends(verify_token)):
+def get_v2_circle_endpoint(tab: str = "feed", sector: str = "", lang: str = "tr", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     is_demo = ops_demo.is_demo_email(email)
     db = _effective_db(email)
-    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo)
+    bundle = ops_hq_v2.get_circle_bundle(db, email, tab=tab, sector=sector, is_demo=is_demo, lang=lang)
     return make_json_safe({"success": True, **bundle})
 
 
@@ -9974,8 +9817,6 @@ def create_v2_circle_post_endpoint(req: CirclePostCreateRequest, payload: dict =
         return make_json_safe({"success": True, "post": post})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/circle/posts/{post_id}/react")
@@ -9990,6 +9831,30 @@ def react_v2_circle_post_endpoint(post_id: str, req: CirclePostReactRequest, pay
         raise HTTPException(status_code=404, detail="Post not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/v2/circle/posts/{post_id}/report")
+def report_v2_circle_post_endpoint(post_id: str, req: CirclePostReportRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        post = ops_hq_v2.get_circle_post(_effective_db(email), email, post_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if post["is_mine"]:
+        raise HTTPException(status_code=400, detail="Kendi paylaşımınızı bildiremezsiniz; dilerseniz silebilirsiniz.")
+    return _store_moderation_report(email, "post", post_id, req.reason)
+
+
+@app.delete("/v2/circle/posts/{post_id}")
+def delete_v2_circle_post_endpoint(post_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_circle_post(_effective_db(email), email, post_id)
+        return {"success": True}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Post not found")
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
 
 
 @app.post("/v2/circle/posts/{post_id}/comment")
@@ -10026,7 +9891,7 @@ def version():
         "commit_sha": m.get("commit_sha", "unknown"),
         "short_sha": m.get("short_sha", "unknown"),
         "branch": m.get("branch", "unknown"),
-        "rollback_target": m.get("rollback_target", "checkpoint-v2.0-pre-experience2"),
+        "rollback_target": m.get("rollback_target", "unknown"),
     }
 
 

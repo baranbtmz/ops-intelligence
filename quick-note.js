@@ -321,7 +321,7 @@
 
   function renderButtonLabel() {
     const btn = document.getElementById('ops-qn-launch');
-    if (btn) btn.innerHTML = `<span style="color:var(--ops-gold,#C9963A)">✎</span> <span>${esc(t().btn)}</span>`;
+    if (btn) btn.innerHTML = `${window.OPS_DESIGN ? window.OPS_DESIGN.icon('note') : ''}<span>${esc(t().btn)}</span>`;
     const hc = document.getElementById('ops-qn-hotcorner');
     if (hc) hc.classList.toggle('disabled', !hotCornerEnabled());
   }

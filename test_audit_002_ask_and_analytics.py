@@ -24,7 +24,7 @@ def _set_ctx(monkeypatch, db: SQLiteSupabaseDB, live_profit: dict, ads_summary: 
     monkeypatch.setattr(
         main,
         "_collect_exp2_context_sync",
-        lambda email: {
+        lambda email, lang="tr": {
             "db": db,
             "user_name": "AskTester",
             "shopify_stores": [{"platform": "shopify", "status": "connected" if live_profit.get("connected") else "disconnected", "needs_reauth": False}],

@@ -16,7 +16,7 @@
       scanSub: 'Meta Ads, Google Ads, kargo veya tedarikçi faturanızı (PDF / PNG / JPG) yükleyin ya da metni yapıştırın; AI tutar, KDV ve kategoriyi otomatik çıkarsın.',
       scanFileLbl: 'Fatura Dosyası (PDF / Görsel)',
       scanTextPh: 'Veya fatura / fiş metnini buraya yapıştırın (Örn. Meta Ads Faturası 14.500 TL KDV dahil)...',
-      scanBtn: '✨ AI ile Faturayı Oku',
+      scanBtn: 'AI ile Faturayı Oku',
       scanning: 'Okunuyor…',
       saveLedgerBtn: '+ Deftere Gider Olarak İşle',
       savedOk: 'Fatura kaydı Gelir & Gider defterine eklendi ✓',
@@ -41,7 +41,7 @@
       scanSub: 'Upload a Meta Ads, Google Ads, shipping, or supplier invoice (PDF / PNG / JPG) or paste text; AI extracts amount, VAT, and vendor automatically.',
       scanFileLbl: 'Invoice File (PDF / Image)',
       scanTextPh: 'Or paste invoice text here (e.g. Meta Ads Invoice $450.00)...',
-      scanBtn: '✨ Scan Invoice with AI',
+      scanBtn: 'Scan Invoice with AI',
       scanning: 'Scanning…',
       saveLedgerBtn: '+ Add to Revenue & Expenses',
       savedOk: 'Invoice added to Revenue & Expenses ledger ✓',
@@ -66,7 +66,7 @@
       scanSub: 'Laden Sie Meta Ads-, Google Ads-, Versand- oder Lieferantenrechnungen (PDF / PNG / JPG) hoch; KI extrahiert Betrag, MwSt. & Anbieter.',
       scanFileLbl: 'Rechnungsdatei (PDF / Bild)',
       scanTextPh: 'Oder Rechnungstext einfügen (z.B. Meta Ads Rechnung 450,00 EUR)...',
-      scanBtn: '✨ Mit KI scannen',
+      scanBtn: 'Mit KI scannen',
       scanning: 'Wird gescannt…',
       saveLedgerBtn: '+ Als Ausgabe verbuchen',
       savedOk: 'Rechnung wurde in Einnahmen & Ausgaben gebucht ✓',
@@ -107,22 +107,22 @@
     s.id = 'ops-alerts-ai-css';
     s.textContent = `
       .ops-bell-wrap{position:relative;display:inline-flex;align-items:center}
-      .ops-bell-btn{position:relative;width:36px;height:36px;border-radius:10px;border:1px solid #e4ddd2;background:#fff;color:#171510;display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s}
-      .ops-bell-btn:hover{background:#faf8f3;border-color:#cbb994}
+      .ops-bell-btn{position:relative;width:36px;height:36px;border-radius:10px;border:1px solid var(--od-line,#e4ddd2);background:var(--ops-surface,#fff);color:var(--ops-ink,#171510);display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s}
+      .ops-bell-btn:hover{background:var(--od-well,#faf8f3);border-color:#cbb994}
       .ops-bell-btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-      .ops-bell-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#c9963a;color:#171510;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+      .ops-bell-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#c9963a;color:#171510;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid var(--od-line,#fff)}
       .ops-bell-badge.crit{background:#b91c1c;color:#fff}
       .ops-bell-badge[hidden]{display:none!important}
-      .ops-bell-pop{position:absolute;right:0;top:calc(100% + 8px);width:370px;max-width:calc(100vw - 24px);background:#fff;border:1px solid #e4ddd2;border-radius:16px;box-shadow:0 22px 54px rgba(23,21,16,.2);padding:14px;z-index:210;max-height:76vh;overflow-y:auto}
+      .ops-bell-pop{position:absolute;right:0;top:calc(100% + 8px);width:370px;max-width:calc(100vw - 24px);background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;box-shadow:0 22px 54px rgba(23,21,16,.2);padding:14px;z-index:210;max-height:76vh;overflow-y:auto}
       .ops-bell-pop[hidden]{display:none!important}
       .ops-al-list{display:grid;gap:8px;margin-top:10px}
-      .ops-al-item{border:1px solid #ebe4d7;border-radius:12px;padding:10px 12px;background:#fcfbf8;display:grid;gap:5px}
-      .ops-al-item.critical{border-color:#fecaca;background:#fef2f2}
-      .ops-al-item.warning{border-color:#fde68a;background:#fffbeb}
-      .ops-al-item.opportunity{border-color:#bbf7d0;background:#f0fdf4}
+      .ops-al-item{border:1px solid var(--od-line,#ebe4d7);border-radius:12px;padding:10px 12px;background:var(--od-well,#fcfbf8);display:grid;gap:5px}
+      .ops-al-item.critical{border-color:var(--od-edge-negative,#fecaca);background:var(--od-wash-negative,#fef2f2)}
+      .ops-al-item.warning{border-color:var(--od-line,#fde68a);background:var(--od-well,#fffbeb)}
+      .ops-al-item.opportunity{border-color:var(--od-edge-positive,#bbf7d0);background:var(--od-wash-positive,#f0fdf4)}
       .ops-al-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-      .ops-al-top strong{font-size:12.5px;color:#171510}
-      .ops-al-metric{font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(23,21,16,.08);color:#171510;white-space:nowrap}
+      .ops-al-top strong{font-size:12.5px;color:var(--ops-ink,#171510)}
+      .ops-al-metric{font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(23,21,16,.08);color:var(--ops-ink,#171510);white-space:nowrap}
       .ops-scan-card{margin-top:18px;padding:22px}
       .ops-scan-drop{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
       @media(max-width:700px){.ops-scan-drop{grid-template-columns:1fr}.ops-bell-pop{right:-40px;width:min(340px,calc(100vw - 20px))}}
@@ -165,8 +165,8 @@
       <div class="ops-bell-pop"${state.open ? '' : ' hidden'}>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
           <div>
-            <strong style="font-size:14px;color:#171510">${esc(t.bellTitle)}</strong>
-            <div style="font-size:11.5px;color:#786f60;margin-top:2px">${esc(t.bellSub)}</div>
+            <strong style="font-size:14px;color:var(--ops-ink,#171510)">${esc(t.bellTitle)}</strong>
+            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:2px">${esc(t.bellSub)}</div>
           </div>
           <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-al-refresh">${esc(t.refreshBtn)}</button>
         </div>
@@ -181,12 +181,12 @@
                 <strong>${esc(a.title)}</strong>
                 ${a.metric ? `<span class="ops-al-metric">${esc(a.metric)}</span>` : ''}
               </div>
-              <div style="font-size:12px;color:#4f483d;line-height:1.45">${esc(a.detail)}</div>
+              <div style="font-size:12px;color:var(--ops-muted,#4f483d);line-height:1.45">${esc(a.detail)}</div>
               <div>
                 <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-al-go="${esc(a.target_page || 'overview')}" data-al-sub="${esc(a.target_sub || '')}">${esc(t.goBtn)}</button>
               </div>
             </div>
-          `).join('') : `<div style="padding:14px 4px;font-size:12.5px;color:#6f685d">${esc(t.emptyAlerts)}</div>`}
+          `).join('') : `<div style="padding:14px 4px;font-size:12.5px;color:var(--ops-muted,#6f685d)">${esc(t.emptyAlerts)}</div>`}
         </div>
       </div>
     `;
@@ -241,6 +241,7 @@
       const r = await fetch(`${API_BASE}/alerts/live`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
+      if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) return;
       state.alerts = Array.isArray(d.alerts) ? d.alerts : [];
       state.counts = d.counts || { critical: 0, warning: 0, opportunity: 0, total: state.alerts.length };
       renderBell();
@@ -283,7 +284,7 @@
       </div>
       ${state.scanMsg ? `<div class="ops-cb-msg ${state.scanErr ? 'err' : 'ok'}">${esc(state.scanMsg)}</div>` : ''}
       ${ex ? `
-        <div style="margin-top:14px;padding:14px;border:1px solid #e4ddd2;border-radius:12px;background:#fcfbf8">
+        <div style="margin-top:14px;padding:14px;border:1px solid var(--od-line,#e4ddd2);border-radius:12px;background:var(--od-well,#fcfbf8)">
           <div class="ops-cb-grid2">
             <div class="ops-cb-field"><label>${esc(t.vendorLbl)}</label><input id="ops-ex-vendor" type="text" value="${esc(ex.vendor || '')}"></div>
             <div class="ops-cb-field"><label>${esc(t.amtLbl)}</label><input id="ops-ex-amt" type="number" step="0.01" value="${esc(ex.amount || 0)}"></div>

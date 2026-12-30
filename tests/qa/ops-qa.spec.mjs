@@ -474,6 +474,9 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
   ].join('\n');
   fs.writeFileSync(path.join(REPORT_DIR, 'ops-qa-report.md'), md);
 
+  // Product defects are asserted before the reporting step, so a broken ingest can never mask them (#16).
+  expect.soft(defects, `QA Defects detected: ${JSON.stringify(defects)}`).toEqual([]);
+
   // Push sanitized run to OPS HQ Quality Control if ingest key provided (assert 200 OK — never swallow 422/500!)
   const ingestKey = process.env.OPS_QA_INGEST_KEY || '';
   if (ingestKey) {
@@ -497,6 +500,5 @@ test('OPS Work-Independent Full QA Suite', async ({ browser }) => {
     expect(latestRes.ok, `OPS HQ QA /latest failed with status ${latestRes.status}`).toBe(true);
   }
 
-  expect(defects, `QA Defects detected: ${JSON.stringify(defects)}`).toEqual([]);
   await context.close();
 });

@@ -16,6 +16,7 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
   let mode = 'normal';
   let postActionCount = 0;
   let bundleFailOnce = false;
+  let failRefreshAfterNextSave = false; // armed by the save itself, so an earlier refresh still in flight cannot use it up
 
   if (API_BASE.includes('127.0.0.1') || API_BASE.includes('localhost')) {
     await context.route('https://fonts.googleapis.com/**', (r) => r.abort());
@@ -49,6 +50,10 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
       const localUrl = url.replace('https://ops-intelligence-production.up.railway.app', API_BASE);
       try {
         const res = await route.fetch({ url: localUrl });
+        if (failRefreshAfterNextSave && url.includes('/exp2/actions') && method === 'POST') {
+          failRefreshAfterNextSave = false;
+          bundleFailOnce = true;
+        }
         await route.fulfill({ response: res });
       } catch (_) {
         await route.abort();
@@ -136,7 +141,7 @@ test('Issue #12 Mobile 390px Action Center: double-tap idempotency, draft preser
 
   // Scenario C: POST 200 OK + GET /exp2/bundle 500 -> Refresh-only banner without duplicate POST
   postActionCount = 0;
-  bundleFailOnce = true;
+  failRefreshAfterNextSave = true;
   await page.click('#exp2-add-action-toggle');
   await page.waitForSelector('#exp2-na-title');
   const titleRefreshRecover = '390px RefreshRecover Action ' + Date.now();

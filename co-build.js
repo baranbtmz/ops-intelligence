@@ -6,7 +6,7 @@
     companySubtitle: '',
     brandBadge: '',
     theme: 'gold',
-    customAccent: '#e8b84b',
+    customAccent: '#c9963a',
     sidebarStyle: 'obsidian',
     density: 'balanced',
     fontStyle: 'sans',
@@ -21,18 +21,19 @@
     showQuickAdd: true,
     showProfitGoal: true,
     blurSensitiveAmounts: false,
-    targetMonthlyRevenue: 500000,
-    targetMonthlyProfit: 150000,
-    targetMarginPct: 22,
-    minRoasThreshold: 2.5,
-    targetDailyOrders: 25,
+    // No built-in goals: an empty value means the user has not set one.
+    targetMonthlyRevenue: null,
+    targetMonthlyProfit: null,
+    targetMarginPct: null,
+    minRoasThreshold: null,
+    targetDailyOrders: null,
     goalDeadline: '',
     customGoals: [],
     aiTone: 'executive',
   };
 
   const THEMES = {
-    gold: { label: { tr: 'Klasik Altın', en: 'Classic Gold', de: 'Klassisch Gold' }, accent: '#e8b84b', accentDark: '#c9972c', soft: '#fbf6e9', border: '#ebd8a4', textOnAccent: '#14120d' },
+    gold: { label: { tr: 'Klasik Altın', en: 'Classic Gold', de: 'Klassisch Gold' }, accent: '#c9963a', accentDark: '#a87a28', soft: '#fbf6e9', border: '#ebd8a4', textOnAccent: '#14120d' },
     emerald: { label: { tr: 'Zümrüt Yeşili', en: 'Emerald Green', de: 'Smaragdgrün' }, accent: '#2f6b3e', accentDark: '#1f512c', soft: '#eef7f0', border: '#b9dec3', textOnAccent: '#ffffff' },
     ocean: { label: { tr: 'Okyanus Mavisi', en: 'Ocean Blue', de: 'Ozeanblau' }, accent: '#2563eb', accentDark: '#1d4ed8', soft: '#eff6ff', border: '#bfdbfe', textOnAccent: '#ffffff' },
     slate: { label: { tr: 'Gece Grisi', en: 'Slate Onyx', de: 'Schiefer Onyx' }, accent: '#334155', accentDark: '#1e293b', soft: '#f1f5f9', border: '#cbd5e1', textOnAccent: '#ffffff' },
@@ -365,7 +366,7 @@
       votesUnit: 'oy',
       feedbackTitle: 'Doğrudan Geri Bildirim & İstek Gönderin',
       feedbackCatLbl: 'Kategori',
-      feedbackCats: { feature: 'Yeni Özellik Talebi', ux: 'Arayüz / Kullanım Kolaylığı', ai: 'Yapay Zekâ Kalitesi', beta_case: '🏆 Doğrulanmış Vaka / +30 Gün Growth Başvurusu', bug: 'Hata Bildirimi' },
+      feedbackCats: { feature: 'Yeni Özellik Talebi', ux: 'Arayüz / Kullanım Kolaylığı', ai: 'Yapay Zekâ Kalitesi', beta_case: 'Doğrulanmış Vaka / +30 Gün Growth Başvurusu', bug: 'Hata Bildirimi' },
       feedbackRatingLbl: 'Deneyim Puanınız',
       feedbackTitleLbl: 'Konu Başlığı',
       feedbackTitlePh: 'Örn. Trendyol komisyon hesaplayıcısı eklensin',
@@ -515,7 +516,7 @@
       votesUnit: 'votes',
       feedbackTitle: 'Direct Feedback & Feature Request',
       feedbackCatLbl: 'Category',
-      feedbackCats: { feature: 'Feature Request', ux: 'UX / Usability', ai: 'AI Response Quality', beta_case: '🏆 Verified Case Study (+30 Days Growth)', bug: 'Bug Report' },
+      feedbackCats: { feature: 'Feature Request', ux: 'UX / Usability', ai: 'AI Response Quality', beta_case: 'Verified Case Study (+30 Days Growth)', bug: 'Bug Report' },
       feedbackRatingLbl: 'Experience Rating',
       feedbackTitleLbl: 'Subject',
       feedbackTitlePh: 'e.g. Add automated supplier reorder thresholds',
@@ -638,7 +639,7 @@
       votesUnit: 'Stimmen',
       feedbackTitle: 'Direktes Feedback senden',
       feedbackCatLbl: 'Kategorie',
-      feedbackCats: { feature: 'Funktionswunsch', ux: 'Bedienbarkeit', ai: 'KI-Qualität', beta_case: '🏆 Verifizierte Case Study (+30 Tage Growth)', bug: 'Fehlerbericht' },
+      feedbackCats: { feature: 'Funktionswunsch', ux: 'Bedienbarkeit', ai: 'KI-Qualität', beta_case: 'Verifizierte Case Study (+30 Tage Growth)', bug: 'Fehlerbericht' },
       feedbackRatingLbl: 'Bewertung',
       feedbackTitleLbl: 'Betreff',
       feedbackTitlePh: 'Betreff...',
@@ -689,6 +690,12 @@
   function prefsKey() {
     return STORAGE_PREFIX + getCurrentEmail();
   }
+  // An empty or non-positive goal field means "not set", never a made-up default.
+  function goalInput(sec, id) {
+    const n = Number(sec.querySelector(id)?.value);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
   function loadPrefs() {
     try {
       const raw = JSON.parse(localStorage.getItem(prefsKey()) || '{}');
@@ -739,6 +746,7 @@
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const d = await r.json().catch(() => ({}));
+    if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) throw new Error('account_changed');
     if (!r.ok) throw new Error(d.detail || t().authRequired);
     return d;
   }
@@ -748,7 +756,7 @@
     const style = document.createElement('style');
     style.id = 'ops-cobuild-styles';
     style.textContent = `
-      .ops-cb-wrap{max-width:1060px;display:grid;gap:18px}
+      .ops-cb-wrap{max-width:1060px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
       .ops-cb-hero{background:linear-gradient(135deg,#181510 0%,#2b2416 100%);color:#fbf8f0;border-radius:24px;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 16px 36px rgba(20,18,13,.12)}
       .ops-cb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ops-accent,#e8b84b);font-weight:700;margin-bottom:6px}
       .ops-cb-hero h2{margin:0 0 6px;font-size:23px;line-height:1.2}
@@ -756,74 +764,74 @@
       .ops-cb-pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:12px 18px;text-align:right}
       .ops-cb-pill span{display:block;font-size:11px;color:#d6ceb8;margin-bottom:2px}
       .ops-cb-pill strong{font-size:22px;color:var(--ops-accent,#e8b84b)}
-      .ops-cb-subtabs{display:flex;gap:8px;flex-wrap:wrap;background:#f5f1e7;padding:6px;border-radius:999px;border:1px solid #e7e1d5}
-      .ops-cb-subtab{border:none;background:transparent;color:#5a5347;font:inherit;font-size:12.5px;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer;transition:all .18s}
+      .ops-cb-subtabs{display:flex;gap:8px;flex-wrap:wrap;background:var(--od-well,#f5f1e7);padding:6px;border-radius:999px;border:1px solid var(--od-line,#e7e1d5)}
+      .ops-cb-subtab{border:none;background:transparent;color:var(--ops-muted,#5a5347);font:inherit;font-size:12.5px;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer;transition:all .18s}
       .ops-cb-subtab.active{background:#171510;color:#fff}
-      .ops-cb-card{background:#fff;border:1px solid #e7e1d5;border-radius:20px;padding:22px 24px}
-      .ops-cb-card h3{margin:0 0 6px;font-size:16px;color:#171510}
-      .ops-cb-muted{margin:0 0 14px;font-size:13px;color:#6e675b;line-height:1.45}
+      .ops-cb-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e7e1d5);border-radius:20px;padding:22px 24px}
+      .ops-cb-card h3{margin:0 0 6px;font-size:16px;color:var(--ops-ink,#171510)}
+      .ops-cb-muted{margin:0 0 14px;font-size:13px;color:var(--ops-muted,#6e675b);line-height:1.45}
       .ops-cb-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
       .ops-cb-field{display:grid;gap:6px;margin-bottom:12px}
-      .ops-cb-field label{font-size:12px;font-weight:600;color:#4a443b}
-      .ops-cb-field input,.ops-cb-field select,.ops-cb-field textarea{width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid #d9d1c2;border-radius:14px;font:inherit;font-size:13.5px;background:#fcfbf8;color:#171510}
+      .ops-cb-field label{font-size:12px;font-weight:600;color:var(--ops-ink,#4a443b)}
+      .ops-cb-field input,.ops-cb-field select,.ops-cb-field textarea{width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--od-line,#d9d1c2);border-radius:14px;font:inherit;font-size:13.5px;background:var(--od-well,#fcfbf8);color:var(--ops-ink,#171510)}
       .ops-cb-swatches{display:flex;gap:10px;flex-wrap:wrap}
-      .ops-cb-swatch{display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;border:1.5px solid #dfd7c8;background:#fff;cursor:pointer;font-size:13px;font-weight:600;color:#171510;transition:all .18s}
+      .ops-cb-swatch{display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;border:1.5px solid var(--od-line,#dfd7c8);background:var(--ops-surface,#fff);cursor:pointer;font-size:13px;font-weight:600;color:var(--ops-ink,#171510);transition:all .18s}
       .ops-cb-swatch.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);box-shadow:0 4px 12px rgba(0,0,0,.06)}
       .ops-cb-dot{width:14px;height:14px;border-radius:50%;display:inline-block}
       .ops-cb-toggle-list{display:grid;gap:10px}
-      .ops-cb-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid #eee8db;border-radius:14px;background:#faf8f3;font-size:13.5px;cursor:pointer}
+      .ops-cb-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--od-line,#eee8db);border-radius:14px;background:var(--od-well,#faf8f3);font-size:13.5px;cursor:pointer}
       .ops-cb-toggle input{width:18px;height:18px;accent-color:var(--ops-accent,#e8b84b);cursor:pointer}
       .ops-cb-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
       .ops-cb-btn{padding:10px 18px;border-radius:999px;border:none;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--ops-accent,#e8b84b);color:var(--ops-accent-ink,#14120d);transition:all .18s ease}
       .ops-cb-btn:hover{filter:brightness(.96);transform:translateY(-1px)}
-      .ops-cb-btn-ghost{padding:10px 16px;border-radius:999px;border:1px solid #d9d1c2;background:#fff;color:#3d372e;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .18s ease}
+      .ops-cb-btn-ghost{padding:10px 16px;border-radius:999px;border:1px solid var(--od-line,#d9d1c2);background:var(--ops-surface,#fff);color:var(--ops-ink,#3d372e);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .18s ease}
       .ops-cb-btn-sm{padding:7px 14px;font-size:12px;border-radius:999px}
       .ops-cb-msg{padding:10px 14px;border-radius:14px;font-size:13px;margin-top:10px}
-      .ops-cb-msg.ok{background:#edf7ed;color:#1b5e20;border:1px solid #c3e6cb}
-      .ops-cb-msg.err{background:#fdf2f2;color:#9b1c1c;border:1px solid #f5c6cb}
-      .ops-mt-card{border:1px solid #e7e1d5;border-radius:18px;padding:16px 18px;background:#fcfbf8;display:grid;gap:10px}
+      .ops-cb-msg.ok{background:var(--od-wash-positive,#edf7ed);color:var(--ops-positive,#1b5e20);border:1px solid var(--od-edge-positive,#c3e6cb)}
+      .ops-cb-msg.err{background:var(--od-wash-negative,#fdf2f2);color:var(--ops-negative,#9b1c1c);border:1px solid var(--od-edge-negative,#f5c6cb)}
+      .ops-mt-card{border:1px solid var(--od-line,#e7e1d5);border-radius:18px;padding:16px 18px;background:var(--od-well,#fcfbf8);display:grid;gap:10px}
       .ops-mt-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-      .ops-mt-top h4{margin:0;font-size:14.5px;color:#171510}
-      .ops-mt-reward{padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--ops-accent-soft,#fbf6e9);color:#5c4514;border:1px solid var(--ops-accent-border,#ebd8a4);white-space:nowrap}
-      .ops-mt-desc{margin:0;font-size:13px;color:#5e574c;line-height:1.45}
-      .ops-mt-form{display:grid;gap:8px;padding-top:6px;border-top:1px dashed #e2dac9}
-      .ops-vote-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8;flex-wrap:wrap}
-      .ops-vote-row h4{margin:0 0 3px;font-size:14px;color:#171510}
-      .ops-vote-row p{margin:0;font-size:12.5px;color:#665f53}
+      .ops-mt-top h4{margin:0;font-size:14.5px;color:var(--ops-ink,#171510)}
+      .ops-mt-reward{padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--ops-accent-soft,#fbf6e9);color:var(--od-accent-text,#5c4514);border:1px solid var(--ops-accent-border,#ebd8a4);white-space:nowrap}
+      .ops-mt-desc{margin:0;font-size:13px;color:var(--ops-muted,#5e574c);line-height:1.45}
+      .ops-mt-form{display:grid;gap:8px;padding-top:6px;border-top:1px dashed var(--od-line,#e2dac9)}
+      .ops-vote-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--od-line,#ebe4d7);border-radius:12px;background:var(--od-well,#fcfbf8);flex-wrap:wrap}
+      .ops-vote-row h4{margin:0 0 3px;font-size:14px;color:var(--ops-ink,#171510)}
+      .ops-vote-row p{margin:0;font-size:12.5px;color:var(--ops-muted,#665f53)}
       .ops-vote-ctrl{display:flex;align-items:center;gap:10px;flex-shrink:0}
-      .ops-vote-count{font-size:12.5px;font-weight:700;color:#5a5347;min-width:48px;text-align:right}
+      .ops-vote-count{font-size:12.5px;font-weight:700;color:var(--ops-muted,#5a5347);min-width:48px;text-align:right}
       .ops-stars{display:flex;gap:6px}
-      .ops-star{width:34px;height:34px;border-radius:9px;border:1px solid #dfd7c8;background:#fff;cursor:pointer;font-size:16px;color:#a09788;display:grid;place-items:center}
-      .ops-star.on{background:var(--ops-accent-soft,#fbf6e9);border-color:var(--ops-accent,#e8b84b);color:#c28715}
-      .ops-qa-item{border:1px solid #e7e1d5;border-radius:14px;padding:15px 16px;background:#fcfbf8;display:grid;gap:10px}
-      .ops-qa-ans{padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #ece5d8;font-size:13px;display:grid;gap:6px}
-      .ops-qa-ans.accepted{border-color:#74b384;background:#f0f9f2}
-      .ops-p-preview{display:grid;grid-template-columns:180px 1fr;border-radius:16px;overflow:hidden;border:1px solid #e2d9ca;background:#f8f7f4;box-shadow:0 12px 30px rgba(23,21,16,.08)}
+      .ops-star{width:34px;height:34px;border-radius:9px;border:1px solid var(--od-line,#dfd7c8);background:var(--ops-surface,#fff);cursor:pointer;font-size:16px;color:#a09788;display:grid;place-items:center}
+      .ops-star.on{background:var(--ops-accent-soft,#fbf6e9);border-color:var(--ops-accent,#e8b84b);color:var(--od-accent-text,#c28715)}
+      .ops-qa-item{border:1px solid var(--od-line,#e7e1d5);border-radius:14px;padding:15px 16px;background:var(--od-well,#fcfbf8);display:grid;gap:10px}
+      .ops-qa-ans{padding:10px 12px;border-radius:10px;background:var(--ops-surface,#fff);border:1px solid var(--od-line,#ece5d8);font-size:13px;display:grid;gap:6px}
+      .ops-qa-ans.accepted{border-color:#74b384;background:var(--od-wash-positive,#f0f9f2)}
+      .ops-p-preview{display:grid;grid-template-columns:180px 1fr;border-radius:16px;overflow:hidden;border:1px solid var(--od-line,#e2d9ca);background:var(--od-well,#f8f7f4);box-shadow:0 12px 30px rgba(23,21,16,.08)}
       .ops-p-pv-side{padding:14px;color:#e6dfd2;display:grid;gap:8px;align-content:start}
       .ops-p-pv-nav{padding:7px 10px;border-radius:7px;font-size:11.5px;font-weight:600;opacity:.75}
       .ops-p-pv-nav.on{opacity:1;color:#fff}
-      .ops-p-pv-main{padding:16px;display:grid;gap:10px;background:#fff}
+      .ops-p-pv-main{padding:16px;display:grid;gap:10px;background:var(--ops-surface,#fff)}
       .ops-p-preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
-      .ops-p-preset{text-align:left;padding:13px 14px;border-radius:12px;border:1.5px solid #e3dbce;background:#fcfbf8;cursor:pointer;display:grid;gap:4px;transition:all .15s}
+      .ops-p-preset{text-align:left;padding:13px 14px;border-radius:12px;border:1.5px solid var(--od-line,#e3dbce);background:var(--od-well,#fcfbf8);cursor:pointer;display:grid;gap:4px;transition:all .15s}
       .ops-p-preset:hover{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);transform:translateY(-1px)}
-      .ops-p-preset strong{font-size:13.5px;color:#171510}
-      .ops-p-preset small{font-size:12px;color:#6f675b;line-height:1.45}
+      .ops-p-preset strong{font-size:13.5px;color:var(--ops-ink,#171510)}
+      .ops-p-preset small{font-size:12px;color:var(--ops-muted,#6f675b);line-height:1.45}
       .ops-p-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-      .ops-p-chip{padding:7px 12px;border-radius:99px;border:1.5px solid #dfd7c8;background:#fff;font-size:12.5px;font-weight:600;color:#2c2821;cursor:pointer}
-      .ops-p-chip.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);color:#171510}
-      .ops-p-goal-card{background:#fff;border:1px solid #e6dfd2;border-radius:14px;padding:15px 18px;margin-bottom:16px;display:grid;gap:12px}
+      .ops-p-chip{padding:7px 12px;border-radius:99px;border:1.5px solid var(--od-line,#dfd7c8);background:var(--ops-surface,#fff);font-size:12.5px;font-weight:600;color:var(--ops-ink,#2c2821);cursor:pointer}
+      .ops-p-chip.active{border-color:var(--ops-accent,#e8b84b);background:var(--ops-accent-soft,#fbf6e9);color:var(--ops-ink,#171510)}
+      .ops-p-goal-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e6dfd2);border-radius:14px;padding:15px 18px;margin-bottom:16px;display:grid;gap:12px}
       .ops-p-goal-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
       .ops-p-goal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-      .ops-p-goal-box{background:#fcfbf8;border:1px solid #ece5d8;border-radius:11px;padding:10px 12px;display:grid;gap:6px}
-      .ops-p-goal-track{height:8px;border-radius:99px;background:#efeae0;overflow:hidden}
+      .ops-p-goal-box{background:var(--od-well,#fcfbf8);border:1px solid var(--od-line,#ece5d8);border-radius:11px;padding:10px 12px;display:grid;gap:6px}
+      .ops-p-goal-track{height:8px;border-radius:99px;background:var(--od-well,#efeae0);overflow:hidden}
       .ops-p-goal-fill{height:100%;border-radius:99px;transition:width .35s ease}
       .ops-ms-list{display:grid;gap:10px;margin-top:14px}
-      .ops-ms-row{display:grid;gap:8px;padding:12px 14px;border:1px solid #ebe4d7;border-radius:12px;background:#fcfbf8}
-      .ops-ms-row.done{background:#f2faf4;border-color:#bfe3c7}
+      .ops-ms-row{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--od-line,#ebe4d7);border-radius:12px;background:var(--od-well,#fcfbf8)}
+      .ops-ms-row.done{background:var(--od-wash-positive,#f2faf4);border-color:var(--od-edge-positive,#bfe3c7)}
       .ops-ms-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-      .ops-ms-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:#171510}
+      .ops-ms-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:var(--ops-ink,#171510)}
       .ops-ms-title input[type="checkbox"]{width:17px;height:17px;accent-color:var(--ops-accent,#e8b84b);cursor:pointer}
-      .ops-ms-row.done .ops-ms-name{text-decoration:line-through;color:#5a6c5e}
+      .ops-ms-row.done .ops-ms-name{text-decoration:line-through;color:var(--ops-muted,#5a6c5e)}
       @media(max-width:650px){.ops-p-preview{grid-template-columns:1fr}}
       @media(max-width:650px){
         .ops-cb-hero{padding:18px 16px}
@@ -938,6 +946,10 @@
       });
     }
 
+    renderGoalCard(p, theme);
+  }
+
+  function renderGoalCard(p, theme) {
     // Personal Monthly Net Profit Goal Card on Overview
     const overviewSec = document.getElementById('overview');
     const statsEl = overviewSec?.querySelector('.stats');
@@ -953,23 +965,41 @@
           statsEl.before(goalCard);
         }
         const pc = PERS_COPY[getLangKey()] || PERS_COPY.tr;
-        const targetProfit = Math.max(1, Number(p.targetMonthlyProfit || 150000));
-        const targetRev = Math.max(1, Number(p.targetMonthlyRevenue || 500000));
-        let curRev = 285000;
-        let curProfit = 105700;
-        if (typeof window.opsGetLedgerItems === 'function') {
+        const targetProfit = Number(p.targetMonthlyProfit) || 0;
+        const targetRev = Number(p.targetMonthlyRevenue) || 0;
+        const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
+        const isLive = Boolean(live && live.connected && live.pnl);
+        // The synced window can be longer than a month; a monthly goal needs the monthly average then.
+        const liveDays = isLive ? Math.round(Number(live.sales_window_days) || 30) : 0;
+        const toMonth = liveDays > 30 ? 30 / liveDays : 1;
+        let curRev = null;
+        let curProfit = null;
+        if (isLive) {
+          curRev = Number(live.pnl.net_sales || 0) * toMonth;
+          curProfit = Number(live.pnl.net_profit || 0) * toMonth;
+        } else if (typeof window.opsGetLedgerItems === 'function' && window.opsGetLedgerItems().length) {
           const its = window.opsGetLedgerItems();
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
           const out = its.filter((x) => x.type === 'expense').reduce((a, x) => a + Number(x.amount || 0), 0);
-          curRev = Math.max(0, inc);
-          curProfit = Math.max(0, inc - out);
+          curRev = inc;
+          curProfit = inc - out;
         }
-        const pctRev = Math.max(0, Math.min(100, Math.round((curRev / targetRev) * 100)));
-        const pctProfit = Math.max(0, Math.min(100, Math.round((curProfit / targetProfit) * 100)));
+        const goalPct = (cur, target) => (target > 0 && cur !== null ? Math.max(0, Math.min(100, Math.round((cur / target) * 100))) : null);
+        const pctRev = goalPct(curRev, targetRev);
+        const pctProfit = goalPct(curProfit, targetProfit);
+        const lang3 = (tr, en, de) => ({ tr, en, de })[getLangKey()] || tr;
         const goalsArr = Array.isArray(p.customGoals) ? p.customGoals : [];
-        const fmtMoney = (n) => (window.opsFx && typeof window.opsFx.format === 'function')
+        const fmtMoney = (n) => (isLive && window.opsFx && typeof window.opsFx.format === 'function')
+          ? window.opsFx.format(n, live.currency || 'TRY')
+          : (window.opsFx && typeof window.opsFx.format === 'function')
           ? window.opsFx.format(n, window.opsFx.currency())
           : `${Math.round(n).toLocaleString()} TRY`;
+        const goalLine = (cur, target, pct) => {
+          const now = cur === null ? lang3('Henüz veri yok', 'No data yet', 'Noch keine Daten') : fmtMoney(cur);
+          return target > 0
+            ? `${now} / ${fmtMoney(target)}${pct === null ? '' : lang3(` (%${pct})`, ` (${pct}%)`, ` (${pct} %)`)}`
+            : `${now} · ${lang3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel festgelegt')}`;
+        };
         goalCard.innerHTML = `
           <div class="ops-p-goal-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -977,28 +1007,29 @@
               ${p.goalDeadline ? `<span class="ops-mt-reward">${esc(p.goalDeadline)}</span>` : ''}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700">
-              <span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: %${esc(p.targetMarginPct || 22)}</span>
-              <span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold || 2.5)}×</span>
-              <span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders || 25)}/gün</span>
+              ${liveDays ? `<span class="ops-mt-reward">${esc(liveDays > 30 ? lang3(`Aylık ortalama · son ${liveDays} gün`, `Monthly average · last ${liveDays} days`, `Monatsdurchschnitt · letzte ${liveDays} Tage`) : lang3(`Son ${liveDays} gün`, `Last ${liveDays} days`, `Letzte ${liveDays} Tage`))}</span>` : ''}
+              ${p.targetMarginPct ? `<span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: ${esc(lang3(`%${p.targetMarginPct}`, `${p.targetMarginPct}%`, `${p.targetMarginPct} %`))}</span>` : ''}
+              ${p.minRoasThreshold ? `<span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold)}×</span>` : ''}
+              ${p.targetDailyOrders ? `<span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders)}${lang3('/gün', '/day', '/Tag')}</span>` : ''}
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-pers-manage-goals">${esc(pc.goalManageBtn)}</button>
             </div>
           </div>
           <div class="ops-p-goal-grid">
             <div class="ops-p-goal-box">
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalRevEyebrow)}</div>
-              <div style="font-size:13px;font-weight:700;color:#171510">${esc(fmtMoney(curRev))} / ${esc(fmtMoney(targetRev))} (${pctRev}%)</div>
-              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev}%;background:${theme.accentDark || theme.accent}"></div></div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--ops-muted,#786f60)">${esc(pc.goalRevEyebrow)}</div>
+              <div style="font-size:13px;font-weight:700;color:var(--ops-ink,#171510)">${esc(goalLine(curRev, targetRev, pctRev))}</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev || 0}%;background:${theme.accentDark || theme.accent}"></div></div>
             </div>
             <div class="ops-p-goal-box">
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#786f60">${esc(pc.goalTargetLbl)} · ${esc(pc.targetProfitLbl)}</div>
-              <div style="font-size:13px;font-weight:700;color:#171510" id="ops-pers-goal-val">${esc(fmtMoney(curProfit))} / ${esc(fmtMoney(targetProfit))} (${pctProfit}%)</div>
-              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit}%;background:${theme.accent}"></div></div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--ops-muted,#786f60)">${esc(pc.goalTargetLbl)} · ${esc(pc.targetProfitLbl)}</div>
+              <div style="font-size:13px;font-weight:700;color:var(--ops-ink,#171510)" id="ops-pers-goal-val">${esc(goalLine(curProfit, targetProfit, pctProfit))}</div>
+              <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit || 0}%;background:${theme.accent}"></div></div>
             </div>
           </div>
           ${goalsArr.length ? `
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               ${goalsArr.slice(0, 4).map((g) => `
-                <span class="ops-mt-reward" style="${g.done ? 'background:#eef7f0;border-color:#bfe3c7;color:#1f512c' : ''}">
+                <span class="ops-mt-reward" style="${g.done ? 'background:var(--od-wash-positive,#eef7f0);border-color:var(--od-edge-positive,#bfe3c7);color:var(--ops-positive,#1f512c)' : ''}">
                   ${g.done ? '✓ ' : '◎ '}${esc(g.title)} · %${esc(g.done ? 100 : (g.progressPct || 0))}
                 </span>
               `).join('')}
@@ -1228,7 +1259,7 @@
     };
     const locked = new Set(Array.isArray(bm.locked_fields) ? bm.locked_fields : []);
     const isShopifyVerified = bm.verification_tier === 'shopify_verified' || locked.size > 0;
-    const lockBadge = (k) => (locked.has(k) ? ` <span style="color:#1b5e20;font-size:11px;font-weight:700">🔒 ${esc(tr3('Shopify Doğrulamalı', 'Shopify Verified', 'Shopify-verifiziert'))}</span>` : '');
+    const lockBadge = (k) => (locked.has(k) ? ` <span style="color:var(--ops-positive,#1b5e20);font-size:11px;font-weight:700">🔒 ${esc(tr3('Shopify Doğrulamalı', 'Shopify Verified', 'Shopify-verifiziert'))}</span>` : '');
 
     const rangeSvg = (c) => {
       const maxScale = Math.max(60, Number(c.range_high || 40) * 1.25, Number(c.mine || 0) * 1.15, Number(c.ref_top25 || 0) * 1.15);
@@ -1247,7 +1278,7 @@
             <polygon points="${(xTop * 2.32 + 4).toFixed(1)},4 ${(xTop * 2.32).toFixed(1)},11 ${(xTop * 2.32 + 8).toFixed(1)},11" fill="#2f6b3e" />
             ${xMine !== null ? `<circle cx="${(xMine * 2.32 + 4).toFixed(1)}" cy="17" r="6" fill="#171510" stroke="#e8b84b" stroke-width="2.5" />` : ''}
           </svg>
-          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#827868">
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--ops-muted,#827868)">
             <span>0%</span>
             <span>● ${esc(bw.mineLbl)} · │ Ort · ▲ Top 25%</span>
             <span>${Math.round(maxScale)}%</span>
@@ -1268,7 +1299,7 @@
             <div class="ops-cb-eyebrow">${esc(bw.eyebrow)}</div>
             <h2>${esc(bw.title)}</h2>
             <p>${esc(bw.sub)}</p>
-            <div style="margin-top:10px;font-size:12px;color:#ebd8a4">${esc(sourceLine)}</div>
+            <div style="margin-top:10px;font-size:12px;color:var(--ops-muted,#ebd8a4)">${esc(sourceLine)}</div>
           </div>
           <div class="ops-cb-pill">
             <span>${esc(bw.scoreLbl)}</span>
@@ -1283,7 +1314,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <h3>${esc(bw.consentTitle)}</h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <span class="ops-mt-reward" style="background:${isShopifyVerified ? '#edf7ed' : '#fbf6e9'};color:${isShopifyVerified ? '#1b5e20' : '#5c4514'}">${isShopifyVerified ? esc(tr3('✓ Shopify Doğrulamalı + Kilitli', '✓ Shopify Verified & Locked', '✓ Shopify-verifiziert & gesperrt')) : esc(tr3('🛡 Tutarlılık Kontrollü Beyan', '🛡 Integrity-Checked Self-Report', '🛡 Geprüfte Selbstauskunft'))}</span>
+              <span class="ops-mt-reward" style="background:${isShopifyVerified ? 'var(--od-wash-positive,#edf7ed)' : 'var(--ops-gold-soft,#fbf6e9)'};color:${isShopifyVerified ? 'var(--ops-positive,#1b5e20)' : 'var(--od-accent-text,#5c4514)'}">${isShopifyVerified ? esc(tr3('✓ Shopify Doğrulamalı + Kilitli', '✓ Shopify Verified & Locked', '✓ Shopify-verifiziert & gesperrt')) : esc(tr3('Tutarlılık Kontrollü Beyan', 'Integrity-Checked Self-Report', 'Geprüfte Selbstauskunft'))}</span>
               <span class="ops-mt-reward">${esc(opted ? bw.consentStatusOn : bw.consentStatusOff)}</span>
             </div>
           </div>
@@ -1321,7 +1352,7 @@
           </label>
           <div class="ops-cb-actions">
             <button type="button" class="ops-cb-btn" id="ops-bm-save">${esc(opted ? bw.updateBtn : bw.saveBtn)}</button>
-            ${opted ? `<button type="button" class="ops-cb-btn-ghost" id="ops-bm-withdraw" style="color:#8c2d2d;border-color:#e8c4bf">${esc(bw.withdrawBtn)}</button>` : ''}
+            ${opted ? `<button type="button" class="ops-cb-btn-ghost" id="ops-bm-withdraw" style="color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)">${esc(bw.withdrawBtn)}</button>` : ''}
           </div>
         </div>
 
@@ -1374,7 +1405,7 @@
                   <h4>${esc(q.title)}</h4>
                   <span class="ops-mt-reward">${q.status === 'solved' ? '✓' : `+${q.bounty_analyses || 5}`}</span>
                 </div>
-                <small style="color:#787063">${esc(q.author_name || 'OPS')}</small>
+                <small style="color:var(--ops-muted,#787063)">${esc(q.author_name || 'OPS')}</small>
               </div>
             `).join('')}
             ${(bm.matched_templates || []).map((tp) => `
@@ -1597,15 +1628,15 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <div>
                 <div style="font-size:10px;font-weight:700;letter-spacing:.1em;color:${th.accentDark || th.accent}">${esc((p.brandBadge || pc.previewLabel).toUpperCase())}</div>
-                <div style="font-family:${titleFont};font-size:20px;color:#171510;margin-top:2px">${esc(p.companyTitle || pc.previewDefaultTitle)}</div>
-                <div style="font-size:12px;color:#746c5e">${esc(p.companySubtitle || pc.previewDefaultSub)}</div>
+                <div style="font-family:${titleFont};font-size:20px;color:var(--ops-ink,#171510);margin-top:2px">${esc(p.companyTitle || pc.previewDefaultTitle)}</div>
+                <div style="font-size:12px;color:var(--ops-muted,#746c5e)">${esc(p.companySubtitle || pc.previewDefaultSub)}</div>
               </div>
               <span style="padding:7px 13px;border-radius:${rad};background:${th.accent};color:${th.textOnAccent};font-size:12px;font-weight:700">+ ${esc(pc.previewLabel)}</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalTargetLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#171510;margin-top:2px;${p.blurSensitiveAmounts ? 'filter:blur(5px)' : ''}">${Number(p.targetMonthlyProfit || 150000).toLocaleString()}</div></div>
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalMarginLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:#166534;margin-top:2px">%${esc(p.targetMarginPct || 22)}</div></div>
-              <div style="padding:10px;border:1px solid #ece5d8;border-radius:${rad};background:#fcfbf8"><small style="font-size:10px;color:#8a8071">${esc(pc.goalRoasLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:${th.accentDark || th.accent};margin-top:2px">${esc(p.minRoasThreshold || 2.5)}×</div></div>
+              <div style="padding:10px;border:1px solid var(--od-line,#ece5d8);border-radius:${rad};background:var(--od-well,#fcfbf8)"><small style="font-size:10px;color:var(--ops-muted,#8a8071)">${esc(pc.goalTargetLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:var(--ops-ink,#171510);margin-top:2px;${p.blurSensitiveAmounts ? 'filter:blur(5px)' : ''}">${p.targetMonthlyProfit ? Number(p.targetMonthlyProfit).toLocaleString() : '—'}</div></div>
+              <div style="padding:10px;border:1px solid var(--od-line,#ece5d8);border-radius:${rad};background:var(--od-well,#fcfbf8)"><small style="font-size:10px;color:var(--ops-muted,#8a8071)">${esc(pc.goalMarginLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:var(--ops-positive,#166534);margin-top:2px">${p.targetMarginPct ? `%${esc(p.targetMarginPct)}` : '—'}</div></div>
+              <div style="padding:10px;border:1px solid var(--od-line,#ece5d8);border-radius:${rad};background:var(--od-well,#fcfbf8)"><small style="font-size:10px;color:var(--ops-muted,#8a8071)">${esc(pc.goalRoasLbl)}</small><div style="font-family:${valFont};font-weight:700;font-size:14px;color:${th.accentDark || th.accent};margin-top:2px">${p.minRoasThreshold ? `${esc(p.minRoasThreshold)}×` : '—'}</div></div>
             </div>
           </div>
         </div>
@@ -1679,7 +1710,7 @@
           </div>
 
           <div style="margin-top:18px">
-            <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.sidebarLbl)}</label>
+            <label style="font-size:12px;font-weight:700;color:var(--ops-ink,#4a443b)">${esc(pc.sidebarLbl)}</label>
             <div class="ops-p-chips">
               ${Object.entries(SIDEBAR_THEMES).map(([sk, sv]) => `
                 <button type="button" class="ops-p-chip${draft.sidebarStyle === sk ? ' active' : ''}" data-sidebar-style="${esc(sk)}">
@@ -1691,13 +1722,13 @@
 
           <div class="ops-cb-grid2" style="margin-top:18px">
             <div>
-              <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.densityLbl)}</label>
+              <label style="font-size:12px;font-weight:700;color:var(--ops-ink,#4a443b)">${esc(pc.densityLbl)}</label>
               <div class="ops-p-chips">
                 ${Object.entries(pc.densities).map(([dk, dl]) => `<button type="button" class="ops-p-chip${draft.density === dk ? ' active' : ''}" data-density="${esc(dk)}">${esc(dl)}</button>`).join('')}
               </div>
             </div>
             <div>
-              <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.fontLbl)}</label>
+              <label style="font-size:12px;font-weight:700;color:var(--ops-ink,#4a443b)">${esc(pc.fontLbl)}</label>
               <div class="ops-p-chips">
                 ${Object.entries(pc.fonts).map(([fk, fl]) => `<button type="button" class="ops-p-chip${draft.fontStyle === fk ? ' active' : ''}" data-font-style="${esc(fk)}">${esc(fl)}</button>`).join('')}
               </div>
@@ -1705,7 +1736,7 @@
           </div>
 
           <div style="margin-top:16px">
-            <label style="font-size:12px;font-weight:700;color:#4a443b">${esc(pc.radiusLbl)}</label>
+            <label style="font-size:12px;font-weight:700;color:var(--ops-ink,#4a443b)">${esc(pc.radiusLbl)}</label>
             <div class="ops-p-chips">
               ${Object.entries(pc.radii).map(([rk, rl]) => `<button type="button" class="ops-p-chip${draft.radiusStyle === rk ? ' active' : ''}" data-radius-style="${esc(rk)}">${esc(rl)}</button>`).join('')}
             </div>
@@ -1717,23 +1748,23 @@
           <div class="ops-cb-grid2" style="margin-top:12px">
             <div class="ops-cb-field">
               <label for="ops-p-target-rev">${esc(pc.targetRevLbl)}</label>
-              <input id="ops-p-target-rev" type="number" min="0" step="1000" value="${esc(draft.targetMonthlyRevenue || 500000)}">
+              <input id="ops-p-target-rev" type="number" min="0" step="1000" value="${esc(draft.targetMonthlyRevenue ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-profit">${esc(pc.targetProfitLbl)}</label>
-              <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit)}">
+              <input id="ops-p-target-profit" type="number" min="0" step="500" value="${esc(draft.targetMonthlyProfit ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-margin">${esc(pc.targetMarginLbl)}</label>
-              <input id="ops-p-target-margin" type="number" min="1" max="90" step="0.5" value="${esc(draft.targetMarginPct)}">
+              <input id="ops-p-target-margin" type="number" min="1" max="90" step="0.5" value="${esc(draft.targetMarginPct ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-min-roas">${esc(pc.minRoasLbl)}</label>
-              <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold)}">
+              <input id="ops-p-min-roas" type="number" min="0.5" max="20" step="0.1" value="${esc(draft.minRoasThreshold ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-target-orders">${esc(pc.targetDailyOrdersLbl)}</label>
-              <input id="ops-p-target-orders" type="number" min="1" step="1" value="${esc(draft.targetDailyOrders || 25)}">
+              <input id="ops-p-target-orders" type="number" min="1" step="1" value="${esc(draft.targetDailyOrders ?? '')}">
             </div>
             <div class="ops-cb-field">
               <label for="ops-p-goal-deadline">${esc(pc.goalDeadlineLbl)}</label>
@@ -1789,7 +1820,7 @@
             `).join('')}
           </div>
 
-          <h4 style="margin:18px 0 8px;font-size:13.5px;color:#171510">${esc(pc.navVisTitle)}</h4>
+          <h4 style="margin:18px 0 8px;font-size:13.5px;color:var(--ops-ink,#171510)">${esc(pc.navVisTitle)}</h4>
           <div class="ops-p-chips" id="ops-p-nav-chips">
             ${optionalPages.map((pg) => {
               const shown = !hiddenSet.has(pg);
@@ -1869,11 +1900,11 @@
         draft.companyTitle = sec.querySelector('#ops-p-title').value.trim();
         draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
         draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
-        draft.targetMonthlyRevenue = Number(sec.querySelector('#ops-p-target-rev')?.value || 500000);
-        draft.targetMonthlyProfit = Number(sec.querySelector('#ops-p-target-profit').value || 150000);
-        draft.targetMarginPct = Number(sec.querySelector('#ops-p-target-margin').value || 22);
-        draft.minRoasThreshold = Number(sec.querySelector('#ops-p-min-roas').value || 2.5);
-        draft.targetDailyOrders = Number(sec.querySelector('#ops-p-target-orders')?.value || 25);
+        draft.targetMonthlyRevenue = goalInput(sec, '#ops-p-target-rev');
+        draft.targetMonthlyProfit = goalInput(sec, '#ops-p-target-profit');
+        draft.targetMarginPct = goalInput(sec, '#ops-p-target-margin');
+        draft.minRoasThreshold = goalInput(sec, '#ops-p-min-roas');
+        draft.targetDailyOrders = goalInput(sec, '#ops-p-target-orders');
         draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
         refreshPreview();
       });
@@ -1904,11 +1935,11 @@
       draft.companySubtitle = sec.querySelector('#ops-p-sub').value.trim();
       draft.brandBadge = sec.querySelector('#ops-p-badge').value.trim();
       draft.defaultPage = sec.querySelector('#ops-p-page').value || 'overview';
-      draft.targetMonthlyRevenue = Math.max(0, Number(sec.querySelector('#ops-p-target-rev')?.value || 500000));
-      draft.targetMonthlyProfit = Math.max(0, Number(sec.querySelector('#ops-p-target-profit').value || 150000));
-      draft.targetMarginPct = Math.max(1, Number(sec.querySelector('#ops-p-target-margin').value || 22));
-      draft.minRoasThreshold = Math.max(0.5, Number(sec.querySelector('#ops-p-min-roas').value || 2.5));
-      draft.targetDailyOrders = Math.max(1, Number(sec.querySelector('#ops-p-target-orders')?.value || 25));
+      draft.targetMonthlyRevenue = goalInput(sec, '#ops-p-target-rev');
+      draft.targetMonthlyProfit = goalInput(sec, '#ops-p-target-profit');
+      draft.targetMarginPct = goalInput(sec, '#ops-p-target-margin');
+      draft.minRoasThreshold = goalInput(sec, '#ops-p-min-roas');
+      draft.targetDailyOrders = goalInput(sec, '#ops-p-target-orders');
       draft.goalDeadline = sec.querySelector('#ops-p-goal-deadline')?.value || '';
       draft.aiTone = sec.querySelector('#ops-p-ai-tone').value || 'executive';
       sec.querySelectorAll('[data-pref-flag]').forEach((cb) => {
@@ -2090,7 +2121,7 @@
                     <span class="ops-mt-reward">+${task.reward} ${esc(tr3('analiz', 'credits', 'Analysen'))}</span>
                   </div>
                   <p class="ops-mt-desc">${esc(task.desc)}</p>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#756d61">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--ops-muted,#756d61)">
                     <span>⏱ ~2 dk</span> ·
                     <span>🛡 ${esc(tr3('Yalnız anonim ürün geri bildirimi (mahrem veri paylaşılmaz)', 'Anonymous feedback only (no private store data)', 'Nur anonymes Feedback'))}</span> ·
                     <span>✓ ${esc(done ? tr3('Tamamlandı / Ödül tanımlandı', 'Completed', 'Abgeschlossen') : tr3('Objektif veya akran doğrulamalı', 'Verified review', 'Verifiziert'))}</span>
@@ -2118,9 +2149,9 @@
               ${state.peerQueue.map((item) => `
                 <div class="ops-vote-row">
                   <div style="max-width:600px">
-                    <h4>${esc(item.author_label)} · <small style="color:#8b6d2e">${esc(item.task_id)}</small></h4>
+                    <h4>${esc(item.author_label)} · <small style="color:var(--od-accent-text,#8b6d2e)">${esc(item.task_id)}</small></h4>
                     <p>${esc(item.message)}</p>
-                    <small style="color:#7c7466">${item.helpful_votes || 0}/2 onay oyu</small>
+                    <small style="color:var(--ops-muted,#7c7466)">${item.helpful_votes || 0}/2 onay oyu</small>
                   </div>
                   <div class="ops-vote-ctrl">
                     <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-peer-id="${esc(item.id)}" data-peer-dec="helpful">${esc(words.peerHelpful)}</button>
@@ -2167,7 +2198,7 @@
                   </div>
                   <p class="ops-mt-desc">${esc(tpl.description || '')}</p>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                    <small style="color:#787063">${esc(tpl.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
+                    <small style="color:var(--ops-muted,#787063)">${esc(tpl.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
                     <button type="button" class="ops-cb-btn ops-cb-btn-sm" data-clone-tpl="${esc(tpl.id)}">${esc(words.tplCloneBtn)}</button>
                   </div>
                 </div>
@@ -2260,9 +2291,9 @@
               ${state.automations.map((r) => `
                 <div class="ops-vote-row">
                   <div style="max-width:620px">
-                    <h4>${esc(r.name)} · <small style="color:${r.is_active ? '#1b5e20' : '#7c7466'}">${r.is_active ? esc(words.autoActive) : esc(words.autoPaused)}</small></h4>
+                    <h4>${esc(r.name)} · <small style="color:${r.is_active ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-muted,#7c7466)'}">${r.is_active ? esc(words.autoActive) : esc(words.autoPaused)}</small></h4>
                     <p>${esc(words.autoMetrics[r.metric] || r.metric)} <b>${esc(r.operator)} ${esc(r.threshold)}</b> → ${esc(words.autoActions[r.action_type] || r.action_type)}</p>
-                    ${r.last_result ? `<small style="color:#5c4514">${esc(r.last_result)}</small>` : ''}
+                    ${r.last_result ? `<small style="color:var(--od-accent-text,#5c4514)">${esc(r.last_result)}</small>` : ''}
                   </div>
                   <div class="ops-vote-ctrl">
                     <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-tog-rule="${esc(r.id)}">${r.is_active ? esc(tr3('Duraklat', 'Pause', 'Pausieren')) : esc(tr3('Aktifleştir', 'Activate', 'Aktivieren'))}</button>
@@ -2293,7 +2324,7 @@
                 <div class="ops-mt-top">
                   <div>
                     <h4>${esc(q.title)}</h4>
-                    <small style="color:#787063">${esc(q.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
+                    <small style="color:var(--ops-muted,#787063)">${esc(q.author_name || tr3('OPS Üye', 'OPS Member', 'OPS-Mitglied'))}</small>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px">
                     <span class="ops-mt-reward">${q.status === 'solved' ? esc(words.qaSolved) : esc(words.qaOpen)}</span>
@@ -2309,7 +2340,7 @@
                 `).join('')}
                 ${q.status !== 'solved' ? `
                   <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <input type="text" id="ops-qa-ans-inp-${esc(q.id)}" placeholder="${esc(words.qaAnsPh)}" style="flex:1;min-width:220px;padding:8px 10px;border:1px solid #d9d1c2;border-radius:9px">
+                    <input type="text" id="ops-qa-ans-inp-${esc(q.id)}" placeholder="${esc(words.qaAnsPh)}" style="flex:1;min-width:220px;padding:8px 10px;border:1px solid var(--od-line,#d9d1c2);border-radius:9px">
                     <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-post-ans="${esc(q.id)}">${esc(words.qaAnsBtn)}</button>
                   </div>
                 ` : ''}
@@ -2381,10 +2412,10 @@
         </div>
         <div class="ops-cb-card" style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
           <div>
-            <div style="font-size:12px;font-weight:700;color:#8c631c;text-transform:uppercase;letter-spacing:.08em">${esc(tr3('Haftalık Topluluk & Görev Katkın', 'Weekly Circle & Mission Progress', 'Wöchentlicher Circle-Fortschritt'))}</div>
-            <div style="font-size:13px;color:#5e574c;margin-top:2px">${esc(tr3(`${completed.length} / ${words.tasks.length} OPS Mission tamamlandı · Kazanılan: +${bonus} analiz hakkı`, `${completed.length} / ${words.tasks.length} OPS Missions completed · Earned: +${bonus} analyses`, `${completed.length} / ${words.tasks.length} Aufgaben · +${bonus} Analysen`))}</div>
+            <div style="font-size:12px;font-weight:700;color:var(--od-accent-text,#8c631c);text-transform:uppercase;letter-spacing:.08em">${esc(tr3('Haftalık Topluluk & Görev Katkın', 'Weekly Circle & Mission Progress', 'Wöchentlicher Circle-Fortschritt'))}</div>
+            <div style="font-size:13px;color:var(--ops-muted,#5e574c);margin-top:2px">${esc(tr3(`${completed.length} / ${words.tasks.length} OPS Mission tamamlandı · Kazanılan: +${bonus} analiz hakkı`, `${completed.length} / ${words.tasks.length} OPS Missions completed · Earned: +${bonus} analyses`, `${completed.length} / ${words.tasks.length} Aufgaben · +${bonus} Analysen`))}</div>
           </div>
-          <div style="flex:1;min-width:160px;max-width:280px;height:10px;border-radius:999px;background:#efe9dc;overflow:hidden">
+          <div style="flex:1;min-width:160px;max-width:280px;height:10px;border-radius:999px;background:var(--od-well,#efe9dc);overflow:hidden">
             <div style="height:100%;width:${Math.min(100, Math.round((completed.length / Math.max(1, words.tasks.length)) * 100))}%;background:linear-gradient(90deg,#C9963A,#287A46);border-radius:999px;transition:width .4s ease"></div>
           </div>
         </div>
@@ -2663,7 +2694,13 @@
     }, 340);
   });
 
+  document.addEventListener('ops-report-data-changed', () => {
+    const p = loadPrefs();
+    renderGoalCard(p, resolveTheme(p));
+  });
   document.addEventListener('ops-language-change', () => {
+    const goalPrefs = loadPrefs();
+    renderGoalCard(goalPrefs, resolveTheme(goalPrefs));
     ensureSidebarAndSections();
     renderPersonalizeSection();
     renderBenchmarkSection();

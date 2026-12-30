@@ -1,5 +1,6 @@
 """Automated verification suite for OPS Experience 2.3 — Living Intelligence (Issues #15, #18, #19)."""
 from fastapi.testclient import TestClient
+from datetime import date, timedelta
 import analytics_ie_engine as ie
 import main
 import ops_hq_v2
@@ -44,7 +45,7 @@ def test_living_memory_autolearn_idempotency_controls_and_isolation(monkeypatch)
             "merchant-a@example.com",
             raw_mem=ops_hq_v2._MEM_MEMORY.get("merchant-a@example.com") or [],
             live_profit={"connected": True, "currency": "TRY", "pnl": {"net_sales": 50000, "net_margin_pct": 28.0}},
-            tax_summary={"profile": {"jurisdiction": "TR"}, "calculations": {"estimated_total_tax": 8000, "reserve_progress_pct": 50}},
+            tax_summary=main._compute_tax_summary({"country": "TR", "business_type": "ltd", "revenue_ytd": 50000, "expenses_ytd": 18000, "reserve_saved": 4000, "currency": "TRY"}),
         )
     auto_rows = [r for r in rows_on if "auto_learned" in (r.get("tags") or [])]
     assert len(auto_rows) == 2  # deduplicated by fact_key across repeat syncs
@@ -68,7 +69,7 @@ def test_living_memory_autolearn_idempotency_controls_and_isolation(monkeypatch)
         "merchant-a@example.com",
         raw_mem=ops_hq_v2._MEM_MEMORY.get("merchant-a@example.com") or [],
         live_profit={"connected": True, "currency": "TRY", "pnl": {"net_sales": 50000, "net_margin_pct": 28.0}},
-        tax_summary={"profile": {"jurisdiction": "TR"}, "calculations": {"estimated_total_tax": 8000, "reserve_progress_pct": 50}},
+        tax_summary=main._compute_tax_summary({"country": "TR", "business_type": "ltd", "revenue_ytd": 50000, "expenses_ytd": 18000, "reserve_saved": 4000, "currency": "TRY"}),
     )
     bundle = ops_hq_v2.build_living_memory_overview("merchant-a@example.com", rows_after, True)
     assert len(bundle["pending_suggestions"]) == 0
@@ -201,14 +202,17 @@ def test_quick_note_journal_durability_isolation_reminders_and_ai_opt_in(monkeyp
         assert c.post(f"/v2/coo/journal/{note_past['id']}/promote", headers=hdr_b, json={"target": "action"}).status_code == 404
         assert c.delete(f"/v2/coo/journal/{note_past['id']}", headers=hdr_b).status_code == 404
 
+        today = ops_hq_v2._today_yyyy_mm_dd()
+        due_day = (date.fromisoformat(today) - timedelta(days=2)).isoformat()
+        next_week = (date.fromisoformat(today) + timedelta(days=5)).isoformat()
         # 4. Weekly recurring reminder surfaces in Daily Brief and advances +7 days upon completion
         rem_res = c.post("/v2/coo/journal", headers=hdr_a, json={
             "title": "Weekly Stock Audit",
             "category": "reminder",
-            "target_date": "2026-12-20",
+            "target_date": due_day,
             "target_time": "09:00",
             "recurrence": "weekly",
-            "reminder_at": "2026-12-20T09:00",
+            "reminder_at": f"{due_day}T09:00",
         })
         assert rem_res.status_code == 200
         rem_id = rem_res.json()["note"]["id"]
@@ -220,7 +224,7 @@ def test_quick_note_journal_durability_isolation_reminders_and_ai_opt_in(monkeyp
 
         comp_res = c.post(f"/v2/coo/journal/{rem_id}/complete-reminder", headers=hdr_a, json={"completed": True})
         assert comp_res.status_code == 200
-        assert comp_res.json()["note"]["target_date"] == "2026-12-27"
+        assert comp_res.json()["note"]["target_date"] == next_week
         assert comp_res.json()["note"]["reminder_completed"] is False
 
         # 5. Strict AI privacy guard: private note NOT in Ask OPS unless allow_ai_context=True

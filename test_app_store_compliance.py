@@ -597,7 +597,7 @@ def test_admin_manage_customer_and_enriched_summary(monkeypatch):
     res_summary = client.get("/admin/customers", headers={"Authorization": f"Bearer {adm_tok}"})
     assert res_summary.status_code == 200
     s = res_summary.json()["summary"]
-    assert s["mrr_usd"] == 49
+    assert s["mrr_usd"] == 0  # a plan without a payment record is not revenue
     assert s["plan_breakdown"]["growth"] == 1
 
     denied = client.post("/admin/customers/manage", headers={"Authorization": f"Bearer {usr_tok}"}, json={"email": "c1@example.com", "plan": "scale"})
@@ -1026,6 +1026,7 @@ def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
         "community_templates": [],
         "workspace_ai_memory": [],
         "automation_rules": [],
+        "ops_user_state": [],
         "community_questions": [],
         "community_answers": [],
     }
@@ -1487,16 +1488,16 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     tok = main.create_token("tax@example.com", "growth")
     client = TestClient(main.app)
 
-    # TR micro exemption threshold (330k) calculation
+    # TR young-entrepreneur exemption: 400,000 TL in 2026 (330,000 was the 2025 figure)
     r1 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "currency": "TRY"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r1.status_code == 200
     c1 = r1.json()["calculations"]
-    assert c1["net_profit"] == 400000.0
-    assert c1["exemption_limit"] == 330000.0
+    assert c1["net_profit"] == 470000.0
+    assert c1["exemption_limit"] == 400000.0
     assert c1["taxable_profit"] == 70000.0
     assert c1["estimated_tax_due"] == 10500.0
     assert len(r1.json()["upcoming_dates"]) >= 3
@@ -1504,7 +1505,7 @@ def test_tax_accountant_vault_and_upcoming_dates(monkeypatch):
     # Reserve delta adds into the tax vault cleanly
     r2 = client.post(
         "/tax/profile",
-        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 600000, "expenses_ytd": 200000, "reserve_delta": 3500, "currency": "TRY"},
+        json={"country": "TR", "business_type": "ecommerce_micro", "revenue_ytd": 670000, "expenses_ytd": 200000, "reserve_delta": 3500, "currency": "TRY"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r2.status_code == 200

@@ -4,28 +4,28 @@
   const T={
     tr:{
       navPlans:'Plan & Abonelik',
-      briefBtn:'✦ AI Günlük Brifing Al',briefWorking:'AI brifingi hazırlanıyor…',briefTag:'YAPAY ZEKÂ GÜNLÜK BRİFİNG',
-      ovPlanTitle:'✦ AI Haftalık Yönetim Aksiyon Planı',ovPlanSub:'Mevcut ciro, kâr marjı ve giderlerinize göre bu hafta uygulanabilecek en yüksek etkili 3 adım.',ovPlanBtn:'✦ Haftalık Plan Oluştur',
-      finAiTitle:'✦ Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin, giderleri denetleyin veya nakit akışı eşiklerinizi hesaplayın.',
+      briefBtn:'AI Günlük Brifing Al',briefWorking:'AI brifingi hazırlanıyor…',briefTag:'YAPAY ZEKÂ GÜNLÜK BRİFİNG',
+      ovPlanTitle:'AI Haftalık Yönetim Aksiyon Planı',ovPlanSub:'Mevcut ciro, kâr marjı ve giderlerinize göre bu hafta uygulanabilecek en yüksek etkili 3 adım.',ovPlanBtn:'Haftalık Plan Oluştur',
+      finAiTitle:'Yapay Zekâ Finans Koçu',finAiSub:'Doğal dilde işlem ekleyin, giderleri denetleyin veya nakit akışı eşiklerinizi hesaplayın.',
       finPlaceholder:'Örn: Bugün Meta reklamlarına 4.500 TL harcadım',
-      finAdd:'✦ AI ile Ekle',finAudit:'✦ AI Gider & Marj Denetimi',finCashflow:'✦ Nakit Akışı & Başabaş',finWorking:'Yapay zekâ inceliyor…',
+      finAdd:'AI ile Ekle',finAudit:'AI Gider & Marj Denetimi',finCashflow:'Nakit Akışı & Başabaş',finWorking:'Yapay zekâ inceliyor…',
       finAdded:'İşlem yapay zekâ tarafından eklendi:',finScore:'Finansal Sağlık Puanı',finRisks:'Dikkat Edilmesi Gerekenler',finSavings:'Tasarruf Fırsatları',
       finCashHealth:'Nakit Sağlığı',finSafeAds:'Güvenli Reklam Bütçesi',finReserve:'Koruma & Rezerv Adımları',
-      simTitle:'✦ AI Ürün Fiyatlandırma & Başabaş ROAS Simülatörü',simSub:'Birim satış fiyatı, ürün maliyeti ve kargo/reklam yükünü girin; yapay zekâ ideal fiyatı ve minimum ROAS eşiğini önersin.',
-      simPrice:'Satış fiyatı',simCogs:'Ürün maliyeti',simAds:'Kargo + Reklam / adet',simBtn:'✦ Fiyat & ROAS Hesapla',
+      simTitle:'AI Ürün Fiyatlandırma & Başabaş ROAS Simülatörü',simSub:'Birim satış fiyatı, ürün maliyeti ve kargo/reklam yükünü girin; yapay zekâ ideal fiyatı ve minimum ROAS eşiğini önersin.',
+      simPrice:'Satış fiyatı',simCogs:'Ürün maliyeti',simAds:'Kargo + Reklam / adet',simBtn:'Fiyat & ROAS Hesapla',
       simMargin:'Birim Kâr Marjı',simRoas:'Başabaş ROAS',simRec:'Önerilen Fiyat',simBundle:'Paket / Bundle Önerisi',
-      custCol:'AI Aksiyon',custBtn:'✦ AI Teklif',custTitle:'✦ Yapay Zekâ Müşteri Stratejisi & Kampanya Üretici',
+      custCol:'AI Aksiyon',custBtn:'AI Teklif',custTitle:'Yapay Zekâ Müşteri Stratejisi & Kampanya Üretici',
       custSub:'Tek tek müşteriler için "AI Teklif"e basın veya segment bazlı hazır SMS + E-posta kampanyası üretin.',
       custKpis:['Toplam Müşteri','Tekrar Alım Oranı','Ort. Sipariş / Kişi','Ort. Müşteri Değeri (LTV)'],
       custAll:'Tümü',custSearch:'Müşteri ara…',
-      custSegVip:'★ VIP & Sadık Müşteri',custSegRepeat:'↻ 2. Sipariş Kampanyası',custSegWinback:'✦ Kayıp Müşteriyi Geri Kazan',
+      custSegVip:'VIP & Sadık Müşteri',custSegRepeat:'2. Sipariş Kampanyası',custSegWinback:'Kayıp Müşteriyi Geri Kazan',
       insForecastSub:'Son kayıtlar ve kâr marjınıza göre 30 günlük büyüme yol haritası.',
       custRisk:'Kayıp riski',custCopy:'Mesajı Kopyala',custCopied:'Kopyalandı ✓',custCopyHtml:'</> HTML Taslak Kopyala',custCopiedHtml:'HTML Kopyalandı ✓',custOpenMail:'✉ E-posta Uygulamasında Aç',custSubject:'E-posta Konusu',custSms:'Kısa SMS / WhatsApp',custEmail:'E-posta Metni',
-      insForecastBtn:'📈 AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
-      insAdTitle:'🎯 AI Reklam Bütçesi & Kanal ROAS Koçu',insAdSub:'Mevcut kâr marjınıza göre Meta, Google ve E-posta bütçe dağılımını optimize edin.',insAdBtn:'✦ Kanal Dağılımı Üret',insTargetRoas:'Hedef ROAS',
-      insRiskTitle:'🛡️ AI Anomali & Kâr Risk Radarı',insRiskSub:'Kâr erimesi, tek kanala bağımlılık ve gider yoğunlaşma sinyallerini erkenden yakalayın.',insRiskBtn:'✦ Risk Taraması Başlat',
+      insForecastBtn:'AI 30 Günlük Tahmin & Büyüme Planı',insForecastTitle:'30 Günlük Büyüme Tahmini',
+      insAdTitle:'AI Reklam Bütçesi & Kanal ROAS Koçu',insAdSub:'Mevcut kâr marjınıza göre Meta, Google ve E-posta bütçe dağılımını optimize edin.',insAdBtn:'Kanal Dağılımı Üret',insTargetRoas:'Hedef ROAS',
+      insRiskTitle:'AI Anomali & Kâr Risk Radarı',insRiskSub:'Kâr erimesi, tek kanala bağımlılık ve gider yoğunlaşma sinyallerini erkenden yakalayın.',insRiskBtn:'Risk Taraması Başlat',
       insSignals:'Risk Sinyalleri',insProtections:'Alınacak Önlemler',
-      repTitle:'✦ AI Yönetici Rapor Özeti',repSub:'PDF veya Excel raporunuzu paylaşmadan önce yönetici veya ortaklar için tek tıkla net özet metin üretin.',repBtn:'✦ AI Yönetici Özeti Yaz',
+      repTitle:'AI Yönetici Rapor Özeti',repSub:'PDF veya Excel raporunuzu paylaşmadan önce yönetici veya ortaklar için tek tıkla net özet metin üretin.',repBtn:'AI Yönetici Özeti Yaz',
       plansEyebrow:'ÜYELİK & FATURALANDIRMA',plansTitle:'Plan, Düşürme & İade Yönetimi',
       plansSub:'Mevcut paketinizi görüntüleyin, standart sürüme düşürün veya 14 gün garanti kapsamında iade talep edin.',
       plansSubShopify:'Mevcut Shopify aboneliğinizi görüntüleyin veya Shopify App Pricing üzerinden plan değiştirin.',
@@ -34,7 +34,7 @@
       connectShopifyPlan:'Shopify Bağla & Planı Onayla →',
       connectShopifyNote:'Shopify abonelik planınızı başlatmak veya onaylamak için önce Bağlantılar sekmesinden Shopify mağazanızı bağlayın; onay işlemi doğrudan Shopify App Pricing içinde gerçekleşir.',
       downgradeStandard:'Standart Sürüme Düşür (Ücretsiz)',
-      selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',refreshShopifyPlan:'Planı Yenile ↻',
+      selectPlan:'Bu Pakete Geç',currentPlan:'Mevcut Planınız',manageInShopify:'Shopify Üzerinden Yönet →',refreshShopifyPlan:'Planı Yenile',
       portalBtn:'Fatura & Kart Bilgileri',refundBtn:'14 Gün İade / İptal Talebi',
       refundTitle:'İade Talebi veya Standart Sürüme Düşürme',
       refundDesc:'14 gün garanti kapsamındaki bağımsız pazaryeri abonelikleriniz için iade talebi oluşturabilirsiniz. Talebiniz onaylandığında hesabınız Standart sürüme düşürülür.',
@@ -53,28 +53,28 @@
     },
     en:{
       navPlans:'Plan & Billing',
-      briefBtn:'✦ Get AI Daily Brief',briefWorking:'Preparing AI brief…',briefTag:'AI DAILY EXECUTIVE BRIEF',
-      ovPlanTitle:'✦ AI Weekly Founder Action Plan',ovPlanSub:'Top 3 highest-impact tasks for this week based on your revenue, expenses, and margin.',ovPlanBtn:'✦ Generate Weekly Plan',
-      finAiTitle:'✦ AI Finance Coach',finAiSub:'Add transactions in plain language, audit expenses, or check break-even cashflow thresholds.',
+      briefBtn:'Get AI Daily Brief',briefWorking:'Preparing AI brief…',briefTag:'AI DAILY EXECUTIVE BRIEF',
+      ovPlanTitle:'AI Weekly Founder Action Plan',ovPlanSub:'Top 3 highest-impact tasks for this week based on your revenue, expenses, and margin.',ovPlanBtn:'Generate Weekly Plan',
+      finAiTitle:'AI Finance Coach',finAiSub:'Add transactions in plain language, audit expenses, or check break-even cashflow thresholds.',
       finPlaceholder:'e.g. Spent $150 on Meta ads today',
-      finAdd:'✦ Add with AI',finAudit:'✦ AI Margin & Expense Audit',finCashflow:'✦ Cashflow & Break-Even',finWorking:'AI is analyzing…',
+      finAdd:'Add with AI',finAudit:'AI Margin & Expense Audit',finCashflow:'Cashflow & Break-Even',finWorking:'AI is analyzing…',
       finAdded:'Added by AI:',finScore:'Financial Health Score',finRisks:'Watch-outs',finSavings:'Savings Opportunities',
       finCashHealth:'Cashflow Status',finSafeAds:'Safe Ad Budget Cap',finReserve:'Reserve & Protection Steps',
-      simTitle:'✦ AI Pricing & Break-Even ROAS Simulator',simSub:'Enter unit price, product cost, and shipping/ad cost per order to compute minimum ROAS and pricing strategy.',
-      simPrice:'Selling price',simCogs:'Product cost',simAds:'Shipping + Ads / order',simBtn:'✦ Simulate Pricing & ROAS',
+      simTitle:'AI Pricing & Break-Even ROAS Simulator',simSub:'Enter unit price, product cost, and shipping/ad cost per order to compute minimum ROAS and pricing strategy.',
+      simPrice:'Selling price',simCogs:'Product cost',simAds:'Shipping + Ads / order',simBtn:'Simulate Pricing & ROAS',
       simMargin:'Unit Margin',simRoas:'Break-Even ROAS',simRec:'Suggested Price',simBundle:'Bundle Idea',
-      custCol:'AI Action',custBtn:'✦ AI Offer',custTitle:'✦ AI Customer Strategy & Campaign Studio',
+      custCol:'AI Action',custBtn:'AI Offer',custTitle:'AI Customer Strategy & Campaign Studio',
       custSub:'Click "AI Offer" for a single customer or generate ready-to-send SMS + Email campaigns per segment.',
       custKpis:['Total Customers','Repeat Purchase Rate','Avg. Orders / Customer','Avg. Lifetime Value (LTV)'],
       custAll:'All',custSearch:'Search customer…',
-      custSegVip:'★ VIP & Loyal Tier',custSegRepeat:'↻ 2nd-Order Nudge',custSegWinback:'✦ Win-Back Inactive',
+      custSegVip:'VIP & Loyal Tier',custSegRepeat:'2nd-Order Nudge',custSegWinback:'Win-Back Inactive',
       insForecastSub:'30-day revenue projection and top growth levers from your data.',
       custRisk:'Churn risk',custCopy:'Copy Message',custCopied:'Copied ✓',custCopyHtml:'</> Copy HTML Draft',custCopiedHtml:'HTML Copied ✓',custOpenMail:'✉ Open in Email App',custSubject:'Email Subject',custSms:'SMS / WhatsApp Copy',custEmail:'Email Body',
-      insForecastBtn:'📈 AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
-      insAdTitle:'🎯 AI Ad Budget & Channel ROAS Coach',insAdSub:'Allocate Meta, Google Shopping, and Retention spend based on real margins.',insAdBtn:'✦ Build Channel Split',insTargetRoas:'Target ROAS',
-      insRiskTitle:'🛡️ AI Anomaly & Margin Risk Radar',insRiskSub:'Spot margin erosion, channel concentration, and expense spikes early.',insRiskBtn:'✦ Run Risk Scan',
+      insForecastBtn:'AI 30-Day Forecast & Growth Plan',insForecastTitle:'30-Day Growth Forecast',
+      insAdTitle:'AI Ad Budget & Channel ROAS Coach',insAdSub:'Allocate Meta, Google Shopping, and Retention spend based on real margins.',insAdBtn:'Build Channel Split',insTargetRoas:'Target ROAS',
+      insRiskTitle:'AI Anomaly & Margin Risk Radar',insRiskSub:'Spot margin erosion, channel concentration, and expense spikes early.',insRiskBtn:'Run Risk Scan',
       insSignals:'Warning Signals',insProtections:'Mitigation Steps',
-      repTitle:'✦ AI Executive Report Summary',repSub:'Generate a clean narrative summary to attach with your PDF or Excel report.',repBtn:'✦ Write AI Executive Summary',
+      repTitle:'AI Executive Report Summary',repSub:'Generate a clean narrative summary to attach with your PDF or Excel report.',repBtn:'Write AI Executive Summary',
       plansEyebrow:'SUBSCRIPTION & BILLING',plansTitle:'Plan, Downgrade & Refunds',
       plansSub:'View your active plan, downgrade to Standard anytime, or request a refund under our 14-day guarantee.',
       plansSubShopify:'View your active Shopify plan or upgrade and manage changes directly inside Shopify App Pricing.',
@@ -83,7 +83,7 @@
       connectShopifyPlan:'Connect Shopify & Approve Plan →',
       connectShopifyNote:'Connect your Shopify store in Connections first to start or approve a paid plan directly inside Shopify Admin via Shopify App Pricing.',
       downgradeStandard:'Downgrade to Standard (Free)',
-      selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',refreshShopifyPlan:'Refresh Plan ↻',
+      selectPlan:'Switch to This Plan',currentPlan:'Current Plan',manageInShopify:'Manage in Shopify →',refreshShopifyPlan:'Refresh Plan',
       portalBtn:'Invoices & Card Settings',refundBtn:'Request 14-Day Refund',
       refundTitle:'Refund Request or Downgrade to Standard',
       refundDesc:'You can submit a 14-day refund request for standalone marketplace subscriptions. Once approved, your account moves to Free Standard.',
@@ -102,28 +102,28 @@
     },
     de:{
       navPlans:'Tarif & Abrechnung',
-      briefBtn:'✦ KI-Tagesbriefing',briefWorking:'KI-Briefing wird erstellt…',briefTag:'KI-TAGESBERICHT',
-      ovPlanTitle:'✦ KI-Wochenaktionsplan',ovPlanSub:'Die 3 wichtigsten Aufgaben dieser Woche basierend auf Umsatz, Kosten und Marge.',ovPlanBtn:'✦ Wochenplan erstellen',
-      finAiTitle:'✦ KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen sprachlich, prüfen Sie Ausgaben oder berechnen Sie Break-Even-Schwellen.',
+      briefBtn:'KI-Tagesbriefing',briefWorking:'KI-Briefing wird erstellt…',briefTag:'KI-TAGESBERICHT',
+      ovPlanTitle:'KI-Wochenaktionsplan',ovPlanSub:'Die 3 wichtigsten Aufgaben dieser Woche basierend auf Umsatz, Kosten und Marge.',ovPlanBtn:'Wochenplan erstellen',
+      finAiTitle:'KI-Finanzcoach',finAiSub:'Erfassen Sie Buchungen sprachlich, prüfen Sie Ausgaben oder berechnen Sie Break-Even-Schwellen.',
       finPlaceholder:'z. B. Heute 120 € für Meta-Werbung ausgegeben',
-      finAdd:'✦ Mit KI erfassen',finAudit:'✦ KI-Ausgabenprüfung',finCashflow:'✦ Cashflow & Break-Even',finWorking:'KI analysiert…',
+      finAdd:'Mit KI erfassen',finAudit:'KI-Ausgabenprüfung',finCashflow:'Cashflow & Break-Even',finWorking:'KI analysiert…',
       finAdded:'Von KI erfasst:',finScore:'Finanz-Score',finRisks:'Risiken',finSavings:'Einsparpotenzial',
       finCashHealth:'Cashflow-Status',finSafeAds:'Sicheres Werbebudget',finReserve:'Reserven & Schutzschritte',
-      simTitle:'✦ KI-Preis- & Break-Even-ROAS-Simulator',simSub:'Geben Sie Preis, Warenkosten und Versand/Werbung pro Bestellung ein.',
-      simPrice:'Verkaufspreis',simCogs:'Produktkosten',simAds:'Versand + Ads / Bestellung',simBtn:'✦ Preis & ROAS berechnen',
+      simTitle:'KI-Preis- & Break-Even-ROAS-Simulator',simSub:'Geben Sie Preis, Warenkosten und Versand/Werbung pro Bestellung ein.',
+      simPrice:'Verkaufspreis',simCogs:'Produktkosten',simAds:'Versand + Ads / Bestellung',simBtn:'Preis & ROAS berechnen',
       simMargin:'Stückmarge',simRoas:'Break-Even ROAS',simRec:'Preisempfehlung',simBundle:'Bundle-Idee',
-      custCol:'KI-Aktion',custBtn:'✦ KI-Angebot',custTitle:'✦ KI-Kundenstrategie & Kampagnenstudio',
+      custCol:'KI-Aktion',custBtn:'KI-Angebot',custTitle:'KI-Kundenstrategie & Kampagnenstudio',
       custSub:'Erstellen Sie Einzelangebote oder komplette SMS- & E-Mail-Kampagnen je Kundensegment.',
       custKpis:['Kunden gesamt','Wiederkaufrate','Ø Bestellungen / Kunde','Ø Kundenwert (LTV)'],
       custAll:'Alle',custSearch:'Kunde suchen…',
-      custSegVip:'★ VIP & Stammkunden',custSegRepeat:'↻ 2.-Bestellung-Impuls',custSegWinback:'✦ Rückgewinnung',
+      custSegVip:'VIP & Stammkunden',custSegRepeat:'2.-Bestellung-Impuls',custSegWinback:'Rückgewinnung',
       insForecastSub:'30-Tage-Umsatzprognose und wichtigste Wachstumshebel.',
       custRisk:'Abwanderungsrisiko',custCopy:'Kopieren',custCopied:'Kopiert ✓',custCopyHtml:'</> HTML-Entwurf kopieren',custCopiedHtml:'HTML kopiert ✓',custOpenMail:'✉ In E-Mail-App öffnen',custSubject:'Betreff',custSms:'SMS / WhatsApp',custEmail:'E-Mail-Text',
-      insForecastBtn:'📈 KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
-      insAdTitle:'🎯 KI-Werbebudget- & ROAS-Coach',insAdSub:'Optimieren Sie Meta, Google & E-Mail anhand Ihrer Marge.',insAdBtn:'✦ Budgetverteilung erstellen',insTargetRoas:'Ziel-ROAS',
-      insRiskTitle:'🛡️ KI-Anomalie- & Risikoradar',insRiskSub:'Erkennen Sie Margenverluste und Kostenrisiken frühzeitig.',insRiskBtn:'✦ Risikoscan starten',
+      insForecastBtn:'KI-30-Tage-Prognose & Wachstumsplan',insForecastTitle:'30-Tage-Prognose',
+      insAdTitle:'KI-Werbebudget- & ROAS-Coach',insAdSub:'Optimieren Sie Meta, Google & E-Mail anhand Ihrer Marge.',insAdBtn:'Budgetverteilung erstellen',insTargetRoas:'Ziel-ROAS',
+      insRiskTitle:'KI-Anomalie- & Risikoradar',insRiskSub:'Erkennen Sie Margenverluste und Kostenrisiken frühzeitig.',insRiskBtn:'Risikoscan starten',
       insSignals:'Warnsignale',insProtections:'Schutzmaßnahmen',
-      repTitle:'✦ KI-Management-Zusammenfassung',repSub:'Erstellen Sie einen kompakten Executive-Text für Ihren PDF-/Excel-Bericht.',repBtn:'✦ KI-Zusammenfassung erstellen',
+      repTitle:'KI-Management-Zusammenfassung',repSub:'Erstellen Sie einen kompakten Executive-Text für Ihren PDF-/Excel-Bericht.',repBtn:'KI-Zusammenfassung erstellen',
       plansEyebrow:'ABONNEMENT & ABRECHNUNG',plansTitle:'Tarifwechsel, Herabstufung & Erstattung',
       plansSub:'Verwalten Sie Ihren Tarif, wechseln Sie in die Standard-Version oder beantragen Sie eine Erstattung.',
       plansSubShopify:'Aktiven Shopify-Tarif einsehen oder direkt über Shopify App Pricing anpassen.',
@@ -132,7 +132,7 @@
       connectShopifyPlan:'Shopify verbinden & Tarif bestätigen →',
       connectShopifyNote:'Verbinden Sie Ihren Shopify-Shop unter Verbindungen, um Ihren Tarif direkt im Shopify-Adminbereich über Shopify App Pricing zu genehmigen.',
       downgradeStandard:'Auf Standard (Kostenlos) herabstufen',
-      selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',refreshShopifyPlan:'Tarif aktualisieren ↻',
+      selectPlan:'Diesen Tarif wählen',currentPlan:'Aktiver Tarif',manageInShopify:'In Shopify verwalten →',refreshShopifyPlan:'Tarif aktualisieren',
       portalBtn:'Rechnungen & Karte',refundBtn:'14-Tage-Erstattung anfragen',
       refundTitle:'Erstattungsanfrage oder Herabstufung',
       refundDesc:'Sie können innerhalb von 14 Tagen eine Erstattungsanfrage für eigenständige Marktplatz-Abonnements einreichen. Nach Freigabe erfolgt die Umstellung auf Standard.',
@@ -157,45 +157,46 @@
 
   const style=document.createElement('style');
   style.textContent=`
-    .ops-ai-bar{background:linear-gradient(180deg,#fffdf8 0%,#f7f1e3 100%);border:1px solid #e5d8bd;border-radius:14px;padding:18px;margin-bottom:18px}
+    .ops-ai-bar{background:linear-gradient(180deg,#fffdf8 0%,#f7f1e3 100%);border:1px solid var(--od-line,#e5d8bd);border-radius:14px;padding:18px;margin-bottom:18px}
     .ops-ai-bar-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
     .ops-ai-actions-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .ops-ai-input-row{display:flex;gap:8px;flex-wrap:wrap}
-    .ops-ai-input-row input,.ops-ai-sim-grid input{flex:1;min-width:160px;border:1px solid #d9ceb9;border-radius:9px;padding:10px 12px;background:#fff}
+    .ops-ai-input-row input,.ops-ai-sim-grid input{flex:1;min-width:160px;border:1px solid var(--od-line,#d9ceb9);border-radius:9px;padding:10px 12px;background:var(--ops-surface,#fff)}
     .ops-ai-sim-grid{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end}
-    .ops-ai-sim-grid label{display:block;font-size:12px;font-weight:600;color:#5c5344}
+    .ops-ai-sim-grid label{display:block;font-size:12px;font-weight:600;color:var(--ops-muted,#5c5344)}
     .ops-ai-sim-grid label span{display:block;margin-bottom:5px}
-    .ops-ai-card{background:#fff;border:1px solid #e6dfd2;border-radius:12px;padding:16px;margin-top:14px;line-height:1.55}
+    .ops-ai-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e6dfd2);border-radius:12px;padding:16px;margin-top:14px;line-height:1.55}
     .ops-ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
     .ops-ai-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
-    .ops-ai-box{background:#faf8f4;border:1px solid #ece5d8;border-radius:10px;padding:12px}
+    .ops-ai-box{background:var(--od-well,#faf8f4);border:1px solid var(--od-line,#ece5d8);border-radius:10px;padding:12px}
     .ops-ai-msg-box{background:#171611;color:#f5efe4;border-radius:12px;padding:16px;margin-top:12px;white-space:pre-wrap;line-height:1.6}
     .ops-plans-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
-    .ops-plan-card{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s,box-shadow .2s}
+    .ops-plan-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s,box-shadow .2s}
     .ops-plan-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(68,53,27,.08)}
     .ops-plan-card.active{background:#171611;color:#fff;border-color:#171611}
     .ops-plan-card.active .muted{color:#c9bca4}
     .ops-plan-price{font-size:28px;font-weight:700;margin:10px 0}
     .ops-plan-list{padding-left:18px;line-height:1.75;font-size:13px;margin:10px 0 18px}
-    .ops-refund-box{background:#fff;border:1px solid #e4ddd2;border-radius:16px;padding:22px;margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .ops-refund-box{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:22px;margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
     .ops-status-msg{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5}
-    .ops-status-msg.ok{background:#e8f5eb;color:#245932;border:1px solid #c5e3cc}
-    .ops-status-msg.err{background:#fdf3f2;color:#8c2d2d;border:1px solid #ecc6c1}
+    .ops-status-msg.ok{background:var(--od-wash-positive,#e8f5eb);color:var(--ops-positive,#245932);border:1px solid var(--od-edge-positive,#c5e3cc)}
+    .ops-status-msg.err{background:var(--od-wash-negative,#fdf3f2);color:var(--ops-negative,#8c2d2d);border:1px solid var(--od-edge-negative,#ecc6c1)}
     .ops-cust-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
-    .ops-cust-kpi{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px;box-shadow:0 6px 20px rgba(68,53,27,.04)}
-    .ops-cust-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:#8a8071}
-    .ops-cust-kpi strong{display:block;font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em;color:#171510}
+    .ops-cust-kpi{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:18px;box-shadow:0 6px 20px rgba(68,53,27,.04)}
+    .ops-cust-kpi span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--ops-muted,#8a8071)}
+    .ops-cust-kpi strong{display:block;font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em;color:var(--ops-ink,#171510)}
+    #customers .card.panel{overflow-x:auto}
     .ops-cust-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px}
     .ops-seg-tabs{display:flex;gap:6px;flex-wrap:wrap}
-    .ops-seg-pill{border:1px solid #e2d9ca;background:#faf8f4;color:#5d5344;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .16s ease}
+    .ops-seg-pill{border:1px solid var(--od-line,#e2d9ca);background:var(--od-well,#faf8f4);color:var(--ops-muted,#5d5344);border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .16s ease}
     .ops-seg-pill.active{background:#171611;color:#fff;border-color:#171611}
     .ops-cust-search{max-width:240px;padding:8px 12px!important;border-radius:99px!important;font-size:13px}
     .ops-cust-person{display:flex;align-items:center;gap:10px}
-    .ops-cust-avatar{width:32px;height:32px;border-radius:50%;background:#efe4cb;color:#624718;font-weight:700;font-size:12px;display:grid;place-items:center;flex:0 0 32px}
+    .ops-cust-avatar{width:32px;height:32px;border-radius:50%;background:var(--ops-gold-soft,#efe4cb);color:var(--od-accent-text,#624718);font-weight:700;font-size:12px;display:grid;place-items:center;flex:0 0 32px}
     .ops-status-pill{display:inline-block;padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:700}
-    .ops-status-pill.loyal{background:#e8f5eb;color:#2f6b3e}
-    .ops-status-pill.active{background:#f5eedb;color:#8b641e}
-    .ops-status-pill.new{background:#f1eee8;color:#6f685d}
+    .ops-status-pill.loyal{background:var(--od-wash-positive,#e8f5eb);color:var(--ops-positive,#2f6b3e)}
+    .ops-status-pill.active{background:var(--ops-gold-soft,#f5eedb);color:var(--od-accent-text,#8b641e)}
+    .ops-status-pill.new{background:var(--od-well,#f1eee8);color:var(--ops-muted,#6f685d)}
     .ops-ins-tools-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:stretch;margin-top:18px}
     .ops-ins-tools-grid .ops-ai-bar{margin:0!important;display:flex;flex-direction:column;justify-content:space-between}
     .ops-ins-tools-grid .ops-ai-bar.is-open{grid-column:1 / -1}
@@ -258,6 +259,7 @@
       cache:'no-store'
     });
     const d=await r.json().catch(()=>({}));
+    if(window.opsSameAccount&&!window.opsSameAccount(tok,getToken()))throw Error('account_changed');
     if(!r.ok)throw Error(d.detail||d.message||w().err);
     return d;
   }
@@ -287,7 +289,7 @@
   }
 
   function buildEmailHtml(subject,bodyText){
-    const paragraphs=String(bodyText||'').split(/\n{2,}/).map(p=>`<p style="margin:0 0 14px;line-height:1.6;color:#2c2a25">${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
+    const paragraphs=String(bodyText||'').split(/\n{2,}/).map(p=>`<p style="margin:0 0 14px;line-height:1.6;color:var(--ops-ink,#2c2a25)">${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
     return `<!doctype html><html><body style="margin:0;padding:24px;background:#fbfaf7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"><div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:28px"><div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#9a702a;font-weight:700;margin-bottom:8px">${esc(subject)}</div>${paragraphs}</div></body></html>`;
   }
 
@@ -330,7 +332,7 @@
     }
 
     const ovSec=document.getElementById('overview');
-    if(!ovSec||ovSec.querySelector('#ops-ov-plan-box'))return;
+    if(!ovSec||document.getElementById('ops-ov-plan-box'))return;
     const planBox=document.createElement('div');
     planBox.id='ops-ov-plan-box';
     planBox.className='ops-ai-bar';
@@ -597,15 +599,20 @@
       const l=w();
       const loc=getLang();
       const curRows=liveRows();
-      const totalCount=curRows.length;
+      // The table lists the top spenders; the totals describe every customer when the server has summarised them.
+      const snap=typeof window.opsGetLiveProfitSnapshot==='function'?window.opsGetLiveProfitSnapshot():null;
+      const all=snap&&snap.ltv_summary&&snap.ltv_summary.data_available&&Number(snap.ltv_summary.total_unique_customers)>=curRows.length?snap.ltv_summary:null;
+      const numLoc=({en:'en-US',de:'de-DE'})[localStorage.getItem('ops-language')]||'tr-TR';
+      const totalCount=all?Number(all.total_unique_customers):curRows.length;
       const repeatCount=curRows.filter(r=>Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0)>=2).length;
-      const repeatPct=totalCount?Math.round((repeatCount/totalCount)*100):0;
-      const avgOrders=totalCount?(curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0)/totalCount).toFixed(1):'0';
+      const repeatPct=all&&all.repeat_rate_pct!=null?all.repeat_rate_pct:(curRows.length?Math.round((repeatCount/curRows.length)*100):0);
+      const orderSum=curRows.reduce((a,r)=>a+Number(r.querySelectorAll('td')[1]?.textContent?.trim()||0),0);
+      const avgOrders=totalCount?((all&&Number(snap.pnl?.orders)>0?Number(snap.pnl.orders):orderSum)/totalCount).toFixed(1):'0';
       const ltvVal=computeLtvLabel(curRows);
       kpiStrip.innerHTML=`
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${repeatPct}</strong></div>
-        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${avgOrders}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[0])}</span><strong>${totalCount.toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[1])}</span><strong>%${Number(repeatPct).toLocaleString(numLoc)}</strong></div>
+        <div class="ops-cust-kpi"><span>${esc(l.custKpis[2])}</span><strong>${Number(avgOrders).toLocaleString(numLoc)}</strong></div>
         <div class="ops-cust-kpi"><span>${esc(l.custKpis[3])}</span><strong data-cust-ltv>${esc(ltvVal)}</strong></div>
       `;
 
@@ -936,9 +943,9 @@
           <div><div class="muted">${esc(l.activePlan)}</div><strong style="font-size:20px">${esc(cur.toUpperCase())}</strong></div>
           <div><div class="muted">${esc(l.billingVia)}</div><strong>${esc(viaLabel)}</strong></div>
         </div>
-        ${isShopify?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.shopifyLockNote)}</div>`:''}
-        ${needsShopifyConnect?`<div class="ops-status-msg" style="background:#f6efe2;border:1px solid #e6d6b8;color:#5d4b29">${esc(l.connectShopifyNote)}</div>`:''}
-        ${billingState.scheduled_plan?`<div class="ops-status-msg" style="background:#edf7ed;border:1px solid #b9dec3;color:#1b5e20">Dönem sonu plan değişikliği planlandı: <b>${esc(cur.toUpperCase())}</b> → <b>${esc(String(billingState.scheduled_plan).toUpperCase())}</b> (${billingState.scheduled_effective_at?new Date(billingState.scheduled_effective_at).toLocaleDateString('tr-TR'):'sonraki fatura dönemi'}).</div>`:''}
+        ${isShopify?`<div class="ops-status-msg" style="background:var(--od-well,#f6efe2);border:1px solid var(--od-line,#e6d6b8);color:#5d4b29">${esc(l.shopifyLockNote)}</div>`:''}
+        ${needsShopifyConnect?`<div class="ops-status-msg" style="background:var(--od-well,#f6efe2);border:1px solid var(--od-line,#e6d6b8);color:#5d4b29">${esc(l.connectShopifyNote)}</div>`:''}
+        ${billingState.scheduled_plan?`<div class="ops-status-msg" style="background:var(--od-wash-positive,#edf7ed);border:1px solid var(--od-edge-positive,#b9dec3);color:var(--ops-positive,#1b5e20)">Dönem sonu plan değişikliği planlandı: <b>${esc(cur.toUpperCase())}</b> → <b>${esc(String(billingState.scheduled_plan).toUpperCase())}</b> (${billingState.scheduled_effective_at?new Date(billingState.scheduled_effective_at).toLocaleDateString('tr-TR'):'sonraki fatura dönemi'}).</div>`:''}
         <div id="ops-plan-status" hidden></div>
         <div class="ops-plans-grid">
           ${cards.map(c=>{
@@ -950,7 +957,7 @@
             else if(needsShopifyConnect)btnHtml=`<button type="button" class="primary" data-connect-shopify="${esc(c.key)}">${esc(l.connectShopifyPlan)}</button>`;
             else if(c.key==='free')btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
             else btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
-            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:#c9963a">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
+            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:var(--od-accent-text,#c9963a)">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
           }).join('')}
         </div>
         <div class="ops-refund-box" style="background:linear-gradient(135deg,#171611 0%,#282217 100%);color:#fff;border-color:#3a3122">
@@ -962,7 +969,7 @@
               <span class="pill" style="background:rgba(232,184,75,.16);color:#f3db9d;border-color:rgba(232,184,75,.35)">${esc(l.refBonusLabel)}: +${esc(billingState.bonus_analyses)}</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-              <input type="text" id="ops-ref-claim-inp" maxlength="32" placeholder="${esc(l.refClaimLabel)} (OPS-XXXXXX)" style="max-width:250px;background:#fff;color:#171510">
+              <input type="text" id="ops-ref-claim-inp" maxlength="32" placeholder="${esc(l.refClaimLabel)} (OPS-XXXXXX)" style="max-width:250px;background:var(--ops-surface,#fff);color:var(--ops-ink,#171510)">
               <button type="button" class="secondary" id="ops-ref-claim-btn">${esc(l.refClaimBtn)}</button>
             </div>
           </div>
@@ -975,7 +982,7 @@
             <p class="muted" style="margin:0">${esc(l.refundDesc)}</p>
             <input type="text" id="ops-refund-reason" maxlength="300" placeholder="${esc(l.refundPlaceholder)}" style="margin-top:12px;max-width:440px">
           </div>
-          <button type="button" class="secondary" id="ops-refund-btn" style="color:#8c2d2d;border-color:#e8c4bf">${esc(l.refundBtn)}</button>
+          <button type="button" class="secondary" id="ops-refund-btn" style="color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)">${esc(l.refundBtn)}</button>
         </div>`:''}
       `;
 
