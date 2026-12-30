@@ -45,7 +45,9 @@
   function savedGoal() {
     try {
       const acc = JSON.parse(localStorage.getItem('ops_saved_accounts') || '[]');
-      const email = Array.isArray(acc) && acc[0] && acc[0].email ? String(acc[0].email).toLowerCase() : 'guest';
+      // Whoever this tab belongs to; the sample store must not show a real account's goal.
+      const who = window.opsAccountOf && window.opsAuthToken ? String(window.opsAccountOf(window.opsAuthToken()) || '').toLowerCase() : '';
+      const email = who.includes('@') ? who : (Array.isArray(acc) && acc[0] && acc[0].email ? String(acc[0].email).toLowerCase() : 'guest');
       const p = JSON.parse(localStorage.getItem('ops_personalize:' + email) || 'null');
       const g = p && num(p.targetMonthlyProfit);
       return g > 0 ? g : null;
@@ -157,12 +159,20 @@
           <g transform="matrix(1 .4769 0 1 0 0)">${side}</g>
           <g transform="matrix(1 -.28 0 1 0 0)">${wins}${door}<text class="n" x="15" y="-36">${esc(n.name)}</text><text class="v" x="236" y="-36" text-anchor="end">${esc(n.short)}</text></g>
         </g>
-        <g class="od-roof">${poly('t', [[0, -58], [250, -128], [120, -190], [-130, -120]])}${i === 4 ? roofGarden() : ''}</g>
+        <g class="od-roof">${poly('t', [[0, -58], [250, -128], [120, -190], [-130, -120]])}${i === 4 ? roofGarden() + sign() : ''}</g>
       </g>`;
     };
     return `<svg class="od-bldg${enter ? ' od-enter' : ''}" id="ops-iso-bldg" viewBox="-176 -452 446 494" role="group" aria-label="${esc(tr3('İşletme binası', 'Business building', 'Geschäftsgebäude'))}">
       <polygon class="ground" points="-24,34 286,-52 122,-134 -172,-62"/><polygon class="cast" points="0,6 -132,-58 -168,-46 -30,24"/>
       ${nodes.map(storey).join('')}</svg>`;
+  }
+  // The owner's own name for the business, on a board at the front of the roof. No name, no board.
+  function myName() { try { return (window.opsMyOps && window.opsMyOps().name) || ''; } catch (_) { return ''; } }
+  function sign() {
+    const name = myName(), text = name.length > 24 ? name.slice(0, 23).trimEnd() + '…' : name;
+    if (!text) return '';
+    const w = Math.min(214, Math.max(96, text.length * 10 + 30)), size = Math.min(17, (w - 22) / (text.length * .56));
+    return `<g transform="matrix(1 -.28 0 1 0 0)"><rect class="sign" x="${125 - w / 2}" y="-96" width="${w}" height="32" rx="6"/><text class="sign-t" x="125" y="-74.500" text-anchor="middle" font-size="${size.toFixed(1)}">${esc(text)}</text></g>`;
   }
   function roofGarden() {
     const tree = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse class="garden-d" cx="0" cy="0" rx="9" ry="4"/><circle class="garden-d" cx="-1" cy="-11" r="8.500"/><circle class="garden" cx="2" cy="-13" r="7"/></g>`;
@@ -315,7 +325,7 @@
     const focusKey = !at ? null : at.id ? `#${at.id}` : own ? `${at.closest('.ops-3d-info') ? '.ops-3d-info ' : at.closest('.ops-3d-stage') ? '.ops-3d-stage ' : ''}[${own}="${at.getAttribute(own)}"]` : null;
 
     host.innerHTML = `<section class="ops-3d-wrap" data-mode="${st.mode}">
-      <div class="od-3d-head"><div><h2>${esc(tr3('İşletmen tek bakışta', 'Your business at a glance', 'Ihr Geschäft auf einen Blick'))}</h2></div>
+      <div class="od-3d-head"><div><h2>${esc(myName() ? myName() + tr3(', tek bakışta', ' at a glance', ' auf einen Blick') : tr3('İşletmen tek bakışta', 'Your business at a glance', 'Ihr Geschäft auf einen Blick'))}</h2></div>
         <div class="od-3d-tools">${st.collapsed ? '' : `<div class="ops-3d-tabs" role="group" aria-label="${esc(tr3('Görünüm', 'View', 'Ansicht'))}">${MODES.map((m) => `<button type="button" class="ops-3d-tab${st.mode === m ? ' active' : ''}" data-3d-mode="${m}" aria-pressed="${st.mode === m}">${icon(modeIcon[m])}${esc(modeLabel(m))}</button>`).join('')}</div>`}
           <button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" id="ops-3d-collapse" aria-expanded="${!st.collapsed}">${esc(st.collapsed ? tr3('Sahneyi aç', 'Show stage', 'Bühne öffnen') : tr3('Küçült', 'Collapse', 'Minimieren'))}</button></div></div>
       ${s ? `<div class="ops-3d-grid"><div class="ops-3d-stage" id="ops-3d-stage">${s.html}${s.note ? `<p class="od-stage-note">${esc(s.note)}</p>` : ''}</div><div class="ops-3d-info">${infoHtml(d, nodes)}</div></div>` : ''}
@@ -431,6 +441,7 @@
   const later = (ms) => () => setTimeout(renderAll3D, ms);
   document.addEventListener('ops-language-change', later(40));
   document.addEventListener('ops-fx-change', later(40));
+  document.addEventListener('ops-my-name', later(0));
   document.addEventListener('ops-auth-changed', later(250));
   document.addEventListener('ops-bundle-updated', later(20));
   document.addEventListener('ops-report-data-changed', later(50));

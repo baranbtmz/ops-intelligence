@@ -9606,6 +9606,7 @@ class Exp2PrefsRequest(BaseModel):
     preferred_language: Optional[str] = None
     preferred_theme: Optional[str] = None
     hot_corner_enabled: Optional[bool] = None
+    my_ops: Optional[Dict[str, Any]] = None
 
 
 def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
@@ -9795,8 +9796,11 @@ def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
 def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
-    return make_json_safe({"success": True, "preferences": prefs})
+    updates = req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True)
+    layout = updates.pop("my_ops", None)
+    mine = ops_hq_v2.update_my_ops(db, email, layout) if layout else ops_hq_v2.get_my_ops(db, email)
+    prefs = ops_hq_v2.update_notification_prefs(db, email, updates) if updates or not layout else ops_hq_v2.get_notification_prefs(db, email)
+    return make_json_safe({"success": True, "preferences": {**prefs, "my_ops": mine}})
 
 
 # ─────────────────────────────────────────────

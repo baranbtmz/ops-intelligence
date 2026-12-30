@@ -261,3 +261,62 @@ def test_numbers_in_sentences_follow_the_language(lang, expected):
     from commerce_model import fmt_num
     assert fmt_num(62410.4, lang) == expected
     assert fmt_num(12.5, lang) == ("12.50" if lang == "en" else "12,50")
+
+
+# ── "My OPS": the owner's own layout (2.4.2 package 04A) ──
+
+def _layout(client, who):
+    return client.get("/exp2/bundle?lang=tr", headers=_hdr(who)).json()["preferences"]["my_ops"]
+
+
+def _save(client, who, **patch):
+    return client.post("/exp2/preferences", headers=_hdr(who), json={"my_ops": patch})
+
+
+def test_my_layout_survives_a_restart_and_belongs_to_one_account(env):
+    client, db, _ = env
+    before = client.get("/exp2/bundle?lang=tr", headers=_hdr(A)).json()
+    assert before["preferences"]["my_ops"] == ops_hq_v2.clean_my_ops({})
+    assert _save(client, A, sections=["week", "kpis"], hidden=["city"], kpis=["orders", "tax_reserve"], name="Atölye", focus="stock").status_code == 200
+    _restart()
+    mine = _layout(client, A)
+    assert mine["sections"] == ["week", "kpis", "city", "parts", "loop"] and mine["hidden"] == ["city"]
+    assert mine["kpis"] == ["orders", "tax_reserve"] and (mine["name"], mine["focus"]) == ("Atölye", "stock")
+    assert _layout(client, B) == ops_hq_v2.clean_my_ops({})
+    # A layout never touches a figure.
+    after = client.get("/exp2/bundle?lang=tr", headers=_hdr(A)).json()
+    assert after["kpis"] == before["kpis"] and after["preferences"]["pinned_modules_json"] == before["preferences"]["pinned_modules_json"]
+
+
+def test_two_devices_changing_different_things_keep_both_and_reset_keeps_the_identity(env):
+    client, _, _ = env
+    _save(client, A, hidden=["loop"], name="Atölye", focus="cash")
+    _save(client, A, kpis=["margin"])  # the other device knew nothing of the first change
+    mine = _layout(client, A)
+    assert mine["hidden"] == ["loop"] and mine["kpis"] == ["margin"] and mine["rev"] == 2
+    back = _save(client, A, reset=True).json()["preferences"]["my_ops"]
+    assert back == {**ops_hq_v2.clean_my_ops({}), "name": "Atölye", "focus": "cash", "rev": 3}
+
+
+def test_a_layout_from_outside_is_cut_down_to_what_exists(env):
+    client, _, _ = env
+    got = _save(client, A, sections=["parts", "x", "parts"], hidden="all", kpis=["net_worth"], focus="crypto", name="  A\u0000\n B " + "x" * 90, rev=99).json()["preferences"]["my_ops"]
+    assert got["sections"] == ["parts", "kpis", "city", "week", "loop"] and got["hidden"] == []
+    assert got["kpis"] == ops_hq_v2.MY_OPS_KPIS[:4] and got["focus"] == "" and got["rev"] == 1
+    assert got["name"].startswith("A B") and len(got["name"]) == 40
+
+
+def test_an_unreadable_layout_is_not_shown_as_the_default_and_not_overwritten(env, monkeypatch):
+    client, db, _ = env
+    _save(client, A, hidden=["city"])
+    real = ops_hq_v2.state_get
+
+    def broken(d, email, key, default=None):
+        if key == ops_hq_v2.MY_OPS_KEY:
+            raise ops_hq_v2.DurablePersistenceError("read failed")
+        return real(d, email, key, default)
+    monkeypatch.setattr(ops_hq_v2, "state_get", broken)
+    assert _layout(client, A) is None
+    assert _save(client, A, hidden=[]).status_code == 503
+    monkeypatch.setattr(ops_hq_v2, "state_get", real)
+    assert _layout(client, A)["hidden"] == ["city"]
