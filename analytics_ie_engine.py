@@ -43,6 +43,14 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def ads_totals(ads_summary: Optional[Dict[str, Any]]) -> tuple:
+    """(total spend, ROAS or None) from the ads overview; the totals live under "summary"."""
+    ads = ads_summary or {}
+    totals = ads.get("summary") if isinstance(ads.get("summary"), dict) else ads
+    spend = float(totals.get("total_spend") or 0)
+    return spend, (totals.get("roas") if spend > 0 else None)
+
+
 def _safe_std(vals: List[float]) -> float:
     n = len(vals)
     if n < 2:
@@ -81,7 +89,7 @@ def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, 
     series = [max(0.0, float(x or 0.0)) for x in (daily_revenues or [])]
     n = len(series)
     zero_days = sum(1 for x in series if x == 0.0)
-    if n < 14:
+    if n < 14 or zero_days == n:  # nothing was sold: there is no demand to project or to validate against
         return {
             "label": FRIENDLY_LABELS["forecast"]["customer_label"],
             "technical_name": FRIENDLY_LABELS["forecast"]["technical_name"],
@@ -517,13 +525,11 @@ def build_domain_insight_interpretation(
 
     # Compute SKU ABC & Inventory summaries deterministically if SKUs present
     sku_rev_list = [
-        {"sku": str(s.get("sku") or s.get("title") or "SKU"), "revenue": float(s.get("net_sales") or s.get("revenue") or 0)}
+        {"sku": str(s.get("sku") or s.get("title") or "SKU"), "revenue": float(s.get("gross_revenue") or s.get("net_sales") or s.get("revenue") or 0)}
         for s in skus
     ]
     abc = compute_abc_pareto(sku_rev_list)
     demand_series = [float(d.get("revenue") or 0) for d in (lp.get("demand_forecast") or {}).get("daily_actuals", [])]
-    if not demand_series and lp.get("transactions"):
-        demand_series = [float(t.get("total_price") or 0) for t in (lp.get("transactions") or [])[:30]]
     forecast = forecast_sales_outlook(demand_series, horizon_days=30)
     anomalies = detect_anomalies(demand_series)
 
@@ -722,8 +728,7 @@ def build_domain_insight_interpretation(
         "reports": ("UX-218", pick("Yönetici Raporları", "Executive Reports", "Management-Berichte")),
     }
     sid, title = screen_map.get(domain, ("UX-209", domain.title()))
-    total_ad = float(ads.get("total_spend") or 0)
-    roas = ads.get("roas")
+    total_ad, roas = ads_totals(ads)
     return {
         "domain": domain,
         "screen_id": sid,
@@ -888,7 +893,9 @@ def compute_business_mind_nodes(
     margin = lp.get("profit_margin")
     mem_count = int(mem.get("approved_count") or len(mem.get("learned_facts") or []))
     has_live = bool(lp.get("connected"))
-    tax_pct = tax.get("reserve_progress_pct")
+    calc = tax.get("calculations") or tax
+    due = float(calc.get("estimated_tax_due") or 0)
+    tax_pct = calc.get("reserve_progress_pct") if due > 0 else None
     h_status = (projections or {}).get("status", "insufficient_history")
 
     nodes = [
@@ -896,7 +903,7 @@ def compute_business_mind_nodes(
         {"id": "products", "name": p3("Ürünler", "Products", "Produkte"), "route": "insights:product", "status": "healthy" if has_live else "neutral", "summary": p3("Birim ekonomisi, COGS ve öncelikli kâr getiren ürünler.", "Unit economics, COGS and high-margin SKU focus.", "Stückkosten, COGS und Top-Margen-SKUs."), "metric": p3("Canlı SKU", "SKU Focus", "SKU-Fokus")},
         {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if (lp.get("orders_count") or 0) > 0 else "neutral", "summary": p3("Müşteri ağı, sadakat, LTV ve tekrar satın alma.", "Customer network, loyalty, LTV and repeat purchases.", "Kundennetzwerk, Treue, LTV & Wiederkauf."), "metric": f"{lp.get('orders_count') or 0}"},
         {"id": "marketing", "name": p3("Pazarlama", "Marketing", "Marketing"), "route": "insights:marketing", "status": "neutral", "summary": p3("Reklam kuleleri, başabaş ROAS ve bütçe dağılımı.", "ROAS towers, break-even thresholds and channel split.", "ROAS-Türme, Break-even und Kanalbudget."), "metric": p3("ROAS Takibi", "ROAS Watch", "ROAS-Fokus")},
-        {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "warning" if not tax_pct and has_live else "healthy", "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{round(float(tax_pct), 0)}" if tax_pct is not None else "—"},
+        {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "neutral" if tax_pct is None else ("healthy" if float(tax_pct) >= 60 else "warning"), "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{float(tax_pct):.0f}" if tax_pct is not None else "—"},
         {"id": "future", "name": p3("Gelecek", "Future", "Zukunft"), "route": "insights:forecasting", "status": "healthy" if h_status == "validated" else "warning", "summary": p3("Ay/çeyrek/yıl sonu projeksiyonu ve doğruluk kalibrasyonu.", "Month/quarter/year projections & forecast calibration.", "Monats-/Quartals-/Jahresprognosen."), "metric": p3("3 Senaryo", "3 Bands", "3 Szenarien")},
         {"id": "economy", "name": p3("Ekonomi", "Economy", "Ökonomie"), "route": "insights:simulator", "status": "neutral", "summary": p3("Enflasyon, döviz kuru (USD/EUR/TRY), maliyet ve fiyat duyarlılığı.", "Inflation, FX sensitivity, unit cost and price simulation.", "Inflation, Wechselkurse, Kosten & Preissimulation."), "metric": cur},
     ]

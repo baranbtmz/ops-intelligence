@@ -29,6 +29,7 @@ ORDER_COLUMNS = [
     "fulfillment_status",
     "total_price",
     "subtotal_price",
+    "refunded_amount",
     "shipping_cost",
     "item_count",
     "line_items",
@@ -315,6 +316,11 @@ query FetchOrders($first: Int!, $after: String) {{
           amount
         }}
       }}
+      totalRefundedSet {{
+        shopMoney {{
+          amount
+        }}
+      }}
       subtotalPriceSet {{
         shopMoney {{
           amount
@@ -486,6 +492,7 @@ class ShopifyClient:
             "fulfillment_status": (node.get("displayFulfillmentStatus") or "unfulfilled").lower(),
             "fulfillments": [{"created_at": f.get("createdAt")} for f in fulfillments if isinstance(f, dict)],
             "total_price": ((node.get("totalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+            "refunded_amount": ((node.get("totalRefundedSet") or {}).get("shopMoney") or {}).get("amount"),
             "subtotal_price": ((node.get("subtotalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "total_shipping_price_set": {
                 "shop_money": {
@@ -835,6 +842,7 @@ class DataTransformer:
                 "fulfillment_status": fulfillment_status,
                 "total_price":        _money(o.get("total_price")),
                 "subtotal_price":     _money(o.get("subtotal_price")),
+                "refunded_amount":    _money(o.get("refunded_amount") or 0),
                 "shipping_cost":      _money(o.get("total_shipping_price_set", {}).get("shop_money", {}).get("amount") if isinstance(o.get("total_shipping_price_set"), dict) else o.get("shipping_cost")),
                 "item_count":         total_qty,
                 "line_items":         items,

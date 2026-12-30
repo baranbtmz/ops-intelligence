@@ -12,6 +12,9 @@ import re
 import secrets
 from typing import Any, Dict, List, Optional
 
+import analytics_ie_engine
+import ask_ops_answers
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -1546,7 +1549,7 @@ def run_ask_ops_turn(
     raw_source = str(lp.get("data_source") or "").strip().lower()
     connected = bool(lp.get("connected"))
     is_demo_or_sample = bool(lp.get("demo")) or raw_source in ("demo", "sample", "synthetic")
-    is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live"))
+    is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live", "live_sync"))
     metric_source = "live" if is_live_sync else ("demo" if is_demo_or_sample else ("manual" if (ledger_items or []) else "unavailable"))
     ledger = ledger_items or []
     stores = shopify_stores or []
@@ -1563,8 +1566,7 @@ def run_ask_ops_turn(
     net_profit = pnl.get("net_profit")
     margin_pct = pnl.get("net_margin_pct")
     orders_cnt = pnl.get("orders")
-    ad_spend = float(ads.get("total_spend") or 0)
-    roas = ads.get("roas")
+    ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
     manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
@@ -1608,7 +1610,7 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Son {period_days} günde {int(orders_cnt or 0)} canlı siparişten {net_sales} {cur} net satış ve {net_profit} {cur} net kâr ölçüldü.",
+            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {net_sales} {cur} net satış ve {net_profit} {cur} net kâr ölçüldü.",
             f"Measured {net_sales} {cur} net sales and {net_profit} {cur} profit across {int(orders_cnt or 0)} synced orders.",
             f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Gewinn gemessen.",
         ))
@@ -1644,7 +1646,15 @@ def run_ask_ops_turn(
             "Die Kunden-Berechtigung muss erneuert werden — Kundensegmente bleiben sicher verborgen.",
         ))
 
-    if "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
+    computed = ask_ops_answers.answer_from_figures(
+        q_lower, live_profit=lp if (is_live_sync or is_demo_or_sample) else {}, tax_summary=tax_summary or {},
+        ads_summary=ads, lang=l, currency=cur, pick=pick,
+    )
+    if computed:
+        headline, summary = computed
+        if is_demo_or_sample:
+            summary += " " + pick("(Örnek mağaza verisi.)", "(Sample store data.)", "(Beispieldaten.)")
+    elif "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
         headline = pick(
             "İndirim kararı öncesinde birim katkı kârı eşiği kontrol edilmeli.",
             "Check unit contribution break-even lift before running a discount.",
@@ -1968,12 +1978,14 @@ def build_experience_2_bundle(
 
     is_demo = bool(lp.get("demo"))
     prev = lp.get("previous_pnl") or {}
+    cur_period = lp.get("current_period_pnl") or pnl
     rev_cur = pnl.get("net_sales") if connected else (manual_inc if ledger else None)
     prof_cur = pnl.get("net_profit") if connected else (round(manual_inc - manual_exp, 2) if ledger else None)
     has_prev = bool(connected and prev and prev.get("net_sales"))
-    rev_delta = round(((float(rev_cur or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cur is not None else None
-    prof_delta = round(((float(prof_cur or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cur is not None else None
-    margin_delta = round(float(pnl.get("net_margin_pct") or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and pnl.get("net_margin_pct") is not None and prev.get("net_margin_pct") is not None else None
+    rev_cmp, prof_cmp, margin_cmp = cur_period.get("net_sales"), cur_period.get("net_profit"), cur_period.get("net_margin_pct")
+    rev_delta = round(((float(rev_cmp or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cmp is not None else None
+    prof_delta = round(((float(prof_cmp or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cmp is not None else None
+    margin_delta = round(float(margin_cmp or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and margin_cmp is not None and prev.get("net_margin_pct") is not None else None
     monthly_series = list((lp.get("demand_forecast") or {}).get("monthly_series") or [])
 
     return {
