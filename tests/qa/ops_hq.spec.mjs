@@ -116,7 +116,7 @@ test('customer drawer, search, costs and scenario work', async ({ page }) => {
   await page.locator('#customersBody [data-act="open"]').click();
   await page.locator('#customerDrawer [data-delta="10"]').click();
   await expect(page.locator('#drawerNotice')).toContainText('güncellendi');
-  expect(manage[0]).toEqual({ email: 'musteri0@magaza-0.com.tr', bonus_delta: 10 });
+  expect(manage[0]).toEqual({ email: 'musteri0@magaza-0.com.tr', bonus_delta: 10, request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   await page.locator('#toggleActiveBtn').click();
   await page.locator('#confirmDialog').getByRole('button', { name: 'Vazgeç' }).click();
   expect(manage).toHaveLength(1);

@@ -200,6 +200,9 @@ def test_admin_manage_bonus_delta_name_and_quota(monkeypatch):
     assert updates["bonus_analyses"] == 28
     assert updates["name"] == "VIP Merchant"
     assert updates["analyses_this_month"] == 0
+    for _ in range(2):
+        twice = client.post("/admin/customers/manage", headers={"Authorization": f"Bearer {_token('founder@opsintelligence.org')}"}, json={"email": "merchant@example.com", "bonus_delta": 10, "request_id": "one-click"})
+        assert twice.status_code == 200 and twice.json()["updates"]["bonus_analyses"] == 38
 
 
 def test_admin_notify_escapes_html_and_targets_paid_segment(monkeypatch):
@@ -237,7 +240,7 @@ def test_admin_feedback_award_and_digest_trigger(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "founder@opsintelligence.org")
     db = _AdminFakeDB()
     monkeypatch.setattr(main, "get_supabase", lambda: db)
-    monkeypatch.setattr(main, "grant_bonus_analyses", lambda email, amt: 3 + amt)
+    db.tables["feedback_submissions"] = [{"id": 9, "user_email": "merchant@example.com", "kind": "feedback"}]
 
     async def fake_digest(_db, user_email, recipient_override="", settings_row=None):
         return {"email_sent": True, "user_email": user_email}
@@ -259,7 +262,13 @@ def test_admin_feedback_award_and_digest_trigger(monkeypatch):
         json={"feedback_id": 9, "email": "merchant@example.com", "bonus_amount": 15},
     )
     assert award.status_code == 200
-    assert award.json()["bonus_awarded"] == 15
+    assert award.json()["bonus_awarded"] == 15 and award.json()["total_bonus"] == 18
+    founder = {"Authorization": f"Bearer {_token('founder@opsintelligence.org')}"}
+    again = client.post("/admin/feedback/award", headers=founder, json={"feedback_id": 9, "email": "merchant@example.com", "bonus_amount": 15})
+    assert again.status_code == 409  # one gift per feedback, also after a double click
+    wrong = client.post("/admin/feedback/award", headers=founder, json={"feedback_id": 9, "email": "free@example.com", "bonus_amount": 15})
+    assert wrong.status_code == 404
+    assert [u["bonus_analyses"] for u in db.tables["users"][1:]] == [18, 0]
     assert db.tables["feedback_submissions"][0]["bonus_awarded"] == 15
 
     dig = client.post(

@@ -609,7 +609,7 @@ def test_admin_manage_customer_and_enriched_summary(monkeypatch):
         json={"email": "c1@example.com", "plan": "scale", "reset_analyses": True, "is_active": False},
     )
     assert ok.status_code == 200
-    assert updates_made[-1] == {"plan": "scale", "is_active": False, "analyses_this_month": 0}
+    assert updates_made[-1] == {"plan": "scale", "is_active": False, "analyses_this_month": 0, "bonus_used_this_month": 0}
 
 
 def test_refresh_shopify_store_falls_back_to_valid_legacy_offline_token(monkeypatch):
@@ -1194,6 +1194,7 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
         "store_benchmarks": [],
         "analyses": [],
         "feedback_submissions": [],
+        "ops_reward_ledger": [],
         "community_questions": [
             {"id": 1, "title": "How to reduce iade / refund rate?", "status": "open", "bounty_analyses": 5, "author_name": "Peer"},
         ],
