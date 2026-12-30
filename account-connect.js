@@ -572,6 +572,11 @@
     if(!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)){
       setStatus(w().invalid,true);return;
     }
+    if(window.opsIsEmbeddedShopify&&window.top!==window){
+      // Shopify's permission screen refuses to open inside a frame, and the way back must end in Shopify Admin.
+      window.open(api+'/shopify/install?shop='+encodeURIComponent(shop),'_top');
+      return;
+    }
     const mine=era;
     busy=true;loader.hidden=false;setStatus(w().reconnecting,false);
     try{

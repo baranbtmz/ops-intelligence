@@ -61,6 +61,7 @@ import ops_circle
 import ops_credit
 import ops_hq_founder
 import ops_demo
+import shop_redaction
 import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
 import workspace_rules
@@ -320,7 +321,8 @@ SHOPIFY_REQUIRED_SCOPES = [
 ]
 SHOPIFY_ENV_SCOPES = [s.strip() for s in os.environ.get("SHOPIFY_SCOPES", "").split(",") if s.strip()]
 SHOPIFY_SCOPES = ",".join(dict.fromkeys(SHOPIFY_ENV_SCOPES + SHOPIFY_REQUIRED_SCOPES))
-SHOPIFY_API_VERSION = os.environ.get("SHOPIFY_API_VERSION", "2026-01")
+# Oldest version the queries are checked against. An older value left in the environment must not hold the app on a retired version.
+SHOPIFY_API_VERSION = max(os.environ.get("SHOPIFY_API_VERSION", "").strip(), "2026-10")
 SHOPIFY_BILLING_TEST = os.environ.get("SHOPIFY_BILLING_TEST", "true").lower() != "false"
 SHOPIFY_BILLING_ENABLED = os.environ.get("SHOPIFY_BILLING_ENABLED", "false").lower() in ("1", "true", "yes")
 SHOPIFY_BILLING_MODE = os.environ.get("SHOPIFY_BILLING_MODE", "shopify_app_pricing").strip().lower()
@@ -328,6 +330,7 @@ SHOPIFY_APP_HANDLE = os.environ.get("SHOPIFY_APP_HANDLE", "ops-intelligence-aure
 SHOPIFY_APP_PRICING_HANDLE = os.environ.get("SHOPIFY_APP_PRICING_HANDLE", SHOPIFY_APP_HANDLE).strip()
 BACKEND_PUBLIC_URL = os.environ.get("BACKEND_PUBLIC_URL", "https://ops-intelligence-production.up.railway.app").rstrip("/")
 FRONTEND_PUBLIC_URL = os.environ.get("FRONTEND_PUBLIC_URL", "https://opsintelligence.org").rstrip("/")
+SHOPIFY_APP_LISTING_URL = os.environ.get("SHOPIFY_APP_LISTING_URL", "").strip()  # set once the App Store listing is public
 SHOPIFY_STATE_EXPIRE_MINUTES = 10
 SHOPIFY_TOKEN_LOCK = threading.RLock()
 APP_RELEASE_VERSION = (
@@ -1713,7 +1716,8 @@ def disconnect_shopify_store(shop: str) -> None:
                 store["status"] = "uninstalled"
                 store["billing_status"] = "cancelled"
                 store.pop("billing_pending_plan", None)
-                store.pop("access_token", None)
+                for key in ("access_token", "refresh_token", "token_expires_at", "refresh_token_expires_at"):
+                    store.pop(key, None)
                 store["updated_at"] = datetime.utcnow().isoformat()
                 changed = True
         if changed:
@@ -1722,29 +1726,41 @@ def disconnect_shopify_store(shop: str) -> None:
             db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", user["email"]).execute()
 
 
+def shopify_app_installed_again(email: str, store: dict) -> bool:
+    """True when the merchant came back before shop/redact arrived: a live access token proves it, a status does not."""
+    if store.get("status") != "connected" or not store.get("access_token"):
+        return False
+    try:
+        token = refresh_shopify_store(email, store)["access_token"]
+        response = requests.post(
+            f"https://{store['domain']}/admin/api/{SHOPIFY_API_VERSION}/graphql.json",
+            headers={"X-Shopify-Access-Token": token, "Content-Type": "application/json"},
+            json={"query": "{ shop { id } }"},
+            timeout=10,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 409:  # Shopify no longer accepts the store's tokens
+            return False
+        raise
+    except requests.RequestException:
+        raise HTTPException(status_code=503, detail="Shopify could not be asked. Please retry.")
+    if response.status_code == 200:
+        return True
+    # A blocked network, a limit or an outage says nothing about the install. Shopify sends the request again after an error.
+    if response.status_code in (403, 429) or response.status_code >= 500:
+        raise HTTPException(status_code=503, detail="Shopify could not be asked. Please retry.")
+    return False
+
+
 def redact_shopify_store_data(shop: str) -> int:
     db = get_supabase()
-    result = db.table("users").select("email,stores").execute()
-    changed_users = 0
-    for user in result.data or []:
-        stores = user.get("stores") or []
-        if not isinstance(stores, list):
-            continue
-        redacted_stores = []
-        changed = False
-        for store in stores:
-            if (
-                isinstance(store, dict)
-                and store.get("platform") == "shopify"
-                and store.get("domain") == shop
-            ):
-                changed = True
-                continue
-            redacted_stores.append(store)
-        if changed:
-            db.table("users").update({"stores": redacted_stores}).eq("email", user["email"]).execute()
-            changed_users += 1
-    return changed_users
+    for account in shop_redaction.accounts_with(db, shop):
+        for store in account.get("stores") or []:
+            if isinstance(store, dict) and store.get("domain") == shop and store.get("platform") == "shopify":
+                if shopify_app_installed_again(account["email"], store):
+                    logger.info("shop/redact skipped: the app is installed again")
+                    return 0
+    return shop_redaction.redact_store(db, shop)
 
 
 def parse_shopify_webhook_json(raw_body: bytes) -> dict:
@@ -2420,7 +2436,10 @@ def app_review_screencast():
 
 
 @app.get("/shopify/install")
-def shopify_install(shop: str):
+def shopify_install(shop: str = ""):
+    if not shop:
+        # The public site never asks for a store address: Shopify's own listing knows the store. Until it is published, open an account.
+        return RedirectResponse(SHOPIFY_APP_LISTING_URL or f"{FRONTEND_PUBLIC_URL}/app.html?auth=register")
     if not SHOPIFY_API_KEY or not SHOPIFY_API_SECRET:
         raise HTTPException(status_code=500, detail="Shopify OAuth environment variables are missing.")
 
@@ -3023,6 +3042,7 @@ async def shopify_app_home(request: Request):
       const u = new URL(opsLaunchUrl, window.location.origin);
       if (section) u.searchParams.set('section', section);
       u.searchParams.set('embedded', '1');
+      u.searchParams.set('lang', document.documentElement.lang);
       window.location.assign(u.toString());
     }}
 
@@ -3136,7 +3156,7 @@ async def shopify_app_home(request: Request):
 
 
 @app.get("/shopify/app/launch")
-def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1"):
+def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1", lang: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
     sync_user_shopify_billing(payload["sub"], None, force=True)
@@ -3153,6 +3173,8 @@ def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: s
         launch_params["embedded"] = "1"
     if section:
         launch_params["section"] = section
+    if lang in ("tr", "en", "de"):
+        launch_params["lang"] = lang
     return RedirectResponse(
         f"{FRONTEND_PUBLIC_URL}/app.html#{urlencode(launch_params)}"
     )
@@ -3647,7 +3669,7 @@ async def shopify_privacy_webhook(request: Request):
     if topic == "shop/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
         _invalidate_shopify_cache(shop_domain=shop)
-        changed_users = redact_shopify_store_data(shop)
+        changed_users = await run_in_threadpool(redact_shopify_store_data, shop)
         _audit_pii_access("shopify-webhook", shop, "webhook_shop_redact", changed_users)
         return {"success": True, "shop": shop, "redacted_users": changed_users}
 

@@ -115,6 +115,8 @@
   const isEmbeddedShopify=(()=>{try{return hashParams.get('embedded')==='1'||url.searchParams.get('embedded')==='1'||window.top!==window;}catch{return true;}})();
   const embeddedShopDomain=(hashParams.get('shop')||url.searchParams.get('shop')||'').trim();
   window.opsIsEmbeddedShopify=isEmbeddedShopify;
+  // Inside Shopify the store is known: account-connect.js hides the store address field on this class.
+  document.documentElement.classList.toggle('ops-embedded-shopify',isEmbeddedShopify);
   window.opsEmbeddedShop=embeddedShopDomain;
   if(hashToken&&hashToken.length<8192){
     safeSet(sessionStorage,sessionKey,hashToken);
@@ -1082,7 +1084,7 @@
       });
       const d=await r.json().catch(()=>({}));
       if(r.ok&&d&&d.url){
-        window.location.replace(api+d.url);
+        window.location.replace(api+d.url+'&locale='+encodeURIComponent(safeGet(localStorage,'ops-language')||navigator.language||''));
         return true;
       }
     }catch{}
