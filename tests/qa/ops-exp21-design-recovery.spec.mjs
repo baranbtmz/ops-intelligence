@@ -4,7 +4,9 @@ import path from 'node:path';
 
 const BASE_URL = (process.env.OPS_BASE_URL || 'http://127.0.0.1:18441').replace(/\/+$/, '');
 const API_BASE = (process.env.OPS_API_BASE || 'http://127.0.0.1:18442').replace(/\/+$/, '');
-const REVIEWER_EMAIL = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
+// Locally this spec signs in with its own account: it switches the theme, which syncs to every open session of that account.
+const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE_URL);
+const REVIEWER_EMAIL = LOCAL ? 'qa-design@ops-verify.local' : process.env.OPS_REVIEWER_EMAIL;
 const REVIEWER_PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const EXP21_DIR = path.resolve('qa/reports/exp21_after');
 const SKIP_SHOTS = process.env.OPS_SKIP_VISUAL_SHOTS === '1';

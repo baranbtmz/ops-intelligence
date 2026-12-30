@@ -78,8 +78,10 @@ def _effective_db(email: str):
 
 def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
+from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
+    _yesterday_line,
     build_daily_digest_html,
     build_daily_digest_text,
     compute_live_profit_and_cohorts,
@@ -8239,6 +8241,7 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "", s
         yesterday_pnl=profit_data.get("yesterday_pnl") or {},
         top_skus=profit_data.get("skus") or [],
         currency=profit_data.get("currency", "USD"),
+        window_days=profit_data.get("sales_window_days"),
     )
     txt = build_daily_digest_text(
         shop_domain=profit_data.get("shop_domain", ""),
@@ -8246,10 +8249,12 @@ async def _send_digest_for_email(db, email: str, recipient_override: str = "", s
         yesterday_pnl=profit_data.get("yesterday_pnl") or {},
         top_skus=profit_data.get("skus") or [],
         currency=profit_data.get("currency", "USD"),
+        window_days=profit_data.get("sales_window_days"),
     )
     y_pnl = profit_data.get("yesterday_pnl") or {}
     cur = profit_data.get("currency", "USD")
-    subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · Net Kâr: {float(y_pnl.get('net_profit') or 0):,.2f} {cur} · ROAS: {float(y_pnl.get('roas') or 0):.2f}x"
+    y_label, y_profit, _ = _yesterday_line(y_pnl, cur)
+    subj = f"OPS Günlük Özet ({y_pnl.get('date','')}) · {y_label}: {fmt_num(y_profit, 'tr')} {cur}"
 
     ch_email = bool(settings_row.get("channel_email", True))
     ch_tg = bool(settings_row.get("channel_telegram", False))

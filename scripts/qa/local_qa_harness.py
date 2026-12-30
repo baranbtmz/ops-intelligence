@@ -28,6 +28,7 @@ from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
 QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
+QA_DESIGN_EMAIL = "qa-design@ops-verify.local"  # own account: the design spec switches the theme while others run
 QA_SHOP = "qa-sandbox-store.myshopify.com"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
@@ -57,7 +58,7 @@ main._get_live_shopify_dfs = lambda email, shop_domain, *a, **kw: (*ops_demo.sam
 # The subscription check calls Shopify; the sandbox store does not exist there.
 main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_row
 
-for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability")):
+for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability"), (QA_DESIGN_EMAIL, "QA Design")):
     _qa_mail = _qa_mail.lower()
     _seed = ops_demo._seed_tables(_qa_mail)
     QA_DB.table("users").insert({
@@ -94,7 +95,7 @@ class _LoginBody(BaseModel):
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
     em = body.email.strip().lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower(), QA_FOUNDER_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     tok = main.create_token(em, "growth")
@@ -111,7 +112,7 @@ _ORIG_AUTH_ME = main.me
 def qa_isolated_me(payload: dict = main.Depends(main.verify_read_or_owner_token)):
     # Answer for the identity in the token: a fixed reviewer here hid demo/tenant mix-ups.
     em = str(payload.get("sub") or "").lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL.lower()):
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL):
         return _ORIG_AUTH_ME(payload)
     user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}]}
     return {"user": user, **user}

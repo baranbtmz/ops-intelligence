@@ -218,10 +218,15 @@ def _forecast(c: _Ctx) -> Optional[Answer]:
 
 def _change(c: _Ctx) -> Optional[Answer]:
     cur, prev = c.lp.get("current_period_pnl") or c.pnl, c.lp.get("previous_pnl") or {}
-    if not prev.get("net_sales") or cur.get("net_profit") is None:
+    if not prev.get("net_sales") or cur.get("net_sales") is None:
         return None
     ds = (float(cur["net_sales"]) / float(prev["net_sales"]) - 1) * 100
-    dp = float(cur["net_profit"]) - float(prev.get("net_profit") or 0)
+    if cur.get("net_profit") is None or prev.get("net_profit") is None:
+        return (
+            c.pick(f"Önceki döneme göre ciro %{c.n(ds, 1)} değişti.", f"Revenue changed by {c.n(ds, 1)}% against the previous period.", f"Der Umsatz änderte sich um {c.n(ds, 1)}% zur Vorperiode."),
+            c.pick("Net kâr değişimi hesaplanamıyor, çünkü reklam hesabı harcamayı gün gün değil tek toplam olarak veriyor.", "The change in net profit cannot be calculated because the ad account reports one total, not spend by day.", "Die Änderung des Nettogewinns ist nicht berechenbar, weil das Werbekonto nur eine Gesamtsumme und keine Tageswerte liefert."),
+        )
+    dp = float(cur["net_profit"]) - float(prev["net_profit"])
     margin = c.pick("", "", "")
     if cur.get("net_margin_pct") is not None and prev.get("net_margin_pct") is not None:
         a, b = c.n(prev["net_margin_pct"], 1), c.n(cur["net_margin_pct"], 1)

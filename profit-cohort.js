@@ -890,10 +890,14 @@
     const p = st.profit || {};
     const pnl = p.pnl || {};
     const y = p.yesterday_pnl || {};
+    const yKnown = y.net_profit !== null && y.net_profit !== undefined;
     const cfg = p.config || { default_cogs_pct: 35, shipping_per_order: 0, gateway_fee_pct: 2.9, gateway_fee_fixed: 0.3, currency: 'USD' };
     const skus = Array.isArray(p.skus) ? p.skus : [];
     const sym = curSym(p.currency || cfg.currency);
     const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
+    const yValue = yKnown ? y.net_profit : y.profit_before_ads;
+    const yesterdayText = (yKnown ? tr3('Dün net kâr: ', 'Net profit yesterday: ', 'Nettogewinn gestern: ') : tr3('Dün reklam öncesi kâr: ', 'Profit before ads yesterday: ', 'Gewinn vor Werbung gestern: ')) +
+      (yValue === null || yValue === undefined ? tr3('veri yok', 'no data', 'keine Daten') : fmt(yValue));
     const cogsPlusFees = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0);
     const dg = st.digest || {};
     const trHour = (Number(dg.send_hour_utc ?? 6) + 3) % 24;
@@ -925,7 +929,7 @@
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${tr3('Dün: ', 'Yesterday: ', 'Gestern: ')}${fmt(y.net_profit || 0)})</span>
+            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${yesterdayText})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
                 <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid var(--od-line,#dcd3c4);border-radius:8px;font-size:12.5px;background:var(--ops-surface,#fff)">
