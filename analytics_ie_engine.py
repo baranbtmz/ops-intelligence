@@ -196,6 +196,21 @@ def compute_inventory_controls(
     }
 
 
+def ledger_one_currency(ledger: Any, prefer: str = "TRY") -> tuple:
+    """Hand-entered records that can be added up: (records, their currency, how many others are left out).
+
+    Amounts in different currencies are never summed. The preferred currency wins if any record uses it, else the most used one.
+    """
+    rows = [x for x in (ledger or []) if isinstance(x, dict)]
+    prefer = str(prefer or "TRY").upper()
+    if not rows:
+        return [], prefer, 0
+    codes = [str(x.get("currency") or prefer).upper() for x in rows]
+    pick = prefer if prefer in codes else max(sorted(set(codes)), key=codes.count)
+    kept = [x for x, c in zip(rows, codes) if c == pick]
+    return kept, pick, len(rows) - len(kept)
+
+
 def compute_abc_pareto(sku_revenues: List[Dict[str, Any]]) -> Dict[str, Any]:
     cleaned = [
         {"sku": str(r.get("sku") or "UNKNOWN"), "revenue": max(0.0, float(r.get("revenue") or 0.0))}
@@ -557,6 +572,8 @@ def build_domain_insight_interpretation(
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
 
     if domain == "financial":
+        if not (connected and net_sales is not None):
+            ledger, cur, _ = ledger_one_currency(ledger, cur)
         manual_inc = sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income")
         manual_exp = sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense")
         if connected and net_sales is not None:
@@ -728,7 +745,7 @@ def build_domain_insight_interpretation(
             what = pick(f"Reklama {fmt_num(total_ad, lang)} {cur} harcadın. Reklamdan gelen satış bilinmiyor.", f"You spent {fmt_num(total_ad, lang)} {cur} on ads. The sales they brought in are unknown.", f"Sie haben {fmt_num(total_ad, lang)} {cur} für Werbung ausgegeben. Der daraus erzielte Umsatz ist unbekannt.")
             action = pick("Kampanyalarının getirdiği satışı ekle ki hangisinin kazandırdığı görünsün.", "Add the sales your campaigns brought in to see which ones pay off.", "Ergänzen Sie den Umsatz je Kampagne, um zu sehen, welche sich lohnt.")
         else:
-            what = pick(f"Reklama {fmt_num(total_ad, lang)} {cur} harcadın. Harcanan her 1 {cur} ortalama {fmt_num(roas, lang, 2)} {cur} satış getirdi.", f"You spent {fmt_num(total_ad, lang)} {cur} on ads. Every 1 {cur} brought back {fmt_num(roas, lang, 2)} {cur} in sales on average.", f"Sie haben {fmt_num(total_ad, lang)} {cur} für Werbung ausgegeben. Jeder 1 {cur} brachte im Schnitt {fmt_num(roas, lang, 2)} {cur} Umsatz.")
+            what = pick(f"Reklama {fmt_num(total_ad, lang)} {cur} harcadın. Harcanan her 1 birim ortalama {fmt_num(roas, lang, 2)} birim satış getirdi.", f"You spent {fmt_num(total_ad, lang)} {cur} on ads. Every 1 spent brought back {fmt_num(roas, lang, 2)} in sales on average.", f"Sie haben {fmt_num(total_ad, lang)} {cur} für Werbung ausgegeben. Der Umsatz lag im Schnitt beim {fmt_num(roas, lang, 2)}-Fachen der Ausgaben.")
             if need is None:
                 action = pick("Bütçeyi artırmadan önce ürünlerinin marjını gir; reklamın kâr bırakıp bırakmadığı böyle anlaşılır.", "Enter your product margins before raising the budget, so you can tell whether ads leave a profit.", "Erfassen Sie Ihre Produktmargen, bevor Sie das Budget erhöhen.")
             elif roas >= need:

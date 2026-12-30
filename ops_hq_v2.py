@@ -1887,8 +1887,11 @@ def run_ask_ops_turn(
     ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, manual_cur, _ = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    if not (is_live_sync or (is_demo_or_sample and bool(net_sales))) and summed:
+        cur = manual_cur
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     missing_inputs: List[str] = []
     if not is_live_sync:
@@ -2247,8 +2250,11 @@ def build_experience_2_bundle(
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
     display_name = (user_name or email.split("@")[0] or "Founder").strip().split(" ")[0]
 
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, left_out = ledger, 0
+    if not connected and ledger:
+        summed, cur, left_out = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     # Upcoming verified events ONLY from real sources (never invented team meetings!)
     upcoming_events: List[Dict[str, Any]] = []
@@ -2347,6 +2353,7 @@ def build_experience_2_bundle(
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
             "tax_currency": tx_prof.get("currency") or cur,
             "profit_basis": pnl.get("profit_basis", "contribution") if connected else "ledger",
+            "records_left_out": left_out,
             "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
             "period_comparison_available": has_prev,
             "revenue_delta_pct": rev_delta,

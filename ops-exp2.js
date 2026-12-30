@@ -57,15 +57,26 @@
     return (STATE.bundle && STATE.bundle.currency) || 'TRY';
   }
 
+  function storeCur() { return (STATE.bundle && STATE.bundle.currency) || ''; }
+  // Amounts typed into a calculator: shown back in the currency they were typed in.
+  function typedMoney(v) {
+    var c = storeCur() || cur();
+    return window.opsFx && typeof window.opsFx.format === 'function' ? window.opsFx.format(Number(v), c) : fmtMoney(v, c);
+  }
+
   function fmtMoney(val, sourceCur) {
     if (val === null || val === undefined || val === '') return t3('Veri yok', 'Unavailable', 'Nicht verfügbar');
     var n = Number(val);
     if (!isFinite(n)) return t3('Veri yok', 'Unavailable', 'Nicht verfügbar');
-    var target = cur();
+    // A figure without a stated currency is in the store's own currency, never in the one picked for display.
+    var target = cur(), source = String(sourceCur || storeCur() || target).toUpperCase();
     try {
       if (window.opsFx && typeof window.opsFx.convert === 'function' && typeof window.opsFx.format === 'function') {
-        return window.opsFx.format(window.opsFx.convert(n, sourceCur || target, target), target);
+        var shown = window.opsFx.convert(n, source, target);
+        // Without a rate the amount keeps its own currency; the sign is never swapped.
+        return shown === null ? window.opsFx.format(n, source) : window.opsFx.format(shown, target);
       }
+      target = source;
       if (window.OPS_TRUST && typeof window.OPS_TRUST.formatMoney === 'function') {
         return window.OPS_TRUST.formatMoney(n, target);
       }
@@ -989,6 +1000,7 @@
   // The same label inside a sentence; German nouns keep their capital.
   function profitWord(k) { return lang() === 'de' ? profitLabel(k) : profitLabel(k).toLocaleLowerCase(lang()); }
   function profitNote(k) {
+    if (k.records_left_out > 0) return t3(k.records_left_out + ' kayıt başka para biriminde, bu toplama girmedi', k.records_left_out + ' records in another currency are not in this total', k.records_left_out + ' Buchungen in anderer Währung sind nicht enthalten');
     return k.profit_basis === 'contribution' ? t3('Kira, maaş ve vergi hariç', 'Before rent, salaries and tax', 'Vor Miete, Gehältern und Steuern') : t3('Girilen giderler düşüldü', 'After the costs you entered', 'Nach Ihren erfassten Kosten');
   }
   function kpiCell(o) {
@@ -1413,7 +1425,7 @@
       { fam: 'finance', q: t3('Kârlılık ve marj durumum nedir?', 'What are my profit and margin?', 'Wie hoch sind Gewinn und Marge?'), fig: has(k.margin_pct) ? t3('Marj ', 'Margin ', 'Marge ') + OD.pct(k.margin_pct) : '', hot: has(k.net_profit) && Number(k.net_profit) < 0 },
       { fam: 'marketing', q: t3('Reklam harcamam kendini çıkarıyor mu?', 'Is my ad spend paying for itself?', 'Rechnet sich meine Werbung?'), fig: channels ? channels + ' ' + t3('kanal çalışıyor', 'channels running', 'aktive Kanäle') : '' },
       { fam: 'products', q: t3('%20 indirim başabaş adetimi nasıl etkiler?', 'Can I run a 20% discount safely?', 'Kann ich sicher 20% Rabatt geben?'), fig: '' },
-      { fam: 'tax', q: t3('Vergi için yeterince para ayırdım mı?', 'Have I set enough aside for tax?', 'Habe ich genug für Steuern zurückgelegt?'), fig: has(k.cash_reserve) ? fmtMoney(k.cash_reserve) + ' ' + t3('ayrıldı', 'set aside', 'zurückgelegt') : '' },
+      { fam: 'tax', q: t3('Vergi için yeterince para ayırdım mı?', 'Have I set enough aside for tax?', 'Habe ich genug für Steuern zurückgelegt?'), fig: has(k.cash_reserve) ? fmtMoney(k.cash_reserve, k.tax_currency) + ' ' + t3('ayrıldı', 'set aside', 'zurückgelegt') : '' },
       { fam: 'customers', q: t3('Müşterilerim neden geri dönmüyor?', 'Why are customers not coming back?', 'Warum kommen Kunden nicht zurück?'), fig: '' },
     ].sort(function (x, y) { var f = FOCUS_FAMS[myOps().focus] || [], v = function (q) { return (q.hot ? 2 : 0) + (f.indexOf(q.fam) >= 0 ? 1 : 0); }; return v(y) - v(x); });
   }
@@ -2310,10 +2322,10 @@
       '<div class="od-sim"><div class="od-sim-inputs">' +
         field('exp2-sim-price', t3('Satış fiyatı', 'Price', 'Preis'), p) + field('exp2-sim-cost', t3('Ürün başına maliyet', 'Cost per unit', 'Stückkosten'), c) +
         field('exp2-sim-disc', t3('İndirim (%)', 'Discount (%)', 'Rabatt (%)'), disc, ' min="0" max="80"') + field('exp2-sim-fixed', t3('Aylık sabit gider', 'Monthly fixed costs', 'Monatliche Fixkosten'), fix) +
-      '</div><div class="od-grow">' + OD.breakeven({ fixed: fix, marginNow: baseCM, marginAfter: newCM }, fmtMoney) + '</div></div>' +
+      '</div><div class="od-grow">' + OD.breakeven({ fixed: fix, marginNow: baseCM, marginAfter: newCM }, typedMoney) + '</div></div>' +
       '<dl class="od-ledger od-ledger-row">' +
-        '<div><dt>' + esc(t3('Bugün ürün başına kalan', 'Kept per unit today', 'Heute je Stück')) + '</dt><dd>' + esc(fmtMoney(baseCM)) + '</dd></div>' +
-        '<div class="' + (newCM > 0 ? 'good' : 'bad') + '"><dt>' + esc(t3('İndirimden sonra kalan', 'Kept after discount', 'Nach Rabatt')) + '</dt><dd>' + esc(fmtMoney(newCM)) + '</dd></div>' +
+        '<div><dt>' + esc(t3('Bugün ürün başına kalan', 'Kept per unit today', 'Heute je Stück')) + '</dt><dd>' + esc(typedMoney(baseCM)) + '</dd></div>' +
+        '<div class="' + (newCM > 0 ? 'good' : 'bad') + '"><dt>' + esc(t3('İndirimden sonra kalan', 'Kept after discount', 'Nach Rabatt')) + '</dt><dd>' + esc(typedMoney(newCM)) + '</dd></div>' +
         '<div><dt>' + esc(t3('Gereken satış artışı', 'Extra sales needed', 'Nötige Mehrmenge')) + '</dt><dd>' + esc(reqLift !== null ? OD.pct(reqLift) : t3('Mümkün değil', 'Not possible', 'Nicht möglich')) + '</dd></div>' +
         '<div><dt>' + esc(t3('Başabaş adedi', 'Break-even units', 'Break-even-Menge')) + '</dt><dd>' + esc(beUnits !== null ? beUnits.toLocaleString() : '—') + '</dd></div>' +
       '</dl><p class="od-note">' + esc(t3('Birim maliyetin sabit kaldığını varsayar; mevsim ve talep değişimini hesaba katmaz.', 'Assumes unit cost stays constant; does not model season or demand shifts.', 'Nimmt konstante Stückkosten an; ohne Saison- oder Nachfrageeffekte.')) + '</p>' + vizMeta + '</section>';
