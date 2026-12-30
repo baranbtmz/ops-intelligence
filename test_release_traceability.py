@@ -1,6 +1,9 @@
 import hashlib
 import json
 import os
+import re
+import shutil
+import subprocess
 
 from fastapi.testclient import TestClient
 
@@ -32,17 +35,25 @@ def test_version_and_release_manifest_traceable():
     assert h["short_sha"] == v["short_sha"]
 
 
-def test_release_manifest_file_matches_repo_head_structure():
-    manifest_path = os.path.join(os.path.dirname(__file__), "release-manifest.json")
-    assert os.path.isfile(manifest_path)
-    with open(manifest_path, "r", encoding="utf-8") as f:
-        m = json.load(f)
-    assert "generated_at" in m
-    assert "assets" in m
-    for asset_rel, entry in m["assets"].items():
-        if asset_rel in ("release-manifest.json",):
-            continue
-        p = os.path.join(os.path.dirname(__file__), asset_rel)
-        assert os.path.isfile(p), f"Missing manifest asset: {asset_rel}"
-        assert len(entry["sha256"]) == 64
-        assert entry["bytes"] > 0
+def test_manifest_hashes_are_those_of_the_shipped_files():
+    m = TestClient(main.app).get("/release-manifest").json()
+    for rel, entry in m["assets"].items():
+        with open(os.path.join(os.path.dirname(os.path.abspath(main.__file__)), rel), "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() == entry["sha256"], rel
+
+
+def test_public_site_ships_only_public_files(tmp_path):
+    """Run the real Netlify build command on the tracked files and look at what it would publish."""
+    repo = os.path.dirname(os.path.abspath(main.__file__))
+    tracked = subprocess.check_output(["git", "ls-files"], cwd=repo, text=True).split("\n")
+    for rel in tracked:
+        if rel and os.path.isfile(os.path.join(repo, rel)) and not rel.startswith("tests/"):
+            os.makedirs(os.path.dirname(os.path.join(tmp_path, rel)), exist_ok=True)
+            shutil.copyfile(os.path.join(repo, rel), os.path.join(tmp_path, rel))
+    with open(os.path.join(repo, "netlify.toml"), encoding="utf-8") as f:
+        command = re.search(r'command = "(.*)"', f.read()).group(1)
+    subprocess.run(["bash", "-c", command], cwd=tmp_path, check=True, env={**os.environ, "COMMIT_REF": "a" * 40}, capture_output=True)
+    public = {p for p in os.listdir(tmp_path / "netlify-public")}
+    assert {"index.html", "app.html", "manifest.json", "robots.txt", "sw.js", "_headers", "_redirects"} <= public
+    assert not {p for p in public if p.endswith((".py", ".toml", ".sql"))} and not {"users.json", "package.json", "requirements.txt"} & public
+    assert json.loads((tmp_path / "netlify-public" / "release-manifest.json").read_text())["commit_sha"] == "a" * 40

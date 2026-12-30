@@ -160,8 +160,7 @@ def test_pwa_sw_version_and_ci_jwt_strictness_preserved(monkeypatch):
     assert "CLEAR_USER_CACHE" in sw_txt
 
     ci_txt = Path(".github/workflows/ops-qa.yml").read_text(encoding="utf-8")
-    assert "test_experience_2_4.py" in ci_txt
-    assert "test_experience_2_3_living.py" in ci_txt
+    assert "pytest -q\n" in ci_txt  # the whole suite, not a hand-kept list that new files were missing from
     assert "JWT_SECRET" in ci_txt
 
     # Production JWT validation strictness stays intact

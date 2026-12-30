@@ -117,6 +117,8 @@ def start_static():
 
 
 if __name__ == "__main__":
+    from scripts.generate_release_manifest import main as write_release_manifest
+    write_release_manifest()
     t = threading.Thread(target=start_static, daemon=True)
     t.start()
     uvicorn.run(main.app, host="127.0.0.1", port=18442, log_level="warning")
