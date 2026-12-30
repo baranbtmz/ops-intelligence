@@ -67,6 +67,8 @@ for (const lang of ['tr', 'en', 'de']) {
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     for (const [w, h] of [[1440, 900], [1280, 720], [768, 1024], [390, 844], [320, 640]]) {
       await page.setViewportSize({ width: w, height: h });
+      // On a slow machine the 3D scene can hold the page on the previous size for longer than any fixed pause.
+      await page.waitForFunction(([x, y]) => innerWidth === x && innerHeight === y, [w, h]);
       await page.waitForTimeout(150);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `overflow at ${w}`).toBeLessThanOrEqual(0);
       const wide = await page.evaluate(() => [...document.querySelectorAll('main :is(h1,h2,h3,p,dd,dt,button,.btn)')]
