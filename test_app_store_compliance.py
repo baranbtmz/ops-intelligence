@@ -1026,6 +1026,7 @@ def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch):
         "community_templates": [],
         "workspace_ai_memory": [],
         "automation_rules": [],
+        "ops_user_state": [],
         "community_questions": [],
         "community_answers": [],
     }

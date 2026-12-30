@@ -12,32 +12,106 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 
-# Tables that predate the versioned migrations (created straight in Supabase). Everything else is built
-# from migrations/*.sql, so this double can never drift from the schema the product really ships with.
+# Tables that predate the versioned migrations (created straight in Supabase), copied from the production
+# column list on 2026-12-30. Everything else is built from migrations/*.sql, so this double follows the real schema.
 _LEGACY_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS users (
-  email TEXT PRIMARY KEY,
-  name TEXT NOT NULL DEFAULT '',
-  plan TEXT NOT NULL DEFAULT 'growth',
-  is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-  stores JSONB NOT NULL DEFAULT '[]'
+CREATE TABLE IF NOT EXISTS ad_campaigns_expenses (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, channel TEXT NOT NULL DEFAULT 'meta', campaign_name TEXT NOT NULL, spend REAL NOT NULL DEFAULT 0,
+  revenue REAL NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, impressions INTEGER NOT NULL DEFAULT 0, cpc REAL NOT NULL DEFAULT 0,
+  roas REAL NOT NULL DEFAULT 0, ctr REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD', source TEXT NOT NULL DEFAULT 'manual',
+  period_date TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS ad_channel_connections (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, channel TEXT NOT NULL, account_id TEXT NOT NULL DEFAULT '', account_name TEXT NOT NULL DEFAULT '',
+  access_token TEXT NOT NULL DEFAULT '', refresh_token TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', last_synced_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS analyses (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, shop_name TEXT, health_score INTEGER, total_revenue REAL, findings JSONB,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS automation_rules (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, name TEXT NOT NULL, metric TEXT NOT NULL, operator TEXT NOT NULL, threshold REAL NOT NULL,
+  action_type TEXT NOT NULL DEFAULT 'email_alert', is_active BOOLEAN NOT NULL DEFAULT TRUE, last_triggered_at TEXT,
+  last_result TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS community_answers (
+  id INTEGER PRIMARY KEY, question_id INTEGER NOT NULL, author_email TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT '', body TEXT NOT NULL,
+  is_accepted BOOLEAN NOT NULL DEFAULT FALSE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS community_questions (
+  id INTEGER PRIMARY KEY, author_email TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, body TEXT NOT NULL,
+  bounty_analyses INTEGER NOT NULL DEFAULT 5, status TEXT NOT NULL DEFAULT 'open', accepted_answer_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS community_templates (
+  id INTEGER PRIMARY KEY, author_email TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'layout', title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '', payload_json JSONB NOT NULL DEFAULT '{}', clones_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS daily_digest_settings (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT FALSE, recipient_email TEXT NOT NULL DEFAULT '',
+  send_hour_utc INTEGER NOT NULL DEFAULT 6, shop_domain TEXT NOT NULL DEFAULT '', last_sent_date TEXT NOT NULL DEFAULT '', last_sent_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, channel_email BOOLEAN NOT NULL DEFAULT TRUE, channel_telegram BOOLEAN NOT NULL DEFAULT FALSE,
+  channel_slack BOOLEAN NOT NULL DEFAULT FALSE, telegram_bot_token TEXT NOT NULL DEFAULT '', telegram_chat_id TEXT NOT NULL DEFAULT '',
+  slack_webhook_url TEXT NOT NULL DEFAULT '', UNIQUE (user_email)
+);
+CREATE TABLE IF NOT EXISTS feedback_submissions (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'feedback',
+  category TEXT NOT NULL DEFAULT 'feature', task_id TEXT NOT NULL DEFAULT '', rating INTEGER, title TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '', bonus_awarded INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  peer_status TEXT NOT NULL DEFAULT 'pending', helpful_votes INTEGER NOT NULL DEFAULT 0, unhelpful_votes INTEGER NOT NULL DEFAULT 0,
+  peer_reward_granted BOOLEAN NOT NULL DEFAULT FALSE, peer_voters JSONB NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS marketplace_connections (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), user_email TEXT NOT NULL, channel TEXT NOT NULL, store_label TEXT NOT NULL DEFAULT '',
+  store_identifier TEXT NOT NULL, region TEXT NOT NULL DEFAULT 'TR', currency TEXT NOT NULL DEFAULT 'TRY',
+  credentials_json JSONB NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'connected', last_orders_count INTEGER NOT NULL DEFAULT 0,
+  last_products_count INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', last_synced_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_email, channel, store_identifier)
+);
+CREATE TABLE IF NOT EXISTS meta_connections (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, ad_account_id TEXT NOT NULL DEFAULT '', ad_account_name TEXT NOT NULL DEFAULT '',
+  access_token TEXT NOT NULL DEFAULT '', available_accounts JSONB NOT NULL DEFAULT '[]', last_synced_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_email)
 );
 CREATE TABLE IF NOT EXISTS profit_sku_configs (
-  id TEXT PRIMARY KEY,
-  user_email TEXT NOT NULL,
-  sku_key TEXT NOT NULL DEFAULT '',
-  shop_domain TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, shop_domain TEXT NOT NULL DEFAULT '', sku_key TEXT NOT NULL,
+  product_title TEXT NOT NULL DEFAULT '', unit_cost REAL NOT NULL DEFAULT 0, default_cogs_pct REAL NOT NULL DEFAULT 35,
+  shipping_per_order REAL NOT NULL DEFAULT 0, gateway_fee_pct REAL NOT NULL DEFAULT 2.9, gateway_fee_fixed REAL NOT NULL DEFAULT 0.30,
+  currency TEXT NOT NULL DEFAULT 'USD', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS referrals (
+  id INTEGER PRIMARY KEY, referrer_email TEXT NOT NULL, referral_code TEXT NOT NULL, referred_email TEXT NOT NULL,
+  reward_granted BOOLEAN NOT NULL DEFAULT FALSE, bonus_analyses INTEGER NOT NULL DEFAULT 15, discount_percent INTEGER NOT NULL DEFAULT 20,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS refund_requests (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, charge_id TEXT NOT NULL DEFAULT '', amount REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'USD', reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', reviewed_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS store_benchmarks (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, consent_given BOOLEAN NOT NULL DEFAULT FALSE, consent_version TEXT NOT NULL DEFAULT 'v1.0',
+  consent_given_at TEXT, industry TEXT NOT NULL DEFAULT 'general', revenue_band TEXT NOT NULL DEFAULT '5k_25k', profit_margin REAL NOT NULL DEFAULT 0,
+  repeat_rate REAL NOT NULL DEFAULT 0, refund_rate REAL NOT NULL DEFAULT 0, ad_spend_ratio REAL NOT NULL DEFAULT 0,
+  benchmark_score INTEGER NOT NULL DEFAULT 50, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  verification_tier TEXT NOT NULL DEFAULT 'self_reported', UNIQUE (user_email)
 );
 CREATE TABLE IF NOT EXISTS tax_profiles (
-  user_email TEXT PRIMARY KEY,
-  country TEXT NOT NULL DEFAULT 'TR',
-  business_type TEXT NOT NULL DEFAULT 'sole',
-  currency TEXT NOT NULL DEFAULT 'TRY',
-  reserve_saved REAL NOT NULL DEFAULT 0,
-  revenue_ytd REAL NOT NULL DEFAULT 0,
-  expenses_ytd REAL NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL DEFAULT ''
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, country TEXT NOT NULL DEFAULT 'TR', business_type TEXT NOT NULL DEFAULT 'sole',
+  revenue_ytd REAL NOT NULL DEFAULT 0, expenses_ytd REAL NOT NULL DEFAULT 0, reserve_saved REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'TRY', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_email)
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL DEFAULT '', plan TEXT DEFAULT 'free',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, stores JSONB DEFAULT '[]', analyses_this_month INTEGER DEFAULT 0, last_analysis TEXT,
+  is_active BOOLEAN DEFAULT TRUE, bonus_analyses INTEGER NOT NULL DEFAULT 0, referral_code TEXT, referred_by TEXT, UNIQUE (email)
+);
+CREATE TABLE IF NOT EXISTS workspace_ai_memory (
+  id INTEGER PRIMARY KEY, user_email TEXT NOT NULL, context_key TEXT NOT NULL DEFAULT 'general', feedback_type TEXT NOT NULL DEFAULT 'edited',
+  original_summary TEXT NOT NULL DEFAULT '', user_correction TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
 
@@ -100,7 +174,7 @@ class SQLiteTableQuery:
         self.table = table_name
         self._op = "select"
         self._cols = "*"
-        self._filters: list[tuple[str, Any]] = []
+        self._filters: list[tuple[str, str, Any]] = []
         self._payload: Any = None
         self._order_col: Optional[str] = None
         self._order_desc: bool = False
@@ -132,8 +206,15 @@ class SQLiteTableQuery:
         self._op = "delete"
         return self
 
+    def contains(self, col: str, val: Any):
+        raise NotImplementedError(f"contains({col}) is not modelled; ignoring the filter would return other tenants' rows")
+
+    def lt(self, col: str, val: Any):
+        self._filters.append((col, "<", val))
+        return self
+
     def eq(self, col: str, val: Any):
-        self._filters.append((col, val))
+        self._filters.append((col, "=", val))
         return self
 
     def order(self, col: str, desc: bool = False):
@@ -158,7 +239,7 @@ class SQLiteTableQuery:
         types = {r[1]: str(r[2]).upper() for r in info}
         pk_cols = [r[1] for r in info if r[5]]
         if not known_cols:
-            return SimpleNamespace(data=[])
+            raise sqlite3.OperationalError(f"PGRST205: no such table: {self.table}")
 
         def _prep_val(k: str, v: Any) -> Any:
             if types.get(k) == "JSONB" and not isinstance(v, str):
@@ -187,13 +268,16 @@ class SQLiteTableQuery:
                 sql += f" ON CONFLICT({target}) DO " + (f"UPDATE SET {sets}" if sets else "NOTHING")
             cur.execute(sql, list(row.values()))
             conn.commit()
-            return SimpleNamespace(data=[_coerce_out(self._payload, types)])
+            stored = dict(self._payload)
+            if "id" in known_cols and "id" not in stored and self._op == "insert":
+                stored["id"] = cur.lastrowid
+            return SimpleNamespace(data=[_coerce_out(stored, types)])
 
         where_sql = ""
         where_vals: list[Any] = []
         if self._filters:
-            where_sql = " WHERE " + " AND ".join(f"{c} = ?" for c, _ in self._filters)
-            where_vals = [v for _, v in self._filters]
+            where_sql = " WHERE " + " AND ".join(f"{c} {op} ?" for c, op, _ in self._filters)
+            where_vals = [v for _, _, v in self._filters]
 
         if self._op == "update":
             row = {k: _prep_val(k, v) for k, v in (self._payload or {}).items()}

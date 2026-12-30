@@ -435,6 +435,7 @@ def log_model_prediction(
     if db is not None:
         try:
             db.table("model_predictions").insert({
+                "id": pred_id,  # the column has no default; without it no prediction was ever stored
                 "user_email": email,
                 "shop_domain": shop_domain,
                 "model_name": model_name,

@@ -530,12 +530,17 @@
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
   }
 
+  var bundleSeq = 0;
   async function refreshBundle(throwOnError) {
     if (!token()) return;
+    // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
+    // otherwise a slow older one brings back the state from before the last save.
+    var seq = ++bundleSeq;
     STATE.loading = true;
     renderMain();
     try {
       var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()));
+      if (seq !== bundleSeq) return;
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
       try {
@@ -558,6 +563,7 @@
         STATE.activeConvId = data.conversations[0].id;
       }
     } catch (err) {
+      if (seq !== bundleSeq) return;
       // Offline / unauthenticated safe fallback without fabricating revenue figures
       if (!STATE.bundle) {
         STATE.bundle = {
@@ -578,10 +584,12 @@
       }
       if (throwOnError) throw err;
     } finally {
-      STATE.loading = false;
-      syncHeaderUtilities();
-      renderSidebar();
-      renderMain();
+      if (seq === bundleSeq) {
+        STATE.loading = false;
+        syncHeaderUtilities();
+        renderSidebar();
+        renderMain();
+      }
     }
   }
 

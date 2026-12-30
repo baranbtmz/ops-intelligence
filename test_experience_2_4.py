@@ -9,7 +9,7 @@ import ops_hq_v2
 
 
 def _setup_isolated(monkeypatch):
-    monkeypatch.setattr(main, "get_supabase", lambda: None)
+    monkeypatch.setattr(main, "_real_supabase", lambda: None)
     monkeypatch.setattr(main, "get_admin_emails", lambda: {"founder@opsintelligence.org"})
     ops_demo._DEMO_WORKSPACES.clear()
     ops_hq_v2._MEM_MEMORY.clear()

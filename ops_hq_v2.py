@@ -151,6 +151,45 @@ def _safe_db_delete(db: Any, table: str, email: str, row_id: str) -> None:
         raise DurablePersistenceError(f"Durable delete failed for {table}: {exc}") from exc
 
 
+# Small per-account documents (ops_user_state, migration 007). Until that migration is applied the state
+# stays in process memory, as it always did, instead of failing the request.
+_MEM_STATE: Dict[tuple, Any] = {}
+
+
+def _table_missing(exc: Exception) -> bool:
+    text = str(exc)
+    return getattr(exc, "code", "") in ("PGRST205", "42P01") or "PGRST205" in text or "42P01" in text or "no such table" in text
+
+
+def state_get(db: Any, email: str, key: str, default: Any = None) -> Any:
+    clean = (email or "").lower().strip()
+    fallback = {} if default is None else default
+    if db is not None:
+        try:
+            rows = db.table("ops_user_state").select("value_json").eq("user_email", clean).eq("state_key", key).limit(1).execute().data
+            return rows[0]["value_json"] if rows else fallback
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable read failed for ops_user_state: {exc}") from exc
+    return json.loads(json.dumps(_MEM_STATE.get((clean, key), fallback)))
+
+
+def state_put(db: Any, email: str, key: str, value: Any) -> bool:
+    """True when the value is stored durably, False when it only lives in this process."""
+    clean = (email or "").lower().strip()
+    if db is not None:
+        try:
+            db.table("ops_user_state").upsert(
+                {"user_email": clean, "state_key": key, "value_json": value, "updated_at": _now_iso()}, on_conflict="user_email,state_key",
+            ).execute()
+            return True
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable write failed for ops_user_state: {exc}") from exc
+    _MEM_STATE[(clean, key)] = value
+    return False
+
+
 def classify_account_segment(user_row: Dict[str, Any]) -> str:
     """Separate real accounts, test accounts, and demo/review accounts without inventing labels."""
     email = str(user_row.get("email") or "").strip().lower()
@@ -536,7 +575,7 @@ def snapshot_measurable_metrics(context: Optional[Dict[str, Any]]) -> Dict[str, 
     lp = ctx.get("live_profit") or {}
     pnl = lp.get("pnl") or {}
     if lp.get("connected") and pnl.get("net_sales") is not None and int(pnl.get("orders") or 0) > 0:
-        out["live_sync"] = {"currency": str(lp.get("currency") or ""), **{k: pnl.get(k) for k in _LIVE_METRICS if pnl.get(k) is not None}}
+        out["live_sync"] = {"currency": str(lp.get("currency") or ""), **({"sample": True} if lp.get("demo") else {}), **{k: pnl.get(k) for k in _LIVE_METRICS if pnl.get(k) is not None}}
     ledger = ctx.get("ledger_items") or []
     currencies = {str(x.get("currency") or "") for x in ledger}
     if ledger and len(currencies) == 1:  # mixed currencies cannot be added up
@@ -621,9 +660,11 @@ def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[D
     started = _parse_snooze_dt(str(baseline.get("at") or "")) or datetime.now(timezone.utc)
     days = max(0, (datetime.now(timezone.utc) - started).days)
     period = _lang_pick(lang, f"{days} gün", f"{days} day(s)", f"{days} Tag(e)") if days else _lang_pick(lang, "aynı gün", "same day", "gleicher Tag")
-    text = " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
+    sample = bool((context or {}).get("live_profit", {}).get("demo"))
+    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
     return {
         "source": source,
+        "is_sample": sample,
         "at": _now_iso(),
         "days_elapsed": days,
         "result": "improved" if lead > 0 else ("declined" if lead < 0 else "unchanged"),
@@ -656,7 +697,7 @@ def _apply_action_evidence(
         row["measurement"] = measurement
         row["measurement_source"] = source
         row["verified_measurement"] = measurement["text"]
-        row["evidence_type"] = "verified"
+        row["evidence_type"] = "sample" if measurement["is_sample"] else "verified"
         row["verified_at"] = measurement["at"]
         return
     # Leaving Verified (or never reaching it) must not keep a verified badge around.
@@ -1262,20 +1303,17 @@ def record_circle_telemetry(event_type: str, user_email: str, *, task_id: str = 
         del _MEM_CIRCLE_EVENTS[2000:]
 
 
-def toggle_author_block(email: str, target_handle: str, block: bool = True) -> List[str]:
-    clean_e = (email or "").lower().strip()
+def toggle_author_block(db: Any, email: str, target_handle: str, block: bool = True) -> List[str]:
+    blocked = set(get_blocked_authors(db, email))
     clean_t = (target_handle or "").lower().strip()[:80]
-    bucket = _MEM_BLOCKED_AUTHORS.setdefault(clean_e, set())
     if clean_t:
-        if block:
-            bucket.add(clean_t)
-        else:
-            bucket.discard(clean_t)
-    return sorted(bucket)
+        (blocked.add if block else blocked.discard)(clean_t)
+        state_put(db, email, "blocked_authors", sorted(blocked))
+    return sorted(blocked)
 
 
-def get_blocked_authors(email: str) -> List[str]:
-    return sorted(_MEM_BLOCKED_AUTHORS.get((email or "").lower().strip(), set()))
+def get_blocked_authors(db: Any, email: str) -> List[str]:
+    return list(state_get(db, email, "blocked_authors", []))
 
 
 def build_circle_hq_telemetry(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
@@ -2436,8 +2474,43 @@ CIRCLE_CHALLENGES = [
 
 
 def _default_circle_handle(email: str) -> str:
-    local = re.sub(r"[^a-z0-9]", "", (email or "member").split("@")[0].lower())[:16] or "founder"
-    return f"@{local}"
+    # Never built from the address: other members see it, and it must be unique for follow and block.
+    return f"@uye-{_member_code(email)}"
+
+
+def _member_code(email: str) -> str:
+    return hashlib.sha256(f"ops-circle:{(email or '').lower().strip()}".encode()).hexdigest()[:8]
+
+
+def _notify_circle(db: Any, owner: str, text: str) -> None:
+    notes = state_get(db, owner, "circle_notifications", [])
+    notes.insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": text, "at": _now_iso()})
+    state_put(db, owner, "circle_notifications", notes[:50])
+
+
+def _circle_rows(db: Any, query: Any) -> List[Dict[str, Any]]:
+    try:
+        return [dict(r) for r in query(db.table("ops_circle_posts").select("*")).execute().data or []]
+    except Exception as exc:
+        raise DurablePersistenceError(f"Durable read failed for ops_circle_posts: {exc}") from exc
+
+
+def _find_circle_post(db: Any, post_id: str) -> Dict[str, Any]:
+    rows = _circle_rows(db, lambda q: q.eq("id", post_id).limit(1)) if db is not None else [p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id]
+    if not rows:
+        raise KeyError("Post not found")
+    return rows[0]
+
+
+def _save_circle_post(db: Any, post: Dict[str, Any], changes: Dict[str, Any]) -> None:
+    """Write only what changed, so a like and a comment at the same moment do not erase each other."""
+    if db is None:
+        post.update(changes)
+        return
+    try:
+        db.table("ops_circle_posts").update(changes).eq("id", post["id"]).execute()
+    except Exception as exc:
+        raise DurablePersistenceError(f"Durable write failed for ops_circle_posts: {exc}") from exc
 
 
 def get_circle_profile(db: Any, email: str) -> Dict[str, Any]:
@@ -2445,19 +2518,19 @@ def get_circle_profile(db: Any, email: str) -> Dict[str, Any]:
     if db is not None:
         try:
             res = db.table("ops_circle_profiles").select("*").eq("user_email", clean_email).limit(1).execute()
-            if res.data:
-                p = dict(res.data[0])
-                p.setdefault("hide_financials", True)
-                p.setdefault("challenge_opt_in", False)
-                p.setdefault("following_handles", [])
-                p.setdefault("joined_sectors", [])
-                _MEM_CIRCLE_PROFILES[clean_email] = p
-                return p
-        except Exception:
-            pass
+        except Exception as exc:
+            raise DurablePersistenceError(f"Durable read failed for ops_circle_profiles: {exc}") from exc
+        if res.data:
+            p = dict(res.data[0])
+            p.setdefault("hide_financials", True)
+            p.setdefault("challenge_opt_in", False)
+            p.setdefault("following_handles", [])
+            p.setdefault("joined_sectors", [])
+            return p
+        _MEM_CIRCLE_PROFILES.pop(clean_email, None)
     return dict(_MEM_CIRCLE_PROFILES.setdefault(clean_email, {
         "user_email": clean_email,
-        "display_name": clean_email.split("@")[0].replace(".", " ").title()[:40] or "OPS Kurucu",
+        "display_name": f"OPS Üyesi {_member_code(clean_email)[:4].upper()}",
         "handle": _default_circle_handle(clean_email),
         "sector": "Genel E-Ticaret",
         "bio": "",
@@ -2554,33 +2627,22 @@ def get_circle_bundle(
 ) -> Dict[str, Any]:
     clean_email = (email or "").lower().strip()
     profile = get_circle_profile(db, clean_email)
-    blocked = set(get_blocked_authors(clean_email))
-
-    raw_posts: List[Dict[str, Any]] = []
-    if is_demo:
-        import ops_demo
-        ws = ops_demo.get_demo_workspace(clean_email)
-        raw_posts = list(ws.get("demo_circle_posts") or [])
+    blocked = set(get_blocked_authors(db, clean_email))
+    if db is not None:
+        raw_posts = _circle_rows(db, lambda q: q.order("created_at", desc=True).limit(80))
     else:
-        if db is not None:
-            try:
-                res = db.table("ops_circle_posts").select("*").order("created_at", desc=True).limit(80).execute()
-                raw_posts = list(res.data or [])
-            except Exception:
-                raw_posts = list(_MEM_CIRCLE_POSTS)
-        else:
-            raw_posts = [p for p in _MEM_CIRCLE_POSTS if not p.get("is_demo")]
+        raw_posts = list(_MEM_CIRCLE_POSTS)
 
     visible: List[Dict[str, Any]] = []
     following = set(profile.get("following_handles") or [])
     joined = set(profile.get("joined_sectors") or [])
     for p in raw_posts:
         handle = str(p.get("author_handle") or "")
-        if handle and handle in blocked:
+        if handle and handle.lower() in blocked:
             continue
         if sector and sector != "all" and p.get("sector") != sector:
             continue
-        pub = _public_circle_post(p, clean_email)
+        pub = _public_circle_post({**p, "is_demo": is_demo}, clean_email)
         if tab == "following":
             if handle not in following and not pub["is_mine"]:
                 continue
@@ -2609,7 +2671,7 @@ def get_circle_bundle(
         "posts": visible[:60],
         "sectors": [{"name": s, "joined": s in joined} for s in CIRCLE_SECTORS],
         "challenges": challenge_rows,
-        "notifications": list(_MEM_CIRCLE_NOTIFS.get(clean_email, []))[:20],
+        "notifications": state_get(db, clean_email, "circle_notifications", [])[:20],
     }
 
 
@@ -2648,15 +2710,9 @@ def create_circle_post(db: Any, email: str, payload: Dict[str, Any], *, is_demo:
         "created_at": now_iso,
         "updated_at": now_iso,
     }
-    if is_demo:
-        import ops_demo
-        ws = ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"].insert(0, post)
+    if db is not None:
+        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in post.items() if k != "is_demo"})
     else:
-        if db is not None:
-            db_row = {k: v for k, v in post.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row)
         _MEM_CIRCLE_POSTS.insert(0, post)
     return _public_circle_post(post, clean_email)
 
@@ -2666,45 +2722,19 @@ def react_circle_post(db: Any, email: str, post_id: str, action: str = "like", *
     act = (action or "like").strip().lower()
     if act not in ("like", "save"):
         raise ValueError("Unsupported reaction.")
-
-    target = None
-    if is_demo:
-        import ops_demo
-        ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
-            target = next((p for p in posts if p.get("id") == post_id), None)
-    else:
-        if db is not None:
-            res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
-            if res.data:
-                target = dict(res.data[0])
-        if target is None:
-            target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
-    if not target:
-        raise KeyError("Post not found")
-
+    target = _find_circle_post(db, post_id)
     key = "liked_emails_json" if act == "like" else "saved_emails_json"
-    arr = list(target.get(key) or [])
-    if clean_email in arr:
-        arr.remove(clean_email)
-    else:
-        arr.append(clean_email)
-    target[key] = arr
+    people = list(target.get(key) or [])
+    added = clean_email not in people
+    people = people + [clean_email] if added else [p for p in people if p != clean_email]
+    changes: Dict[str, Any] = {key: people, "updated_at": _now_iso()}
     if act == "like":
-        target["likes_count"] = len(arr)
-    target["updated_at"] = _now_iso()
-
-    if not is_demo:
-        if db is not None:
-            db_row = {k: v for k, v in target.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row)
-        _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
-        owner = (target.get("user_email") or "").lower().strip()
-        if act == "like" and owner and owner != clean_email:
-            notifs = _MEM_CIRCLE_NOTIFS.setdefault(owner, [])
-            notifs.insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{_default_circle_handle(clean_email)} paylaşımını beğendi.", "at": _now_iso()})
-    return _public_circle_post(target, clean_email)
+        changes["likes_count"] = len(people)
+    _save_circle_post(db, target, changes)
+    owner = (target.get("user_email") or "").lower().strip()
+    if act == "like" and added and owner and owner != clean_email:
+        _notify_circle(db, owner, f"{get_circle_profile(db, clean_email)['handle']} paylaşımını beğendi.")
+    return _public_circle_post({**target, **changes, "is_demo": is_demo}, clean_email)
 
 
 def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo: bool = False) -> Dict[str, Any]:
@@ -2714,47 +2744,18 @@ def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo
         raise ValueError("Yorum en az 2 karakter olmalıdır.")
     if contains_pii_or_secret(text):
         raise ValueError("Yorumda e-posta, telefon veya gizli anahtar bulunamaz.")
-
+    target = _find_circle_post(db, post_id)
     prof = get_circle_profile(db, clean_email)
-    cmt = {
+    comments = list(target.get("comments_json") or []) + [{
         "id": f"cc-{secrets.token_hex(4)}",
-        "author_name": prof.get("display_name") or "OPS Kurucu",
+        "author_name": prof.get("display_name") or "OPS Üyesi",
         "author_handle": prof.get("handle") or _default_circle_handle(clean_email),
         "body": text,
         "created_at": _now_iso(),
-    }
-
-    target = None
-    if is_demo:
-        import ops_demo
-        ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
-            target = next((p for p in posts if p.get("id") == post_id), None)
-            if not target:
-                raise KeyError("Post not found")
-            cmts = list(target.get("comments_json") or target.get("comments") or [])
-            cmts.append(cmt)
-            target["comments_json"] = cmts
-            target["comments"] = cmts
-            return _public_circle_post(target, clean_email)
-
-    if db is not None:
-        res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
-        if res.data:
-            target = dict(res.data[0])
-    if target is None:
-        target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
-    if not target:
-        raise KeyError("Post not found")
-    cmts = list(target.get("comments_json") or [])
-    cmts.append(cmt)
-    target["comments_json"] = cmts[-50:]
-    target["updated_at"] = _now_iso()
-    if db is not None:
-        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in target.items() if k != "is_demo"})
-    _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
+    }]
+    changes = {"comments_json": comments[-50:], "updated_at": _now_iso()}
+    _save_circle_post(db, target, changes)
     owner = (target.get("user_email") or "").lower().strip()
     if owner and owner != clean_email:
-        _MEM_CIRCLE_NOTIFS.setdefault(owner, []).insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{cmt['author_handle']} gönderine yorum yaptı.", "at": _now_iso()})
-    return _public_circle_post(target, clean_email)
+        _notify_circle(db, owner, f"{prof.get('handle')} gönderine yorum yaptı.")
+    return _public_circle_post({**target, **changes, "is_demo": is_demo}, clean_email)
