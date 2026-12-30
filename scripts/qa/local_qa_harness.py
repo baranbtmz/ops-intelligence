@@ -63,6 +63,21 @@ main._get_live_shopify_dfs = lambda email, shop_domain, *a, **kw: (*ops_demo.sam
 # The subscription check calls Shopify; the sandbox store does not exist there.
 main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_row
 
+# Opening OPS inside Shopify: session tokens are signed with this made-up secret and checked by the real code; only calls to Shopify are answered here.
+main.SHOPIFY_API_KEY, main.SHOPIFY_API_SECRET = "qa-shopify-key", "qa-shopify-secret-not-a-real-one-32b"
+main.refresh_shopify_store = lambda email, store: store
+main.sync_shopify_active_subscription = lambda email, shop, token: "growth"
+
+
+def _qa_token_exchange(shop, id_token):
+    claims = main.verify_shopify_session_token(main.HTTPAuthorizationCredentials(scheme="Bearer", credentials=id_token))
+    if claims["shop"] != shop:
+        raise main.HTTPException(status_code=401, detail="Shopify session token shop mismatch.")
+    return {"email": QA_REVIEWER_EMAIL.lower()}
+
+
+main.exchange_shopify_id_token = _qa_token_exchange
+
 for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability"), (QA_DESIGN_EMAIL, "QA Design")):
     _qa_mail = _qa_mail.lower()
     _seed = ops_demo._seed_tables(_qa_mail)
