@@ -266,7 +266,7 @@
           <div class="ops-ch-legend">
             <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.inc}</span><b>${f.fmt(f.inc)}</b></div>
             <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.exp}</span><b>${f.fmt(f.exp)}</b></div>
-            <div class="ops-ch-leg-row" style="border-top:1px solid var(--od-line,#f0ebe1);padding-top:5px"><span>${w.finNet}</span><b style="color:${f.profit >= 0 ? '#2f6b3e' : 'var(--ops-negative,#a02f2f)'}">${f.fmt(f.profit)}</b></div>
+            <div class="ops-ch-leg-row" style="border-top:1px solid var(--od-line,#f0ebe1);padding-top:5px"><span>${w.finNet}</span><b style="color:${f.profit >= 0 ? 'var(--ops-positive,#2f6b3e)' : 'var(--ops-negative,#a02f2f)'}">${f.fmt(f.profit)}</b></div>
           </div>
         </div>
       </div>

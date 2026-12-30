@@ -6,8 +6,8 @@ html body.hq { --od-accent-text: color-mix(in srgb, var(--ops-gold) 58%, #241700
 html[data-theme="dark"] body.hq { --od-accent-text: color-mix(in srgb, var(--ops-gold) 72%, #FFF6E2); }
 .hq-muted { color: var(--ops-muted); margin: 0; }
 .hq h1, .hq h2, .hq h3, .hq p { overflow-wrap: anywhere; }
-.hq h2 { font-size: 18.5px; font-weight: 600; letter-spacing: -.018em; line-height: 1.3; margin: 0 0 14px; }
-.hq h3 { font-size: 15px; font-weight: 600; margin: 26px 0 10px; }
+.hq h2 { font-size: 18.5px; font-weight: var(--od-weight-strong); letter-spacing: -.018em; line-height: 1.3; margin: 0 0 14px; }
+.hq h3 { font-size: 15px; font-weight: var(--od-weight-strong); margin: 26px 0 10px; }
 .hq a { color: inherit; text-underline-offset: 3px; }
 .hq-gap { margin-top: 36px !important; }
 
