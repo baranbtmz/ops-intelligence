@@ -309,7 +309,10 @@
     const enter = !st.entered && visible && d.rev !== null && !st.collapsed;
     if (enter) st.entered = true;
     const s = st.collapsed ? null : stageHtml(d, nodes, enter);
-    const focusKey = host.contains(document.activeElement) ? ['data-3d-mode', 'data-mm-pick', 'data-3d-pick'].map((a) => document.activeElement.getAttribute(a) !== null && `[${a}="${document.activeElement.getAttribute(a)}"]`).find(Boolean) : null;
+    // The list and the drawing share their numbers, so remember which of the two the keyboard was on.
+    const at = host.contains(document.activeElement) ? document.activeElement : null;
+    const own = at && ['data-3d-mode', 'data-mm-pick', 'data-3d-pick'].find((a) => at.hasAttribute(a));
+    const focusKey = !at ? null : at.id ? `#${at.id}` : own ? `${at.closest('.ops-3d-info') ? '.ops-3d-info ' : at.closest('.ops-3d-stage') ? '.ops-3d-stage ' : ''}[${own}="${at.getAttribute(own)}"]` : null;
 
     host.innerHTML = `<section class="ops-3d-wrap" data-mode="${st.mode}">
       <div class="od-3d-head"><div><h2>${esc(tr3('İşletmen tek bakışta', 'Your business at a glance', 'Ihr Geschäft auf einen Blick'))}</h2></div>

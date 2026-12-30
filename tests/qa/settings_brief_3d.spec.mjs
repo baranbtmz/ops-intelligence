@@ -88,6 +88,20 @@ for (const [width, lang, theme] of [[1440, 'tr', 'light'], [390, 'en', 'dark'], 
     await sales.focus();
     await page.keyboard.press('Enter');
     await expect(sales).toHaveAttribute('aria-pressed', 'false');
+    // Data arriving in the background redraws the screen; the keyboard stays where it was, in the drawing, the list and the buttons.
+    for (const spot of ['.ops-iso-floor[data-3d-pick="0"]', '.ops-3d-item[data-3d-pick="2"]', '#ops-3d-collapse', '[data-3d-mode="tower"]']) {
+      for (const cause of ['ops-tax-updated', 'ops-fx-change', 'refresh']) {
+        await stage.locator(spot).focus();
+        const seen = await page.evaluate(async (c) => {
+          const root = document.getElementById('exp2-root'), was = document.activeElement;
+          if (c === 'refresh') await window.OPS_EXP2.refresh(); else document.dispatchEvent(new CustomEvent(c));
+          await new Promise((r) => setTimeout(r, 350));
+          return { redrawn: !was.isConnected, inside: root.contains(document.activeElement) };
+        }, cause);
+        expect(seen, `${spot} after ${cause}`).toEqual({ redrawn: true, inside: true });
+        await expect(stage.locator(spot), `${spot} after ${cause}`).toBeFocused();
+      }
+    }
     const modes = await stage.locator('[data-3d-mode]').evaluateAll((e) => e.map((x) => x.getAttribute('data-3d-mode')));
     expect(modes).toHaveLength(5);
     for (const mode of modes) {
