@@ -6,6 +6,7 @@ Preserve existing architecture: Enhance, do not replace.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import re
 import secrets
@@ -46,36 +47,105 @@ def contains_pii_or_secret(text: str) -> bool:
     return bool(_EMAIL_RE.search(s) or _SECRET_RE.search(s))
 
 
-def _safe_db_select(db: Any, table: str, email: str, *, strict: bool = False) -> Optional[List[Dict[str, Any]]]:
-    if not db or not email:
+def _tenant_id(email: str, base: str) -> str:
+    """Stable per-tenant id for built-in records.
+
+    ids are global primary keys, so a fixed id ("act-brief-profit") would make two merchants share one row.
+    """
+    return f"{base}-{hashlib.sha256((email or '').lower().strip().encode()).hexdigest()[:12]}"
+
+
+# Display-only keys that travel with a record in API responses but are not columns.
+# Anything else that has no column must fail loudly, not vanish.
+_TRANSIENT_KEYS: Dict[str, set] = {
+    "ops_actions": {"reactivated_from_snooze", "idempotent_replay", "persistence", "measurement"},
+    "ops_business_memory": {
+        "fact_key", "approval_status", "source_label", "source_friendly", "benefit_summary", "affects_recommendations", "auto_learned",
+    },
+}
+
+
+def _metrics_entry(row: Dict[str, Any], key: str) -> Optional[Dict[str, Any]]:
+    metrics = row.get("related_metrics")
+    return next((m for m in metrics if isinstance(m, dict) and m.get("key") == key), None) if isinstance(metrics, list) else None
+
+
+def _set_metrics_entry(row: Dict[str, Any], key: str, entry: Optional[Dict[str, Any]]) -> None:
+    kept = [m for m in (row.get("related_metrics") or []) if not (isinstance(m, dict) and m.get("key") == key)] if isinstance(row.get("related_metrics"), list) else []
+    if entry is not None:
+        kept.append({"key": key, **entry})
+    row["related_metrics"] = kept
+
+
+def _to_db_row(table: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    row = {k: v for k, v in payload.items() if k not in _TRANSIENT_KEYS.get(table, set())}
+    if table == "ops_actions" and "target_page" in row:
+        # ops_actions has no target_page column in any migration; keep it in the related_metrics JSON.
+        target = str(row.pop("target_page") or "")
+        _set_metrics_entry(row, "target_page", {"value": target} if target else None)
+    return row
+
+
+def _from_db_row(table: str, row: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(row)
+    if table == "ops_actions":
+        out["target_page"] = str((_metrics_entry(out, "target_page") or {}).get("value") or "insights")
+        measurement = _metrics_entry(out, "measurement")
+        if measurement:
+            out["measurement"] = measurement
+    return out
+
+
+def _safe_db_select(db: Any, table: str, email: str) -> Optional[List[Dict[str, Any]]]:
+    """None means "no database configured". A configured database that fails raises: showing stale or
+    default rows as if they were saved data would be a lie the merchant cannot detect."""
+    if db is None or not email:
         return None
     try:
         res = db.table(table).select("*").eq("user_email", email).execute()
-        return list(res.data or [])
     except Exception as exc:
-        if strict:
-            raise DurablePersistenceError(f"Durable read failed for {table}: {exc}") from exc
-        return None
+        raise DurablePersistenceError(f"Durable read failed for {table}: {exc}") from exc
+    return [_from_db_row(table, r) for r in (res.data or [])]
 
 
-def _safe_db_upsert(db: Any, table: str, payload: Dict[str, Any], *, strict: bool = True) -> None:
-    if not db:
+def _safe_db_upsert(db: Any, table: str, payload: Dict[str, Any]) -> None:
+    """Write one tenant row. The update is filtered by owner, so an id that belongs to another tenant
+    can only end in a primary-key conflict, never in an overwrite."""
+    if db is None:
         return
+    row = _to_db_row(table, payload)
     try:
-        db.table(table).upsert(payload).execute()
+        if "id" not in row:  # one row per user (ops_notification_prefs, ops_circle_profiles)
+            db.table(table).upsert(row, on_conflict="user_email").execute()
+            return
+        hit = db.table(table).update(row).eq("id", row["id"]).eq("user_email", row["user_email"]).execute()
+        if not hit.data:
+            db.table(table).insert(row).execute()
     except Exception as exc:
-        if strict:
+        raise DurablePersistenceError(f"Durable write failed for {table}: {exc}") from exc
+
+
+def _seed_rows(db: Any, table: str, email: str, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Insert built-in starter rows once. Two concurrent first visits use the same tenant ids, so the
+    loser of the race hits the primary key and simply reads the winner's rows."""
+    try:
+        for r in rows:
+            db.table(table).insert(_to_db_row(table, r)).execute()
+        return rows
+    except Exception as exc:
+        stored = _safe_db_select(db, table, email)
+        if not stored:
             raise DurablePersistenceError(f"Durable write failed for {table}: {exc}") from exc
+        return stored
 
 
-def _safe_db_delete(db: Any, table: str, email: str, row_id: str, *, strict: bool = True) -> None:
-    if not db:
+def _safe_db_delete(db: Any, table: str, email: str, row_id: str) -> None:
+    if db is None:
         return
     try:
         db.table(table).delete().eq("user_email", email).eq("id", row_id).execute()
     except Exception as exc:
-        if strict:
-            raise DurablePersistenceError(f"Durable delete failed for {table}: {exc}") from exc
+        raise DurablePersistenceError(f"Durable delete failed for {table}: {exc}") from exc
 
 
 def classify_account_segment(user_row: Dict[str, Any]) -> str:
@@ -238,7 +308,7 @@ def build_daily_brief(
     }
 
 
-def _default_actions(brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, Any]]:
+def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, Any]]:
     actions = []
     for idx, b in enumerate(brief.get("items") or []):
         impact = 90 if idx == 0 else 78
@@ -246,7 +316,7 @@ def _default_actions(brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, 
         conf = 90 if b["confidence"] == "High" else 70
         ease = 80
         actions.append({
-            "id": f"act-{b['id']}",
+            "id": _tenant_id(email, f"act-{b['id']}"),
             "category": b["category"],
             "title": b["title"],
             "description": b["what_happened"],
@@ -282,20 +352,19 @@ def get_coo_v2_state(
         if db_actions:
             existing_actions = db_actions
         else:
-            existing_actions = [{**a, "user_email": email} for a in _default_actions(brief, lang=lang)]
-            for a in existing_actions:
-                _safe_db_upsert(db, "ops_actions", a, strict=False)
+            existing_actions = [{**a, "user_email": email} for a in _default_actions(email, brief, lang=lang)]
+            existing_actions = _seed_rows(db, "ops_actions", email, existing_actions)
         _MEM_ACTIONS[email] = existing_actions
     else:
         existing_actions = _MEM_ACTIONS.get(email)
 
     if existing_actions is None:
-        actions = _default_actions(brief, lang=lang)
+        actions = _default_actions(email, brief, lang=lang)
         _MEM_ACTIONS[email] = actions
     else:
         custom_or_modified = [a for a in existing_actions if not str(a.get("id", "")).startswith("act-brief-") or a.get("status") != "New"]
         modified_ids = {a.get("id") for a in custom_or_modified}
-        fresh_defaults = [a for a in _default_actions(brief, lang=lang) if a.get("id") not in modified_ids]
+        fresh_defaults = [a for a in _default_actions(email, brief, lang=lang) if a.get("id") not in modified_ids]
         actions = custom_or_modified + fresh_defaults
         _MEM_ACTIONS[email] = actions
 
@@ -310,18 +379,17 @@ def get_coo_v2_state(
         raw_mem = _MEM_MEMORY.get(email)
         if raw_mem is None:
             raw_mem = [{
-                "id": "mem-brand-core",
+                "id": _tenant_id(email, "mem-brand-core"),
                 "user_email": email,
                 "category": "business_profile",
                 "title": _lang_pick(lang, "Fiyat & Konumlandırma İlkesi", "Pricing & Margin Guardrail", "Preis- & Margenrichtlinie"),
                 "value_text": _lang_pick(lang, "Kâr odaklı büyüme: indirim kararları başabaş birim katkı marjı kontrol edilerek alınır.", "Profit-first growth: discount promotions require break-even unit margin verification.", "Gewinnorientiertes Wachstum: Rabatte erfordern Break-even-Prüfung."),
-                "provenance": "merchant_provided",
-                "confidence": "high",
-                "tags": ["status:approved", "source:manual"],
+                # A suggestion from OPS, not something the merchant told us, so it waits for approval.
+                "provenance": "inferred",
+                "confidence": "medium",
+                "tags": ["status:pending_review", "source:starter"],
                 "updated_at": _now_iso(),
             }]
-            if db is not None:
-                _safe_db_upsert(db, "ops_business_memory", raw_mem[0], strict=False)
             _MEM_MEMORY[email] = raw_mem
 
     auto_learn_on = is_auto_learn_enabled(db, email, raw_mem=raw_mem)
@@ -346,12 +414,11 @@ def get_coo_v2_state(
             goals = db_goals
         else:
             goals = [
-                {"id": f"mom-1-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported", "updated_at": _now_iso()},
-                {"id": f"mom-2-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
-                {"id": f"mom-3-{secrets.token_hex(3)}", "user_email": email, "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
+                {"id": _tenant_id(email, "mom-1"), "user_email": email, "title": _lang_pick(lang, "Mağaza veya reklam veri akışını bağla", "Connect live store or ad data stream", "Live-Shop oder Werbedaten verbinden"), "status": "completed" if brief["connected"] else "active", "evidence_type": "observed" if brief["connected"] else "self_reported", "updated_at": _now_iso()},
+                {"id": _tenant_id(email, "mom-2"), "user_email": email, "title": _lang_pick(lang, "Vergi kasası hedefini gözden geçir", "Review Tax Vault reserve target", "Steuerrücklageziel prüfen"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
+                {"id": _tenant_id(email, "mom-3"), "user_email": email, "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported", "updated_at": _now_iso()},
             ]
-            for g in goals:
-                _safe_db_upsert(db, "ops_momentum_goals", g, strict=False)
+            goals = _seed_rows(db, "ops_momentum_goals", email, goals)
         _MEM_GOALS[email] = goals
     else:
         goals = _MEM_GOALS.get(email)
@@ -362,6 +429,13 @@ def get_coo_v2_state(
                 {"id": "mom-3", "title": _lang_pick(lang, "Ürün birim maliyetlerini (COGS) doğrula", "Verify product unit costs (COGS)", "Produkt-Stückkosten (COGS) verifizieren"), "status": "active", "evidence_type": "self_reported"},
             ]
             _MEM_GOALS[email] = goals
+
+    if brief["connected"]:
+        # OPS can see the store connection itself, so this goal completes from data, not from a click.
+        for i, g in enumerate(goals):
+            if g.get("id") in (_tenant_id(email, "mom-1"), "mom-1") and (g.get("status"), g.get("evidence_type")) == ("active", "self_reported"):
+                goals[i] = {**g, "user_email": email, "status": "completed", "evidence_type": "observed", "measurement_source": "live_sync", "updated_at": _now_iso()}
+                _safe_db_upsert(db, "ops_momentum_goals", goals[i])
 
     eligible = [g for g in goals if g.get("status") in ("active", "completed")]
     completed = [g for g in eligible if g.get("status") == "completed"]
@@ -392,7 +466,9 @@ def get_coo_v2_state(
 
 
 ALLOWED_ACTION_STATUSES = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
-AUTHORITATIVE_MEASUREMENT_SOURCES = {"live_sync", "ledger_audit", "verified_telemetry"}
+# Sources OPS can measure by itself. A client may pick which one to use, but the figures always come from
+# the server; nothing a browser sends can turn a claim into a verified result.
+AUTHORITATIVE_MEASUREMENT_SOURCES = {"live_sync", "ledger_audit"}
 ALLOWED_ACTION_TRANSITIONS: Dict[str, set] = {
     "New": {"New", "Reviewing", "Accepted", "In Progress", "Dismissed", "Snoozed"},
     "Reviewing": {"New", "Reviewing", "Accepted", "In Progress", "Dismissed", "Snoozed"},
@@ -435,28 +511,156 @@ def _reactivate_expired_snoozes(email: str, actions: List[Dict[str, Any]], *, db
                 a["user_email"] = email
                 changed = True
                 if db is not None:
-                    _safe_db_upsert(db, "ops_actions", a, strict=False)
+                    _safe_db_upsert(db, "ops_actions", a)
     if changed:
         _MEM_ACTIONS[email] = actions
 
 
-def _validate_action_transition_and_evidence(
-    current_status: str,
-    new_status: str,
-    actual_outcome: str = "",
-    verified_measurement: str = "",
-    measurement_source: str = "self_reported",
-) -> None:
+_BASELINE_STATUSES = {"Accepted", "In Progress", "Completed", "Measuring"}
+
+_LIVE_METRICS = ("net_profit", "net_margin_pct", "net_sales", "orders")
+_LEDGER_METRICS = ("balance", "income", "expense")
+
+
+class MeasurementUnavailable(ValueError):
+    """OPS has no data of its own to verify an outcome with."""
+
+
+def snapshot_measurable_metrics(context: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Figures OPS can read itself right now, per source. A source without data is left out, never zero-filled."""
+    ctx = context or {}
+    out: Dict[str, Dict[str, Any]] = {}
+    lp = ctx.get("live_profit") or {}
+    pnl = lp.get("pnl") or {}
+    if lp.get("connected") and pnl.get("net_sales") is not None and int(pnl.get("orders") or 0) > 0:
+        out["live_sync"] = {"currency": str(lp.get("currency") or ""), **{k: pnl.get(k) for k in _LIVE_METRICS if pnl.get(k) is not None}}
+    ledger = ctx.get("ledger_items") or []
+    currencies = {str(x.get("currency") or "") for x in ledger}
+    if ledger and len(currencies) == 1:  # mixed currencies cannot be added up
+        inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
+        exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+        out["ledger_audit"] = {"currency": currencies.pop(), "balance": round(inc - exp, 2), "income": inc, "expense": exp}
+    return out
+
+
+def _capture_baseline(row: Dict[str, Any], context: Optional[Dict[str, Any]]) -> None:
+    """Keep the first figures seen for each source, so later progress is compared with the real start."""
+    snap = snapshot_measurable_metrics(context)
+    if not snap:
+        return
+    entry = dict(_metrics_entry(row, "baseline") or {"at": _now_iso(), "sources": {}})
+    entry.pop("key", None)
+    sources = dict(entry.get("sources") or {})
+    for name, metrics in snap.items():
+        sources.setdefault(name, {**metrics, "at": _now_iso()})
+    entry["sources"] = sources
+    _set_metrics_entry(row, "baseline", entry)
+
+
+def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: str) -> str:
+    names = {
+        "net_profit": ("Net kâr", "Net profit", "Nettogewinn"),
+        "net_margin_pct": ("Marj", "Margin", "Marge"),
+        "net_sales": ("Net satış", "Net sales", "Nettoumsatz"),
+        "orders": ("Sipariş", "Orders", "Bestellungen"),
+        "balance": ("Defter bakiyesi", "Ledger balance", "Buchungssaldo"),
+        "income": ("Gelir", "Income", "Einnahmen"),
+        "expense": ("Gider", "Expenses", "Ausgaben"),
+    }
+    label = _lang_pick(lang, *names[metric])
+    diff = after - before
+    if metric == "net_margin_pct":
+        return f"{label} {before:.1f}% → {after:.1f}% ({diff:+.1f} {_lang_pick(lang, 'puan', 'pp', 'Pp.')})"
+    if metric == "orders":
+        return f"{label} {before:,.0f} → {after:,.0f} ({diff:+,.0f})"
+    return f"{label} {before:,.0f} → {after:,.0f} {currency} ({diff:+,.0f})"
+
+
+def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[Dict[str, Any]], *, lang: str = "tr") -> Dict[str, Any]:
+    """Compare the stored baseline with the current figures. Raises when either side is missing."""
+    if source not in AUTHORITATIVE_MEASUREMENT_SOURCES:
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Doğrulama için ölçüm kaynağı olarak canlı mağazayı veya gelir-gider defterini seçin. Kendi beyanınız 'Tamamlandı' olarak kalır.",
+            "Choose the live store or the ledger as measurement source to verify. A self-reported result stays 'Completed'.",
+            "Wählen Sie Live-Shop oder Kontobuch als Messquelle. Eine Selbstauskunft bleibt 'Abgeschlossen'.",
+        ))
+    current = snapshot_measurable_metrics(context).get(source)
+    if not current:
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Bu kaynakta ölçülebilir veri yok. Mağazayı bağlayın veya deftere tek para biriminde kayıt girin.",
+            "This source has no measurable data yet. Connect the store or add ledger entries in one currency.",
+            "Diese Quelle enthält noch keine messbaren Daten. Verbinden Sie den Shop oder erfassen Sie Buchungen in einer Währung.",
+        ))
+    baseline = ((_metrics_entry(row, "baseline") or {}).get("sources") or {}).get(source)
+    if not baseline:
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Bu aksiyon için başlangıç ölçümü yok. Aksiyonu 'Ölçülüyor' durumuna alın; OPS bugünkü değerleri başlangıç olarak kaydeder.",
+            "This action has no baseline. Move it to 'Measuring' and OPS will store today's figures as the baseline.",
+            "Für diese Aktion fehlt ein Ausgangswert. Setzen Sie sie auf 'Messung'; OPS speichert die heutigen Werte als Basis.",
+        ))
+    if baseline.get("currency") != current.get("currency"):
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Para birimi başlangıçtan bu yana değişti; değerler karşılaştırılamaz.",
+            "The currency changed since the baseline, so the figures cannot be compared.",
+            "Die Währung hat sich seit dem Ausgangswert geändert; ein Vergleich ist nicht möglich.",
+        ))
+    metrics = _LIVE_METRICS if source == "live_sync" else _LEDGER_METRICS
+    changes = [
+        {"metric": m, "before": float(baseline[m]), "after": float(current[m]), "delta": round(float(current[m]) - float(baseline[m]), 2)}
+        for m in metrics
+        if baseline.get(m) is not None and current.get(m) is not None
+    ]
+    lead = changes[0]["delta"] if changes else 0.0
+    started = _parse_snooze_dt(str(baseline.get("at") or "")) or datetime.now(timezone.utc)
+    days = max(0, (datetime.now(timezone.utc) - started).days)
+    period = _lang_pick(lang, f"{days} gün", f"{days} day(s)", f"{days} Tag(e)") if days else _lang_pick(lang, "aynı gün", "same day", "gleicher Tag")
+    text = " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
+    return {
+        "source": source,
+        "at": _now_iso(),
+        "days_elapsed": days,
+        "result": "improved" if lead > 0 else ("declined" if lead < 0 else "unchanged"),
+        "changes": changes,
+        "currency": current.get("currency") or "",
+        "text": text[:300],
+        "causal_attribution": "observed_only",
+    }
+
+
+def _validate_action_transition(current_status: str, new_status: str) -> None:
     if new_status not in ALLOWED_ACTION_STATUSES:
         raise ValueError("Invalid action status")
-    allowed_next = ALLOWED_ACTION_TRANSITIONS.get(current_status, ALLOWED_ACTION_STATUSES)
-    if new_status not in allowed_next:
+    if new_status not in ALLOWED_ACTION_TRANSITIONS.get(current_status, ALLOWED_ACTION_STATUSES):
         raise ValueError(f"Transition from '{current_status}' to '{new_status}' is not allowed.")
+
+
+def _apply_action_evidence(
+    row: Dict[str, Any], cur_status: str, new_status: str, source: str, outcome: str, context: Optional[Dict[str, Any]], *, lang: str = "tr",
+) -> None:
+    if new_status in _BASELINE_STATUSES:
+        _capture_baseline(row, context)
     if new_status == "Verified":
-        src = (measurement_source or "self_reported").strip()
-        meas = (verified_measurement or actual_outcome or "").strip()
-        if src not in AUTHORITATIVE_MEASUREMENT_SOURCES or not meas:
-            raise ValueError("Authoritative measurement source (live_sync, ledger_audit, verified_telemetry) and verified outcome are required before Verified status.")
+        if cur_status == "Verified":
+            return
+        if not outcome.strip():
+            raise ValueError(_lang_pick(lang, "Doğrulamadan önce gözlemlediğiniz sonucu yazın.", "Describe the observed outcome before verifying.", "Beschreiben Sie vor der Verifizierung das beobachtete Ergebnis."))
+        measurement = measure_action_outcome(row, source, context, lang=lang)
+        _set_metrics_entry(row, "measurement", measurement)
+        row["measurement"] = measurement
+        row["measurement_source"] = source
+        row["verified_measurement"] = measurement["text"]
+        row["evidence_type"] = "verified"
+        row["verified_at"] = measurement["at"]
+        return
+    # Leaving Verified (or never reaching it) must not keep a verified badge around.
+    row["evidence_type"] = "self_reported"
+    row["verified_measurement"] = ""
+    row["verified_at"] = None
+    row["measurement_source"] = source if source in AUTHORITATIVE_MEASUREMENT_SOURCES else "self_reported"
 
 
 def update_coo_action(
@@ -466,50 +670,38 @@ def update_coo_action(
     actual_outcome: str = "",
     *,
     measurement_source: str = "self_reported",
-    verified_measurement: str = "",
     snoozed_until: str = "",
     dismissal_reason: str = "",
+    context: Optional[Dict[str, Any]] = None,
+    lang: str = "tr",
     db: Any = None,
 ) -> Dict[str, Any]:
     if new_status not in ALLOWED_ACTION_STATUSES:
         raise ValueError("Invalid action status")
-    rows = _safe_db_select(db, "ops_actions", email) if db is not None else None
+    rows = _safe_db_select(db, "ops_actions", email)
     bucket = list(rows) if rows is not None else _MEM_ACTIONS.setdefault(email, [])
-    for a in bucket:
-        if a["id"] == action_id:
-            cur_status = str(a.get("status") or "New")
-            eff_source = (measurement_source or a.get("measurement_source") or "self_reported").strip()
-            eff_meas = (verified_measurement or actual_outcome or a.get("verified_measurement") or a.get("actual_outcome") or "").strip()
-            _validate_action_transition_and_evidence(
-                cur_status,
-                new_status,
-                actual_outcome=actual_outcome or a.get("actual_outcome") or "",
-                verified_measurement=eff_meas,
-                measurement_source=eff_source,
-            )
-            a["status"] = new_status
-            if actual_outcome:
-                a["actual_outcome"] = actual_outcome[:300]
-            if new_status == "Verified":
-                a["measurement_source"] = eff_source
-                a["verified_measurement"] = eff_meas[:300]
-                a["evidence_type"] = "verified"
-                a["verified_at"] = _now_iso()
-            elif measurement_source:
-                a["measurement_source"] = eff_source[:32]
-            if new_status == "Snoozed":
-                a["snoozed_until"] = (snoozed_until or (datetime.now(timezone.utc) + timedelta(days=7)).date().isoformat())[:40]
-            elif new_status in ("New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring"):
-                a["snoozed_until"] = ""
-            if new_status == "Dismissed" and (dismissal_reason or actual_outcome):
-                a["dismissal_reason"] = (dismissal_reason or actual_outcome)[:200]
-            a["updated_at"] = _now_iso()
-            a["user_email"] = email
-            if db is not None:
-                _safe_db_upsert(db, "ops_actions", a, strict=True)
-            _MEM_ACTIONS[email] = bucket
-            return a
-    raise KeyError("Action not found")
+    idx = next((i for i, a in enumerate(bucket) if a["id"] == action_id), None)
+    if idx is None:
+        raise KeyError("Action not found")
+    a = dict(bucket[idx])  # change a copy: a refused or failed update must leave no trace in memory
+    cur_status = str(a.get("status") or "New")
+    _validate_action_transition(cur_status, new_status)
+    outcome = (actual_outcome or a.get("actual_outcome") or "")[:300]
+    _apply_action_evidence(a, cur_status, new_status, (measurement_source or "self_reported").strip(), outcome, context, lang=lang)
+    a["status"] = new_status
+    a["actual_outcome"] = outcome
+    if new_status == "Snoozed":
+        a["snoozed_until"] = (snoozed_until or (datetime.now(timezone.utc) + timedelta(days=7)).date().isoformat())[:40]
+    elif new_status in ("New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring"):
+        a["snoozed_until"] = ""
+    if new_status == "Dismissed" and (dismissal_reason or actual_outcome):
+        a["dismissal_reason"] = (dismissal_reason or actual_outcome)[:200]
+    a["updated_at"] = _now_iso()
+    a["user_email"] = email
+    _safe_db_upsert(db, "ops_actions", a)
+    bucket[idx] = a
+    _MEM_ACTIONS[email] = bucket
+    return a
 
 
 def _parse_tags(raw: Any) -> List[str]:
@@ -594,23 +786,20 @@ def _decorate_memory_record(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def is_auto_learn_enabled(db: Any, email: str, *, raw_mem: Optional[List[Dict[str, Any]]] = None) -> bool:
-    if email in _MEM_AUTO_LEARN:
+    # The stored row decides. A per-process cache would let another worker keep learning after an opt-out.
+    if db is None and email in _MEM_AUTO_LEARN:
         return bool(_MEM_AUTO_LEARN[email])
     rows = raw_mem if raw_mem is not None else (_safe_db_select(db, "ops_business_memory", email) if db is not None else _MEM_MEMORY.get(email, []))
     for r in (rows or []):
         tags = _parse_tags(r.get("tags"))
         if "sys:auto_learn" in tags:
-            val = str(r.get("value_text") or "").strip().lower() != "disabled"
-            _MEM_AUTO_LEARN[email] = val
-            return val
-    _MEM_AUTO_LEARN[email] = True
+            return str(r.get("value_text") or "").strip().lower() != "disabled"
     return True
 
 
 def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]:
-    _MEM_AUTO_LEARN[email] = bool(enabled)
-    pref_id = f"mem-pref-autolearn-{secrets.token_hex(4)}"
-    rows = _safe_db_select(db, "ops_business_memory", email, strict=(db is not None)) if db is not None else list(_MEM_MEMORY.get(email, []))
+    pref_id = _tenant_id(email, "mem-pref-autolearn")
+    rows = _safe_db_select(db, "ops_business_memory", email) if db is not None else list(_MEM_MEMORY.get(email, []))
     for r in (rows or []):
         if "sys:auto_learn" in _parse_tags(r.get("tags")):
             pref_id = r["id"]
@@ -627,7 +816,8 @@ def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]
         "updated_at": _now_iso(),
     }
     if db is not None:
-        _safe_db_upsert(db, "ops_business_memory", item, strict=True)
+        _safe_db_upsert(db, "ops_business_memory", item)
+    _MEM_AUTO_LEARN[email] = bool(enabled)
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [m for m in mem_list if m.get("id") != pref_id]
     mem_list.insert(0, item)
@@ -681,8 +871,8 @@ def sync_living_memory_from_context(
     tx = tax_summary or {}
     tx_prof = tx.get("profile") or {}
     tx_calc = tx.get("calculations") or {}
-    if tx_prof and tx_calc and tx_calc.get("estimated_total_tax") is not None:
-        juris = str(tx_prof.get("jurisdiction") or "TR")
+    if tx_prof and tx_calc and float(tx_calc.get("estimated_tax_due") or 0) > 0 and tx_calc.get("reserve_progress_pct") is not None:
+        juris = str(tx_prof.get("country") or "TR")
         res_pct = tx_calc.get("reserve_progress_pct")
         candidates.append({
             "fact_key": "obs_tax_reserve_posture",
@@ -732,7 +922,7 @@ def sync_living_memory_from_context(
                 "updated_at": _now_iso(),
             }
             if db is not None:
-                _safe_db_upsert(db, "ops_business_memory", updated, strict=False)
+                _safe_db_upsert(db, "ops_business_memory", updated)
             rows = [updated if r.get("id") == updated["id"] else r for r in rows]
             _record_memory_change(email, "updated_from_data", updated)
         else:
@@ -748,7 +938,7 @@ def sync_living_memory_from_context(
                 "updated_at": _now_iso(),
             }
             if db is not None:
-                _safe_db_upsert(db, "ops_business_memory", new_row, strict=False)
+                _safe_db_upsert(db, "ops_business_memory", new_row)
             rows.insert(0, new_row)
             _record_memory_change(email, "learned_suggestion", new_row)
 
@@ -825,7 +1015,7 @@ def upsert_coo_memory(email: str, category: str, title: str, value_text: str, pr
         "updated_at": _now_iso(),
     }
     if db is not None:
-        _safe_db_upsert(db, "ops_business_memory", item, strict=True)
+        _safe_db_upsert(db, "ops_business_memory", item)
     rows = _MEM_MEMORY.setdefault(email, [])
     rows[:] = [r for r in rows if r.get("id") != item["id"]]
     rows.insert(0, item)
@@ -839,7 +1029,7 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         raise ValueError("Unsupported memory decision.")
     if (title and contains_pii_or_secret(title)) or (value_text and contains_pii_or_secret(value_text)):
         raise ValueError("Müşteri kişisel verisi veya gizli anahtar hafızaya kaydedilemez.")
-    rows = _safe_db_select(db, "ops_business_memory", email, strict=(db is not None)) if db is not None else list(_MEM_MEMORY.get(email, []))
+    rows = _safe_db_select(db, "ops_business_memory", email) if db is not None else list(_MEM_MEMORY.get(email, []))
     target = next((r for r in (rows or []) if r.get("id") == memory_id and r.get("user_email", email) == email), None)
     if not target:
         raise KeyError("Memory record not found")
@@ -858,7 +1048,7 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         "updated_at": _now_iso(),
     }
     if db is not None:
-        _safe_db_upsert(db, "ops_business_memory", updated, strict=True)
+        _safe_db_upsert(db, "ops_business_memory", updated)
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [updated if r.get("id") == memory_id else r for r in mem_list]
     _record_memory_change(email, dec, updated)
@@ -867,45 +1057,46 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
 
 def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
     if db is not None:
-        _safe_db_delete(db, "ops_business_memory", email, memory_id, strict=True)
+        _safe_db_delete(db, "ops_business_memory", email, memory_id)
     if email in _MEM_MEMORY:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
     _record_memory_change(email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
 
 
 def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, measurement_source: str = "manual", db: Any = None) -> Dict[str, Any]:
-    rows_db = _safe_db_select(db, "ops_momentum_goals", email) if db is not None else None
+    """Goals are free text, so OPS cannot measure them: everything a merchant sends is self-reported.
+    Only the server marks a goal "observed" (see the store-connection goal in get_coo_v2_state)."""
+    if evidence_type == "verified":
+        raise ValueError("Hedefler elle doğrulanmış işaretlenemez; doğrulama yalnızca OPS'in ölçtüğü veriden gelir.")
+    rows_db = _safe_db_select(db, "ops_momentum_goals", email)
     rows = list(rows_db) if rows_db is not None else _MEM_GOALS.setdefault(email, [])
-    eff_src = (measurement_source or "manual").strip()
-    eff_evidence = evidence_type if evidence_type in ("self_reported", "observed", "verified") else "self_reported"
-    if eff_evidence == "verified" and eff_src not in AUTHORITATIVE_MEASUREMENT_SOURCES:
-        raise ValueError("Goal cannot be marked verified without an authoritative measurement_source.")
-    if goal_id:
-        for g in rows:
-            if g["id"] == goal_id:
-                if status in ("active", "completed", "archived"):
-                    g["status"] = status
-                if title:
-                    g["title"] = title[:160]
-                g["evidence_type"] = eff_evidence
-                g["measurement_source"] = eff_src[:32]
-                g["user_email"] = email
-                g["updated_at"] = _now_iso()
-                if db is not None:
-                    _safe_db_upsert(db, "ops_momentum_goals", g, strict=True)
-                _MEM_GOALS[email] = rows
-                return g
+    idx = next((i for i, g in enumerate(rows) if g["id"] == goal_id), None) if goal_id else None
+    if goal_id and idx is None and not title:
+        raise KeyError("Goal not found")
+    if idx is not None:
+        g = dict(rows[idx])
+        if status in ("active", "completed", "archived") and status != g.get("status"):
+            g["status"] = status
+            g["evidence_type"] = "self_reported"
+            g["measurement_source"] = "manual"
+        if title:
+            g["title"] = title[:160]
+        g["user_email"] = email
+        g["updated_at"] = _now_iso()
+        _safe_db_upsert(db, "ops_momentum_goals", g)
+        rows[idx] = g
+        _MEM_GOALS[email] = rows
+        return g
     item = {
-        "id": f"mom-{secrets.token_hex(5)}",
+        "id": f"mom-{secrets.token_hex(8)}",
         "user_email": email,
         "title": (title or "Yeni operasyon hedefi")[:160],
         "status": status if status in ("active", "completed") else "active",
-        "evidence_type": eff_evidence,
-        "measurement_source": eff_src[:32],
+        "evidence_type": "self_reported",
+        "measurement_source": "manual",
         "updated_at": _now_iso(),
     }
-    if db is not None:
-        _safe_db_upsert(db, "ops_momentum_goals", item, strict=True)
+    _safe_db_upsert(db, "ops_momentum_goals", item)
     rows.append(item)
     _MEM_GOALS[email] = rows
     return item
@@ -1251,10 +1442,12 @@ def upsert_action_item_extended(
     db: Any,
     email: str,
     payload: Dict[str, Any],
+    *,
+    context: Optional[Dict[str, Any]] = None,
+    lang: str = "tr",
 ) -> Dict[str, Any]:
-    allowed_statuses = {"New", "Reviewing", "Accepted", "In Progress", "Completed", "Measuring", "Verified", "Dismissed", "Snoozed"}
     client_req_id = str(payload.get("client_request_id") or "").strip()[:80]
-    db_rows = _safe_db_select(db, "ops_actions", email, strict=True) if db is not None else None
+    db_rows = _safe_db_select(db, "ops_actions", email) if db is not None else None
     rows = list(db_rows) if db_rows is not None else _MEM_ACTIONS.setdefault(email, [])
 
     # Server-side idempotency guard: never insert a duplicate action for the same client_request_id
@@ -1263,23 +1456,17 @@ def upsert_action_item_extended(
         if idem_hit:
             return {**idem_hit, "idempotent_replay": True}
 
-    aid = str(payload.get("id") or f"act-{secrets.token_hex(5)}")
-    impact = float(payload.get("impact_score") or 80)
-    urgency = float(payload.get("urgency_score") or 70)
-    conf = float(payload.get("confidence_score") or 80)
-    ease = float(payload.get("ease_score") or 75)
-    status = str(payload.get("status") or "New")
-    existing = next((r for r in rows if r.get("id") == aid), None)
-    cur_status = str((existing or {}).get("status") or "New")
-    eff_source = str(payload.get("measurement_source") or (existing or {}).get("measurement_source") or "self_reported")[:32]
-    eff_meas = str(payload.get("verified_measurement") or payload.get("actual_outcome") or (existing or {}).get("verified_measurement") or (existing or {}).get("actual_outcome") or "")[:300]
-    _validate_action_transition_and_evidence(
-        cur_status,
-        status,
-        actual_outcome=eff_meas,
-        verified_measurement=eff_meas,
-        measurement_source=eff_source,
+    # A client id only selects one of this tenant's own rows; new rows always get a server id.
+    existing = next((r for r in rows if r.get("id") == str(payload.get("id") or "")), None)
+    aid = existing["id"] if existing else f"act-{secrets.token_hex(8)}"
+    impact, urgency, conf, ease = (
+        max(0.0, min(100.0, float(payload[k] if payload.get(k) is not None else (existing or {}).get(k, default))))
+        for k, default in (("impact_score", 80), ("urgency_score", 70), ("confidence_score", 80), ("ease_score", 75))
     )
+    status = str(payload.get("status") or "New")
+    cur_status = str((existing or {}).get("status") or "New")
+    _validate_action_transition(cur_status, status)
+    outcome = str(payload.get("actual_outcome") or (existing or {}).get("actual_outcome") or "")[:300]
     rec = dict(existing or {})
     rec.update({
         "id": aid,
@@ -1298,18 +1485,23 @@ def upsert_action_item_extended(
         "owner": str(payload.get("owner") or rec.get("owner") or "Founder")[:64],
         "due_date": str(payload.get("due_date") or rec.get("due_date") or "")[:32],
         "estimated_impact": str(payload.get("estimated_impact") or rec.get("estimated_impact") or "Measured after verification")[:200],
-        "actual_outcome": str(payload.get("actual_outcome") or rec.get("actual_outcome") or "")[:300],
+        "actual_outcome": outcome,
         "measurement_plan": str(payload.get("measurement_plan") or rec.get("measurement_plan") or "Compare 14-day post-action margin vs baseline")[:300],
         "dismissal_reason": str(payload.get("dismissal_reason") or rec.get("dismissal_reason") or "")[:200],
         "snoozed_until": str(payload.get("snoozed_until") or rec.get("snoozed_until") or "")[:40],
         "target_page": str(payload.get("target_page") or rec.get("target_page") or "insights")[:48],
         "client_request_id": client_req_id or rec.get("client_request_id") or "",
-        "measurement_source": str(payload.get("measurement_source") or rec.get("measurement_source") or "self_reported")[:32],
-        "verified_measurement": str(payload.get("verified_measurement") or rec.get("verified_measurement") or "")[:300],
         "updated_at": _now_iso(),
     })
-    if db is not None:
-        _safe_db_upsert(db, "ops_actions", rec, strict=True)
+    _apply_action_evidence(rec, cur_status, status, str(payload.get("measurement_source") or "self_reported"), outcome, context, lang=lang)
+    try:
+        _safe_db_upsert(db, "ops_actions", rec)
+    except DurablePersistenceError:
+        # A double click can race past the check above; the unique index stops it and the first row wins.
+        winner = next((r for r in (_safe_db_select(db, "ops_actions", email) or []) if client_req_id and r.get("client_request_id") == client_req_id), None)
+        if winner is None:
+            raise
+        return {**winner, "idempotent_replay": True}
     if not existing:
         rows.insert(0, rec)
     else:
@@ -1323,9 +1515,9 @@ def upsert_action_item_extended(
 
 def list_conversations(db: Any, email: str) -> List[Dict[str, Any]]:
     rows = _safe_db_select(db, "ops_conversations", email)
-    if rows is not None and rows:
-        _MEM_CONVERSATIONS[email] = sorted(rows, key=lambda r: r.get("updated_at") or "", reverse=True)
-    return list(_MEM_CONVERSATIONS.get(email, []))
+    if rows is None:
+        return list(_MEM_CONVERSATIONS.get(email, []))
+    return sorted(rows, key=lambda r: str(r.get("updated_at") or ""), reverse=True)
 
 
 def run_ask_ops_turn(
@@ -1584,7 +1776,7 @@ def run_ask_ops_turn(
         "sources": [s["name"] for s in sources],
     }
 
-    convs = list(_MEM_CONVERSATIONS.get(email, []))
+    convs = list_conversations(db, email)
     conv = next((c for c in convs if c.get("id") == conversation_id), None) if conversation_id else None
     if not conv:
         conv = {
@@ -1624,36 +1816,36 @@ def run_ask_ops_turn(
 
 def list_growth_timeline(db: Any, email: str, live_profit: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     rows = _safe_db_select(db, "ops_growth_timeline", email)
-    if rows is not None and rows:
-        _MEM_TIMELINE[email] = sorted(rows, key=lambda x: x.get("event_date") or "", reverse=True)
-    existing = _MEM_TIMELINE.get(email)
-    if existing is None:
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        lp = live_profit or {}
-        seed = [{
-            "id": "tl-baseline-init",
-            "user_email": email,
-            "event_type": "baseline",
-            "title": "OPS Operating Baseline Initialized",
-            "summary": "Live connected store detected" if lp.get("connected") else "Workspace initialized awaiting first live or manual data baseline.",
-            "evidence_text": f"Source: {'Shopify live sync' if lp.get('connected') else 'Account initialization'}",
-            "metric_before": "",
-            "metric_after": "",
-            "verification_status": "observed" if lp.get("connected") else "self_reported",
-            "causal_attribution": "observed_only",
-            "event_date": today,
-            "created_at": _now_iso(),
-            "updated_at": _now_iso(),
-        }]
-        _MEM_TIMELINE[email] = seed
-        return seed
-    return list(existing)
+    existing = rows if rows is not None else _MEM_TIMELINE.get(email)
+    if existing:
+        return sorted(existing, key=lambda x: str(x.get("event_date") or ""), reverse=True)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    connected = bool((live_profit or {}).get("connected"))
+    seed = [{
+        "id": _tenant_id(email, "tl-baseline"),
+        "user_email": email,
+        "event_type": "baseline",
+        "title": "OPS Operating Baseline Initialized",
+        "summary": "Live connected store detected" if connected else "Workspace initialized awaiting first live or manual data baseline.",
+        "evidence_text": f"Source: {'Shopify live sync' if connected else 'Account initialization'}",
+        "metric_before": "",
+        "metric_after": "",
+        "verification_status": "observed" if connected else "self_reported",
+        "causal_attribution": "observed_only",
+        "event_date": today,
+        "created_at": _now_iso(),
+        "updated_at": _now_iso(),
+    }]
+    if db is not None:
+        return _seed_rows(db, "ops_growth_timeline", email, seed)
+    _MEM_TIMELINE[email] = seed
+    return list(seed)
 
 
 def add_growth_timeline_entry(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    rows = _MEM_TIMELINE.setdefault(email, [])
+    """Merchant-written milestone. Always self-reported: the before/after text is the merchant's own."""
     rec = {
-        "id": f"tl-{secrets.token_hex(5)}",
+        "id": f"tl-{secrets.token_hex(8)}",
         "user_email": email,
         "event_type": str(payload.get("event_type") or "decision")[:32],
         "title": str(payload.get("title") or "Strategic Decision")[:160],
@@ -1661,19 +1853,20 @@ def add_growth_timeline_entry(db: Any, email: str, payload: Dict[str, Any]) -> D
         "evidence_text": str(payload.get("evidence_text") or "Merchant logged")[:400],
         "metric_before": str(payload.get("metric_before") or "")[:64],
         "metric_after": str(payload.get("metric_after") or "")[:64],
-        "verification_status": str(payload.get("verification_status") or "self_reported")[:32],
+        "verification_status": "self_reported",
         "causal_attribution": "observed_only",
         "event_date": str(payload.get("event_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:32],
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     }
-    _safe_db_upsert(db, "ops_growth_timeline", rec, strict=True)
-    rows.insert(0, rec)
+    _safe_db_upsert(db, "ops_growth_timeline", rec)
+    if db is None:
+        _MEM_TIMELINE.setdefault(email, []).insert(0, rec)
     return rec
 
 
 def delete_growth_timeline_entry(db: Any, email: str, entry_id: str) -> None:
-    _safe_db_delete(db, "ops_growth_timeline", email, entry_id, strict=True)
+    _safe_db_delete(db, "ops_growth_timeline", email, entry_id)
     if email in _MEM_TIMELINE:
         _MEM_TIMELINE[email] = [x for x in _MEM_TIMELINE[email] if x.get("id") != entry_id]
 
@@ -1972,11 +2165,10 @@ def list_journal_notes(
     category: str = "",
     q: str = "",
     limit: int = 250,
-    strict: bool = False,
-) -> List[Dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
     clean_email = (email or "").lower().strip()
     if db is not None:
-        rows = _safe_db_select(db, "ops_journal_notes", clean_email, strict=strict)
+        rows = _safe_db_select(db, "ops_journal_notes", clean_email)
         items = list(rows) if rows is not None else []
         if rows is not None:
             _MEM_JOURNAL[clean_email] = list(items)
@@ -2014,7 +2206,7 @@ def list_journal_notes(
 
 def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     clean_email = (email or "").lower().strip()
-    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    rows = list_journal_notes(db, clean_email, limit=500)
     note_id = str(payload.get("id") or "").strip()[:64]
     cid = str(payload.get("client_request_id") or "").strip()[:80]
     if not note_id and cid:
@@ -2072,7 +2264,7 @@ def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[st
         "updated_at": now_iso,
     }
     if db is not None:
-        _safe_db_upsert(db, "ops_journal_notes", item, strict=True)
+        _safe_db_upsert(db, "ops_journal_notes", item)
     mem_rows = _MEM_JOURNAL.setdefault(clean_email, [])
     mem_rows[:] = [r for r in mem_rows if r.get("id") != item["id"]]
     mem_rows.insert(0, item)
@@ -2081,18 +2273,18 @@ def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[st
 
 def delete_journal_note(db: Any, email: str, note_id: str) -> None:
     clean_email = (email or "").lower().strip()
-    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    rows = list_journal_notes(db, clean_email, limit=500)
     if not any(r.get("id") == note_id for r in rows):
         raise KeyError("Journal note not found")
     if db is not None:
-        _safe_db_delete(db, "ops_journal_notes", clean_email, note_id, strict=True)
+        _safe_db_delete(db, "ops_journal_notes", clean_email, note_id)
     if clean_email in _MEM_JOURNAL:
         _MEM_JOURNAL[clean_email] = [n for n in _MEM_JOURNAL[clean_email] if n.get("id") != note_id]
 
 
 def complete_journal_reminder(db: Any, email: str, note_id: str, completed: bool = True) -> Dict[str, Any]:
     clean_email = (email or "").lower().strip()
-    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    rows = list_journal_notes(db, clean_email, limit=500)
     target = next((r for r in rows if r.get("id") == note_id), None)
     if not target:
         raise KeyError("Journal note not found")
@@ -2121,7 +2313,7 @@ def promote_journal_note(db: Any, email: str, note_id: str, target: str = "actio
     tgt = (target or "action").strip().lower()
     if tgt not in ("action", "memory"):
         raise ValueError("Promote target must be 'action' or 'memory'.")
-    rows = list_journal_notes(db, clean_email, limit=500, strict=(db is not None))
+    rows = list_journal_notes(db, clean_email, limit=500)
     note = next((r for r in rows if r.get("id") == note_id), None)
     if not note:
         raise KeyError("Journal note not found")
@@ -2142,7 +2334,7 @@ def promote_journal_note(db: Any, email: str, note_id: str, target: str = "actio
         note["converted_action_id"] = act["id"]
         note["updated_at"] = _now_iso()
         if db is not None:
-            _safe_db_upsert(db, "ops_journal_notes", note, strict=True)
+            _safe_db_upsert(db, "ops_journal_notes", note)
         return {"note": note, "action": act}
 
     # Explicit user conversion into Living Memory (requires non-PII check inside upsert_coo_memory)
@@ -2158,7 +2350,7 @@ def promote_journal_note(db: Any, email: str, note_id: str, target: str = "actio
     note["allow_ai_context"] = True
     note["updated_at"] = _now_iso()
     if db is not None:
-        _safe_db_upsert(db, "ops_journal_notes", note, strict=True)
+        _safe_db_upsert(db, "ops_journal_notes", note)
     return {"note": note, "memory": mem}
 
 
@@ -2310,7 +2502,7 @@ def update_circle_profile(db: Any, email: str, payload: Dict[str, Any]) -> Dict[
     cur["updated_at"] = _now_iso()
     _MEM_CIRCLE_PROFILES[clean_email] = cur
     if db is not None:
-        _safe_db_upsert(db, "ops_circle_profiles", cur, strict=True)
+        _safe_db_upsert(db, "ops_circle_profiles", cur)
     return cur
 
 
@@ -2452,7 +2644,7 @@ def create_circle_post(db: Any, email: str, payload: Dict[str, Any], *, is_demo:
     else:
         if db is not None:
             db_row = {k: v for k, v in post.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row, strict=True)
+            _safe_db_upsert(db, "ops_circle_posts", db_row)
         _MEM_CIRCLE_POSTS.insert(0, post)
     return _public_circle_post(post, clean_email)
 
@@ -2494,7 +2686,7 @@ def react_circle_post(db: Any, email: str, post_id: str, action: str = "like", *
     if not is_demo:
         if db is not None:
             db_row = {k: v for k, v in target.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row, strict=True)
+            _safe_db_upsert(db, "ops_circle_posts", db_row)
         _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
         owner = (target.get("user_email") or "").lower().strip()
         if act == "like" and owner and owner != clean_email:
@@ -2548,7 +2740,7 @@ def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo
     target["comments_json"] = cmts[-50:]
     target["updated_at"] = _now_iso()
     if db is not None:
-        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in target.items() if k != "is_demo"}, strict=True)
+        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in target.items() if k != "is_demo"})
     _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
     owner = (target.get("user_email") or "").lower().strip()
     if owner and owner != clean_email:

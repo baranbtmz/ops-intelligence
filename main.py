@@ -57,13 +57,22 @@ import analytics_ie_engine
 
 
 def _effective_db(email: str):
-    """Return None when inside an isolated @ops-demo.local session so real Supabase is never mutated."""
+    """Return None when inside an isolated @ops-demo.local session so real Supabase is never mutated.
+
+    Process memory is only a stand-in where no database is configured (local runs, unit tests). Falling back
+    to it in a deployed service would answer "saved" and lose the merchant's data at the next restart."""
     if ops_demo.is_demo_email(email):
         return None
     try:
         return get_supabase()
-    except Exception:
+    except Exception as exc:
+        if _database_expected():
+            raise ops_hq_v2.DurablePersistenceError(f"Database client unavailable: {exc}") from exc
         return None
+
+
+def _database_expected() -> bool:
+    return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     build_daily_digest_html,
@@ -377,6 +386,12 @@ def get_supabase():
             http2=False, limits=httpx.Limits(max_connections=30, max_keepalive_connections=0),
         )),
     ))
+
+
+@app.exception_handler(ops_hq_v2.DurablePersistenceError)
+async def durable_persistence_error_handler(request: Request, exc: ops_hq_v2.DurablePersistenceError):
+    logger.error("Durable persistence failed path=%s error=%s", request.url.path, exc)
+    return JSONResponse(status_code=503, content={"detail": "Kayıt servisine şu anda ulaşılamıyor. Değişikliğiniz kaydedilmedi; lütfen tekrar deneyin.", "code": "persistence_unavailable"})
 
 
 @app.exception_handler(DatabaseAPIError)
@@ -8957,26 +8972,27 @@ def get_ledger_items(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     if ops_demo.is_demo_email(email):
         return {"success": True, "items": ops_demo.get_demo_workspace(email)["ledger_items"], "persistence": "demo_isolated", "data_source": "demo"}
+    db = _effective_db(email)
+    if db is None:
+        return {"success": True, "items": list(_MEM_LEDGER_STORE.get(email, [])), "persistence": "memory_fallback", "data_source": "manual"}
     try:
-        db = get_supabase()
         rows = db.table("ledger_entries").select("*").eq("user_email", email).order("created_at", desc=True).limit(250).execute().data or []
-        items = [
-            {
-                "id": str(r.get("id")),
-                "description": str(r.get("description") or ""),
-                "type": str(r.get("entry_type") or "income"),
-                "amount": float(r.get("amount") or 0),
-                "currency": str(r.get("currency") or "TRY"),
-                "date": str(r.get("entry_date") or ""),
-                "source": str(r.get("source") or "manual"),
-                "updated_at": str(r.get("updated_at") or r.get("created_at") or ""),
-            }
-            for r in rows
-        ]
-        return {"success": True, "items": items, "persistence": "supabase", "data_source": "manual"}
-    except Exception:
-        items = list(_MEM_LEDGER_STORE.get(email, []))
-        return {"success": True, "items": items, "persistence": "memory_fallback", "data_source": "manual"}
+    except Exception as exc:
+        raise ops_hq_v2.DurablePersistenceError(f"Durable read failed for ledger_entries: {exc}") from exc
+    items = [
+        {
+            "id": str(r.get("id")),
+            "description": str(r.get("description") or ""),
+            "type": str(r.get("entry_type") or "income"),
+            "amount": float(r.get("amount") or 0),
+            "currency": str(r.get("currency") or "TRY"),
+            "date": str(r.get("entry_date") or ""),
+            "source": str(r.get("source") or "manual"),
+            "updated_at": str(r.get("updated_at") or r.get("created_at") or ""),
+        }
+        for r in rows
+    ]
+    return {"success": True, "items": items, "persistence": "supabase", "data_source": "manual"}
 
 
 @app.post("/ledger/items")
@@ -9006,10 +9022,7 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
         "source": "manual",
         "updated_at": now_iso,
     }
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             db.table("ledger_entries").insert({
@@ -9026,7 +9039,7 @@ def create_ledger_item(req: LedgerEntryRequest, payload: dict = Depends(verify_t
             }).execute()
             return {"success": True, "item": item, "persistence": "supabase"}
         except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"Durable ledger write failed: {exc}")
+            raise ops_hq_v2.DurablePersistenceError(f"Durable write failed for ledger_entries: {exc}") from exc
     bucket = _MEM_LEDGER_STORE.setdefault(email, [])
     bucket.insert(0, item)
     return {"success": True, "item": item, "persistence": "memory_fallback"}
@@ -9038,15 +9051,12 @@ def delete_ledger_item(item_id: str, payload: dict = Depends(verify_token)):
     if ops_demo.is_demo_email(email):
         ops_demo.delete_demo_ledger_item(email, item_id)
         return {"success": True, "deleted": item_id, "persistence": "demo_isolated"}
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             db.table("ledger_entries").delete().eq("id", item_id).eq("user_email", email).execute()
         except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"Durable ledger delete failed: {exc}")
+            raise ops_hq_v2.DurablePersistenceError(f"Durable delete failed for ledger_entries: {exc}") from exc
     if email in _MEM_LEDGER_STORE:
         _MEM_LEDGER_STORE[email] = [x for x in _MEM_LEDGER_STORE[email] if x.get("id") != item_id]
     return {"success": True, "deleted": item_id}
@@ -9060,9 +9070,10 @@ class V2ActionUpdateRequest(BaseModel):
     status: str
     actual_outcome: Optional[str] = ""
     measurement_source: Optional[str] = "self_reported"
-    verified_measurement: Optional[str] = ""
+    verified_measurement: Optional[str] = ""  # accepted for older clients, never trusted
     snoozed_until: Optional[str] = ""
     dismissal_reason: Optional[str] = ""
+    lang: str = "tr"
 
 
 class V2MemoryRequest(BaseModel):
@@ -9120,11 +9131,7 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     live_profit: Dict[str, Any] = {}
     shopify_stores: List[Dict[str, Any]] = []
     tax_summary: Dict[str, Any] = {}
-    db = None
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     if db is not None:
         try:
             live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
@@ -9146,6 +9153,13 @@ async def get_v2_coo_state_endpoint(payload: dict = Depends(verify_token)):
     return make_json_safe({"success": True, **state})
 
 
+def _measurement_context(email: str, status: str) -> Optional[Dict[str, Any]]:
+    """Server-side figures for action baselines and verification (only loaded when the step needs them)."""
+    if status in ops_hq_v2._BASELINE_STATUSES or status == "Verified":
+        return _collect_exp2_context_sync(email)
+    return None
+
+
 @app.post("/v2/coo/actions/{action_id}")
 def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -9157,14 +9171,13 @@ def update_v2_coo_action_endpoint(action_id: str, req: V2ActionUpdateRequest, pa
             req.status,
             req.actual_outcome or "",
             measurement_source=req.measurement_source or "self_reported",
-            verified_measurement=req.verified_measurement or "",
             snoozed_until=req.snoozed_until or "",
             dismissal_reason=req.dismissal_reason or "",
+            context=_measurement_context(email, req.status),
+            lang=req.lang,
             db=db,
         )
         return {"success": True, "action": act}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except KeyError:
@@ -9180,8 +9193,6 @@ def create_v2_coo_memory_endpoint(req: V2MemoryRequest, payload: dict = Depends(
         return {"success": True, "item": item}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/memory/{memory_id}/decision")
@@ -9197,19 +9208,14 @@ def decide_v2_coo_memory_endpoint(memory_id: str, req: V2MemoryDecisionRequest, 
         raise HTTPException(status_code=404, detail="Memory record not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/memory/auto-learn")
 def toggle_v2_coo_memory_autolearn_endpoint(req: V2MemoryAutoLearnRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
-        return {"success": True, **res}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    res = ops_hq_v2.set_auto_learn_enabled(db, email, req.enabled)
+    return {"success": True, **res}
 
 
 @app.post("/v2/coo/memory/sync")
@@ -9219,10 +9225,7 @@ def sync_v2_coo_memory_endpoint(payload: dict = Depends(verify_token)):
         ws = ops_demo.get_demo_workspace(email)
         state = ops_hq_v2.get_coo_v2_state(None, email, live_profit=ws["live_profit"], tax_summary=ws["tax_summary"])
         return {"success": True, "living_memory": state.get("living_memory")}
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     live_profit: Dict[str, Any] = {}
     tax_summary: Dict[str, Any] = {}
     if db is not None:
@@ -9262,11 +9265,8 @@ def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = 
 def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
-        return {"success": True, "deleted": memory_id}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    ops_hq_v2.delete_coo_memory(email, memory_id, db=db)
+    return {"success": True, "deleted": memory_id}
 
 
 @app.post("/v2/coo/momentum")
@@ -9284,10 +9284,10 @@ def update_v2_coo_momentum_endpoint(req: V2MomentumRequest, payload: dict = Depe
             db=db,
         )
         return {"success": True, "goal": goal}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Goal not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 def _collect_hq_real_metrics(db: Any) -> Dict[str, Any]:
@@ -9556,11 +9556,7 @@ def _collect_exp2_context_sync(email: str) -> Dict[str, Any]:
             "ads_summary": ws["ads_summary"],
             "ledger_items": ws["ledger_items"],
         }
-    db = None
-    try:
-        db = get_supabase()
-    except Exception:
-        db = None
+    db = _effective_db(email)
     user_name = ""
     shopify_stores: List[Dict[str, Any]] = []
     live_profit: Dict[str, Any] = {"connected": False}
@@ -9685,10 +9681,10 @@ def post_exp2_action(req: Exp2ActionUpsertRequest, payload: dict = Depends(verif
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
     try:
-        item = ops_hq_v2.upsert_action_item_extended(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+        item = ops_hq_v2.upsert_action_item_extended(
+            db, email, req.model_dump(exclude_unset=True), context=_measurement_context(email, req.status),
+        )
         return make_json_safe({"success": True, "action": item})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -9705,33 +9701,24 @@ async def get_exp2_timeline(payload: dict = Depends(verify_token)):
 def post_exp2_timeline(req: Exp2TimelineRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
-        return make_json_safe({"success": True, "entry": entry})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    entry = ops_hq_v2.add_growth_timeline_entry(db, email, req.model_dump() if hasattr(req, "model_dump") else req.dict())
+    return make_json_safe({"success": True, "entry": entry})
 
 
 @app.delete("/exp2/timeline/{entry_id}")
 def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
-        return {"success": True, "deleted": entry_id}
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    ops_hq_v2.delete_growth_timeline_entry(db, email, entry_id)
+    return {"success": True, "deleted": entry_id}
 
 
 @app.post("/exp2/preferences")
 def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
-        return make_json_safe({"success": True, "preferences": prefs})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    prefs = ops_hq_v2.update_notification_prefs(db, email, req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True))
+    return make_json_safe({"success": True, "preferences": prefs})
 
 
 # ─────────────────────────────────────────────
@@ -9809,21 +9796,18 @@ async def get_v2_coo_journal_endpoint(
 ):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    try:
-        notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, strict=False)
-        rems = ops_hq_v2.get_journal_due_reminders(notes)
-        live_profit: Dict[str, Any] = {}
-        if ops_demo.is_demo_email(email):
-            live_profit = ops_demo.get_demo_workspace(email)["live_profit"]
-        elif db is not None:
-            try:
-                live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
-            except Exception:
-                live_profit = {}
-        comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
-        return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
+    rems = ops_hq_v2.get_journal_due_reminders(notes)
+    live_profit: Dict[str, Any] = {}
+    if ops_demo.is_demo_email(email):
+        live_profit = ops_demo.get_demo_workspace(email)["live_profit"]
+    elif db is not None:
+        try:
+            live_profit = await run_in_threadpool(_compute_user_live_profit_sync, db, email, None, False)
+        except Exception:
+            live_profit = {}
+    comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes, live_profit=live_profit)
+    return make_json_safe({"success": True, "notes": notes, "due_reminders": rems, "decision_comparisons": comparisons})
 
 
 @app.post("/v2/coo/journal")
@@ -9838,8 +9822,6 @@ def upsert_v2_coo_journal_endpoint(req: V2JournalNoteRequest, payload: dict = De
         raise HTTPException(status_code=404, detail="Journal note not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.delete("/v2/coo/journal/{note_id}")
@@ -9851,8 +9833,6 @@ def delete_v2_coo_journal_endpoint(note_id: str, payload: dict = Depends(verify_
         return {"success": True, "deleted": note_id}
     except KeyError:
         raise HTTPException(status_code=404, detail="Journal note not found")
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/journal/{note_id}/complete-reminder")
@@ -9864,8 +9844,6 @@ def complete_v2_coo_journal_reminder_endpoint(note_id: str, req: V2JournalComple
         return make_json_safe({"success": True, "note": item})
     except KeyError:
         raise HTTPException(status_code=404, detail="Journal note not found")
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/coo/journal/{note_id}/promote")
@@ -9879,8 +9857,6 @@ def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, 
         raise HTTPException(status_code=404, detail="Journal note not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/demo/session")
@@ -9974,8 +9950,6 @@ def create_v2_circle_post_endpoint(req: CirclePostCreateRequest, payload: dict =
         return make_json_safe({"success": True, "post": post})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except ops_hq_v2.DurablePersistenceError as e:
-        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.post("/v2/circle/posts/{post_id}/react")

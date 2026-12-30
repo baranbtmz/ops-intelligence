@@ -1347,6 +1347,7 @@ html[data-theme="dark"] .exp2-cat-group.active {
   gap: 8px;
   align-items: center;
 }
+.exp2-measured { padding: 10px 12px; border-radius: 12px; background: var(--ops-bg); border: 1px solid var(--ops-border); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .exp2-evidence-box {
   padding: 12px 14px;
   border-radius: 16px;

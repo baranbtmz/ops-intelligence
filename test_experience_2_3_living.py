@@ -44,7 +44,7 @@ def test_living_memory_autolearn_idempotency_controls_and_isolation(monkeypatch)
             "merchant-a@example.com",
             raw_mem=ops_hq_v2._MEM_MEMORY.get("merchant-a@example.com") or [],
             live_profit={"connected": True, "currency": "TRY", "pnl": {"net_sales": 50000, "net_margin_pct": 28.0}},
-            tax_summary={"profile": {"jurisdiction": "TR"}, "calculations": {"estimated_total_tax": 8000, "reserve_progress_pct": 50}},
+            tax_summary=main._compute_tax_summary({"country": "TR", "business_type": "ltd", "revenue_ytd": 50000, "expenses_ytd": 18000, "reserve_saved": 4000, "currency": "TRY"}),
         )
     auto_rows = [r for r in rows_on if "auto_learned" in (r.get("tags") or [])]
     assert len(auto_rows) == 2  # deduplicated by fact_key across repeat syncs
@@ -68,7 +68,7 @@ def test_living_memory_autolearn_idempotency_controls_and_isolation(monkeypatch)
         "merchant-a@example.com",
         raw_mem=ops_hq_v2._MEM_MEMORY.get("merchant-a@example.com") or [],
         live_profit={"connected": True, "currency": "TRY", "pnl": {"net_sales": 50000, "net_margin_pct": 28.0}},
-        tax_summary={"profile": {"jurisdiction": "TR"}, "calculations": {"estimated_total_tax": 8000, "reserve_progress_pct": 50}},
+        tax_summary=main._compute_tax_summary({"country": "TR", "business_type": "ltd", "revenue_ytd": 50000, "expenses_ytd": 18000, "reserve_saved": 4000, "currency": "TRY"}),
     )
     bundle = ops_hq_v2.build_living_memory_overview("merchant-a@example.com", rows_after, True)
     assert len(bundle["pending_suggestions"]) == 0

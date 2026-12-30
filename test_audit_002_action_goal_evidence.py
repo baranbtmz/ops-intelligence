@@ -16,7 +16,11 @@ def _tok(email: str, plan: str = "scale") -> str:
     )
 
 
-def _wire_db(monkeypatch, db: SQLiteSupabaseDB):
+def _live(net_profit: float, margin: float) -> dict:
+    return {"connected": True, "data_source": "live_sync", "currency": "TRY", "pnl": {"net_sales": 50000.0, "net_profit": net_profit, "net_margin_pct": margin, "orders": 80}}
+
+
+def _wire_db(monkeypatch, db: SQLiteSupabaseDB, live_profit: dict = None):
     ops_hq_v2._MEM_ACTIONS.clear()
     ops_hq_v2._MEM_MEMORY.clear()
     ops_hq_v2._MEM_GOALS.clear()
@@ -31,7 +35,7 @@ def _wire_db(monkeypatch, db: SQLiteSupabaseDB):
             "db": db,
             "user_name": "EvidenceTester",
             "shopify_stores": [],
-            "live_profit": {"connected": False, "data_source": "missing", "pnl": {"net_sales": 0, "net_profit": 0, "orders": 0}, "skus": [], "customers": []},
+            "live_profit": live_profit or {"connected": False, "data_source": "missing", "pnl": {"net_sales": 0, "net_profit": 0, "orders": 0}, "skus": [], "customers": []},
             "tax_summary": {"profile": {"country": "TR", "currency": "TRY", "reserve_saved": 0}, "calculations": {"estimated_tax_due": 0}},
             "upcoming_dates": [],
             "ads_summary": {"total_spend": 0, "roas": None, "channels": []},
@@ -71,6 +75,9 @@ def test_action_lifecycle_transitions_and_verified_evidence_gate(tmp_path, monke
     })
     assert r_skip.status_code == 400
 
+    # From here on the store is connected; OPS stores the figures at acceptance as the baseline.
+    _wire_db(monkeypatch, db, _live(15000.0, 30.0))
+
     # Valid progression: New -> Accepted -> In Progress -> Completed
     assert client.post(f"/v2/coo/actions/{aid}", headers=hdr, json={"status": "Accepted"}).status_code == 200
     assert client.post(f"/v2/coo/actions/{aid}", headers=hdr, json={"status": "In Progress"}).status_code == 200
@@ -93,20 +100,36 @@ def test_action_lifecycle_transitions_and_verified_evidence_gate(tmp_path, monke
     })
     assert r_empty.status_code == 400
 
-    # Completed -> Measuring -> Verified with authoritative live_sync measurement succeeds!
+    # A client can name live_sync, but without a connected store OPS has nothing to measure with.
+    # (This used to answer 200 and store whatever figure the browser sent.)
     assert client.post(f"/v2/coo/actions/{aid}", headers=hdr, json={"status": "Measuring"}).status_code == 200
-    r_ver = client.post(f"/v2/coo/actions/{aid}", headers=hdr, json={
+    claim = {
         "status": "Verified",
-        "actual_outcome": "+4.2pp unit margin verified across 14d orders",
-        "verified_measurement": "+4.2pp net contribution margin",
+        "actual_outcome": "Packaging change lifted the margin",
+        "verified_measurement": "+99pp invented by the client",
         "measurement_source": "live_sync",
-    })
+        "lang": "en",
+    }
+    _wire_db(monkeypatch, db)
+    assert client.post(f"/v2/coo/actions/{aid}", headers=hdr, json=claim).status_code == 400
+
+    # With live data the verified figure is OPS' own before/after comparison, never the client's text.
+    _wire_db(monkeypatch, db, _live(17100.0, 34.2))
+    r_ver = client.post(f"/v2/coo/actions/{aid}", headers=hdr, json=claim)
     assert r_ver.status_code == 200
     act = r_ver.json()["action"]
     assert act["status"] == "Verified"
     assert act["evidence_type"] == "verified"
     assert act["measurement_source"] == "live_sync"
     assert act["verified_at"]
+    assert "99" not in act["verified_measurement"]
+    assert "Margin 30.0% → 34.2% (+4.2 pp)" in act["verified_measurement"]
+    assert act["measurement"]["result"] == "improved"
+    assert act["actual_outcome"] == "Packaging change lifted the margin"
+
+    # Reopening the measurement removes the verified badge.
+    back = client.post(f"/v2/coo/actions/{aid}", headers=hdr, json={"status": "Measuring"}).json()["action"]
+    assert back["evidence_type"] == "self_reported" and back["verified_measurement"] == "" and not back["verified_at"]
 
 
 def test_snooze_expiry_auto_reactivation_and_persistence(tmp_path, monkeypatch):
