@@ -37,7 +37,7 @@ function mix(a, b, k) {
 }
 function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
-export function createScene({ canvas, still, onFrame }) {
+export function createScene({ canvas, still, onFrame, onTooSlow }) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.02;
@@ -233,7 +233,7 @@ export function createScene({ canvas, still, onFrame }) {
 
   /* ── State ── */
   const size = { w: 1, h: 1 };
-  let story = 0, focus = null, sway = [0, 0], view = null, on = true, raf = 0, last = 0, intro = still ? 1 : 0, slow = 0, ratio = 1, dirty = true, peopleReady = false;
+  let story = 0, focus = null, sway = [0, 0], view = null, on = true, raf = 0, last = 0, intro = still ? 1 : 0, slow = 0, crawl = 0, ratio = 1, dirty = true, peopleReady = false;
   const speed = still ? 1e9 : 1;
 
   function setState(m, text) {
@@ -308,6 +308,9 @@ export function createScene({ canvas, still, onFrame }) {
     onFrame && onFrame();
     // Weak graphics: trade sharpness for smoothness instead of stuttering.
     if (moving && raw > 42 && raw < 400) { if (++slow > 14 && ratio > 1) { ratio = 1; slow = 0; renderer.setPixelRatio(1); } } else if (slow) slow--;
+    // Under 10 frames a second for three seconds without a break: no graphics chip is helping. The page shows its still picture instead.
+    crawl = moving && raw > 100 && raw < 2000 ? crawl + raw : 0;
+    if (crawl >= 3000) { crawl = 0; if (ratio > 1) { ratio = 1; renderer.setPixelRatio(1); } else if (onTooSlow) { onTooSlow(); return; } }
     if (moving) raf = requestAnimationFrame(step);
   }
   function wake() { if (!raf && on) { last = performance.now() - 16; raf = requestAnimationFrame(step); } }
