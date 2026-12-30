@@ -14,7 +14,8 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Circle, rewards | `test_ops_circle.py` | `ops_circle` |
 | OPS HQ | `test_ops_hq_founder.py` | `ops_hq` |
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
-| Home page | none | `home_page` |
+| Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
+| Settings, store list, demo guard | `test_v2_ops_trust_and_enhancements.py` | `store_center` (also in WebKit), `settings_brief_3d`, `demo_experience` |
 | Store connection, error lines, side panel, `opsFetch` | `test_v2_ops_trust_and_enhancements.py` | `dashboard_focus`, `account_switch`, `load_once`, `live_refresh`, `settings_brief_3d` |
 | Any screen's look or text | none | `readability`, `responsive_demo`, `legacy_parity` |
 | Release | `test_release_traceability.py` | none |
@@ -32,3 +33,6 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 | 2026-12-30 | `ops-exp21-design-recovery` `.nav-more` | Unstable test | Timed out at 10 s with the element visible (PR 33 run). Likely cause, not proven: 3D drawn in software starves the page | 1: 30 s wait; PR 35 also stops 3D on very slow machines | Passed twice since; watch |
 | 2026-12-30 | `tax_answers` (both) in PR 37 | Wrong test scenario | All specs share one address and the product allows 20 demo starts an hour; two new specs used up the rest. Reproduced: start 21 answers 429 and the same two tests fail; run job 163305566742 | 1: the harness lifts the ceiling, `test_exp24_demo.py` keeps testing it | Solved, job 163321540385 |
 | 2026-12-30 | `settings_brief_3d` 1440px tr | Product defect | Job 163321540385: Enter on a 3D floor did nothing. A background redraw moved or replaced the focused element and the keyboard fell back to the page body; reproduced locally on 17 of 25 combinations of element and event | 1: `renderMain` and the 3D scene return focus to the same element, 0 of 25 lost; the spec now covers it | Solved |
+| 2026-12-30 | `store_center` sample store, 390px de | Product defect | The financial flow was 19 px too wide: "Deckungsbeitrag" and its amount did not fit one row. The screenshot also showed the demo bar's buttons over its text; the test now checks that too | 1 | Solved locally |
+| 2026-12-30 | `settings_brief_3d` (all three) | Product defect | The new store row held a second list, so "one list item per store" was no longer true. Markup changed, test kept | 1 | Solved locally |
+| 2026-12-30 | `home_page` zones 1440x900 | Product defect | Dock and chapter links cross-faded in the same place; seen on a loaded machine. One now leaves before the other arrives | 1 | Solved locally |

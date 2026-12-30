@@ -48,20 +48,22 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* ── Story ──
    The scene is pinned behind; the words lie on solid cream in front of it, so no part of the scene can show through them.
    Wide screens: headline above the scene, then a cream column beside it. Small screens: the scene is a strip and the words pass below it.
-   marketing.js measures the parts left free and home-scene.js frames its camera inside them. */
-.story { position: relative; background: var(--cream); margin-top: -72px; --col: calc(var(--pad) + min(460px, 42vw - 40px) + 24px); }
+   The foot of the screen is a band of its own (--foot): first for the dock, then for the chapter links. The scene ends above it.
+   marketing.js measures the parts left free on every scroll step and home-scene.js frames its camera inside them. */
+.story { position: relative; background: var(--cream); margin-top: -72px; --col: calc(var(--pad) + min(460px, 42vw - 40px) + 24px); --foot: 108px; --free-top: var(--copy-h, 380px); }
 .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s; }
 .is-live .stage canvas { opacity: 1; }
+.stage::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: calc(var(--foot) + 24px); pointer-events: none; background: linear-gradient(0deg, rgba(251, 247, 239, .996) calc(100% - 40px), rgba(251, 247, 239, 0)); }
 /* The picture's place is set by padding, not by moving the box, so a change of chapter is no layout shift. */
-.stage-poster { position: absolute; inset: 0; box-sizing: border-box; padding: var(--copy-h, 380px) 0 96px; background: url('/assets/home/scene-0.webp') center / contain no-repeat content-box; -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 5%, #000 92%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 5%, #000 92%, transparent); mask-composite: intersect; -webkit-mask-origin: content-box; mask-origin: content-box; -webkit-mask-clip: content-box; mask-clip: content-box; transition: opacity .9s; }
+.stage-poster { position: absolute; inset: 0; box-sizing: border-box; padding: var(--free-top) 0 var(--foot); background: url('/assets/home/scene-0.webp') center / contain no-repeat content-box; -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 5%, #000 92%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 5%, #000 92%, transparent); mask-composite: intersect; -webkit-mask-origin: content-box; mask-origin: content-box; -webkit-mask-clip: content-box; mask-clip: content-box; transition: opacity .9s; }
 .is-live .stage-poster { opacity: 0; }
 .is-flat .stage-poster { transition: none; }
-.is-flat .stage:not([data-ch="0"]) .stage-poster { padding: 84px 24px 84px var(--col); }
+.is-flat .stage:not([data-ch="0"]) .stage-poster { padding: 84px 24px var(--foot) var(--col); }
 .is-flat .stage[data-ch="1"] .stage-poster { background-image: url('/assets/home/scene-1.webp'); } .is-flat .stage[data-ch="2"] .stage-poster { background-image: url('/assets/home/scene-2.webp'); }
 .is-flat .stage[data-ch="3"] .stage-poster { background-image: url('/assets/home/scene-3.webp'); } .is-flat .stage[data-ch="4"] .stage-poster { background-image: url('/assets/home/scene-4.webp'); }
 .sample { transition: none; position: absolute; z-index: 2; left: 0; top: 0; transform: translate(calc(var(--col) + 80px), 88px); padding: 5px 13px; border-radius: 99px; background: #fff; color: var(--ink-2); font-size: 15px; font-weight: 500; }
-.stage[data-ch="0"] .sample { transform: translate(var(--pad), calc(var(--copy-h, 380px) + 44px)); }
+.stage[data-ch="0"] .sample { transform: translate(var(--pad), calc(var(--free-top) + 44px)); }
 
 .tags { position: absolute; overflow: hidden; z-index: 2; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s .3s; } .is-live .tags { opacity: 1; }
 .tag { position: absolute; left: 0; top: 0; display: flex; gap: 8px; padding: 7px 13px; border-radius: 13px; background: #fff; box-shadow: 0 6px 20px rgba(60, 44, 16, .1); font-size: 15px; line-height: 1.35; white-space: nowrap; opacity: 0; transition: opacity .35s; will-change: transform; }
@@ -70,18 +72,21 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tag[data-tag="tower2"] b { color: var(--ops-negative); }
 
 .chapters { position: relative; margin-top: -100vh; margin-top: -100svh; pointer-events: none; }
-.chapters :is(.hero-copy, .dock, .chapter:not(.hero)) { pointer-events: auto; }
-.chapter { position: relative; width: var(--col); min-height: 118vh; display: flex; align-items: center; padding: 104px 24px 96px var(--pad); background: var(--cream); scroll-margin-top: calc(-9vh - 88px); }
+.chapters :is(.hero-copy, .chapter:not(.hero)) { pointer-events: auto; }
+.chapter { position: relative; width: var(--col); min-height: 100vh; min-height: 100svh; display: flex; align-items: center; padding: 96px 24px 96px var(--pad); background: var(--cream); scroll-margin-top: -88px; }
 /* The column melts into the scene beyond the words, never under them. */
-.chapter.hero + .chapter::before { content: ''; position: absolute; left: 0; right: -72px; bottom: 100%; height: 120px; pointer-events: none; background: linear-gradient(0deg, var(--cream), rgba(251, 247, 239, 0)); }
+.dock-bay + .chapter::before { content: ''; position: absolute; left: 0; right: -72px; bottom: 100%; height: 120px; pointer-events: none; background: linear-gradient(0deg, var(--cream), rgba(251, 247, 239, 0)); }
 .chapter:not(.hero)::after { content: ''; position: absolute; left: 100%; top: 0; bottom: 0; width: 72px; pointer-events: none; background: linear-gradient(90deg, var(--cream), rgba(251, 247, 239, 0)); }
-.hero { width: auto; min-height: 100vh; min-height: 100svh; flex-direction: column; justify-content: space-between; padding: 0 0 24px; margin-bottom: 30vh; background: none; }
+.hero { width: auto; min-height: 100vh; min-height: 100svh; flex-direction: column; padding: 0; background: none; }
 .hero-copy { position: relative; width: 100%; padding: clamp(92px, 12.5vh, 130px) 24px 14px; text-align: center; display: grid; justify-items: center; background: var(--cream); }
 .hero-copy::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 44px; pointer-events: none; background: linear-gradient(180deg, var(--cream), rgba(251, 247, 239, 0)); }
 .hero-copy p { margin: 20px 0 24px; max-width: 60ch; font-size: clamp(18px, 1.4vw, 21px); line-height: 1.5; color: var(--ink-2); }
 .hero-copy .actions { justify-content: center; }
 
-.dock { display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 24px; background: #fff; box-shadow: 0 14px 44px rgba(60, 44, 16, .13); max-width: 100%; }
+.dock-bay { position: sticky; z-index: 3; top: calc(100vh - 24px); top: calc(100svh - 24px); height: 0; margin: -24px 0 calc(24px + 36vh); display: flex; justify-content: center; align-items: flex-end; transition: opacity .16s .16s, visibility .16s .16s; }
+/* One leaves before the other arrives: they stand in the same place. */
+.story[data-told] .dock-bay { opacity: 0; visibility: hidden; transition-delay: 0s; }
+.dock { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 24px; background: #fff; box-shadow: 0 14px 44px rgba(60, 44, 16, .13); max-width: 100%; }
 .dock-keys { display: flex; gap: 2px; }
 .dock-keys button { display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 0 16px; border: 0; border-radius: 16px; background: transparent; color: var(--ops-ink); font-size: 16px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .2s; }
 .dock-keys .od-ico { color: var(--f-ink); } .dock-keys button:hover { background: var(--od-well); }
@@ -114,8 +119,8 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .goal { margin-top: 26px; } .goal-track { position: relative; height: 16px; border-radius: 16px; background: #EAE1CE; } .goal-track i { display: block; height: 100%; border-radius: 16px; background: var(--future-mid); transition: width .8s var(--od-ease); }
 .goal-track u { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--future-ink); } .goal > span { display: flex; justify-content: space-between; margin-top: 10px; font-size: 15px; } .goal b { font-weight: 600; }
 
-.story-nav { position: sticky; bottom: 0; z-index: 2; height: 0; margin-left: var(--col); display: flex; justify-content: center; align-items: flex-end; gap: 4px; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
-.stage:not([data-ch="0"]) ~ .story-nav { opacity: 1; visibility: visible; }
+.story-nav { position: sticky; bottom: 0; z-index: 2; height: 0; margin-left: var(--col); display: flex; justify-content: center; align-items: flex-end; gap: 4px; opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s; }
+.story[data-told] .story-nav { opacity: 1; visibility: visible; transition-delay: .16s; }
 .story-nav a { display: flex; align-items: center; min-height: 44px; margin-bottom: 20px; padding: 0 17px; border-radius: 99px; font-size: 16px; font-weight: 500; text-decoration: none; color: var(--ink-2); background: #fff; transition: background .25s, color .25s; }
 .story-nav a[aria-current] { background: #211C12; color: #FFF9EC; }
 
@@ -195,9 +200,9 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .story { display: flex; flex-direction: column; --strip-h: clamp(210px, 37svh, 430px); } .chapters, .hero { display: contents; }
   .hero-copy { padding: 98px 20px 18px; } .hero-copy::after { display: none; }
   .stage { order: 1; z-index: 3; top: 72px; height: var(--strip-h); flex: none; background: var(--cream); overflow: visible; }
-  .stage::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 20px); height: 42px; pointer-events: none; background: linear-gradient(180deg, rgba(251, 247, 239, 0), var(--cream) 20px, rgba(251, 247, 239, 0)); } .stage[data-ch="0"]::after { display: none; }
-  .dock { order: 2; align-self: center; margin: 12px 20px 40px; max-width: calc(100% - 40px); }
-  .chapter:not(.hero) { order: 3; width: auto; min-height: 0; padding: 44px 24px 15svh; scroll-margin-top: calc(var(--strip-h) - 32px); } .chapter:not(.hero)::after, .chapter.hero + .chapter::before { display: none; }
+  .stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: auto; top: calc(100% - 20px); height: 42px; pointer-events: none; background: linear-gradient(180deg, rgba(251, 247, 239, 0), var(--cream) 20px, rgba(251, 247, 239, 0)); } .stage[data-ch="0"]::after { display: none; }
+  .dock-bay, .story[data-told] .dock-bay { display: contents; visibility: visible; } .dock { order: 2; align-self: center; margin: 12px 20px 40px; max-width: calc(100% - 40px); }
+  .chapter:not(.hero) { order: 3; width: auto; min-height: 0; padding: 44px 24px 15svh; scroll-margin-top: calc(var(--strip-h) - 32px); } .chapter:not(.hero)::after, .dock-bay + .chapter::before { display: none; }
   .say { max-width: 600px; margin-inline: auto; } .say h2 { font-size: clamp(36px, 9vw, 58px); }
   .story-nav { order: 4; height: auto; margin: 0; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: var(--cream); } .story-nav a { margin: 0; }
   .stage-poster, .is-flat .stage:not([data-ch="0"]) .stage-poster { padding: 6px; }
