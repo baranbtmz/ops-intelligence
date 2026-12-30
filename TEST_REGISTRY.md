@@ -9,6 +9,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Tax (`tax_model.py`, tax screen, calculator) | `test_audit_003_tax.py`, `test_exp24_tax_and_text.py` | `tax_answers` |
 | Profit, currencies, days, ads | `test_audit_003_money.py`, `test_exp24_ad_daily.py`, `test_exp24_ad_period.py`, `test_exp24_engine_contract.py` | `money_text`, `demo_experience` |
 | Analyses, forecast, Ask OPS | `test_audit_002_ask_and_analytics.py`, `test_exp24_engine_contract.py`, `test_exp24_workspace_ai.py`, `test_ask_evidence.py` | `demo_ai_buttons`, `ask_and_actions`, `insights_modules`, `settings_brief_3d` |
+| Database backup and restore (`backup/`), any new table | `test_ops_backup.py` (needs PostgreSQL, synthetic data) | none |
 | Any new route or tenant table | `test_audit_003_isolation.py`, `test_exp24_persistence.py`, `test_audit_002_durability.py` | `account_switch`, `two_devices` |
 | Memory, actions, goals | `test_experience_2_3_living.py`, `test_audit_002_action_goal_evidence.py` | `action_save_durability`, `ask_and_actions`, `progress_memory_journal` |
 | Circle, rewards | `test_ops_circle.py` | `ops_circle` |
