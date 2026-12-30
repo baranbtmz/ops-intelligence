@@ -500,9 +500,9 @@
             OD.icon(mid) + '<span>' + esc(getModuleMeta(mid).title) + '</span>' + (pinned ? OD.icon('pin', 'od-pinned') : '') +
           '</button>';
         }).join('') +
-        '<div class="exp2-nav-divider"></div>' +
-        '<button type="button" class="exp2-nav-btn' + (STATE.view === 'settings' ? ' active' : '') + '" data-exp2-nav="settings">' + OD.icon('settings') + '<span>' + esc(t3('Ayarlar ve mağaza', 'Settings & store', 'Einstellungen')) + '</span></button>' +
       '</nav>' +
+      // Outside the scrolling list, so settings are one click away on any screen height.
+      '<div class="exp2-nav-settings"><button type="button" class="exp2-nav-btn' + (STATE.view === 'settings' ? ' active" aria-current="page' : '') + '" data-exp2-nav="settings">' + OD.icon('settings') + '<span>' + esc(t3('Ayarlar ve mağaza', 'Settings & store', 'Einstellungen')) + '</span></button></div>' +
       '<div class="exp2-side-footer">' +
         '<div class="exp2-side-motto">Understand. Act. Grow.</div>' +
         '<div class="exp2-side-legal">' +
@@ -1303,7 +1303,7 @@
           '</div>' +
           '<div class="exp2-card-obsidian">' +
             
-            '<h3 style="margin:4px 0 8px;font-family:var(--ops-font-serif);font-size:24px;font-weight:400">' + esc(t3('OPS Büyüme Hikâyen', 'Your Growth Story', 'Ihre Wachstumsgeschichte')) + '</h3>' +
+            '<h3 style="margin:4px 0 8px;font-family:var(--od-font-display);font-size:24px;font-weight:var(--od-weight-display)">' + esc(t3('OPS Büyüme Hikâyen', 'Your Growth Story', 'Ihre Wachstumsgeschichte')) + '</h3>' +
             '<p style="margin:0;color:#D6CEBD;font-size:13.5px">' + esc(t3(
               'Kayıtlı ' + tl.length + ' kilometre taşı ve karar üzerinden performansınız takip ediliyor. OPS yalnızca doğrulanan verileri hikâyeye dahil eder; tahminleri gerçek sonuç gibi yazmaz.',
               'Tracking ' + tl.length + ' verified baseline & milestone record(s). OPS only narrates verified events and separates observed progress from causal proof.',
