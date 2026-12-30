@@ -38,7 +38,7 @@ def test_p0_tax_vault_never_shows_100_when_zero_reserved_or_no_tax_due():
     s_none = main._compute_tax_summary({
         "country": "US",
         "business_type": "sole",
-        "revenue_ytd": 10000.0,
+        "revenue_ytd": 5300.0,  # a US sole trader owes self-employment tax from $400 of profit
         "expenses_ytd": 5000.0,
         "reserve_saved": 0.0,
         "currency": "USD",
