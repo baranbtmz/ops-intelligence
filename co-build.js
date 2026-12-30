@@ -88,7 +88,7 @@
       presetsTitle: 'Tek Tıkla Hazır Çalışma Profilleri',
       presetsSub: 'Rolünüze göre tema, yoğunluk, tipografi ve başlangıç sekmesini anında uygulayın.',
       previewLabel: 'CANLI ÖNİZLEME',
-      previewDefaultTitle: 'İşinize net bir bakış.',
+      previewDefaultTitle: 'İşine net bir bakış.',
       previewDefaultSub: 'Hedef kâr ve birim ekonomi özeti',
       brandBadgeLbl: 'Marka / Üst Rozet (Kısa Kod)',
       brandBadgePh: 'Örn. AURELLIA HQ',
@@ -124,8 +124,8 @@
       msDelBtn: 'Sil',
       msAddedMsg: 'Kişisel hedef eklendi ve kaydedildi ✓',
       msEnterTitle: 'Lütfen bir hedef başlığı yazın.',
-      goalManageBtn: 'Hedefleri Yönet →',
-      goalRevEyebrow: 'AYLIK CİRO HEDEFİ',
+      goalManageBtn: 'Hedefleri düzenle',
+      goalRevEyebrow: 'Aylık ciro',
       exportBtn: 'Ayarları İndir (JSON)',
       importBtn: 'JSON Yükle',
       goalCardEyebrow: 'Kişisel kâr ve büyüme hedefleri',
@@ -175,8 +175,8 @@
       msDelBtn: 'Delete',
       msAddedMsg: 'Personal goal added and synced ✓',
       msEnterTitle: 'Please enter a goal title.',
-      goalManageBtn: 'Manage Goals →',
-      goalRevEyebrow: 'MONTHLY REVENUE GOAL',
+      goalManageBtn: 'Edit goals',
+      goalRevEyebrow: 'Monthly revenue',
       exportBtn: 'Export JSON',
       importBtn: 'Import JSON',
       goalCardEyebrow: 'Personal profit and growth goals',
@@ -226,8 +226,8 @@
       msDelBtn: 'Löschen',
       msAddedMsg: 'Persönliches Ziel gespeichert ✓',
       msEnterTitle: 'Bitte geben Sie einen Zieltitel ein.',
-      goalManageBtn: 'Ziele verwalten →',
-      goalRevEyebrow: 'MONATLICHES UMSATZZIEL',
+      goalManageBtn: 'Ziele bearbeiten',
+      goalRevEyebrow: 'Monatlicher Umsatz',
       exportBtn: 'JSON exportieren',
       importBtn: 'JSON laden',
       goalCardEyebrow: 'Persönliche Gewinn- und Wachstumsziele',
@@ -248,8 +248,8 @@
       hubBenchmark: 'Sektör Kıyaslama',
       hubPersonalize: 'Paneli Kişiselleştir',
       persEyebrow: 'Çalışma Alanı Özelleştirme',
-      persTitle: 'Panelinizi kendinize göre şekillendirin.',
-      persSub: 'Başlığı, vurgu rengini, açılış sekmesini ve görünür blokları markanıza uyarlayın.',
+      persTitle: 'Panelini kendine göre şekillendir.',
+      persSub: 'Başlığı, vurgu rengini, açılış sekmesini ve görünür blokları markana uyarla.',
       identityTitle: 'Marka & Başlık Ayarları',
       companyTitleLbl: 'Özel Panel Başlığı',
       companyTitlePh: 'Örn. Aurelia Studio Yönetim Merkezi',
@@ -962,9 +962,12 @@
         const toMonth = liveDays > 30 ? 30 / liveDays : 1;
         let curRev = null;
         let curProfit = null;
+        let beforeAds = false;
         if (isLive) {
-          curRev = Number(live.pnl.net_sales || 0) * toMonth;
-          curProfit = Number(live.pnl.net_profit ?? live.pnl.profit_before_ads ?? 0) * toMonth;
+          const known = (v) => (v === null || v === undefined || !isFinite(Number(v)) ? null : Number(v) * toMonth);
+          curRev = known(live.pnl.net_sales);
+          beforeAds = known(live.pnl.net_profit) === null && known(live.pnl.profit_before_ads) !== null;
+          curProfit = known(live.pnl.net_profit ?? live.pnl.profit_before_ads);
         } else if (typeof window.opsGetLedgerItems === 'function' && window.opsGetLedgerItems().length) {
           const its = window.opsGetLedgerItems();
           const inc = its.filter((x) => x.type === 'income').reduce((a, x) => a + Number(x.amount || 0), 0);
@@ -985,8 +988,8 @@
         const goalLine = (cur, target, pct) => {
           const now = cur === null ? lang3('Henüz veri yok', 'No data yet', 'Noch keine Daten') : fmtMoney(cur);
           return target > 0
-            ? `${now} / ${fmtMoney(target)}${pct === null ? '' : lang3(` (%${pct})`, ` (${pct}%)`, ` (${pct} %)`)}`
-            : `${now} · ${lang3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel festgelegt')}`;
+            ? `${now} / ${fmtMoney(target)}${pct === null ? '' : lang3(` (%${pct})`, ` (${pct}%)`, ` (${pct} %)`)}${cur !== null && cur < target ? lang3(`. Kalan ${fmtMoney(target - cur)}`, `. ${fmtMoney(target - cur)} to go`, `. Noch ${fmtMoney(target - cur)}`) : ''}`
+            : `${now}. ${lang3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel festgelegt')}`;
         };
         goalCard.innerHTML = `
           <div class="ops-p-goal-top">
@@ -995,7 +998,7 @@
               ${p.goalDeadline ? `<span class="ops-mt-reward">${esc(p.goalDeadline)}</span>` : ''}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700">
-              ${liveDays ? `<span class="ops-mt-reward">${esc(liveDays > 30 ? lang3(`Aylık ortalama · son ${liveDays} gün`, `Monthly average · last ${liveDays} days`, `Monatsdurchschnitt · letzte ${liveDays} Tage`) : lang3(`Son ${liveDays} gün`, `Last ${liveDays} days`, `Letzte ${liveDays} Tage`))}</span>` : ''}
+              ${liveDays ? `<span class="ops-mt-reward">${esc(liveDays > 30 ? lang3(`Son ${liveDays} günün aylık ortalaması`, `Monthly average of the last ${liveDays} days`, `Monatsdurchschnitt der letzten ${liveDays} Tage`) : lang3(`Son ${liveDays} gün`, `Last ${liveDays} days`, `Letzte ${liveDays} Tage`))}</span>` : ''}
               ${p.targetMarginPct ? `<span class="ops-mt-reward">${esc(pc.goalMarginLbl)}: ${esc(lang3(`%${p.targetMarginPct}`, `${p.targetMarginPct}%`, `${p.targetMarginPct} %`))}</span>` : ''}
               ${p.minRoasThreshold ? `<span class="ops-mt-reward">${esc(pc.goalRoasLbl)}: ${esc(p.minRoasThreshold)}×</span>` : ''}
               ${p.targetDailyOrders ? `<span class="ops-mt-reward">${esc(pc.goalDailyLbl)}: ${esc(p.targetDailyOrders)}${lang3('/gün', '/day', '/Tag')}</span>` : ''}
@@ -1009,7 +1012,7 @@
               <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctRev || 0}%;background:${theme.accentDark || theme.accent}"></div></div>
             </div>
             <div class="ops-p-goal-box">
-              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--ops-muted,#786f60)">${esc(pc.goalTargetLbl)} · ${esc(pc.targetProfitLbl)}</div>
+              <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--ops-muted,#786f60)">${esc(beforeAds ? lang3('Aylık kâr, reklam gideri düşülmeden', 'Monthly profit before ad spend', 'Monatsgewinn vor Werbekosten') : lang3('Aylık kâr', 'Monthly profit', 'Monatsgewinn'))}</div>
               <div style="font-size:13px;font-weight:700;color:var(--ops-ink,#171510)" id="ops-pers-goal-val">${esc(goalLine(curProfit, targetProfit, pctProfit))}</div>
               <div class="ops-p-goal-track"><div class="ops-p-goal-fill" style="width:${pctProfit || 0}%;background:${theme.accent}"></div></div>
             </div>
