@@ -244,7 +244,7 @@
     .ops-acct-menu-wrap { position: relative; display: inline-flex; align-items: center; }
     .ops-acct-trigger { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 3px 12px 3px 4px; border-radius: 999px; border: 1px solid var(--ops-border, #E5E0D6); background: var(--ops-surface, #FFFFFF); color: var(--ops-ink, #191815); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .ops-acct-trigger:hover { border-color: var(--ops-gold, #C9963A); }
-    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ops-gold-soft, #F5E9CF); color: #141310; font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
+    .ops-acct-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ops-gold-soft, #F5E9CF); color: var(--od-accent-text, #141310); font-weight: 700; font-size: 12px; display: grid; place-items: center; flex: 0 0 28px; }
     .ops-acct-trigger-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ops-acct-chev { font-size: 10px; color: var(--ops-muted, #716E66); margin-left: 2px; }
     .ops-acct-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; max-width: calc(100vw - 24px); overflow: hidden; background: var(--ops-surface, #FFFFFF); border: 1px solid var(--ops-border, #E5E0D6); border-radius: 14px; box-shadow: var(--ops-shadow-hover, 0 12px 32px rgba(20,19,16,.14)); padding: 10px; z-index: 200; }
@@ -447,7 +447,7 @@
       const demoActBtn=document.createElement('button');
       demoActBtn.type='button';
       demoActBtn.className='ops-pop-btn';
-      demoActBtn.textContent=inDemo?'← Gerçek Çalışma Alanına Dön':'✦ Canlı Demoyu Aç (12 Ay Veri)';
+      demoActBtn.textContent=inDemo?'← Gerçek Çalışma Alanına Dön':'Canlı Demoyu Aç (12 Ay Veri)';
       demoActBtn.onclick=()=>{popoverOpen=false;if(inDemo)exitDemoMode();else enterDemoMode();};
       acts.append(demoActBtn);
 

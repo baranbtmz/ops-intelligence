@@ -172,7 +172,7 @@
           <span class="ops-src-pill manual">${mom.progress_pct !== null ? `%${Math.round(mom.progress_pct)}` : esc(tr3('Hedef Yok', 'No Goals', 'Keine Ziele'))}</span>
         </div>
         <div class="ops-tabular" style="font-size:26px;font-weight:800;margin-bottom:6px">${mom.progress_pct !== null ? `%${Math.round(mom.progress_pct)}` : '—'} <span style="font-size:13px;font-weight:600;color:var(--ops-text-muted)">(${Number(mom.weekly_objectives_completed || 0)} / ${Number(mom.weekly_objectives_total || 0)} ${esc(tr3('hedef tamamlandı', 'objectives done', 'Ziele erreicht'))})</span></div>
-        <div style="height:8px;background:#efe9dd;border-radius:999px;overflow:hidden;margin-bottom:12px">
+        <div style="height:8px;background:var(--od-well,#efe9dd);border-radius:999px;overflow:hidden;margin-bottom:12px">
           <div style="height:100%;width:${mom.progress_pct ?? 0}%;background:var(--ops-gold-deep);border-radius:999px"></div>
         </div>
         <div class="ops-v2-list">
@@ -332,7 +332,7 @@
     host.innerHTML = `
       <div class="ops-v2-head">
         <div>
-          <h3 style="color:#fff">🎯 OPS Pricing &amp; Discount Break-Even Simulator</h3>
+          <h3 style="color:#fff">OPS Pricing &amp; Discount Break-Even Simulator</h3>
           <div style="font-size:12.5px;color:#b8aa8f">${esc(tr3('İndirim kararı vermeden önce gereken satış adedi artışını deterministik olarak görün.', 'Check required volume uplift deterministically before discounting.', 'Berechnen Sie den nötigen Mengenanstieg vor Rabatten.'))}</div>
         </div>
       </div>
@@ -346,7 +346,7 @@
       </div>
       <input id="ops-sim-pct" type="range" min="0" max="60" step="1" value="20" style="width:100%;accent-color:#e8b84b;cursor:pointer">
       <div id="ops-sim-out" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1)"></div>
-      <div style="font-size:11.5px;color:#9e9483;margin-top:10px">${esc(tr3('Sabit birim değişken maliyet varsayımıyla hesaplanır; talep esnekliğini tahmin etmez.', 'Calculated under constant variable cost assumption; does not predict demand elasticity.', 'Berechnet bei konstanten variablen Stückkosten.'))}</div>
+      <div style="font-size:11.5px;color:var(--ops-muted,#9e9483);margin-top:10px">${esc(tr3('Sabit birim değişken maliyet varsayımıyla hesaplanır; talep esnekliğini tahmin etmez.', 'Calculated under constant variable cost assumption; does not predict demand elasticity.', 'Berechnet bei konstanten variablen Stückkosten.'))}</div>
     `;
 
     const calc = () => {

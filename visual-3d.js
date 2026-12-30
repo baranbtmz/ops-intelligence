@@ -1,642 +1,411 @@
+/* OPS 3D stage: five ways to look at the same business.
+ *   tower    – a building: each floor is one part of the business, lit windows show how well it is doing
+ *   mindmap  – how the parts affect each other, with a what-if ripple on advertising cost
+ *   stairs   – growth milestones, reached or not
+ *   vault    – how full the tax reserve and the profit goal are
+ *   towers   – money amounts side by side on one scale
+ * Shapes come from ops-design.js, colours from ops-design.css (light, dark and accent themes).
+ * Unknown numbers stay unknown: unlit or dashed shapes and the words "no data", never a zero.
+ */
 (() => {
-  const _vlang = () => {
-    try { return String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) { return 'tr'; }
+  const vlang = () => {
+    let l = 'tr';
+    try { l = String((window.opsLanguage && window.opsLanguage()) || localStorage.getItem('ops-language') || 'tr').toLowerCase(); } catch (_) {}
+    return l === 'de' || l === 'en' ? l : 'tr';
   };
-  const tr3 = (tr, en, de) => _vlang() === 'de' ? de : (_vlang() === 'en' ? en : tr);
-  const L = {
-    tr: {
-      eyebrow: 'CANLI 3D İŞLETME SAHNESİ',
-      title: 'Rakamları 3D görsel olarak okuyun.',
-      sub: 'Karmaşık tablolar yerine şirketinizin durumunu apartman katları, başarı merdiveni ve 3D kasa olarak gezin; her katın üzerine tıklayıp detayını görün.',
-      hideBtn: '3D Sahneyi Küçült',
-      showBtn: '3D Sahneyi Aç',
-      modes: {
-        tower: '🏢 Apartman Katları',
-        mindmap: '🧠 İşletme Zihin Haritası',
-        stairs: '🪜 Büyüme Merdiveni',
-        vault: '🏦 3D Kasa & Likidite',
-        towers: '📡 Kanal Kuleleri',
-      },
-      inspectHint: 'Detayını görmek için herhangi bir kata veya basamağa tıklayın.',
-      openSec: 'Sekmeye Git →',
-      f5Title: '5. Kat · Çatı & Hedefler',
-      f5Sub: 'Aylık net kâr hedefinize ulaşma oranı',
-      f4Title: '4. Kat · Gerçek Net Kâr',
-      f4Sub: 'Gelirden giderler düştükten sonra kasada kalan net kâr',
-      f3Title: '3. Kat · Vergi Kasası',
-      f3Sub: 'Tahmini vergi yüküne karşı kenara ayrılan güvence',
-      f2Title: '2. Kat · Reklam & ROAS Motoru',
-      f2Sub: 'Aktif reklam harcaması ve geri dönüş çarpanı',
-      f1Title: '1. Kat (Lobi) · Brüt Ciro Akışı',
-      f1Sub: 'Tüm kayıtlı satış ve gelir hareketlerinin taban hacmi',
-      taxMiniTitle: '3D Vergi & Kasa Görseli',
-      taxMiniSub: 'Net kârınız ile ayrılan vergi güvencesinin 3 boyutlu doluluk görünümü',
-      adsMiniTitle: '3D Kanal Güç Kuleleri',
-      adsMiniSub: 'Her reklam kanalının harcamaya kıyasla getiri gücü yüksekliği',
-      curPos: 'BURADASINIZ',
-      targetWord: 'Hedef',
-      savedWord: 'Kasa',
-    },
-    en: {
-      eyebrow: 'LIVE 3D BUSINESS STAGE',
-      title: 'Read your numbers in 3D motion.',
-      sub: 'Skip dense spreadsheets — explore your company as illuminated building floors, a climbing growth staircase, or a live 3D liquidity vault.',
-      hideBtn: 'Collapse 3D Stage',
-      showBtn: 'Expand 3D Stage',
-      modes: {
-        tower: '🏢 Building Floors',
-        mindmap: '🧠 Business Mind Map',
-        stairs: '🪜 Growth Staircase',
-        vault: '🏦 3D Liquidity Vault',
-        towers: '📡 Channel Towers',
-      },
-      inspectHint: 'Click any floor or step to inspect live metrics and jump to its tab.',
-      openSec: 'Open Tab →',
-      f5Title: '5th Floor · Roof & Profit Goal',
-      f5Sub: 'Completion progress toward your monthly profit target',
-      f4Title: '4th Floor · True Net Profit',
-      f4Sub: 'Cash retained after deducting operating and product expenses',
-      f3Title: '3rd Floor · Tax Reserve Vault',
-      f3Sub: 'Cash safely set aside vs estimated tax obligation',
-      f2Title: '2nd Floor · Ads & ROAS Engine',
-      f2Sub: 'Paid acquisition spend and live blended ROAS multiplier',
-      f1Title: '1st Floor (Lobby) · Gross Revenue',
-      f1Sub: 'Total revenue volume flowing into the business',
-      taxMiniTitle: '3D Tax Vault & Pillars',
-      taxMiniSub: '3D fill visualization comparing taxable profit, estimated tax, and saved vault',
-      adsMiniTitle: '3D Channel Power Towers',
-      adsMiniSub: 'Relative height of each channel’s attributed revenue and ROAS performance',
-      curPos: 'YOU ARE HERE',
-      targetWord: 'Target',
-      savedWord: 'Saved',
-    },
-    de: {
-      eyebrow: 'LIVE 3D-UNTERNEHMENSBÜHNE',
-      title: 'Zahlen räumlich in 3D erleben.',
-      sub: 'Statt trockener Tabellen: Erkunden Sie Ihr Geschäft als Etagen-Gebäude, Wachstums-Treppe oder animierten 3D-Liquiditätstresor.',
-      hideBtn: '3D-Bühne minimieren',
-      showBtn: '3D-Bühne öffnen',
-      modes: {
-        tower: '🏢 Gebäude-Etagen',
-        mindmap: '🧠 Business-Mindmap',
-        stairs: '🪜 Wachstums-Treppe',
-        vault: '🏦 3D-Tresor',
-        towers: '📡 Kanal-Türme',
-      },
-      inspectHint: 'Klicken Sie auf eine Etage oder Stufe für Live-Details.',
-      openSec: 'Bereich öffnen →',
-      f5Title: '5. Etage · Dach & Gewinnziel',
-      f5Sub: 'Fortschritt zu Ihrem monatlichen Nettogewinnziel',
-      f4Title: '4. Etage · Echter Nettogewinn',
-      f4Sub: 'Nach Kosten verbleibender Gewinn im Unternehmen',
-      f3Title: '3. Etage · Steuerrücklagen-Tresor',
-      f3Sub: 'Zurückgelegtes Kapital gegenüber geschätzter Steuer',
-      f2Title: '2. Etage · Ads & ROAS-Motor',
-      f2Sub: 'Aktive Werbeausgaben und Blended ROAS',
-      f1Title: '1. Etage (Lobby) · Bruttoumsatz',
-      f1Sub: 'Gesamtes Umsatzvolumen im Arbeitsbereich',
-      taxMiniTitle: '3D-Steuertresor-Ansicht',
-      taxMiniSub: 'Räumliche Füllstandsanzeige für Gewinn, Steuerschätzung und Rücklage',
-      adsMiniTitle: '3D-Kanal-Türme',
-      adsMiniSub: 'Vergleich der Kanalumsätze und ROAS-Effizienz in 3D',
-      curPos: 'AKTUELL',
-      targetWord: 'Ziel',
-      savedWord: 'Tresor',
-    },
-  };
+  const tr3 = (tr, en, de) => vlang() === 'de' ? de : (vlang() === 'en' ? en : tr);
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
+  const D = () => window.OPS_DESIGN || null;
+  const icon = (n) => (D() ? D().icon(n) : '');
+  const pct = (v, d) => (D() ? D().pct(v, d) : `%${v}`);
+  const none = () => tr3('Veri yok', 'No data', 'Keine Daten');
 
-  function getLang() {
-    const l = localStorage.getItem('ops-language') || 'tr';
-    return L[l] ? l : 'tr';
-  }
-  function words() {
-    return L[getLang()] || L.tr;
-  }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+  const MODES = ['tower', 'mindmap', 'stairs', 'vault', 'towers'];
+  const modeLabel = (m) => ({
+    tower: tr3('Bina', 'Building', 'Gebäude'),
+    mindmap: tr3('Zihin haritası', 'Mind map', 'Mindmap'),
+    stairs: tr3('Büyüme merdiveni', 'Growth steps', 'Wachstumstreppe'),
+    vault: tr3('Kasa', 'Vault', 'Tresor'),
+    towers: tr3('Para kuleleri', 'Money towers', 'Geldtürme'),
+  }[m]);
+  const modeIcon = { tower: 'building', mindmap: 'mind', stairs: 'progress', vault: 'vault', towers: 'towers' };
 
   const st = {
-    mode: localStorage.getItem('ops_3d_mode') || 'tower',
+    mode: MODES.includes(localStorage.getItem('ops_3d_mode')) ? localStorage.getItem('ops_3d_mode') : 'tower',
     collapsed: localStorage.getItem('ops_3d_collapsed') === '1',
-    selectedIdx: 3, // default focus on Net Profit floor
+    selectedIdx: 3,
+    mmIdx: 0,
+    ripple: 0,
+    entered: false,
   };
 
-  function injectCss() {
-    if (document.getElementById('ops-3d-css')) return;
-    const s = document.createElement('style');
-    s.id = 'ops-3d-css';
-    s.textContent = `
-      .ops-3d-wrap{background:linear-gradient(155deg,#191610 0%,#0f0d09 100%);border:1px solid #352d1f;border-radius:26px;padding:24px 26px;margin:18px 0 22px;color:#f5efe4;box-shadow:0 24px 54px rgba(19,16,10,.22),inset 0 1px 0 rgba(255,255,255,.07);position:relative;overflow:hidden}
-      .ops-3d-wrap::before{content:'';position:absolute;inset:-40% auto auto -10%;width:420px;height:420px;background:radial-gradient(circle,rgba(232,184,75,.16),transparent 65%);pointer-events:none}
-      .ops-3d-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;position:relative;z-index:2}
-      .ops-3d-eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#e8b84b;text-transform:uppercase}
-      .ops-3d-top h2{margin:6px 0 4px;font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:28px;color:#fff;letter-spacing:-.02em}
-      .ops-3d-top p{margin:0;font-size:13px;color:#bdb2a0;max-width:650px;line-height:1.5}
-      .ops-3d-tabs{display:inline-flex;gap:6px;flex-wrap:wrap;background:rgba(255,255,255,.05);padding:6px;border-radius:999px;border:1px solid rgba(255,255,255,.1);margin-top:16px;position:relative;z-index:2}
-      .ops-3d-tab{border:0;background:transparent;color:#cfc5b4;padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .2s cubic-bezier(.22,1,.36,1)}
-      .ops-3d-tab:hover{color:#fff;background:rgba(255,255,255,.08)}
-      .ops-3d-tab.active{background:linear-gradient(180deg,#f2cb68 0%,#d7a02f 100%);color:#17140d;font-weight:700;box-shadow:0 6px 18px rgba(232,184,75,.32)}
-      .ops-3d-toggle{border:1px solid rgba(232,184,75,.34);background:rgba(255,255,255,.06);color:#f3cf75;padding:8px 16px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;transition:all .2s ease}
-      .ops-3d-toggle:hover{background:rgba(232,184,75,.16)}
-      .ops-3d-grid{display:grid;grid-template-columns:1.15fr .95fr;gap:20px;align-items:stretch;margin-top:16px;position:relative;z-index:2}
-      .ops-3d-stage-col{display:flex;flex-direction:column;gap:10px;min-width:0;height:100%}
-      .ops-3d-stage{flex:1;min-height:310px;border-radius:22px;background:radial-gradient(circle at 50% 42%,rgba(232,184,75,.12),rgba(255,255,255,.02) 72%);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;perspective:1150px;position:relative;overflow:hidden;padding:16px}
-      .ops-3d-stage-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);font-size:11.5px;color:#cfc5b4}
-      .ops-3d-stage-bar b{color:#f3cb6c;font-variant-numeric:tabular-nums}
-      .ops-3d-mm-svg{width:100%;max-width:440px;height:290px;display:block}
-      .ops-3d-mm-node{cursor:pointer;transition:transform .2s cubic-bezier(.22,1,.36,1)}
-      .ops-3d-mm-node:hover{filter:brightness(1.18)}
-      .ops-3d-floor-grid-bg{position:absolute;inset:auto -20% -35% -20%;height:210px;background-image:linear-gradient(rgba(232,184,75,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(232,184,75,.14) 1px,transparent 1px);background-size:28px 28px;transform:rotateX(72deg);pointer-events:none;mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
-
-      /* Mode 1: Non-overlapping Isometric Building Floors (Exploded 3D Rail) */
-      .ops-iso-bldg{position:relative;width:236px;display:flex;flex-direction:column;gap:10px;transform-style:preserve-3d;transform:rotateX(28deg) rotateZ(-14deg);animation:opsFloat3d 7s ease-in-out infinite;transition:transform .28s ease;pointer-events:none}
-      .ops-3d-stage:hover .ops-iso-bldg,.ops-3d-stage:focus-within .ops-iso-bldg{animation-play-state:paused}
-      .ops-iso-floor{position:relative;width:236px;height:46px;transform-style:preserve-3d;cursor:pointer;transform:translateZ(calc((var(--fl-idx,0) + 1) * 8px));transition:transform .28s cubic-bezier(.22,1,.36,1),filter .2s;pointer-events:auto;outline:none}
-      .ops-iso-floor:hover{transform:translateX(-14px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 10px)) scale(1.02)}
-      .ops-iso-floor.active{transform:translateX(-28px) translateY(-2px) translateZ(calc((var(--fl-idx,0) + 1) * 8px + 18px)) scale(1.04)}
-      .ops-iso-floor:focus-visible .ops-iso-top{outline:2px solid #fde69a;outline-offset:2px}
-      .ops-iso-top{position:relative;width:100%;height:100%;border-radius:16px;background:linear-gradient(135deg,#2a2419 0%,#1b1710 100%);border:1.5px solid rgba(232,184,75,.38);box-shadow:0 10px 22px rgba(0,0,0,.42),inset 0 0 18px rgba(232,184,75,.12);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;pointer-events:auto}
-      .ops-iso-floor.active .ops-iso-top{background:linear-gradient(135deg,#473616 0%,#241c0e 100%);border-color:#f3cb6c;box-shadow:inset 0 0 26px rgba(243,203,108,.34),0 14px 28px rgba(232,184,75,.28)}
-      .ops-iso-front,.ops-iso-side{pointer-events:none}
-      .ops-iso-front{position:absolute;left:6px;right:6px;bottom:-10px;height:10px;background:linear-gradient(180deg,#5b4720,#2e2412);border-radius:0 0 10px 10px;border:1px solid rgba(232,184,75,.28);border-top:0;display:flex;align-items:center;gap:6px;padding:0 12px;opacity:.9}
-      .ops-iso-side{display:none}
-      .ops-iso-win{height:4px;flex:1;border-radius:99px;background:rgba(232,184,75,.24)}
-      .ops-iso-floor.active .ops-iso-win{background:#f3cb6c;box-shadow:0 0 8px rgba(243,203,108,.8)}
-      .ops-iso-lbl{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#f3cb6c;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .ops-iso-val{font-size:13.5px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
-      .ops-iso-beacon{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 12px #4ade80;animation:opsPulse3d 2.2s infinite;flex-shrink:0}
-
-      /* Mode 2: 3D Ascending Staircase (Merdiven) */
-      .ops-3d-stairs{display:flex;align-items:flex-end;gap:8px;height:240px;padding:24px 10px 8px;transform-style:preserve-3d;transform:rotateX(12deg) rotateY(-12deg);animation:opsSway3d 6.5s ease-in-out infinite}
-      .ops-step3d{position:relative;flex:1;min-width:52px;background:linear-gradient(180deg,#2d261a 0%,#17130c 100%);border:1.5px solid rgba(232,184,75,.34);border-radius:10px 10px 4px 4px;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:8px 4px;transition:transform .25s ease,border-color .2s,box-shadow .2s;box-shadow:10px 14px 24px rgba(0,0,0,.45)}
-      .ops-step3d:hover,.ops-step3d.active{transform:translateY(-8px) scale(1.04);border-color:#f3cb6c;background:linear-gradient(180deg,#523e18 0%,#241c0e 100%);box-shadow:0 16px 30px rgba(232,184,75,.25)}
-      .ops-step3d::after{content:'';position:absolute;top:-7px;left:4px;right:-4px;height:7px;background:linear-gradient(90deg,#f3cb6c,#a77522);border-radius:4px 4px 0 0;transform:skewX(-38deg);opacity:.85}
-      .ops-step-num{font-size:10px;font-weight:800;color:#e8b84b}
-      .ops-step-tag{font-size:9.5px;font-weight:700;color:#ede4d3;text-align:center;margin-top:2px;line-height:1.15}
-      .ops-climber{position:absolute;top:-38px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#fde69a,#d79d29);color:#17140d;font-size:9px;font-weight:800;padding:4px 8px;border-radius:99px;white-space:nowrap;box-shadow:0 6px 16px rgba(232,184,75,.55);animation:opsBob 2s ease-in-out infinite}
-
-      /* Mode 3: 3D Glass Vault Cube */
-      .ops-vault3d-wrap{display:flex;gap:34px;align-items:flex-end;justify-content:center;flex-wrap:wrap}
-      .ops-vault-cube{position:relative;width:138px;height:170px;border-radius:16px;border:2px solid rgba(232,184,75,.5);background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));overflow:hidden;box-shadow:16px 20px 38px rgba(0,0,0,.55),inset 0 0 24px rgba(232,184,75,.12);transform:perspective(600px) rotateY(-12deg) rotateX(6deg);animation:opsSway3d 6s ease-in-out infinite}
-      .ops-vault-liquid{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#f5cf70 0%,#b88121 100%);transition:height .6s ease;box-shadow:0 -4px 18px rgba(245,207,112,.6)}
-      .ops-vault-liquid::before{content:'';position:absolute;inset:0 auto auto 0;width:100%;height:7px;background:rgba(255,255,255,.45);filter:blur(1px)}
-      .ops-vault-center{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px}
-      .ops-vault-center strong{font-size:28px;font-weight:800;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.55)}
-      .ops-vault-center span{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#fde8ad;text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.6)}
-
-      /* Mode 4: 3D Channel Power Towers */
-      .ops-skyline3d{display:flex;align-items:flex-end;gap:18px;height:230px;padding:16px 12px 6px;transform:perspective(750px) rotateX(10deg)}
-      .ops-twr{width:64px;position:relative;border-radius:10px 10px 4px 4px;border:1.5px solid rgba(255,255,255,.18);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:10px 6px;transition:transform .24s ease,filter .2s;box-shadow:10px 14px 28px rgba(0,0,0,.45)}
-      .ops-twr:hover,.ops-twr.active{transform:translateY(-9px) scale(1.05);border-color:#f3cb6c;box-shadow:0 18px 34px rgba(232,184,75,.28)}
-      .ops-twr::after{content:'';position:absolute;top:-7px;left:5px;right:-5px;height:7px;background:rgba(255,255,255,.28);border-radius:4px 4px 0 0;transform:skewX(-40deg)}
-      .ops-twr b{font-size:11px;color:#fff;font-variant-numeric:tabular-nums;text-align:center}
-      .ops-twr span{font-size:9.5px;font-weight:700;color:rgba(255,255,255,.85);text-transform:uppercase;letter-spacing:.05em}
-
-      /* Right Inspector */
-      .ops-3d-info{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.11);border-radius:22px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;height:100%}
-      .ops-3d-badge{display:inline-flex;align-items:center;gap:6px;width:max-content;padding:4px 12px;border-radius:999px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.34);color:#f3cb6c;font-size:11px;font-weight:700}
-      .ops-3d-info h3{margin:0;font-size:17px;color:#fff}
-      .ops-3d-big{font-size:26px;font-weight:800;color:#f3cb6c;font-variant-numeric:tabular-nums;line-height:1.1}
-      .ops-3d-desc{margin:0;font-size:12.5px;line-height:1.45;color:#cbc0ae}
-      .ops-3d-list{display:grid;gap:6px}
-      .ops-3d-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:12px;transition:all .18s ease}
-      .ops-3d-item:hover,.ops-3d-item.active{background:rgba(232,184,75,.14);border-color:rgba(232,184,75,.42)}
-      .ops-3d-item b{color:#f3cb6c;font-variant-numeric:tabular-nums}
-
-      /* Mini 3D Widgets in #tax & #ads */
-      .ops-3d-mini{background:linear-gradient(145deg,#181510 0%,#100e0a 100%);border:1px solid #352d1f;border-radius:22px;padding:20px 22px;color:#f5efe4;display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;margin-bottom:4px}
-      .ops-3d-mini h3{margin:0 0 4px;font-size:16px;color:#fff}
-      .ops-3d-mini p{margin:0;font-size:12.5px;color:#bdb2a0;line-height:1.45}
-
-      @keyframes opsFloat3d{0%,100%{transform:rotateX(28deg) rotateZ(-14deg) translateY(0)}50%{transform:rotateX(26deg) rotateZ(-12deg) translateY(-5px)}}
-      @keyframes opsSway3d{0%,100%{transform:perspective(650px) rotateY(-8deg) rotateX(5deg)}50%{transform:perspective(650px) rotateY(6deg) rotateX(4deg)}}
-      @keyframes opsBob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-5px)}}
-      @keyframes opsPulse3d{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.3)}}
-      @media(max-width:980px){.ops-3d-grid,.ops-3d-mini{grid-template-columns:1fr}}
-      @media(max-width:600px){.ops-iso-bldg{width:100%;max-width:250px;transform:rotateX(14deg) rotateZ(-5deg)}.ops-iso-floor{width:100%;min-height:46px}.ops-iso-floor.active{transform:translateX(-10px) scale(1.03)}}
-      @media(prefers-reduced-motion:reduce){.ops-iso-bldg,.ops-3d-stairs,.ops-vault-cube,.ops-climber,.ops-iso-beacon{animation:none!important}.ops-iso-floor,.ops-step3d,.ops-twr,.ops-3d-mm-node,.ops-3d-tab{transition:none!important}}
-    `;
-    document.head.appendChild(s);
+  /* A monthly profit goal counts only if this account saved one; there is no built-in default. */
+  function savedGoal() {
+    try {
+      const acc = JSON.parse(localStorage.getItem('ops_saved_accounts') || '[]');
+      const email = Array.isArray(acc) && acc[0] && acc[0].email ? String(acc[0].email).toLowerCase() : 'guest';
+      const p = JSON.parse(localStorage.getItem('ops_personalize:' + email) || 'null');
+      const g = p && num(p.targetMonthlyProfit);
+      return g > 0 ? g : null;
+    } catch (_) { return null; }
   }
 
   function gatherData() {
-    const expBundle = window.OPS_EXP2?.state?.bundle || null;
-    const bKpi = expBundle?.kpis || null;
+    const bundle = window.OPS_EXP2?.state?.bundle || null;
+    const k = bundle?.kpis || null;
     const live = typeof window.opsGetLiveProfitSnapshot === 'function' ? window.opsGetLiveProfitSnapshot() : null;
     const adsSnap = typeof window.opsGetAdsSnapshot === 'function' ? (window.opsGetAdsSnapshot() || {}) : {};
-    const adsSm = adsSnap.summary || {};
-    const isDemo = Boolean(expBundle?.is_demo || live?.demo);
-    const cur = expBundle?.currency || (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
-    const adsCur = (Array.isArray(adsSnap.campaigns) && adsSnap.campaigns[0]?.currency) || 'USD';
-    let rev = 0, exp = 0, profit = 0, marginPct = 0, roas = Number(adsSm.roas || adsSm.blended_roas || 0);
-    let adSpend = Number(adsSm.total_spend || 0);
-    if (window.OPS_TRUST?.convertAmount && adsCur !== cur) {
-      adSpend = Number(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur) ?? adSpend);
-    }
-    const isLive = Boolean((live && live.connected) || (expBundle && expBundle.connected)) && !isDemo;
-    if (bKpi && bKpi.revenue !== null && bKpi.revenue !== undefined && (isDemo || expBundle?.connected || bKpi.source === 'manual')) {
-      rev = Number(bKpi.revenue || 0);
-      profit = Number(bKpi.net_profit ?? 0);
-      marginPct = Number(bKpi.margin_pct ?? (rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0));
-      exp = Math.max(0, rev - profit);
-    } else if (live && live.connected) {
-      const pnl = live.pnl || {};
-      rev = Number(pnl.net_sales || 0);
-      exp = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
-      profit = Number(pnl.net_profit ?? (rev - exp));
-      marginPct = Number(pnl.net_margin_pct ?? (rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0));
-      if (Number(pnl.ad_spend || 0) > 0) adSpend = Number(pnl.ad_spend || 0);
-      if (Number(pnl.blended_roas || 0) > 0) roas = Number(pnl.blended_roas || 0);
+    const sm = adsSnap.summary || {};
+    const pnl = (live && (live.connected || live.demo) && live.pnl) || {};
+    const isDemo = Boolean(bundle?.is_demo || live?.demo);
+    const isLive = Boolean((live && live.connected) || (bundle && bundle.connected)) && !isDemo;
+    const cur = bundle?.currency || (live && live.connected ? live.currency : null) || window.opsFx?.currency() || 'TRY';
+    let rev = null, profit = null, margin = null;
+
+    if (k && num(k.revenue) !== null) {
+      rev = num(k.revenue); profit = num(k.net_profit); margin = num(k.margin_pct);
+    } else if (num(pnl.net_sales) !== null) {
+      rev = num(pnl.net_sales); profit = num(pnl.net_profit); margin = num(pnl.net_margin_pct);
     } else {
-      const items = typeof window.opsGetLedgerItems === 'function' ? window.opsGetLedgerItems() : [];
-      items.forEach((x) => {
-        const val = window.opsFx?.convert ? Number(window.opsFx.convert(Number(x.amount || 0), x.currency || 'TRY', cur) || 0) : Number(x.amount || 0);
-        if (x.type === 'income') rev += val;
-        else exp += val;
-      });
-      profit = Math.max(0, rev - exp);
-      marginPct = rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0;
-    }
-    const taxSnap = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
-    const taxCalc = taxSnap.calculations || {};
-    const taxProf = taxSnap.profile || {};
-    const taxCur = String(taxProf.currency || cur).toUpperCase();
-    let taxSaved = bKpi && bKpi.cash_reserve !== null && bKpi.cash_reserve !== undefined ? Number(bKpi.cash_reserve) : Number(taxProf.reserve_saved || 0);
-    let taxDue = (taxCalc.estimated_tax_due !== undefined && taxCalc.estimated_tax_due !== null)
-      ? Number(taxCalc.estimated_tax_due)
-      : (bKpi && bKpi.tax_gap !== null && bKpi.tax_gap !== undefined ? (taxSaved + Number(bKpi.tax_gap)) : Math.round(profit * 0.2));
-    const trustTax = window.OPS_TRUST?.resolveTaxProgress
-      ? window.OPS_TRUST.resolveTaxProgress(taxSaved, taxDue, taxCalc.reserve_progress_pct)
-      : { pct: taxDue > 0 ? (taxSaved <= 0 ? 0 : Math.min(100, Math.round((taxSaved / taxDue) * 100))) : null, status: taxDue > 0 ? 'partial' : 'no_tax_due' };
-    const taxPct = trustTax.pct === null ? 0 : trustTax.pct;
-    const taxHasTarget = trustTax.pct !== null && taxDue > 0;
-
-    let goalTarget = 150000;
-    try {
-      const keys = Object.keys(localStorage).filter((k) => k.startsWith('ops_personalize:'));
-      if (keys.length) {
-        const parsed = JSON.parse(localStorage.getItem(keys[0]) || '{}');
-        if (parsed && Number(parsed.targetMonthlyProfit) > 0) goalTarget = Number(parsed.targetMonthlyProfit);
+      const items = typeof window.opsGetLedgerItems === 'function' ? (window.opsGetLedgerItems() || []) : [];
+      if (items.length) {
+        let inc = 0, out = 0;
+        items.forEach((x) => {
+          const v = window.opsFx?.convert ? Number(window.opsFx.convert(Number(x.amount || 0), x.currency || 'TRY', cur) || 0) : Number(x.amount || 0);
+          if (x.type === 'income') inc += v; else out += v;
+        });
+        rev = inc; profit = inc - out;
       }
-    } catch {}
-    const goalPct = Math.max(0, Math.min(100, Math.round((profit / Math.max(1, goalTarget)) * 100)));
+    }
+    if (margin === null && rev > 0 && profit !== null) margin = Math.round((profit / rev) * 1000) / 10;
 
-    const fmt = (n) => window.opsFx?.format ? window.opsFx.format(n, cur) : `${Math.round(n).toLocaleString()} ${cur}`;
-    const fmtTax = (n) => window.opsFx?.format ? window.opsFx.format(n, taxCur) : `${Math.round(n).toLocaleString()} ${taxCur}`;
-    return { isLive, isDemo, cur, rev, exp, profit, marginPct, roas, adSpend, adsSnap, taxSaved, taxDue, taxPct, taxHasTarget, taxCur, goalTarget, goalPct, fmt, fmtTax };
+    let adSpend = num(pnl.ad_spend), roas = num(pnl.blended_roas);
+    if (!(adSpend > 0) && num(sm.total_spend) > 0) {
+      const adsCur = sm.currency || (Array.isArray(adsSnap.campaigns) && adsSnap.campaigns[0]?.currency) || cur;
+      adSpend = num(sm.total_spend);
+      if (adsCur !== cur) adSpend = window.OPS_TRUST?.convertAmount ? num(window.OPS_TRUST.convertAmount(adSpend, adsCur, cur)) : null;
+    }
+    if (!(roas > 0)) roas = num(sm.roas) || num(sm.blended_roas) || null;
+    if (!(adSpend > 0)) { adSpend = null; roas = null; }
+    // Channels that add up to the same spend give the blended return exactly; a partial list does not.
+    if (adSpend && !(roas > 0) && Array.isArray(adsSnap.channels)) {
+      const sp = adsSnap.channels.reduce((a, c) => a + (num(c.spend) || 0), 0), back = adsSnap.channels.reduce((a, c) => a + (num(c.revenue) || 0), 0);
+      if (Math.abs(sp - adSpend) <= adSpend * 0.01 && back > 0) roas = back / sp;
+    }
+
+    const tax = typeof window.opsGetTaxSnapshot === 'function' ? (window.opsGetTaxSnapshot() || {}) : {};
+    const calc = tax.calculations || {}, prof = tax.profile || {};
+    let taxSaved = k ? num(k.cash_reserve) : null, taxDue = null, taxCur = cur;
+    if (taxSaved !== null && num(k.tax_gap) > 0) taxDue = taxSaved + num(k.tax_gap);
+    if (taxDue === null && num(calc.estimated_tax_due) > 0) {
+      taxDue = num(calc.estimated_tax_due); taxCur = String(prof.currency || cur).toUpperCase();
+      if (num(calc.reserve_saved) !== null || num(prof.reserve_saved) !== null) taxSaved = num(calc.reserve_saved) ?? num(prof.reserve_saved);
+    }
+    const taxPct = taxDue > 0 && taxSaved !== null ? Math.max(0, Math.min(100, (taxSaved / taxDue) * 100)) : null;
+
+    const goal = savedGoal();
+    const goalPct = goal && profit !== null ? Math.max(0, Math.min(100, (profit / goal) * 100)) : null;
+    const best = Math.max(0, ...(Array.isArray(bundle?.monthly_series) ? bundle.monthly_series.map((r) => num(r.revenue) || 0) : []));
+    const f = (n, c) => {
+      if (n === null || n === undefined) return none();
+      const r = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100;
+      return window.opsFx?.format ? window.opsFx.format(r, c || cur) : `${r.toLocaleString()} ${c || cur}`;
+    };
+    return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
   }
 
+  /* Index order is part of the public contract: 0 sales, 1 ads, 2 tax, 3 profit, 4 goal. */
   function buildNodes(d) {
-    const t = words();
-    const srcTag = d.isDemo ? tr3('Örnek Demo', 'Sample Demo', 'Demo-Daten') : (d.isLive ? tr3('Canlı', 'Live', 'Live') : tr3('Manuel', 'Manual', 'Manuell'));
+    const x = (r) => (r === null ? none() : r.toLocaleString(vlang() === 'en' ? 'en-US' : (vlang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 1 }) + '×');
     return [
-      { key: 'rev', page: 'finance', title: t.f1Title, short: tr3('1. Ciro', '1. Revenue', '1. Umsatz'), value: d.fmt(d.rev), desc: `${t.f1Sub} (${srcTag})`, pct: d.rev > 0 ? 100 : 0, color: '#334155' },
-      { key: 'ads', page: 'ads', title: t.f2Title, short: '2. ROAS', value: `${d.roas.toFixed(2)}× · ${d.fmt(d.adSpend)}`, desc: t.f2Sub, pct: Math.min(100, Math.round(d.roas * 25)), color: '#2563eb' },
-      { key: 'tax', page: 'tax', title: t.f3Title, short: tr3('3. Vergi', '3. Tax', '3. Steuer'), value: d.taxHasTarget ? `%${Math.round(d.taxPct)} (${d.fmtTax(d.taxSaved)} / ${d.fmtTax(d.taxDue)})` : tr3('Vergi Hedefi Yok', 'No Tax Due', 'Keine Steuerschuld'), desc: t.f3Sub, pct: d.taxPct, color: '#2f6b3e' },
-      { key: 'profit', page: 'overview', title: t.f4Title, short: tr3('4. Net Kâr', '4. Profit', '4. Gewinn'), value: `${d.fmt(d.profit)} (%${d.marginPct})`, desc: `${t.f4Sub} (${srcTag})`, pct: Math.min(100, Math.max(0, Math.round(d.marginPct * 2.5))), color: '#c9963a' },
-      { key: 'goal', page: 'personalize', title: t.f5Title, short: tr3('5. Hedef', '5. Goal', '5. Ziel'), value: `%${d.goalPct} (${d.fmt(d.goalTarget)})`, desc: t.f5Sub, pct: d.goalPct, color: '#e8b84b' },
+      { page: 'finance', fam: 'products', name: tr3('Satış', 'Sales', 'Umsatz'), short: d.fmt(d.rev), big: d.fmt(d.rev),
+        light: d.rev === null ? null : (d.best > 0 ? (d.rev / d.best) * 100 : (d.rev > 0 ? 100 : 0)),
+        desc: d.rev === null ? tr3('Mağazanı bağladığında ya da gelir girdiğinde bu katın ışıkları yanar.', 'Connect a store or add income to light this floor.', 'Shop verbinden oder Einnahmen erfassen.')
+          : (d.best > 0 ? tr3('Yanan pencereler, bu dönemi en iyi ayınla karşılaştırır.', 'Lit windows compare this period with your best month.', 'Beleuchtete Fenster vergleichen mit Ihrem besten Monat.') : tr3('İşletmene giren satış. Üst katların hepsi buradan besleniyor.', 'Sales coming in. Every floor above lives on this one.', 'Umsatz, der alle oberen Etagen trägt.')) },
+      { page: 'ads', fam: 'marketing', name: tr3('Reklam', 'Advertising', 'Werbung'), short: d.roas === null ? none() : x(d.roas) + ' ROAS', big: d.roas === null ? none() : x(d.roas),
+        light: d.roas === null ? null : Math.min(100, d.roas * 25),
+        desc: d.roas === null ? tr3('Reklam verisi bağlı değil.', 'No ad data connected.', 'Keine Werbedaten verbunden.') : tr3(`${d.fmt(d.adSpend)} harcadın; her 1 birim ${x(d.roas).replace('×', '')} birim satış getirdi. Tam ışık 4× demek.`, `You spent ${d.fmt(d.adSpend)}; every 1 brought back ${x(d.roas).replace('×', '')} in sales. All lights on means 4×.`, `${d.fmt(d.adSpend)} ausgegeben; volle Beleuchtung bedeutet 4×.`) },
+      { page: 'tax', fam: 'tax', name: tr3('Vergi kasası', 'Tax vault', 'Steuertresor'), short: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'), big: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'),
+        light: d.taxPct,
+        desc: d.taxPct === null ? tr3('Vergi tahmini henüz yok. Vergi Kasası’nda profilini tamamla.', 'No tax estimate yet. Complete your profile in Tax Vault.', 'Noch keine Steuerschätzung.') : tr3(`Tahmini ${d.fmtTax(d.taxDue)} verginin ${d.fmtTax(d.taxSaved)} kadarı kenarda.`, `${d.fmtTax(d.taxSaved)} set aside of an estimated ${d.fmtTax(d.taxDue)}.`, `${d.fmtTax(d.taxSaved)} von geschätzt ${d.fmtTax(d.taxDue)} zurückgelegt.`) },
+      { page: 'finance', fam: 'finance', name: tr3('Net kâr', 'Net profit', 'Nettogewinn'), short: d.fmt(d.profit), big: d.fmt(d.profit),
+        light: d.margin === null ? null : Math.max(0, Math.min(100, d.margin * 2.5)),
+        desc: d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
+      { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), big: d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
+        light: d.goalPct,
+        desc: d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
     ];
+  }
+
+  /* ── Building. Front corner at (0,0); right face runs +250/-70, left face -130/-62, storey 58 + 4 slab. ── */
+  function buildingSvg(nodes, sel, enter) {
+    const poly = (cls, p) => `<polygon class="${cls}" points="${p.map((q) => q.join(',')).join(' ')}"/>`;
+    const storey = (n, i) => {
+      const lit = n.light === null ? 0 : Math.round((n.light / 100) * 12);
+      const wins = Array.from({ length: 12 }, (_, w) => `<rect class="win${n.light === null ? ' na' : (w < lit ? ' on' : '')}" style="--d:${i * 5 + w}" x="${15 + w * 18.6}" y="-26" width="13" height="16" rx="2"/>`).join('');
+      const side = [0, 1, 2, 3].map((w) => `<rect class="win-l${lit > w * 3 ? ' on' : ''}" x="${-116 + w * 28}" y="-40" width="15" height="24" rx="2"/>`).join('');
+      const door = i === 0 ? '<rect class="door" x="112" y="-27" width="26" height="24" rx="3"/>' : '';
+      return `<g transform="translate(0 ${-i * 62})">
+        <g class="ops-iso-floor${sel === i ? ' active' : ''}" data-fam="${n.fam}" data-3d-pick="${i}" role="button" tabindex="0" aria-pressed="${sel === i}" aria-label="${esc(n.name + ': ' + n.big)}">
+          ${poly('l', [[0, 0], [-130, -62], [-130, -120], [0, -58]])}${poly('r', [[0, 0], [250, -70], [250, -128], [0, -58]])}
+          ${poly('slab-l', [[0, 0], [-130, -62], [-130, -66], [0, -4]])}${poly('slab', [[0, 0], [250, -70], [250, -74], [0, -4]])}
+          <g transform="matrix(1 .4769 0 1 0 0)">${side}</g>
+          <g transform="matrix(1 -.28 0 1 0 0)">${wins}${door}<text class="n" x="15" y="-36">${esc(n.name)}</text><text class="v" x="236" y="-36" text-anchor="end">${esc(n.short)}</text></g>
+        </g>
+        <g class="od-roof">${poly('t', [[0, -58], [250, -128], [120, -190], [-130, -120]])}${i === 4 ? roofGarden() : ''}</g>
+      </g>`;
+    };
+    return `<svg class="od-bldg${enter ? ' od-enter' : ''}" id="ops-iso-bldg" viewBox="-176 -452 446 494" role="group" aria-label="${esc(tr3('İşletme binası', 'Business building', 'Geschäftsgebäude'))}">
+      <polygon class="ground" points="-24,34 286,-52 122,-134 -172,-62"/><polygon class="cast" points="0,6 -132,-58 -168,-46 -30,24"/>
+      ${nodes.map(storey).join('')}</svg>`;
+  }
+  function roofGarden() {
+    const tree = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse class="garden-d" cx="0" cy="0" rx="9" ry="4"/><circle class="garden-d" cx="-1" cy="-11" r="8.500"/><circle class="garden" cx="2" cy="-13" r="7"/></g>`;
+    return `<polygon class="l" points="4,-68 214,-127 118,-173 -96,-120"/>${tree(-52, -122, 1)}${tree(-22, -133, .8)}${tree(150, -146, 1.05)}${tree(110, -158, .85)}${tree(178, -131, .8)}
+      <polygon class="t" points="34,-86 88,-101 60,-115 6,-100"/><polygon class="garden" points="36,-89 78,-100.600 57,-111 15,-99.500" opacity=".55"/>`;
+  }
+
+  /* ── Mind map ── */
+  const LINKS = [['marketing', 'customers'], ['marketing', 'finance'], ['customers', 'finance'], ['products', 'finance'], ['operations', 'products'], ['economy', 'products'], ['finance', 'future']];
+  function mindNodes(d) {
+    const src = d.bundle?.business_mind?.nodes;
+    const base = Array.isArray(src) && src.length === 7 ? src : [
+      { id: 'finance', name: tr3('Finans', 'Finance', 'Finanzen'), route: 'insights:financial', summary: tr3('Satıştan geriye ne kaldığı.', 'What remains from sales.', 'Was vom Umsatz bleibt.') },
+      { id: 'products', name: tr3('Ürünler', 'Products', 'Produkte'), route: 'insights:product', summary: tr3('Hangi ürünün kazandırdığı.', 'Which products earn.', 'Welche Produkte verdienen.') },
+      { id: 'customers', name: tr3('Müşteriler', 'Customers', 'Kunden'), route: 'insights:customer', summary: tr3('Kimin geri döndüğü.', 'Who comes back.', 'Wer wiederkommt.') },
+      { id: 'marketing', name: tr3('Pazarlama', 'Marketing', 'Marketing'), route: 'insights:marketing', summary: tr3('Reklam parasının ne getirdiği.', 'What ad money returns.', 'Was Werbung bringt.') },
+      { id: 'operations', name: tr3('Operasyon', 'Operations', 'Betrieb'), route: 'insights:inventory', summary: tr3('Stok ve tedarik.', 'Stock and supply.', 'Bestand und Lieferung.') },
+      { id: 'future', name: tr3('Gelecek', 'Future', 'Zukunft'), route: 'insights:forecasting', summary: tr3('Önümüzdeki 30 gün.', 'The next 30 days.', 'Die nächsten 30 Tage.') },
+      { id: 'economy', name: tr3('Ekonomi', 'Economy', 'Ökonomie'), route: 'insights:simulator', summary: tr3('Kur, maliyet ve fiyat etkisi.', 'Currency, cost and price effects.', 'Kurse, Kosten und Preise.') },
+    ];
+    // The server writes percentages as "%34.5"; show them the way the rest of the page does.
+    const metric = (m) => { const p = /^%?(-?\d+(?:\.\d+)?)%?$/.exec(String(m || '').trim()); return p && /%/.test(m) ? pct(p[1]) : (/^[—-]?$/.test(String(m || '').trim()) ? '' : m); };
+    return base.map((n) => ({ ...n, metric: metric(n.metric), fam: D() ? D().family(n.id) : 'finance' }));
+  }
+  /* What changes when advertising gets x% more expensive while sales stay the same. Plain arithmetic, no forecast. */
+  function rippleOf(d, x) {
+    if (!(d.adSpend > 0) || d.profit === null || !(d.rev > 0)) return null;
+    const extra = d.adSpend * x, profit = d.profit - extra;
+    const rows = [{ id: 'marketing', label: 'ROAS', a: d.roas === null ? none() : d.roas.toFixed(1) + '×', b: d.roas === null ? none() : (d.roas / (1 + x)).toFixed(1) + '×' }];
+    if (d.orders > 0) rows.push({ id: 'customers', label: tr3('Sipariş başına reklam', 'Ad cost per order', 'Werbekosten je Bestellung'), a: d.fmt(d.adSpend / d.orders), b: d.fmt((d.adSpend * (1 + x)) / d.orders) });
+    if (d.orders > 0) rows.push({ id: 'products', label: tr3('Sipariş başına kâr', 'Profit per order', 'Gewinn je Bestellung'), a: d.fmt(d.profit / d.orders), b: d.fmt(profit / d.orders) });
+    rows.push({ id: 'finance', label: tr3('Net kâr', 'Net profit', 'Nettogewinn'), a: d.fmt(d.profit), b: d.fmt(profit) });
+    rows.push({ id: 'margin', label: tr3('Kâr marjı', 'Profit margin', 'Marge'), a: pct((d.profit / d.rev) * 100), b: pct((profit / d.rev) * 100) });
+    if (d.goal) rows.push({ id: 'future', label: tr3('Hedefe yakınlık', 'Goal progress', 'Zielerreichung'), a: pct((d.profit / d.goal) * 100, 0), b: pct((profit / d.goal) * 100, 0) });
+    return { extra, rows };
+  }
+  const mindPos = (i) => { const a = (-90 + (i * 360) / 7) * Math.PI / 180; return [310 + Math.cos(a) * 232, 214 + Math.sin(a) * 160]; };
+  function mindSvg(d, list) {
+    const rp = st.ripple ? rippleOf(d, st.ripple / 100) : null;
+    const at = Object.fromEntries(list.map((n, i) => [n.id, mindPos(i)]));
+    const cur = list[st.mmIdx] || list[0];
+    const hot = (a, b) => (rp ? rp.rows.some((r) => r.id === b) && ['marketing', 'customers', 'finance'].includes(a) : a === cur.id || b === cur.id);
+    const links = LINKS.filter(([a, b]) => at[a] && at[b]).map(([a, b]) => {
+      const [x1, y1] = at[a], [x2, y2] = at[b], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, cx = mx + (310 - mx) * .45, cy = my + (214 - my) * .45, on = hot(a, b);
+      const p = `M${x1.toFixed(0)} ${y1.toFixed(0)}Q${cx.toFixed(0)} ${cy.toFixed(0)} ${x2.toFixed(0)} ${y2.toFixed(0)}`;
+      const fam = list.find((n) => n.id === a).fam;
+      return `<path class="od-mm-link${on ? ' on' : ''}" data-fam="${fam}" d="${p}"/>${on && rp && !calm() ? `<circle class="od-mm-pulse" data-fam="${fam}" r="5"><animateMotion dur="1.6s" repeatCount="3" fill="freeze" path="${p}"/></circle>` : ''}`;
+    }).join('');
+    return `<svg class="ops-3d-mm-svg" viewBox="0 0 620 452" role="group" aria-label="${esc(tr3('İşletme zihin haritası', 'Business mind map', 'Business-Mindmap'))}">${links}
+      <g class="od-mm-core"><circle cx="310" cy="222" r="38"/><text x="310" y="230">OPS.</text></g>
+      ${list.map((n, i) => {
+        const [x, y] = at[n.id], r = rp && rp.rows.find((q) => q.id === n.id), m = r ? r.b : (n.metric || '');
+        return `<g class="ops-3d-mm-node${i === st.mmIdx ? ' active' : ''}" data-fam="${n.fam}" data-mm-pick="${i}" role="button" tabindex="0" aria-pressed="${i === st.mmIdx}" aria-label="${esc(n.name + (m ? ': ' + m : ''))}">
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="33"/><g transform="translate(${(x - 15).toFixed(1)} ${(y - 15).toFixed(1)}) scale(1.25)">${icon(famIcon(n.fam)).replace('viewBox="0 0 24 24"', 'viewBox="0 0 24 24" width="24" height="24" style="width:24px;height:24px"')}</g>
+          <text x="${x.toFixed(1)}" y="${(y + 52).toFixed(1)}">${esc(n.name)}</text><text class="m${r ? ' down' : ''}" x="${x.toFixed(1)}" y="${(y + 70).toFixed(1)}">${esc(m)}</text></g>`;
+      }).join('')}</svg>`;
+  }
+  const famIcon = (f) => ({ finance: 'financial', products: 'product', customers: 'customer', marketing: 'marketing', inventory: 'inventory', future: 'forecasting', market: 'market', tax: 'tax' }[f] || 'financial');
+  function mindInfo(d, list) {
+    const n = list[st.mmIdx] || list[0], can = rippleOf(d, .1), rp = st.ripple ? rippleOf(d, st.ripple / 100) : null;
+    return `<div class="od-info-main" data-fam="${n.fam}"><h3>${esc(n.name)}</h3><div class="ops-3d-big">${esc(n.metric || none())}</div><p class="ops-3d-desc">${esc(n.summary)}</p></div>
+      ${can ? `<div class="od-ripple"><label for="ops-3d-ripple"><span>${esc(tr3('Reklam pahalanırsa ne olur?', 'What if ads get more expensive?', 'Was, wenn Werbung teurer wird?'))}</span><b>+${pct(st.ripple, 0)}</b></label>
+        <input id="ops-3d-ripple" type="range" min="0" max="50" step="5" value="${st.ripple}"/>
+        ${rp ? `<ul>${rp.rows.map((r) => `<li><span>${esc(r.label)}</span><b><s>${esc(r.a)}</s>${esc(r.b)}</b></li>`).join('')}</ul><p>${esc(tr3('Satış adedi ve fiyat aynı kalırsa. Bu bir tahmin değil, doğrudan hesap.', 'If units sold and prices stay the same. Direct arithmetic, not a forecast.', 'Bei gleicher Menge und gleichem Preis. Direkte Rechnung, keine Prognose.'))}</p>` : `<p>${esc(tr3('Kaydır; etkinin reklamdan müşteriye, ürüne ve kâra nasıl yayıldığını gör.', 'Slide to see the effect travel from ads to customers, products and profit.', 'Schieben Sie und sehen Sie, wie sich der Effekt ausbreitet.'))}</p>`}</div>`
+      : `<p class="od-empty">${esc(tr3('Reklam ve kâr verisi bağlandığında burada maliyet artışının etkisini deneyebilirsin.', 'Once ad and profit data are connected you can test cost changes here.', 'Mit Werbe- und Gewinndaten testen Sie hier Kostenänderungen.'))}</p>`}
+      <div class="od-info-foot"><button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-mm-jump">${esc(tr3(`${n.name} analizini aç`, `Open ${n.name}`, `${n.name} öffnen`))}</button></div>`;
+  }
+
+  /* ── Growth steps: equal steps because they are milestones, not amounts. ── */
+  function stairsSvg(d, sel) {
+    const S = [
+      { i: 0, t: tr3('Satış var', 'Selling', 'Umsatz'), ok: d.rev === null ? null : d.rev > 0, s: d.fmt(d.rev), fam: 'products' },
+      { i: 1, t: tr3('Reklam geri dönüyor', 'Ads pay back', 'Werbung zahlt sich'), ok: d.roas === null ? null : d.roas > 1, s: d.roas === null ? none() : d.roas.toFixed(1) + '×', fam: 'marketing' },
+      { i: 3, t: tr3('Kâr ediyor', 'Profitable', 'Profitabel'), ok: d.profit === null ? null : d.profit > 0, s: d.margin === null ? none() : pct(d.margin), fam: 'finance' },
+      { i: 2, t: tr3('Vergi hazır', 'Tax covered', 'Steuer gedeckt'), ok: d.taxPct === null ? null : d.taxPct >= 100, s: d.taxPct === null ? none() : pct(d.taxPct, 0), fam: 'tax' },
+      { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), fam: 'future' },
+    ];
+    let here = -1;
+    while (here + 1 < S.length && S[here + 1].ok) here++;
+    const P = D().prism;
+    return { note: here < 0 ? tr3('İlk basamak: ilk satış.', 'First step: the first sale.', 'Erste Stufe: der erste Verkauf.') : (here === S.length - 1 ? tr3('Bütün basamaklar tamam.', 'Every step is done.', 'Alle Stufen erreicht.') : tr3(`Sıradaki basamak: ${S[here + 1].t.toLocaleLowerCase('tr')}.`, `Next step: ${S[here + 1].t.toLowerCase()}.`, `Nächste Stufe: ${S[here + 1].t}.`)),
+      svg: `<svg class="od-steps" viewBox="0 0 580 446" role="group" aria-label="${esc(modeLabel('stairs'))}">${S.map((s, q) => {
+        const x = 70 + q * 110, h = 56 + q * 50, y = 340, top = y - h - 27;
+        return `<g class="${s.ok ? 'done' : ''}${sel === s.i ? ' active' : ''}" data-fam="${s.fam}" data-3d-pick="${s.i}" role="button" tabindex="0" aria-pressed="${sel === s.i}" aria-label="${esc(s.t + ': ' + s.s)}">${P(x, y, 104, h)}
+          ${q === here ? `<rect class="here" x="${x - 54}" y="${top - 47}" width="108" height="28" rx="14"/><path class="here" d="M${x - 6} ${top - 20}h12l-6 8z"/><text class="here-t" x="${x}" y="${top - 28}">${esc(tr3('Buradasın', 'You are here', 'Hier sind Sie'))}</text>` : ''}
+          <text x="${x}" y="${y + 30 + (q % 2) * 34}">${esc(s.t)}</text><text class="s" x="${x}" y="${y + 46 + (q % 2) * 34}">${esc(s.s)}</text></g>`;
+      }).join('')}</svg>` };
+  }
+
+  /* ── Glass cubes filled to the exact percentage. ── */
+  function cube(p, o) {
+    const w = 84, dy = 42, H = 150, x = 100, y = 236, h = p === null ? 0 : (p / 100) * H;
+    const pt = (a) => a.map((q) => q.join(',')).join(' ');
+    return `<button type="button" class="od-cube${p === null ? ' na' : ''}${o.active ? ' active' : ''}" data-fam="${o.fam}" data-3d-pick="${o.i}" aria-pressed="${o.active}"><svg viewBox="0 0 200 250" aria-hidden="true">
+      <ellipse class="od-shadow" cx="100" cy="206" rx="98" ry="40"/><path class="back" d="M${x} ${y - 2 * dy}V${y - 2 * dy - H}M${x} ${y - 2 * dy}L${x - w} ${y - dy}M${x} ${y - 2 * dy}L${x + w} ${y - dy}"/>
+      ${h > 0 ? `<polygon class="fl" points="${pt([[x - w, y - dy], [x, y], [x, y - h], [x - w, y - dy - h]])}"/><polygon class="fr" points="${pt([[x, y], [x + w, y - dy], [x + w, y - dy - h], [x, y - h]])}"/><polygon class="ft" points="${pt([[x, y - h], [x + w, y - dy - h], [x, y - 2 * dy - h], [x - w, y - dy - h]])}"/>` : ''}
+      <polygon class="glass" points="${pt([[x - w, y - dy], [x, y], [x, y - H], [x - w, y - dy - H]])}"/><polygon class="glass" points="${pt([[x, y], [x + w, y - dy], [x + w, y - dy - H], [x, y - H]])}"/><polygon class="glass" points="${pt([[x, y - H], [x + w, y - dy - H], [x, y - 2 * dy - H], [x - w, y - dy - H]])}"/></svg>
+      <b>${esc(p === null ? o.missing : pct(p, 0))}</b><span>${esc(o.label)}</span></button>`;
+  }
+
+  function stageHtml(d, nodes, enter) {
+    const sel = st.selectedIdx;
+    if (st.mode === 'mindmap') return { html: mindSvg(d, mindNodes(d)), note: '' };
+    if (st.mode === 'stairs') { const s = stairsSvg(d, sel); return { html: s.svg, note: s.note }; }
+    if (st.mode === 'vault') {
+      return { html: `<div class="od-cubes">${cube(d.taxPct, { fam: 'tax', i: 2, active: sel === 2, label: tr3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), missing: none() })}${cube(d.goalPct, { fam: 'finance', i: 4, active: sel === 4, label: tr3('Aylık kâr hedefi', 'Monthly profit goal', 'Monatliches Gewinnziel'), missing: tr3('Hedef yok', 'No goal', 'Kein Ziel') })}</div>`,
+        note: tr3('Doluluk, gerçek orandır.', 'The fill level is the exact ratio.', 'Der Füllstand entspricht dem Verhältnis.') };
+    }
+    if (st.mode === 'towers') {
+      const row = [
+        { i: 0, label: tr3('Satış', 'Sales', 'Umsatz'), v: d.rev, fam: 'products' },
+        { i: 3, label: tr3('Net kâr', 'Net profit', 'Gewinn'), v: d.profit === null ? null : Math.max(0, d.profit), t: d.fmt(d.profit), fam: 'finance' },
+        { i: 1, label: tr3('Reklam', 'Ads', 'Werbung'), v: d.adSpend, fam: 'marketing' },
+        { i: 2, label: tr3('Vergi payı', 'Tax due', 'Steuer'), v: d.taxDue, fam: 'tax' },
+      ];
+      const t = D().towers(row.map((r) => ({ label: r.label, value: r.v, text: r.t || d.fmt(r.v), fam: r.fam, cls: sel === r.i ? 'active' : '', attr: ` data-3d-pick="${r.i}" aria-pressed="${sel === r.i}"` })), { height: 210, width: 58 });
+      return { html: t || `<p class="od-empty">${esc(none())}</p>`, note: tr3('Hepsi aynı ölçekte: iki kat yüksek, iki kat para.', 'One shared scale: twice as tall is twice the money.', 'Ein Maßstab: doppelt so hoch ist doppelt so viel.') };
+    }
+    return { html: buildingSvg(nodes, sel, enter), note: '' };
+  }
+
+  function infoHtml(d, nodes) {
+    if (st.mode === 'mindmap') return mindInfo(d, mindNodes(d));
+    const has = st.selectedIdx !== null && nodes[st.selectedIdx];
+    const n = has ? nodes[st.selectedIdx] : { name: tr3('Tüm işletme', 'Whole business', 'Gesamtes Geschäft'), big: d.fmt(d.profit), fam: 'finance', desc: tr3('Net kârın. İncelemek için bir kata dokun.', 'Your net profit. Tap a floor to look closer.', 'Ihr Nettogewinn. Tippen Sie auf eine Etage.') };
+    return `<div class="od-info-main" data-fam="${n.fam}" aria-live="polite"><h3>${esc(n.name)}</h3><div class="ops-3d-big">${esc(n.big)}</div><p class="ops-3d-desc">${esc(n.desc)}</p></div>
+      <div class="ops-3d-list">${[4, 3, 2, 1, 0].map((i) => `<button type="button" class="ops-3d-item${st.selectedIdx === i ? ' active' : ''}" data-fam="${nodes[i].fam}" data-3d-pick="${i}" aria-pressed="${st.selectedIdx === i}"><span>${esc(nodes[i].name)}</span><b>${esc(nodes[i].short)}</b></button>`).join('')}</div>
+      <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;
   }
 
   function renderOverview3D() {
     const ov = document.getElementById('overview');
-    if (!ov) return;
-    const stats = ov.querySelector('.stats');
-    if (!stats) return;
+    if (!ov || !D()) return;
     let host = document.getElementById('ops-3d-cockpit');
     if (!host) {
+      const stats = ov.querySelector('.stats');
+      if (!stats) return;
       host = document.createElement('div');
       host.id = 'ops-3d-cockpit';
       stats.after(host);
     }
+    const d = gatherData(), nodes = buildNodes(d);
+    const visible = host.offsetParent !== null;
+    const enter = !st.entered && visible && d.rev !== null && !st.collapsed;
+    if (enter) st.entered = true;
+    const s = st.collapsed ? null : stageHtml(d, nodes, enter);
+    const focusKey = host.contains(document.activeElement) ? ['data-3d-mode', 'data-mm-pick', 'data-3d-pick'].map((a) => document.activeElement.getAttribute(a) !== null && `[${a}="${document.activeElement.getAttribute(a)}"]`).find(Boolean) : null;
 
-    const t = words();
-    const d = gatherData();
-    const nodes = buildNodes(d);
-    const hasSel = st.selectedIdx !== null && st.selectedIdx !== undefined && st.selectedIdx >= 0 && st.selectedIdx < nodes.length;
-    const sel = hasSel ? nodes[st.selectedIdx] : {
-      short: tr3('TÜM İŞLETME · ÖZET', 'BUSINESS OVERVIEW', 'GESAMTÜBERSICHT'),
-      title: tr3('Katman Seçilmedi (Başlangıç Görünümü)', 'All Layers Visible (Neutral Stage)', 'Alle Ebenen sichtbar'),
-      value: d.fmt(d.profit),
-      pct: Math.round(d.marginPct),
-      desc: tr3('İncelemek için soldaki katmanlardan birine tıklayın, dokunun veya ok tuşlarıyla gezinin.', 'Click, tap, or use arrow keys on any layer to bring it forward without blocking neighbors.', 'Klicken oder tippen Sie auf eine Ebene für Details.'),
-      page: 'overview',
-    };
-    const activeStepIdx = d.goalPct >= 85 ? 4 : d.profit > 0 && d.taxPct >= 50 ? 3 : d.profit > 0 ? 2 : d.rev > 0 ? 1 : 0;
-
-    const expBundle = window.OPS_EXP2?.state?.bundle || {};
-    const bmDomains = Array.isArray(expBundle.business_mind?.nodes) && expBundle.business_mind.nodes.length === 7
-      ? expBundle.business_mind.nodes
-      : [
-          { id: 'finance', name: tr3('Finans','Finance','Finanzen'), route: 'insights:financial', summary: tr3('Net kâr, nakit akışı ve kasa güvencesi.','Net profit, cashflow & vault reserve.','Nettogewinn & Cashflow.'), metric: `${Math.round(d.marginPct)}%` },
-          { id: 'products', name: tr3('Ürünler','Products','Produkte'), route: 'insights:product', summary: tr3('Birim ekonomisi, COGS ve öncelikli ürünler.','Unit economics & priority SKUs.','Stückkosten & Fokus-SKUs.'), metric: tr3('Kâr Odağı','SKU Focus','SKU-Fokus') },
-          { id: 'customers', name: tr3('Müşteriler','Customers','Kunden'), route: 'insights:customer', summary: tr3('Müşteri ağı, sadakat, LTV ve tekrar satın alma.','Customer network, loyalty, LTV & repeat purchases.','Kundennetzwerk & LTV.'), metric: tr3('Sadakat','Loyalty','Treue') },
-          { id: 'marketing', name: tr3('Pazarlama','Marketing','Marketing'), route: 'insights:marketing', summary: tr3('Reklam kuleleri, başabaş ROAS ve kanal bütçesi.','ROAS towers & channel spend efficiency.','ROAS-Türme & Kanäle.'), metric: `${d.roas.toFixed(1)}×` },
-          { id: 'operations', name: tr3('Operasyon','Operations','Betrieb'), route: 'insights:inventory', summary: tr3('Stok koruma, vergi kasası ve günlük aksiyonlar.','Inventory buffer, tax vault & actions.','Bestand & Steuertresor.'), metric: d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—' },
-          { id: 'future', name: tr3('Gelecek','Future','Zukunft'), route: 'insights:forecasting', summary: tr3('Ay/çeyrek/yıl projeksiyonu ve senaryo bantları.','Month/quarter/year projections & 3 bands.','Prognosen & Szenarien.'), metric: tr3('3 Senaryo','3 Bands','3 Bänder') },
-          { id: 'economy', name: tr3('Ekonomi','Economy','Ökonomie'), route: 'insights:simulator', summary: tr3('Enflasyon, döviz kuru, maliyet ve fiyat duyarlılığı.','Inflation, FX, cost & price sensitivity.','Inflation, Kurse & Preise.'), metric: d.cur },
-        ];
-    const mindPos = [
-      [220, 38, '#4BA96B'],
-      [345, 78, '#C9963A'],
-      [365, 178, '#60A5FA'],
-      [285, 250, '#C084FC'],
-      [155, 250, '#38BDF8'],
-      [75, 178, '#FB923C'],
-      [95, 78, '#FBBF24'],
-    ];
-
-    let stageHtml = '';
-    if (st.mode === 'mindmap') {
-      const mmIdx = Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)));
-      stageHtml = `
-        <svg class="ops-3d-mm-svg" viewBox="0 0 440 290" role="img" aria-label="OPS Business Mind Map">
-          ${bmDomains.map((nd, idx) => {
-            const [nx, ny, col] = mindPos[idx];
-            const active = idx === mmIdx;
-            return `<line x1="220" y1="145" x2="${nx}" y2="${ny}" stroke="${col}" stroke-width="${active ? '3' : '1.6'}" stroke-dasharray="5 5" opacity="${active ? '0.95' : '0.45'}"/>`;
-          }).join('')}
-          <circle cx="220" cy="145" r="44" fill="#141310" stroke="#C9963A" stroke-width="2.5"/>
-          <text x="220" y="142" text-anchor="middle" fill="#FAF7F2" font-size="16" font-weight="800">OPS.</text>
-          <text x="220" y="159" text-anchor="middle" fill="#C9963A" font-size="10">${esc(tr3('İşletmem','My Business','Mein Shop'))}</text>
-          ${bmDomains.map((nd, idx) => {
-            const [nx, ny, col] = mindPos[idx];
-            const active = idx === mmIdx;
-            return `
-              <g class="ops-3d-mm-node" data-mm-pick="${idx}">
-                <circle cx="${nx}" cy="${ny}" r="${active ? 32 : 28}" fill="${active ? 'rgba(201,150,58,0.22)' : '#1D1A14'}" stroke="${col}" stroke-width="${active ? 2.6 : 1.6}"/>
-                <text x="${nx}" y="${ny + 3}" text-anchor="middle" fill="#FAF7F2" font-size="10.5" font-weight="700">${esc(nd.name)}</text>
-              </g>
-            `;
-          }).join('')}
-        </svg>
-      `;
-    } else if (st.mode === 'tower') {
-      // Exploded non-overlapping 3D floor stack from Roof (index 4) down to Lobby (index 0)
-      const floors = [...nodes].map((n, i) => ({ ...n, idx: i })).reverse();
-      stageHtml = `
-        <div class="ops-iso-bldg" id="ops-iso-bldg" role="list">
-          ${floors.map((f) => {
-            const isAct = hasSel && f.idx === st.selectedIdx;
-            return `
-            <div class="ops-iso-floor${isAct ? ' active' : ''}" style="--fl-idx:${f.idx}" data-3d-pick="${f.idx}" role="button" tabindex="0" aria-pressed="${isAct ? 'true' : 'false'}" aria-label="${esc(f.title + ' ' + f.value)}">
-              <div class="ops-iso-top">
-                <div style="display:flex;align-items:center;gap:6px;min-width:0">
-                  ${f.idx === 4 ? '<div class="ops-iso-beacon"></div>' : ''}
-                  <div class="ops-iso-lbl">${esc(f.short)}</div>
-                </div>
-                <div class="ops-iso-val">${esc(f.value)}</div>
-              </div>
-              <div class="ops-iso-front"><div class="ops-iso-win"></div><div class="ops-iso-win"></div><div class="ops-iso-win"></div></div>
-            </div>`;
-          }).join('')}
-        </div>
-      `;
-    } else if (st.mode === 'stairs') {
-      const heights = [62, 92, 128, 166, 204];
-      stageHtml = `
-        <div class="ops-3d-stairs">
-          ${nodes.map((n, i) => {
-            const isAct = hasSel && i === st.selectedIdx;
-            return `
-            <div class="ops-step3d${isAct ? ' active' : ''}" data-3d-pick="${i}" role="button" tabindex="0" aria-pressed="${isAct ? 'true' : 'false'}" style="height:${heights[i]}px">
-              ${i === activeStepIdx ? `<div class="ops-climber">★ ${esc(t.curPos)}</div>` : ''}
-              <span class="ops-step-num">${i + 1}.</span>
-              <span class="ops-step-tag">${esc(n.short.replace(/^\d+\.\s*/, ''))}</span>
-            </div>`;
-          }).join('')}
-        </div>
-      `;
-    } else if (st.mode === 'vault') {
-      const liqH = d.taxHasTarget ? Math.max(8, Math.min(96, Math.round((d.taxPct + d.goalPct) / 2))) : Math.max(8, Math.min(96, Math.round(d.goalPct)));
-      const taxH = d.taxHasTarget ? Math.max(d.taxSaved > 0 ? 14 : 4, Math.min(96, Math.round(d.taxPct))) : 0;
-      stageHtml = `
-        <div class="ops-vault3d-wrap">
-          <div class="ops-vault-cube${hasSel && st.selectedIdx === 3 ? ' active' : ''}" data-3d-pick="3" role="button" tabindex="0" aria-pressed="${hasSel && st.selectedIdx === 3 ? 'true' : 'false'}" style="cursor:pointer">
-            <div class="ops-vault-liquid" style="height:${liqH}%"></div>
-            <div class="ops-vault-center">
-              <strong>%${Math.round(d.marginPct)}</strong>
-              <span>Net Marj · ${esc(t.targetWord)} %${d.goalPct}</span>
-            </div>
-          </div>
-          <div class="ops-vault-cube${hasSel && st.selectedIdx === 2 ? ' active' : ''}" data-3d-pick="2" role="button" tabindex="0" aria-pressed="${hasSel && st.selectedIdx === 2 ? 'true' : 'false'}" style="width:124px;height:146px;cursor:pointer;border-color:rgba(74,222,128,.45)">
-            <div class="ops-vault-liquid" style="height:${taxH}%;background:linear-gradient(180deg,#4ade80 0%,#1f6a3b 100%)"></div>
-            <div class="ops-vault-center">
-              <strong>${d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—'}</strong>
-              <span>${esc(d.taxHasTarget ? t.savedWord : tr3('Muaf', 'No Tax', 'Steuerfrei'))}</span>
-            </div>
-          </div>
-        </div>
-      `;
-    } else {
-      const maxBar = Math.max(1, d.rev, d.profit, d.exp, d.adSpend * 30 || 1);
-      const bars = [
-        { idx: 0, lbl: tr3('Ciro', 'Revenue', 'Umsatz'), val: d.fmt(d.rev), h: Math.max(46, Math.min(195, Math.round((d.rev / maxBar) * 195))), bg: 'linear-gradient(180deg,#475569,#1e293b)' },
-        { idx: 3, lbl: tr3('Net Kâr', 'Net Profit', 'Gewinn'), val: d.fmt(d.profit), h: Math.max(46, Math.min(195, Math.round((d.profit / maxBar) * 195))), bg: 'linear-gradient(180deg,#f3cb6c,#b88121)' },
-        { idx: 2, lbl: tr3('Vergi', 'Tax', 'Steuer'), val: `%${Math.round(d.taxPct)}`, h: Math.max(46, Math.min(195, Math.round((d.taxPct / 100) * 195))), bg: 'linear-gradient(180deg,#4ade80,#1f6a3b)' },
-        { idx: 1, lbl: 'ROAS', val: `${d.roas.toFixed(1)}×`, h: Math.max(46, Math.min(195, Math.round((Math.min(d.roas, 5) / 5) * 195))), bg: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' },
-      ];
-      stageHtml = `
-        <div class="ops-skyline3d">
-          ${bars.map((b) => `
-            <div class="ops-twr${hasSel && b.idx === st.selectedIdx ? ' active' : ''}" data-3d-pick="${b.idx}" role="button" tabindex="0" aria-pressed="${hasSel && b.idx === st.selectedIdx ? 'true' : 'false'}" style="height:${b.h}px;background:${b.bg}">
-              <b>${esc(b.val)}</b>
-              <span>${esc(b.lbl)}</span>
-            </div>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    host.innerHTML = `
-      <div class="ops-3d-wrap">
-        <div class="ops-3d-top">
-          <div>
-            <div class="ops-3d-eyebrow">✦ ${esc(t.eyebrow)}</div>
-            <h2>${esc(t.title)}</h2>
-            <p>${esc(t.sub)}</p>
-          </div>
-          <button type="button" class="ops-3d-toggle" id="ops-3d-collapse">${esc(st.collapsed ? t.showBtn : t.hideBtn)}</button>
-        </div>
-
-        ${st.collapsed ? '' : `
-          <div class="ops-3d-tabs">
-            ${Object.entries(t.modes).map(([mk, ml]) => `<button type="button" class="ops-3d-tab${st.mode === mk ? ' active' : ''}" data-3d-mode="${mk}">${esc(ml)}</button>`).join('')}
-          </div>
-
-          <div class="ops-3d-grid">
-            <div class="ops-3d-stage-col">
-              <div class="ops-3d-stage" id="ops-3d-stage">
-                <div class="ops-3d-floor-grid-bg"></div>
-                ${stageHtml}
-              </div>
-              <div class="ops-3d-stage-bar">
-                <span>${d.isDemo ? esc(tr3('✦ Demo Örnek İşletme Verisi', '✦ Sample Demo Data', '✦ Demo-Daten')) : (d.isLive ? esc(tr3('● Canlı Mağaza Özeti', '● Live Store Summary', '● Live-Shop')) : esc(tr3('○ Manuel Defter Özeti', '○ Manual Ledger Summary', '○ Manuelle Buchung')))}</span>
-                <span>${esc(tr3('Marj:', 'Margin:', 'Marge:'))} <b>%${Math.round(d.marginPct * 10) / 10}</b> · ROAS: <b>${d.roas.toFixed(2)}×</b> · ${esc(t.savedWord)}: <b>%${Math.round(d.taxPct)}</b></span>
-              </div>
-            </div>
-
-            <div class="ops-3d-info">
-              ${st.mode === 'mindmap' ? (() => {
-                const mmIdx = Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)));
-                const curNode = bmDomains[mmIdx];
-                return `
-                  <span class="ops-3d-badge">OPS BUSINESS MIND MAP · 7 DÜĞÜM</span>
-                  <h3>${esc(curNode.name)}</h3>
-                  <div class="ops-3d-big">${esc(curNode.metric || '—')}</div>
-                  <p class="ops-3d-desc">${esc(curNode.summary)}</p>
-                  <div class="ops-3d-list">
-                    ${bmDomains.map((nd, idx) => `<div class="ops-3d-item${idx === mmIdx ? ' active' : ''}" data-mm-pick="${idx}"><span>${esc(nd.name)}</span><b>${esc(nd.metric || '—')}</b></div>`).join('')}
-                  </div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                    <small style="color:#9e9483;font-size:11.5px">${esc(tr3('Bir düğüme tıklayıp doğrudan bağlı analiz modülünü açın.', 'Click any domain node to inspect & open its live module.', 'Klicken Sie auf einen Knoten für Details.'))}</small>
-                    <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-mm-jump" style="border-radius:999px">${esc(t.openSec)}</button>
-                  </div>
-                `;
-              })() : `
-                <span class="ops-3d-badge">${esc(sel.short)} · %${Math.round(sel.pct)}</span>
-                <h3>${esc(sel.title)}</h3>
-                <div class="ops-3d-big">${esc(sel.value)}</div>
-                <p class="ops-3d-desc">${esc(sel.desc)}</p>
-                <div class="ops-3d-list">
-                  ${nodes.slice().reverse().map((n, ri) => {
-                    const origIdx = nodes.length - 1 - ri;
-                    const isAct = hasSel && origIdx === st.selectedIdx;
-                    return `<div class="ops-3d-item${isAct ? ' active' : ''}" data-3d-pick="${origIdx}" role="button" tabindex="0"><span>${esc(n.title)}</span><b>${esc(n.value)}</b></div>`;
-                  }).join('')}
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <small style="color:#9e9483;font-size:11.5px">${esc(t.inspectHint)}</small>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    ${hasSel ? `<button type="button" class="ops-3d-toggle" id="ops-3d-reset" style="padding:6px 12px;font-size:11.5px">✕ ${esc(tr3('Seçimi Kapat', 'Reset Stage', 'Auswahl aufheben'))}</button>` : ''}
-                    ${sel.page !== 'overview' ? `<button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-3d-jump" style="border-radius:999px">${esc(t.openSec)}</button>` : ''}
-                  </div>
-                </div>
-              `}
-            </div>
-          </div>
-        `}
-      </div>
-    `;
-
-    const colBtn = host.querySelector('#ops-3d-collapse');
-    if (colBtn) {
-      colBtn.onclick = () => {
-        st.collapsed = !st.collapsed;
-        localStorage.setItem('ops_3d_collapsed', st.collapsed ? '1' : '0');
-        renderOverview3D();
-      };
-    }
-    host.querySelectorAll('[data-3d-mode]').forEach((mb) => {
-      mb.onclick = () => {
-        st.mode = mb.getAttribute('data-3d-mode') || 'tower';
-        localStorage.setItem('ops_3d_mode', st.mode);
-        renderOverview3D();
-      };
-    });
-    host.querySelectorAll('[data-3d-pick]').forEach((pk) => {
-      const togglePick = () => {
-        const idx = Number(pk.getAttribute('data-3d-pick') || 0);
-        st.selectedIdx = (st.selectedIdx === idx) ? null : idx;
-        renderOverview3D();
-      };
-      pk.onclick = togglePick;
-      pk.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePick(); }
-        else if (e.key === 'Escape') { st.selectedIdx = null; renderOverview3D(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); st.selectedIdx = st.selectedIdx === null ? 0 : Math.min(nodes.length - 1, st.selectedIdx + 1); renderOverview3D(); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); st.selectedIdx = st.selectedIdx === null ? nodes.length - 1 : Math.max(0, st.selectedIdx - 1); renderOverview3D(); }
-      };
-    });
-    const resetBtn = host.querySelector('#ops-3d-reset');
-    if (resetBtn) {
-      resetBtn.onclick = () => { st.selectedIdx = null; renderOverview3D(); };
-    }
-    host.querySelectorAll('[data-mm-pick]').forEach((mp) => {
-      mp.onclick = () => {
-        st.mmIdx = Number(mp.getAttribute('data-mm-pick') || 0);
-        renderOverview3D();
-      };
-    });
-    const mmJump = host.querySelector('#ops-3d-mm-jump');
-    if (mmJump) {
-      mmJump.onclick = () => {
-        const curNode = bmDomains[Math.max(0, Math.min(bmDomains.length - 1, Number(st.mmIdx ?? 2)))];
-        if (curNode && curNode.route && window.OPS_EXP2?.navigate) {
-          const [, dom] = curNode.route.split(':');
-          window.OPS_EXP2.navigate('insights', { insightDomain: dom || 'financial' });
-        }
-      };
-    }
-    const jumpBtn = host.querySelector('#ops-3d-jump');
-    if (jumpBtn) {
-      jumpBtn.onclick = () => {
-        if (typeof window.go === 'function') window.go(sel.page);
-      };
-    }
+    host.innerHTML = `<section class="ops-3d-wrap" data-mode="${st.mode}">
+      <div class="od-3d-head"><div><h2>${esc(tr3('İşletmen tek bakışta', 'Your business at a glance', 'Ihr Geschäft auf einen Blick'))}</h2></div>
+        <div class="od-3d-tools">${st.collapsed ? '' : `<div class="ops-3d-tabs" role="group" aria-label="${esc(tr3('Görünüm', 'View', 'Ansicht'))}">${MODES.map((m) => `<button type="button" class="ops-3d-tab${st.mode === m ? ' active' : ''}" data-3d-mode="${m}" aria-pressed="${st.mode === m}">${icon(modeIcon[m])}${esc(modeLabel(m))}</button>`).join('')}</div>`}
+          <button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" id="ops-3d-collapse" aria-expanded="${!st.collapsed}">${esc(st.collapsed ? tr3('Sahneyi aç', 'Show stage', 'Bühne öffnen') : tr3('Küçült', 'Collapse', 'Minimieren'))}</button></div></div>
+      ${s ? `<div class="ops-3d-grid"><div class="ops-3d-stage" id="ops-3d-stage">${s.html}${s.note ? `<p class="od-stage-note">${esc(s.note)}</p>` : ''}</div><div class="ops-3d-info">${infoHtml(d, nodes)}</div></div>` : ''}
+    </section>`;
+    bind(host, d, nodes);
+    if (focusKey) host.querySelector(focusKey)?.focus({ preventScroll: true });
   }
 
+  /* Picking a floor only toggles classes, so the storey can slide instead of being redrawn. */
+  function pick(host, d, nodes, idx) {
+    st.selectedIdx = idx;
+    if (st.mode !== 'tower') { renderOverview3D(); return; }
+    host.querySelectorAll('.ops-iso-floor').forEach((f) => {
+      const on = Number(f.getAttribute('data-3d-pick')) === idx;
+      f.classList.toggle('active', on); f.setAttribute('aria-pressed', String(on));
+    });
+    const info = host.querySelector('.ops-3d-info');
+    const back = info.contains(document.activeElement) ? document.activeElement.getAttribute('data-3d-pick') : null;
+    info.innerHTML = infoHtml(d, nodes);
+    bindInfo(host, d, nodes);
+    if (back !== null) info.querySelector(`[data-3d-pick="${back}"]`)?.focus({ preventScroll: true });
+  }
+
+  function bindPicks(root, host, d, nodes) {
+    root.querySelectorAll('[data-3d-pick]').forEach((el) => {
+      const idx = Number(el.getAttribute('data-3d-pick'));
+      const toggle = () => pick(host, d, nodes, st.selectedIdx === idx ? null : idx);
+      el.onclick = toggle;
+      el.onkeydown = (e) => {
+        const go = (i) => { e.preventDefault(); pick(host, d, nodes, i); host.querySelector(`.ops-iso-floor[data-3d-pick="${i}"]`)?.focus({ preventScroll: true }); };
+        if ((e.key === 'Enter' || e.key === ' ') && el.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
+        else if (e.key === 'Escape') pick(host, d, nodes, null);
+        else if (e.key === 'ArrowUp' && st.mode === 'tower') go(Math.min(4, idx + 1));
+        else if (e.key === 'ArrowDown' && st.mode === 'tower') go(Math.max(0, idx - 1));
+      };
+    });
+  }
+  function bindInfo(host, d, nodes) {
+    const info = host.querySelector('.ops-3d-info');
+    if (!info) return;
+    bindPicks(info, host, d, nodes);
+    const reset = info.querySelector('#ops-3d-reset');
+    if (reset) reset.onclick = () => pick(host, d, nodes, null);
+    const jump = info.querySelector('#ops-3d-jump');
+    if (jump) jump.onclick = () => { if (typeof window.go === 'function') window.go(nodes[st.selectedIdx].page); };
+    const mj = info.querySelector('#ops-3d-mm-jump');
+    if (mj) mj.onclick = () => {
+      const n = mindNodes(d)[st.mmIdx];
+      if (n && n.route && window.OPS_EXP2?.navigate) window.OPS_EXP2.navigate('insights', { insightDomain: n.route.split(':')[1] || 'financial' });
+    };
+    const r = info.querySelector('#ops-3d-ripple');
+    if (r) r.oninput = () => {
+      st.ripple = Number(r.value) || 0;
+      const list = mindNodes(d);
+      host.querySelector('#ops-3d-stage').innerHTML = mindSvg(d, list);
+      bindMind(host, d, nodes);
+      info.innerHTML = mindInfo(d, list);
+      bindInfo(host, d, nodes);
+      info.querySelector('#ops-3d-ripple')?.focus({ preventScroll: true });
+    };
+  }
+  function bindMind(host) {
+    host.querySelectorAll('[data-mm-pick]').forEach((el) => {
+      const go = () => { st.mmIdx = Number(el.getAttribute('data-mm-pick')) || 0; renderOverview3D(); };
+      el.onclick = go;
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    });
+  }
+  function bind(host, d, nodes) {
+    host.querySelector('#ops-3d-collapse').onclick = () => {
+      st.collapsed = !st.collapsed;
+      localStorage.setItem('ops_3d_collapsed', st.collapsed ? '1' : '0');
+      renderOverview3D();
+      host.querySelector('#ops-3d-collapse')?.focus({ preventScroll: true });
+    };
+    const tabs = host.querySelector('.ops-3d-tabs');
+    host.querySelectorAll('[data-3d-mode]').forEach((b) => {
+      b.onclick = () => {
+        const keep = tabs ? tabs.scrollLeft : 0;
+        st.mode = b.getAttribute('data-3d-mode');
+        localStorage.setItem('ops_3d_mode', st.mode);
+        renderOverview3D();
+        const t = host.querySelector('.ops-3d-tabs');
+        if (t) t.scrollLeft = keep;
+      };
+    });
+    const stage = host.querySelector('#ops-3d-stage');
+    if (stage) bindPicks(stage, host, d, nodes);
+    bindMind(host);
+    bindInfo(host, d, nodes);
+  }
+
+  /* Older tax and ads pages used to repeat a small 3D panel; the insight page above them now carries
+     the full drawing, so remove any leftover copy instead of showing the same number twice. */
   function renderSection3DMinis() {
-    const t = words();
-    const d = gatherData();
-
-    // Mini 3D Vault in #tax
-    const taxWrap = document.querySelector('#tax .ops-cb-wrap');
-    if (taxWrap) {
-      let taxMini = document.getElementById('ops-3d-tax-mini');
-      if (!taxMini) {
-        taxMini = document.createElement('div');
-        taxMini.id = 'ops-3d-tax-mini';
-        const hero = taxWrap.querySelector('.ops-cb-hero');
-        if (hero) hero.after(taxMini);
-      }
-      const fillH = d.taxHasTarget ? Math.max(d.taxSaved > 0 ? 12 : 4, Math.min(96, Math.round(d.taxPct))) : 0;
-      taxMini.innerHTML = `
-        <div class="ops-3d-mini">
-          <div>
-            <div class="ops-3d-eyebrow">✦ ${esc(t.taxMiniTitle)}</div>
-            <h3>${d.taxHasTarget ? `${esc(t.savedWord)}: %${Math.round(d.taxPct)} (${esc(d.fmtTax(d.taxSaved))} / ${esc(d.fmtTax(d.taxDue))})` : esc(tr3('Vergi Hedefi Yok (Muafiyet Altında / ₺0 Borç)', 'No Tax Reserve Target Due', 'Keine Steuerschuld fällig'))}</h3>
-            <p>${esc(t.taxMiniSub)}</p>
-          </div>
-          <div class="ops-vault-cube" style="width:94px;height:106px">
-            <div class="ops-vault-liquid" style="height:${fillH}%;background:linear-gradient(180deg,${fillH >= 99 ? '#4ade80,#1f6a3b' : '#f3cb6c,#b88121'})"></div>
-            <div class="ops-vault-center"><strong style="font-size:20px">${d.taxHasTarget ? `%${Math.round(d.taxPct)}` : '—'}</strong><span>${esc(d.taxHasTarget ? t.savedWord : tr3('Muaf', 'N/A', 'Frei'))}</span></div>
-          </div>
-        </div>
-      `;
-    }
-
-    // Mini 3D Channel Towers in #ads
-    const adsWrap = document.querySelector('#ads .ops-cb-wrap');
-    if (adsWrap) {
-      let adsMini = document.getElementById('ops-3d-ads-mini');
-      if (!adsMini) {
-        adsMini = document.createElement('div');
-        adsMini.id = 'ops-3d-ads-mini';
-        const hero = adsWrap.querySelector('.ops-cb-hero');
-        if (hero) hero.after(adsMini);
-      }
-      const chList = Array.isArray(d.adsSnap.channels) ? d.adsSnap.channels.filter((c) => Number(c.spend || 0) > 0 || Number(c.revenue || 0) > 0).slice(0, 4) : [];
-      const palette = { meta: 'linear-gradient(180deg,#60a5fa,#1d4ed8)', google: 'linear-gradient(180deg,#f3cb6c,#b88121)', tiktok: 'linear-gradient(180deg,#c084fc,#6d28d9)', organic: 'linear-gradient(180deg,#4ade80,#1f6a3b)', influencer: 'linear-gradient(180deg,#f472b6,#be185d)', other: 'linear-gradient(180deg,#94a3b8,#475569)' };
-      const maxR = Math.max(1, ...chList.map((c) => Number(c.roas || 0)));
-      adsMini.innerHTML = `
-        <div class="ops-3d-mini">
-          <div>
-            <div class="ops-3d-eyebrow">✦ ${esc(t.adsMiniTitle)}</div>
-            <h3>${chList.length ? `Blended ROAS: ${d.roas.toFixed(2)}×` : esc(tr3('Reklam Verisi Yok (Henüz Bağlanmadı)', 'No Ad Spend Recorded Yet', 'Noch keine Werbedaten'))}</h3>
-            <p>${esc(t.adsMiniSub)}</p>
-          </div>
-          ${chList.length ? `
-          <div style="display:flex;align-items:flex-end;gap:10px;height:105px;transform:perspective(500px) rotateX(10deg)">
-            ${chList.map((c) => {
-              const h = Math.max(24, Math.min(98, Math.round((Number(c.roas || 0) / maxR) * 98)));
-              return `<div class="ops-twr" style="width:48px;height:${h}px;background:${palette[c.channel] || palette.other}"><b>${Number(c.roas || 0).toFixed(1)}×</b><span>${esc(c.channel)}</span></div>`;
-            }).join('')}
-          </div>` : `<div style="font-size:12px;color:#b8aa8f;padding:12px;border:1px dashed rgba(255,255,255,.18);border-radius:10px">${esc(tr3('Kampanya ekleyince 3D kuleler gerçek veriden çizilir.', 'Add a campaign or connect an ad account to render real 3D towers.', 'Kampagne hinzufügen für echte 3D-Türme.'))}</div>`}
-        </div>
-      `;
-    }
+    ['ops-3d-tax-mini', 'ops-3d-ads-mini'].forEach((id) => document.getElementById(id)?.remove());
   }
 
   function renderAll3D() {
@@ -645,7 +414,6 @@
   }
 
   function init() {
-    injectCss();
     renderAll3D();
     const txBody = document.getElementById('transactions');
     if (txBody && !txBody._v3dObs) {
@@ -654,12 +422,13 @@
     }
   }
 
-  document.addEventListener('ops-language-change', () => setTimeout(renderAll3D, 40));
-  document.addEventListener('ops-fx-change', () => setTimeout(renderAll3D, 40));
-  document.addEventListener('ops-auth-changed', () => setTimeout(renderAll3D, 250));
-  document.addEventListener('ops-bundle-updated', () => setTimeout(renderAll3D, 20));
-  document.addEventListener('ops-report-data-changed', () => setTimeout(renderAll3D, 50));
-  document.addEventListener('ops-tax-updated', () => setTimeout(renderAll3D, 50));
+  const later = (ms) => () => setTimeout(renderAll3D, ms);
+  document.addEventListener('ops-language-change', later(40));
+  document.addEventListener('ops-fx-change', later(40));
+  document.addEventListener('ops-auth-changed', later(250));
+  document.addEventListener('ops-bundle-updated', later(20));
+  document.addEventListener('ops-report-data-changed', later(50));
+  document.addEventListener('ops-tax-updated', later(50));
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

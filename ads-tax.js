@@ -510,20 +510,20 @@
     s.id = 'ops-adstax-css';
     s.textContent = `
       .ops-at-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-      .ops-at-kpi{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:16px 18px}
-      .ops-at-kpi span{display:block;font-size:11.5px;font-weight:700;color:#786f60;text-transform:uppercase;letter-spacing:.05em}
-      .ops-at-kpi strong{display:block;font-size:24px;margin-top:6px;color:#171510}
+      .ops-at-kpi{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:16px 18px}
+      .ops-at-kpi span{display:block;font-size:11.5px;font-weight:700;color:var(--ops-muted,#786f60);text-transform:uppercase;letter-spacing:.05em}
+      .ops-at-kpi strong{display:block;font-size:24px;margin-top:6px;color:var(--ops-ink,#171510)}
       .ops-at-badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}
-      .ops-at-badge.live{background:#edf7ed;color:#1b5e20}
-      .ops-at-badge.manual{background:#fbf6e9;color:#6e5018}
-      .ops-meta-guide-dialog{border:1px solid #e4ddd2;border-radius:18px;padding:0;max-width:640px;width:calc(100% - 28px);background:#fff;color:#171510;box-shadow:0 24px 60px rgba(23,21,16,.24)}
+      .ops-at-badge.live{background:var(--od-wash-positive,#edf7ed);color:var(--ops-positive,#1b5e20)}
+      .ops-at-badge.manual{background:var(--od-well,#fbf6e9);color:var(--od-accent-text,#6e5018)}
+      .ops-meta-guide-dialog{border:1px solid var(--od-line,#e4ddd2);border-radius:18px;padding:0;max-width:640px;width:calc(100% - 28px);background:var(--ops-surface,#fff);color:var(--ops-ink,#171510);box-shadow:0 24px 60px rgba(23,21,16,.24)}
       .ops-meta-guide-dialog::backdrop{background:rgba(23,21,16,.55);backdrop-filter:blur(3px)}
-      .ops-meta-guide-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid #eee7da;background:#fbf9f4}
+      .ops-meta-guide-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--od-line,#eee7da);background:var(--od-well,#fbf9f4)}
       .ops-meta-guide-body{padding:20px 22px;display:grid;gap:12px;max-height:74vh;overflow-y:auto}
-      .ops-meta-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid #ede7db;border-radius:12px;background:#fcfbf8}
+      .ops-meta-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--od-line,#ede7db);border-radius:12px;background:var(--od-well,#fcfbf8)}
       .ops-meta-step-num{flex:0 0 26px;height:26px;border-radius:50%;background:#171510;color:#e8b84b;display:grid;place-items:center;font-size:12px;font-weight:800}
-      .ops-meta-step h4{margin:0 0 4px;font-size:13.5px;color:#171510}
-      .ops-meta-step p{margin:0;font-size:12.5px;line-height:1.55;color:#5a5245}
+      .ops-meta-step h4{margin:0 0 4px;font-size:13.5px;color:var(--ops-ink,#171510)}
+      .ops-meta-step p{margin:0;font-size:12.5px;line-height:1.55;color:var(--ops-muted,#5a5245)}
       @media(max-width:950px){.ops-at-kpis{grid-template-columns:repeat(2,1fr)}}
       @media(max-width:560px){.ops-at-kpis{grid-template-columns:1fr}}
     `;
@@ -667,8 +667,8 @@
                       <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
                     </div>
                     <div style="display:grid;gap:2px">
-                      <div style="height:6px;background:#efe9dd;border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
-                      <div style="height:6px;background:#edf7ed;border-radius:99px"><div style="height:100%;width:${rvW}%;background:#2f6b3e;border-radius:99px"></div></div>
+                      <div style="height:6px;background:var(--od-well,#efe9dd);border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
+                      <div style="height:6px;background:var(--od-wash-positive,#edf7ed);border-radius:99px"><div style="height:100%;width:${rvW}%;background:#2f6b3e;border-radius:99px"></div></div>
                     </div>
                   </div>
                 `;
@@ -693,7 +693,7 @@
             <p class="ops-cb-muted" style="margin-top:6px">${esc(tr3('Google Ads kampanya harcama, tıklama ve dönüşüm değerini canlı çekin.', 'Sync live Google Ads campaign spend, clicks, and conversion value.', 'Rufen Sie Google Ads-Ausgaben, Klicks und Conversions live ab.'))}</p>
             ${st.adChannels.google?.connected ? `
               <div class="ops-cb-msg ok" style="margin:0 0 10px">${esc(tr3('Bağlı:', 'Connected:', 'Verbunden:'))} <strong>${esc(st.adChannels.google.account_name || st.adChannels.google.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('Google Bağlantısını Kes', 'Disconnect Google Ads', 'Google Ads trennen'))}</button>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-gads-disc" style="color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)">${esc(tr3('Google Bağlantısını Kes', 'Disconnect Google Ads', 'Google Ads trennen'))}</button>
             ` : `
               ${st.adChannels.google?.oauth_configured ? `<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-gads-oauth">${esc(tr3('Google Ads ile Bağlan →', 'Connect with Google Ads →', 'Mit Google Ads verbinden →'))}</button></div>` : ''}
               <div class="ops-cb-grid2" style="gap:8px">
@@ -712,7 +712,7 @@
             <p class="ops-cb-muted" style="margin-top:6px">${esc(tr3('TikTok Marketing API üzerinden kampanya harcaması, CPC ve ROAS metriklerini çekin.', 'Sync campaign spend, CPC, and ROAS metrics via TikTok Marketing API.', 'Rufen Sie Ausgaben, CPC und ROAS über die TikTok Marketing API ab.'))}</p>
             ${st.adChannels.tiktok?.connected ? `
               <div class="ops-cb-msg ok" style="margin:0 0 10px">${esc(tr3('Bağlı:', 'Connected:', 'Verbunden:'))} <strong>${esc(st.adChannels.tiktok.account_name || st.adChannels.tiktok.account_id)}</strong></div>
-              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('TikTok Bağlantısını Kes', 'Disconnect TikTok Ads', 'TikTok Ads trennen'))}</button>
+              <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tt-disc" style="color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)">${esc(tr3('TikTok Bağlantısını Kes', 'Disconnect TikTok Ads', 'TikTok Ads trennen'))}</button>
             ` : `
               ${st.adChannels.tiktok?.oauth_configured ? `<div style="margin-bottom:10px"><button type="button" class="ops-cb-btn" id="ops-tt-oauth">${esc(tr3('TikTok Ads ile Bağlan →', 'Connect with TikTok Ads →', 'Mit TikTok Ads verbinden →'))}</button></div>` : ''}
               <div class="ops-cb-grid2" style="gap:8px">
@@ -780,10 +780,10 @@
               </div>
               <div class="ops-cb-actions">
                 <button type="button" class="ops-cb-btn" id="ops-meta-oauth-sync">↻ ${esc(tr3('Meta Verilerini Şimdi Çek', 'Sync Meta Ads Now', 'Meta-Daten jetzt abrufen'))}</button>
-                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:#8c2d2d;border-color:#e8c4bf">${esc(tr3('Bağlantıyı Kes', 'Disconnect', 'Verbindung trennen'))}</button>
+                <button type="button" class="ops-cb-btn-ghost" id="ops-meta-oauth-disc" style="color:var(--ops-negative,#8c2d2d);border-color:var(--od-edge-negative,#e8c4bf)">${esc(tr3('Bağlantıyı Kes', 'Disconnect', 'Verbindung trennen'))}</button>
               </div>
-              <details style="margin-top:14px;border-top:1px dashed #e2dac9;padding-top:10px">
-                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#62594b">${esc(tr3('Farklı Hesap ID / Token ile Güncelle', 'Update Account ID / Token', 'Konto-ID / Token aktualisieren'))}</summary>
+              <details style="margin-top:14px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:10px">
+                <summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ops-muted,#62594b)">${esc(tr3('Farklı Hesap ID / Token ile Güncelle', 'Update Account ID / Token', 'Konto-ID / Token aktualisieren'))}</summary>
                 <div style="margin-top:10px">
                   <div class="ops-cb-field">
                     <label for="ops-meta-act">${esc(l.metaActLbl)}</label>
@@ -823,7 +823,7 @@
                 <button type="button" class="ops-cb-btn-ghost" data-open-meta-guide>${esc(tr3('Adım Adım Token Rehberi', 'Step-by-Step Token Guide', 'Schritt-für-Schritt-Anleitung'))}</button>
               </div>
               <p class="ops-cb-muted" style="margin:10px 0 0;font-size:12px">${esc(tr3('İşletme doğrulaması gerekmez · Token bir kez girilir, sonraki güncellemeler tek tıkla çalışır.', 'No Business Verification required · Enter token once; subsequent refreshes take one click.', 'Keine Unternehmensverifizierung nötig · Token einmalig eingeben.'))}</p>
-              ${st.metaOAuth.configured ? `<details style="margin-top:12px;border-top:1px dashed #e2dac9;padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:#786f60">${esc(tr3('Alternatif (Yalnızca Yetkili Test Hesapları)', 'Alternative (Authorized Test Accounts)', 'Alternativ (Autorisierte Testkonten)'))}</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">${esc(tr3('Meta OAuth ile Bağlan', 'Connect via Meta OAuth', 'Mit Meta OAuth verbinden'))}</button></div></details>` : ''}
+              ${st.metaOAuth.configured ? `<details style="margin-top:12px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:10px"><summary style="font-size:12px;font-weight:700;cursor:pointer;color:var(--ops-muted,#786f60)">${esc(tr3('Alternatif (Yalnızca Yetkili Test Hesapları)', 'Alternative (Authorized Test Accounts)', 'Alternativ (Autorisierte Testkonten)'))}</summary><div style="margin-top:8px"><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-oauth-btn">${esc(tr3('Meta OAuth ile Bağlan', 'Connect via Meta OAuth', 'Mit Meta OAuth verbinden'))}</button></div></details>` : ''}
             `}
           `}
         </div>
@@ -831,7 +831,7 @@
         <dialog id="ops-meta-guide-dialog" class="ops-meta-guide-dialog">
           <div class="ops-meta-guide-head">
             <div>
-              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">OPS Intelligence · Meta Ads Rehberi</div>
+              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--od-accent-text,#9a702a)">OPS Intelligence · Meta Ads Rehberi</div>
               <h3 style="margin:2px 0 0;font-size:17px">1–2 Dakikada Meta Token &amp; Hesap ID Nasıl Alınır?</h3>
             </div>
             <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-meta-close-guide">Kapat</button>
@@ -859,7 +859,7 @@
               <div class="ops-meta-step-num">3</div>
               <div>
                 <h4>Süresiz Token Üretin</h4>
-                <p><strong>Token Oluştur</strong> butonuna basın → listeden herhangi bir uygulamanızı seçin → Geçerlilik olarak <strong>Asla (Never)</strong> seçin → İzinlerden sadece <strong><code>ads_read</code></strong> kutusunu işaretleyip token'ı kopyalayın.<br><span style="color:#8a7d69">(Eğer uygulama görünmüyorsa Business Ayarları → Uygulamalar'dan basit bir uygulama bağlayın veya hızlı test için <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#9a702a;font-weight:700">Graph API Explorer ↗</a> üzerinden <code>ads_read</code> token alabilirsiniz.)</span></p>
+                <p><strong>Token Oluştur</strong> butonuna basın → listeden herhangi bir uygulamanızı seçin → Geçerlilik olarak <strong>Asla (Never)</strong> seçin → İzinlerden sadece <strong><code>ads_read</code></strong> kutusunu işaretleyip token'ı kopyalayın.<br><span style="color:var(--ops-muted,#8a7d69)">(Eğer uygulama görünmüyorsa Business Ayarları → Uygulamalar'dan basit bir uygulama bağlayın veya hızlı test için <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:var(--od-accent-text,#9a702a);font-weight:700">Graph API Explorer ↗</a> üzerinden <code>ads_read</code> token alabilirsiniz.)</span></p>
               </div>
             </div>
             <div class="ops-meta-step">
@@ -1188,7 +1188,7 @@
               <div style="display:grid;gap:6px;font-size:13px;flex:1;font-variant-numeric:tabular-nums">
                 <div><b>${esc(l.vaultSaved)}:</b> ${fmtNum(p.reserve_saved || 0)} ${esc(cur)}</div>
                 <div><b>${esc(l.vaultTarget)}:</b> ${fmtNum(c.estimated_tax_due || 0)} ${esc(cur)} (%${c.effective_rate_pct})</div>
-                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? '#a02f2f' : '#1b5e20'};font-weight:700">${fmtNum(c.reserve_gap || 0)} ${esc(cur)}</span></div>
+                <div><b>${esc(l.vaultGap)}:</b> <span style="color:${c.reserve_gap > 0 ? 'var(--ops-negative,#a02f2f)' : 'var(--ops-positive,#1b5e20)'};font-weight:700">${fmtNum(c.reserve_gap || 0)} ${esc(cur)}</span></div>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1200,7 +1200,7 @@
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.1">+%10</button>
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.25">+%25</button>
               <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-vault-pct="0.5">+%50</button>
-              ${Number(p.reserve_saved || 0) > 0 ? `<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-reset-vault" style="color:#9e2a2b;margin-left:auto">${esc(tr3('Kasayı Sıfırla', 'Reset Vault', 'Zurücksetzen'))}</button>` : ''}
+              ${Number(p.reserve_saved || 0) > 0 ? `<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-tax-reset-vault" style="color:var(--ops-negative,#9e2a2b);margin-left:auto">${esc(tr3('Kasayı Sıfırla', 'Reset Vault', 'Zurücksetzen'))}</button>` : ''}
             </div>
           </div>
 
@@ -1212,13 +1212,13 @@
             <div style="display:grid;gap:8px;margin-top:14px;font-size:13px;font-variant-numeric:tabular-nums">
               <div><b>${esc(l.netProfitLbl)}:</b> ${fmtNum(c.net_profit || 0)} ${esc(cur)}</div>
               <div><b>${esc(l.exemptionLbl)}:</b> ${c.exemption_limit > 0 ? `${fmtNum(c.exemption_limit)} ${esc(cur)}` : esc(tr3('0 (İlk kârdan itibaren tabi)', '0 (Taxable from first dollar)', '0 (Ab erstem Gewinn)'))}</div>
-              <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:#2f6b3e;font-weight:700">${fmtNum(c.remaining_until_taxable || 0)} ${esc(cur)}</span></div>
+              <div><b>${esc(l.remThreshLbl)}:</b> <span style="color:var(--ops-positive,#2f6b3e);font-weight:700">${fmtNum(c.remaining_until_taxable || 0)} ${esc(cur)}</span></div>
               <div><b>${esc(l.taxRateLbl)}:</b> %${c.effective_rate_pct}</div>
             </div>
             ${c.exemption_limit > 0 ? `
               <div style="margin-top:14px">
-                <div style="height:10px;background:#efe9dd;border-radius:99px;overflow:hidden"><div style="height:100%;width:${threshPct}%;background:${threshPct >= 100 ? '#a02f2f' : '#c9963a'}"></div></div>
-                <small style="color:#787063">${esc(tr3('Muafiyet kullanımı', 'Exemption usage', 'Freibetrag genutzt'))}: %${threshPct}</small>
+                <div style="height:10px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden"><div style="height:100%;width:${threshPct}%;background:${threshPct >= 100 ? '#a02f2f' : '#c9963a'}"></div></div>
+                <small style="color:var(--ops-muted,#787063)">${esc(tr3('Muafiyet kullanımı', 'Exemption usage', 'Freibetrag genutzt'))}: %${threshPct}</small>
               </div>
             ` : ''}
           </div>
@@ -1270,15 +1270,15 @@
 
           <div class="ops-cb-card">
             <h3>${esc(l.guideTitle)}</h3>
-            <ul style="margin:10px 0 12px;padding-left:18px;font-size:13px;line-height:1.6;color:#3f392f">
+            <ul style="margin:10px 0 12px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ops-ink,#3f392f)">
               ${notes.map((n) => `<li>${esc(n)}</li>`).join('')}
             </ul>
-            ${tx.disclaimer ? `<div class="ops-cb-msg ok" style="background:#fbf6e9;color:#6d572e;border-color:#e5d3ad;margin:0">${esc(tx.disclaimer)}</div>` : ''}
+            ${tx.disclaimer ? `<div class="ops-cb-msg ok" style="background:var(--od-well,#fbf6e9);color:var(--od-accent-text,#6d572e);border-color:var(--od-line,#e5d3ad);margin:0">${esc(tx.disclaimer)}</div>` : ''}
           </div>
         </div>
 
         ${window.opsTeamReadOnly ? `
-          <div class="ops-cb-msg" style="background:#fef7e2;border:1px solid #e7d6b6;color:#6e5018;margin-top:0">
+          <div class="ops-cb-msg" style="background:var(--ops-gold-soft,#fef7e2);border:1px solid var(--od-line,#e7d6b6);color:var(--od-accent-text,#6e5018);margin-top:0">
             👁️ <b>Salt-Okunur Ekip / Muhasebeci Erişimi Aktif:</b> Açık yetkili modülleri inceleyebilirsiniz; değişiklik yapma yetkisi kapalıdır.
           </div>
         ` : (window.opsTeamAccess && window.opsTeamAccess.is_team_member) ? `
@@ -1289,15 +1289,15 @@
           <div class="ops-cb-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
               <div>
-                <h3 style="margin:0">👥 Çalışan, Operasyon &amp; Muhasebeci Özel Yetkilendirme (Scale)</h3>
+                <h3 style="margin:0">Çalışan, Operasyon &amp; Muhasebeci Özel Yetkilendirme (Scale)</h3>
                 <p class="ops-cb-muted" style="margin:4px 0 0">Yalnızca muhasebeciniz değil; operasyon, reklam veya ürün ekibinize özel modül izinleri ve salt-okunur / düzenleme yetkisi tanımlayın.</p>
               </div>
               <span class="ops-at-badge ${st.team?.can_invite ? 'live' : 'manual'}">${st.team?.can_invite ? `Scale Aktif (${(st.team.members || []).length}/10 Üye)` : 'Scale Paketi'}</span>
             </div>
             ${st.teamMsg ? `<div class="ops-cb-msg ${st.teamMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.teamMsg.text)}</div>` : ''}
             ${st.lastInviteLink ? `
-              <div style="margin-top:10px;padding:10px 12px;border:1px dashed #c9963a;border-radius:10px;background:#fcfbf6;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                <input id="ops-team-link-inp" type="text" readonly value="${esc(st.lastInviteLink)}" style="flex:1;min-width:220px;border:0;background:transparent;font-size:12px;color:#3f392f">
+              <div style="margin-top:10px;padding:10px 12px;border:1px dashed #c9963a;border-radius:10px;background:var(--od-well,#fcfbf6);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <input id="ops-team-link-inp" type="text" readonly value="${esc(st.lastInviteLink)}" style="flex:1;min-width:220px;border:0;background:transparent;font-size:12px;color:var(--ops-ink,#3f392f)">
                 <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-copy-link">Linki Kopyala</button>
               </div>
             ` : ''}
@@ -1321,8 +1321,8 @@
                   </select>
                 </div>
               </div>
-              <div style="margin-top:10px;padding:11px;border:1px solid #e7dfd0;border-radius:10px;background:#faf8f4">
-                <div style="font-size:11.5px;font-weight:700;color:#6e6556;margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">${esc(tr3('Açık Olacak Modül İzinleri:', 'Allowed Modules:', 'Freigegebene Module:'))}</div>
+              <div style="margin-top:10px;padding:11px;border:1px solid var(--od-line,#e7dfd0);border-radius:10px;background:var(--od-well,#faf8f4)">
+                <div style="font-size:11.5px;font-weight:700;color:var(--ops-muted,#6e6556);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">${esc(tr3('Açık Olacak Modül İzinleri:', 'Allowed Modules:', 'Freigegebene Module:'))}</div>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px">
                   ${[
                     ['overview', tr3('Genel Bakış & Defter', 'Overview & Ledger', 'Übersicht & Buchungen')],
@@ -1342,24 +1342,24 @@
               </div>
               <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-invite-btn" style="margin-top:10px">${esc(tr3('Özel Yetki Linki Üret & Mail Gönder', 'Generate Access Link & Send Invite', 'Zugangslink erstellen & einladen'))}</button>
               ${(st.team.members || []).length ? `
-                <div style="margin-top:14px;border-top:1px solid #eee7da;padding-top:10px;display:grid;gap:8px">
+                <div style="margin-top:14px;border-top:1px solid var(--od-line,#eee7da);padding-top:10px;display:grid;gap:8px">
                   ${st.team.members.map((m) => `
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;background:#faf8f4;border:1px solid #e7dfd0;border-radius:10px;font-size:12.5px;flex-wrap:wrap">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;background:var(--od-well,#faf8f4);border:1px solid var(--od-line,#e7dfd0);border-radius:10px;font-size:12.5px;flex-wrap:wrap">
                       <div>
-                        <strong>${esc(m.member_name)}</strong> · <span style="color:#786f60">${esc(m.member_email)}</span>
+                        <strong>${esc(m.member_name)}</strong> · <span style="color:var(--ops-muted,#786f60)">${esc(m.member_email)}</span>
                         <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
                           <span class="ops-at-badge ${m.access_mode === 'editor' ? 'live' : 'manual'}">${m.access_mode === 'editor' ? esc(tr3('Düzenleme Yetkili', 'Editor', 'Bearbeiter')) : esc(tr3('Salt-Okunur', 'Read-Only', 'Nur Lesen'))} · ${esc(m.role)}</span>
-                          ${(m.permissions || []).map((pm) => `<span class="ops-at-badge" style="background:#fff;border:1px solid #e4ddd2;color:#5a5245">${esc(pm)}</span>`).join('')}
+                          ${(m.permissions || []).map((pm) => `<span class="ops-at-badge" style="background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);color:var(--ops-muted,#5a5245)">${esc(pm)}</span>`).join('')}
                         </div>
                       </div>
-                      <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:#9e2a2b" data-team-revoke="${esc(m.member_email)}">${esc(tr3('Erişimi Kapat', 'Revoke Access', 'Zugriff entziehen'))}</button>
+                      <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" style="color:var(--ops-negative,#9e2a2b)" data-team-revoke="${esc(m.member_email)}">${esc(tr3('Erişimi Kapat', 'Revoke Access', 'Zugriff entziehen'))}</button>
                     </div>
                   `).join('')}
                 </div>
               ` : ''}
             ` : `
-              <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e7dfd0;border-radius:12px;background:#fbf9f4">
-                <span style="font-size:13px;color:#5a5245">${tr3('Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).', 'Upgrade to <b>Scale ($99)</b> to grant custom module access for staff and accountants (up to 10 seats).', 'Wechseln Sie zu <b>Scale ($99)</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.')}</span>
+              <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--od-line,#e7dfd0);border-radius:12px;background:var(--od-well,#fbf9f4)">
+                <span style="font-size:13px;color:var(--ops-muted,#5a5245)">${tr3('Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).', 'Upgrade to <b>Scale ($99)</b> to grant custom module access for staff and accountants (up to 10 seats).', 'Wechseln Sie zu <b>Scale ($99)</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.')}</span>
                 <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">${esc(tr3('Scale Paketine Bak →', 'View Scale Plan →', 'Scale-Tarif ansehen →'))}</button>
               </div>
             `}

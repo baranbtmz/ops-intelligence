@@ -130,22 +130,22 @@
     s.textContent = `
       .ops-ch-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:18px}
       .ops-ch-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 18px}
-      .ops-ch-card{background:#fff;border:1px solid #e4ddd2;border-radius:14px;padding:18px 20px;box-shadow:0 4px 18px rgba(38,32,20,.04);min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
-      .ops-ch-card h3{margin:0;font-size:15px;color:#171510;font-weight:700}
-      .ops-ch-sub{margin:2px 0 0;font-size:12px;color:#7d7466}
+      .ops-ch-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:18px 20px;box-shadow:0 4px 18px rgba(38,32,20,.04);min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+      .ops-ch-card h3{margin:0;font-size:15px;color:var(--ops-ink,#171510);font-weight:700}
+      .ops-ch-sub{margin:2px 0 0;font-size:12px;color:var(--ops-muted,#7d7466)}
       .ops-ch-donut-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
       .ops-ch-legend{display:grid;gap:6px;font-size:12.5px;flex:1;min-width:120px}
       .ops-ch-leg-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
       .ops-ch-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
       .ops-ch-rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
-      .ops-ch-ring-btn{background:#faf8f3;border:1px solid #ece4d5;border-radius:12px;padding:10px 6px;display:grid;place-items:center;gap:6px;cursor:pointer;transition:transform .15s,border-color .15s;color:#171510}
+      .ops-ch-ring-btn{background:var(--od-well,#faf8f3);border:1px solid var(--od-line,#ece4d5);border-radius:12px;padding:10px 6px;display:grid;place-items:center;gap:6px;cursor:pointer;transition:transform .15s,border-color .15s;color:var(--ops-ink,#171510)}
       .ops-ch-ring-btn:hover{transform:translateY(-2px);border-color:#c9963a}
-      .ops-ch-ring-btn small{font-size:11px;font-weight:700;color:#62594b}
+      .ops-ch-ring-btn small{font-size:11px;font-weight:700;color:var(--ops-muted,#62594b)}
       .ops-ch-links{display:flex;gap:8px;flex-wrap:wrap}
-      .ops-ch-link{border:1px solid #e2d8c5;background:#fcfaf5;color:#5c4514;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
+      .ops-ch-link{border:1px solid var(--od-line,#e2d8c5);background:var(--od-well,#fcfaf5);color:var(--od-accent-text,#5c4514);border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
       .ops-ch-bar-row{display:grid;gap:5px;margin-bottom:10px}
-      .ops-ch-bar-top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:#292720}
-      .ops-ch-track{height:9px;background:#efe9dd;border-radius:99px;overflow:hidden}
+      .ops-ch-bar-top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--ops-ink,#292720)}
+      .ops-ch-track{height:9px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden}
       .ops-ch-fill{height:100%;border-radius:99px;transition:width .4s ease}
       @media(max-width:1050px){.ops-ch-grid3{grid-template-columns:1fr 1fr}}
       @media(max-width:700px){.ops-ch-grid3,.ops-ch-grid2{grid-template-columns:1fr}.ops-ch-card{padding:15px 14px}}
@@ -265,20 +265,20 @@
           <div class="ops-ch-legend">
             <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#2f6b3e"></i>${w.inc}</span><b>${f.fmt(f.inc)}</b></div>
             <div class="ops-ch-leg-row"><span><i class="ops-ch-dot" style="background:#c9963a"></i>${w.exp}</span><b>${f.fmt(f.exp)}</b></div>
-            <div class="ops-ch-leg-row" style="border-top:1px solid #f0ebe1;padding-top:5px"><span>${w.finNet}</span><b style="color:${f.profit >= 0 ? '#2f6b3e' : '#a02f2f'}">${f.fmt(f.profit)}</b></div>
+            <div class="ops-ch-leg-row" style="border-top:1px solid var(--od-line,#f0ebe1);padding-top:5px"><span>${w.finNet}</span><b style="color:${f.profit >= 0 ? '#2f6b3e' : 'var(--ops-negative,#a02f2f)'}">${f.fmt(f.profit)}</b></div>
           </div>
         </div>
       </div>
 
       <div class="ops-ch-card">
         <div><h3>${w.ovTitle2}</h3><p class="ops-ch-sub">${w.ovSub2}</p></div>
-        <div style="height:108px;display:flex;align-items:flex-end;gap:8px;padding:8px 4px 4px;border-bottom:1px solid #ece5d8">
+        <div style="height:108px;display:flex;align-items:flex-end;gap:8px;padding:8px 4px 4px;border-bottom:1px solid var(--od-line,#ece5d8)">
           ${recent.map((x) => {
             const h = Math.max(12, Math.round((x.convertedVal / maxBar) * 86));
             const bg = x.type === 'income' ? 'linear-gradient(180deg,#2f6b3e,#6aa97a)' : 'linear-gradient(180deg,#c9963a,#e9ca85)';
             return `<div title="${String(x.description || '').replace(/"/g, '&quot;')} · ${f.fmt(x.convertedVal)}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
               <div style="width:100%;max-width:34px;height:${h}px;background:${bg};border-radius:6px 6px 2px 2px"></div>
-              <span style="font-size:10px;color:#7c7365;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44px">${String(x.description || '').slice(0, 6)}</span>
+              <span style="font-size:10px;color:var(--ops-muted,#7c7365);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44px">${String(x.description || '').slice(0, 6)}</span>
             </div>`;
           }).join('')}
         </div>
@@ -351,7 +351,7 @@
       </div>
       <div class="ops-ch-card">
         <div><h3>${w.ovTitle2}</h3><p class="ops-ch-sub">${w.finNet}: ${f.fmt(f.profit)}</p></div>
-        <div style="height:82px;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid #ece5d8;padding-bottom:4px">
+        <div style="height:82px;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid var(--od-line,#ece5d8);padding-bottom:4px">
           ${recent.map((x) => {
             const h = Math.max(10, Math.round((x.convertedVal / maxV) * 68));
             const color = x.type === 'income' ? '#2f6b3e' : '#b8685c';
@@ -470,10 +470,10 @@
             <text x="60" y="56" text-anchor="middle" font-size="18" font-weight="800" fill="#171510">${score}</text>
             <text x="60" y="68" text-anchor="middle" font-size="8.5" fill="#7c7365">/ 100</text>
           </svg>
-          <div style="font-size:13px;color:#4a443b;line-height:1.5;flex:1">
+          <div style="font-size:13px;color:var(--ops-ink,#4a443b);line-height:1.5;flex:1">
             <b>${w.margin}:</b> %${Math.round(f.marginPct)}<br>
             <b>${w.finNet}:</b> ${f.fmt(f.profit)}<br>
-            <small style="color:#7c7365">${hasConnected ? 'Hesap: Baz 45 + (Net Marj × 0.85)' : 'Uyarı: Örnek veriler üzerinden tahmini gösterim'}</small>
+            <small style="color:var(--ops-muted,#7c7365)">${hasConnected ? 'Hesap: Baz 45 + (Net Marj × 0.85)' : 'Uyarı: Örnek veriler üzerinden tahmini gösterim'}</small>
           </div>
         </div>
       </div>
@@ -518,7 +518,7 @@
 
     host.innerHTML = `
       <div class="ops-ch-card">
-        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub" style="color:${h.needsReauth ? '#9e2a2b' : ''}">${h.note}</p></div>
+        <div><h3>${w.connTitle}</h3><p class="ops-ch-sub" style="color:${h.needsReauth ? 'var(--ops-negative,#9e2a2b)' : ''}">${h.note}</p></div>
         <div class="ops-ch-grid3" style="margin-top:0">
           <div class="ops-ch-bar-row" style="margin:0">
             <div class="ops-ch-bar-top"><span>${w.connOrders}</span><b>%${h.ordersPct}</b></div>

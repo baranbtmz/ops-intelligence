@@ -240,7 +240,7 @@
             <p>${l.privacy}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            ${s.hasLiveStore ? `<span class="pill" style="background:#edf7ed;color:#1b5e20;border-color:#b7dfba">✓ ${x(s.shopDomain)}</span>` : ''}
+            ${s.hasLiveStore ? `<span class="pill" style="background:var(--od-wash-positive,#edf7ed);color:var(--ops-positive,#1b5e20);border-color:var(--od-edge-positive,#b7dfba)">✓ ${x(s.shopDomain)}</span>` : ''}
             <span class="pill">${l.currency}: ${s.currency}</span>
           </div>
         </div>
@@ -288,7 +288,7 @@
   renderReport();
 
   const style = document.createElement('style');
-  style.textContent = '.report-panel{max-width:1100px}.report-note{margin:16px 0!important;line-height:1.5;color:#847a69!important;font-size:13px!important}.report-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.report-totals div{background:#f8f6f1;border:1px solid #eee6d8;border-radius:10px;padding:16px}.report-totals span{display:block;color:#847a69;font-size:12px;font-weight:700;text-transform:uppercase}.report-totals strong{display:block;margin-top:7px;font-size:19px}.report-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.report-scroll{overflow:auto}.report-error{color:#a43729!important}.report-actions button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:700px){.report-totals{grid-template-columns:1fr}}';
+  style.textContent = '.report-panel{max-width:1100px}.report-note{margin:16px 0!important;line-height:1.5;color:var(--ops-muted,#847a69)!important;font-size:13px!important}.report-totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.report-totals div{background:var(--od-well,#f8f6f1);border:1px solid var(--od-line,#eee6d8);border-radius:10px;padding:16px}.report-totals span{display:block;color:var(--ops-muted,#847a69);font-size:12px;font-weight:700;text-transform:uppercase}.report-totals strong{display:block;margin-top:7px;font-size:19px}.report-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.report-scroll{overflow:auto}.report-error{color:var(--ops-negative,#a43729)!important}.report-actions button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:700px){.report-totals{grid-template-columns:1fr}}';
   document.head.append(style);
 
   const addBtn = document.createElement('button');
