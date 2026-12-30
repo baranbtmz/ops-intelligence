@@ -585,6 +585,11 @@ class ShopifyClient:
 
         return all_orders
 
+    def fetch_shop(self) -> dict:
+        """Currency and time zone of the store. Every order amount is in that currency."""
+        shop = self._graphql("query OpsShop { shop { currencyCode ianaTimezone } }", {}).get("shop") or {}
+        return {"currency": str(shop.get("currencyCode") or ""), "time_zone": str(shop.get("ianaTimezone") or "")}
+
     def fetch_customers(self, limit: int = 100, max_pages: int = 5) -> list[dict]:
         """Fetch Shopify customers via GraphQL when read_customers/PCD is approved; returns [] otherwise."""
         if self.config.use_mock:
@@ -1251,12 +1256,18 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
         client.customers_auth_ok = False
         client.customers_auth_error = str(exc)
 
+    try:
+        shop = client.fetch_shop()
+    except Exception:
+        shop = {}
+
     transformer = DataTransformer()
     orders_df = transformer.orders_to_dataframe(raw_orders)
     products_df = transformer.products_to_dataframe(raw_products)
 
     engine = MetricsEngine(orders_df, products_df)
     report = engine.full_report()
+    report["shop"] = shop
     report["orders_df"] = orders_df
     report["products_df"] = products_df
     report["raw_customers"] = raw_customers

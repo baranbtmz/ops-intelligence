@@ -30,8 +30,11 @@ class _Resp:
         return self.body
 
 
+INFO = lambda: {"currency": "TRY", "time_zone": "UTC"}
+
+
 def _state(first=400, until=1, spend=10.0, revenue=30.0):
-    return {"account": "a", "since": _day(first), "until": _day(until), "days": {_day(n): {"spend": spend, "revenue": revenue} for n in range(until, min(first, 90) + 1)}}
+    return {"account": "a", "currency": "TRY", "time_zone": "UTC", "since": _day(first), "until": _day(until), "days": {_day(n): {"spend": spend, "revenue": revenue} for n in range(until, min(first, 90) + 1)}}
 
 
 def _lp(daily, ads=SYNCED):
@@ -69,21 +72,21 @@ def test_first_sync_reads_a_year_and_later_ones_only_recent_days():
         seen.append((a, b))
         return {a.isoformat(): {"spend": 1.0, "revenue": 0.0}, b.isoformat(): {"spend": 2.0, "revenue": 0.0}}
 
-    assert ad_daily.sync(None, MAIL, "meta", "act_1", fetch) and ad_daily.sync(None, MAIL, "meta", "act_1", fetch)
+    assert ad_daily.sync(None, MAIL, "meta", "act_1", fetch, INFO) and ad_daily.sync(None, MAIL, "meta", "act_1", fetch, INFO)
     assert seen == [(TODAY - timedelta(days=365), TODAY), (TODAY - timedelta(days=35), TODAY)]
     s = ad_daily.load(None, MAIL)["meta"]
     assert (s["since"], s["until"]) == (_day(365), _day(1)) and _day(365) in s["days"] and len(s["days"]) == 3
 
 
 def test_a_failed_sync_keeps_known_days_but_never_another_accounts():
-    ad_daily.sync(None, MAIL, "meta", "act_1", lambda a, b: {_day(3): {"spend": 7.0, "revenue": 0.0}})
+    ad_daily.sync(None, MAIL, "meta", "act_1", lambda a, b: {_day(3): {"spend": 7.0, "revenue": 0.0}}, INFO)
 
     def broken(a, b):
         raise RuntimeError("Meta daily report answered 400")
 
-    assert not ad_daily.sync(None, MAIL, "meta", "act_1", broken)
+    assert not ad_daily.sync(None, MAIL, "meta", "act_1", broken, INFO)
     assert ad_daily.load(None, MAIL)["meta"]["days"][_day(3)]["spend"] == 7
-    assert not ad_daily.sync(None, MAIL, "meta", "act_2", broken)
+    assert not ad_daily.sync(None, MAIL, "meta", "act_2", broken, INFO)
     assert "meta" not in ad_daily.load(None, MAIL)
     assert ad_daily.load(None, "other@ops.test") == {}
 

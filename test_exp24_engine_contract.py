@@ -113,7 +113,7 @@ def test_ask_ops_treats_the_engines_source_as_live():
     ("en", "What should I restock?", ["Reorder Product A-1 first"]),
     ("tr", "Reklamlarım kâr ettiriyor mu?", ["ROAS 1,00", "başabaş 1,67", "zarar ettiriyor"]),
     ("en", "Which product earns the most?", ["Product A-1"]),
-    ("de", "Wie hoch ist mein Gewinn?", ["Nettogewinn"]),
+    ("de", "Wie hoch ist mein Gewinn?", ["Deckungsbeitrag"]),
     ("en", "What is my forecast?", ["not enough sales history"]),
     ("tr", "Vergi kasam yeterli mi?", ["15.000 TRY eksik"]),
 ])

@@ -317,7 +317,7 @@
     if (!(max > 0)) return '';
     return rows.map(function (r) {
       var rev = num(r.revenue) || 0, pr = num(r.net_profit);
-      return '<div class="exp2-bar-col" title="' + esc(r.month + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Net kâr', 'Net profit', 'Nettogewinn') + ' ' + fmt(pr))) + '">' +
+      return '<div class="exp2-bar-col" title="' + esc(r.month + ': ' + fmt(rev) + (pr === null ? '' : ' / ' + t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') + ' ' + fmt(pr))) + '">' +
         '<div class="exp2-bar-track"><div class="exp2-bar-fill" style="height:' + ((rev / max) * 100).toFixed(1) + '%">' + (pr > 0 && rev > 0 ? '<i style="height:' + Math.min(100, (pr / rev) * 100).toFixed(1) + '%"></i>' : '') + '</div></div>' +
         '<span class="exp2-bar-lbl">' + esc(monthLabel(r.month)) + '</span></div>';
     }).join('');

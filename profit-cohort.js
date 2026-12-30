@@ -3,18 +3,18 @@
 
   const WORDS = {
     tr: {
-      navProfit: 'Ürünler & Net Kâr',
-      eyebrow: 'Birim Ekonomisi & Gerçek Net Kâr',
-      title: 'COGS, kargo ve reklam sonrası gerçek net kârınız.',
-      sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify, Trendyol, Amazon, Etsy, Hepsiburada siparişleri ve reklamlarla gerçek net kârı canlı görün.',
+      navProfit: 'Ürünler & Katkı Kârı',
+      eyebrow: 'Birim Ekonomisi & Katkı Kârı',
+      title: 'COGS, kargo ve reklam sonrası katkı kârınız.',
+      sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify, Trendyol, Amazon, Etsy, Hepsiburada siparişleri ve reklamlarla katkı kârını canlı görün.',
       refreshBtn: 'Canlı Verileri Şimdi Çek',
       noShopMsg: 'Canlı SKU kârlılığı ve Cohort analizi için Bağlantılar sekmesinden Shopify, Trendyol, Amazon, Etsy veya Hepsiburada mağazanızı bağlayın.',
       connectBtn: 'Mağaza / Pazaryeri Bağla →',
       kpiNetSales: 'Net Satışlar',
       kpiCogsFees: 'COGS + Kargo + Komisyon',
       kpiAds: 'Toplam Reklam Gideri',
-      kpiNetProfit: 'Gerçek Net Kâr',
-      kpiYesterday: 'Dünkü Net Kâr',
+      kpiNetProfit: 'Katkı Kârı',
+      kpiYesterday: 'Dünkü Katkı Kârı',
       estWarn: 'adet SKU henüz tahmini varsayılan COGS oranı kullanıyor. Doğru kâr hesabı için tablodan birim maliyetleri girin.',
       cfgTitle: 'Kârlılık Parametreleri (Kargo & Komisyon)',
       defCogsLbl: 'Varsayılan COGS (%)',
@@ -29,11 +29,11 @@
       colRev: 'Brüt Ciro',
       colCost: 'Birim Maliyet (COGS)',
       colFees: 'Kargo + Komisyon',
-      colProfit: 'Net Kâr',
+      colProfit: 'Katkı Kârı',
       colMargin: 'Marj',
       saveSku: 'Kaydet',
-      digestTitle: 'Günlük Otomatik "Dünkü Net Kâr & ROAS" Özeti',
-      digestSub: 'Her sabah belirlediğiniz saatte dünkü sipariş, ciro, reklam harcaması ve gerçek net kâr özetini e-posta alın.',
+      digestTitle: 'Günlük Otomatik "Dünkü Katkı Kârı & ROAS" Özeti',
+      digestSub: 'Her sabah belirlediğiniz saatte dünkü sipariş, ciro, reklam harcaması ve katkı kârı özetini e-posta alın.',
       digestOn: 'Günlük sabah özet e-postasını aktif et',
       digestEmailLbl: 'Alıcı E-posta',
       digestHourLbl: 'Gönderim Saati (Türkiye UTC+3)',
@@ -56,19 +56,19 @@
       working: 'İşleniyor…',
     },
     en: {
-      navProfit: 'SKU & Net Profit',
-      eyebrow: 'Unit Economics & True Net Profit',
-      title: 'True net profit after COGS, shipping, fees, and ads.',
-      sub: 'Configure per-SKU cost of goods, shipping, and fees to calculate true net profit across Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
+      navProfit: 'SKU & Contribution Profit',
+      eyebrow: 'Unit Economics & Contribution Profit',
+      title: 'Contribution profit after COGS, shipping, fees, and ads.',
+      sub: 'Configure per-SKU cost of goods, shipping, and fees to calculate contribution profit across Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
       refreshBtn: 'Sync Live Data Now',
       noShopMsg: 'Connect Shopify, Amazon, Etsy, Trendyol, Hepsiburada, or WooCommerce from Connections to unlock live SKU profitability & Cohort LTV.',
       connectBtn: 'Connect Store / Marketplace →',
       kpiNetSales: 'Net Sales',
       kpiCogsFees: 'COGS + Shipping + Fees',
       kpiAds: 'Total Ad Spend',
-      kpiNetProfit: 'True Net Profit',
-      kpiYesterday: 'Yesterday Net Profit',
-      estWarn: 'SKUs are still using the default estimated COGS %. Enter exact unit costs below for precise net profit.',
+      kpiNetProfit: 'Contribution Profit',
+      kpiYesterday: 'Yesterday Contribution Profit',
+      estWarn: 'SKUs are still using the default estimated COGS %. Enter exact unit costs below for precise contribution profit.',
       cfgTitle: 'Profit Settings (Shipping & Gateway Fees)',
       defCogsLbl: 'Default COGS (%)',
       shipLbl: 'Avg Shipping / Order',
@@ -82,11 +82,11 @@
       colRev: 'Gross Rev',
       colCost: 'Unit Cost (COGS)',
       colFees: 'Shipping + Fees',
-      colProfit: 'Net Profit',
+      colProfit: 'Contribution Profit',
       colMargin: 'Margin',
       saveSku: 'Save',
-      digestTitle: 'Daily "Yesterday Net Profit & ROAS" Email Digest',
-      digestSub: 'Receive an automated morning email with yesterday orders, revenue, ad spend, ROAS, and net profit.',
+      digestTitle: 'Daily "Yesterday Contribution Profit & ROAS" Email Digest',
+      digestSub: 'Receive an automated morning email with yesterday orders, revenue, ad spend, ROAS, and contribution profit.',
       digestOn: 'Enable daily morning summary email',
       digestEmailLbl: 'Recipient Email',
       digestHourLbl: 'Delivery Hour (UTC)',
@@ -109,17 +109,17 @@
       working: 'Working…',
     },
     de: {
-      navProfit: 'SKU & Nettogewinn',
-      eyebrow: 'Deckungsbeitrag & Echter Nettogewinn',
-      title: 'Echter Nettogewinn nach COGS, Versand & Werbung.',
-      sub: 'Definieren Sie Produktkosten (COGS), Versand und Gebühren für echte Nettogewinne über Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
+      navProfit: 'SKU & Deckungsbeitrag',
+      eyebrow: 'Stückkosten & Deckungsbeitrag',
+      title: 'Deckungsbeitrag nach COGS, Versand & Werbung.',
+      sub: 'Definieren Sie Produktkosten (COGS), Versand und Gebühren für den Deckungsbeitrag über Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
       refreshBtn: 'Live-Daten laden',
       noShopMsg: 'Verbinden Sie Shopify, Amazon, Etsy, Trendyol, Hepsiburada oder WooCommerce unter Verbindungen für Live-SKU-Gewinne.',
       connectBtn: 'Shop / Marktplatz verbinden →',
       kpiNetSales: 'Nettoumsatz',
       kpiCogsFees: 'COGS + Versand + Gebühren',
       kpiAds: 'Werbeausgaben',
-      kpiNetProfit: 'Nettogewinn',
+      kpiNetProfit: 'Deckungsbeitrag',
       kpiYesterday: 'Gewinn Gestern',
       estWarn: 'SKUs nutzen noch den geschätzten Standard-COGS-Satz.',
       cfgTitle: 'Gewinn-Parameter (Versand & Gebühren)',
@@ -135,11 +135,11 @@
       colRev: 'Brutto',
       colCost: 'Stückkosten (COGS)',
       colFees: 'Versand + Gebühren',
-      colProfit: 'Nettogewinn',
+      colProfit: 'Deckungsbeitrag',
       colMargin: 'Marge',
       saveSku: 'Speichern',
       digestTitle: 'Tägliche "Gewinn & ROAS" Zusammenfassung per E-Mail',
-      digestSub: 'Erhalten Sie jeden Morgen den automatischen Bericht zu Bestellungen, Werbekosten und Nettogewinn.',
+      digestSub: 'Erhalten Sie jeden Morgen den automatischen Bericht zu Bestellungen, Werbekosten und Deckungsbeitrag.',
       digestOn: 'Täglichen Morgenbericht aktivieren',
       digestEmailLbl: 'Empfänger-E-Mail',
       digestHourLbl: 'Sendezeit (UTC)',
@@ -256,7 +256,7 @@
     const s4 = Boolean(dg.enabled);
     const steps = [
       { id: 's1', done: s1, title: tr3('1. Mağaza veya Pazaryeri Bağla', '1. Connect Store or Marketplace', '1. Shop oder Marktplatz verbinden'), desc: tr3('Shopify, Trendyol, Amazon, Etsy veya Hepsiburada siparişlerini çekin.', 'Sync orders from Shopify, Trendyol, Amazon, Etsy, or Hepsiburada.', 'Bestellungen von Shopify, Amazon, Etsy oder Trendyol abrufen.'), page: 'connections', cta: tr3('Bağla →', 'Connect →', 'Verbinden →') },
-      { id: 's2', done: s2, title: tr3('2. Ürün Maliyetlerini (COGS) Gir', '2. Enter Product Costs (COGS)', '2. Produktkosten (COGS) eingeben'), desc: tr3('Birim maliyet veya toplu CSV yükleyip gerçek Net Kârı görün.', 'Add unit costs or upload a CSV to unlock true Net Profit.', 'Stückkosten oder CSV hochladen für echten Nettogewinn.'), page: 'sku-profit', sub: 'skus', cta: tr3('COGS Gir →', 'Set COGS →', 'COGS setzen →') },
+      { id: 's2', done: s2, title: tr3('2. Ürün Maliyetlerini (COGS) Gir', '2. Enter Product Costs (COGS)', '2. Produktkosten (COGS) eingeben'), desc: tr3('Birim maliyet veya toplu CSV yükleyip katkı kârını görün.', 'Add unit costs or upload a CSV to unlock contribution profit.', 'Stückkosten oder CSV hochladen für den Deckungsbeitrag.'), page: 'sku-profit', sub: 'skus', cta: tr3('COGS Gir →', 'Set COGS →', 'COGS setzen →') },
       { id: 's3', done: s3, title: tr3('3. Reklam Kanalını Bağla', '3. Connect Ad Channels', '3. Werbekanäle verbinden'), desc: tr3('Meta, Google veya TikTok harcamalarıyla ROAS hesaplayın.', 'Calculate true ROAS across Meta, Google, or TikTok.', 'ROAS für Meta, Google oder TikTok berechnen.'), page: 'ads', cta: tr3('Reklam Bağla →', 'Connect Ads →', 'Werbung →') },
       { id: 's4', done: s4, title: tr3('4. Sabah Kâr & ROAS Özeti Aç', '4. Enable Morning Digest', '4. Morgen-Digest aktivieren'), desc: tr3('Her sabah E-posta, Telegram veya Slack’e özet alın.', 'Receive daily summaries via Email, Telegram, or Slack.', 'Tägliche Zusammenfassung per E-Mail, Telegram oder Slack.'), page: 'sku-profit', sub: 'digest', cta: tr3('Özeti Aç →', 'Enable Digest →', 'Aktivieren →') },
     ];
@@ -435,7 +435,7 @@
     const pnl = p.pnl || {};
     const ltv = p.ltv_summary || {};
     const sym = curSym(p.currency);
-    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
+    const fmt = (n) => n === null ? '—' : `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
     const shopLabel = p.shop_domain || tr3('Bağlı Mağaza', 'Connected Store', 'Verbundenes Geschäft');
     const uniqCust = Number(ltv.total_unique_customers || 0);
     const loc = typeof window.opsLanguage === 'function' ? window.opsLanguage() : (localStorage.getItem('ops-language') || 'tr');
@@ -449,7 +449,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -462,7 +462,7 @@
     if (revEl) revEl.textContent = fmt(pnl.net_sales);
     if (expEl) expEl.textContent = fmt(totalCost);
     if (profEl) profEl.textContent = fmt(pnl.net_profit);
-    if (marEl) marEl.textContent = `${Number(pnl.net_margin_pct || 0).toFixed(1)}% ${tr3('net kâr marjı', 'net margin', 'Nettomarge')}`;
+    if (marEl) marEl.textContent = pnl.net_margin_pct === null ? '—' : `${Number(pnl.net_margin_pct || 0).toFixed(1)}% ${tr3('katkı marjı', 'contribution margin', 'Deckungsbeitragsmarge')}`;
 
     const ovCustVal = document.querySelector('#overview .stats [data-local-number]');
     if (ovCustVal) {
@@ -637,8 +637,8 @@
       <div class="ops-cb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0">${esc(tr3('Kanal Bazlı Gerçek Net Kâr & Marj Kıyaslaması', 'Channel Net Profit & Margin Comparison', 'Kanal-Nettogewinn & Margenvergleich'))}</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar net kâr kaldığını kıyaslayın.', 'Compare true net profit per marketplace after fees, withholding tax, shipping, and COGS.', 'Vergleichen Sie den echten Nettogewinn pro Marktplatz nach Gebühren, Steuern, Versand & COGS.'))}</p>
+            <h3 style="margin:0">${esc(tr3('Kanal Bazlı Gerçek Katkı Kârı & Marj Kıyaslaması', 'Channel Contribution Profit & Margin Comparison', 'Kanal-Deckungsbeitrag & Margenvergleich'))}</h3>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar katkı kârı kaldığını kıyaslayın.', 'Compare true contribution profit per marketplace after fees, withholding tax, shipping, and COGS.', 'Vergleichen Sie den echten Deckungsbeitrag pro Marktplatz nach Gebühren, Steuern, Versand & COGS.'))}</p>
           </div>
           <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-pr-tab="settings">${esc(tr3('Komisyon & Kargo Profillerini Düzenle →', 'Edit Fee & Shipping Profiles →', 'Gebühren- & Versandprofile →'))}</button>
         </div>
@@ -648,7 +648,7 @@
               <div style="border:1px solid ${idx === 0 ? '#b7dfba' : '#e4ddd2'};background:${idx === 0 ? 'var(--od-wash-positive,#f6fbf6)' : 'var(--od-well,#fcfbf8)'};border-radius:14px;padding:14px;display:grid;gap:8px">
                 <div style="display:flex;justify-content:space-between;align-items:center">
                   <strong style="font-size:15px">${esc(chLabel(c.channel))}</strong>
-                  <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">${Number(c.net_margin_pct || 0).toFixed(1)}% ${esc(tr3('Net Marj', 'Net Margin', 'Nettomarge'))}</span>
+                  <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">${Number(c.net_margin_pct || 0).toFixed(1)}% ${esc(tr3('Katkı marjı', 'Contribution margin', 'Deckungsbeitragsmarge'))}</span>
                 </div>
                 <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(c.net_profit)}</div>
                 <div style="font-size:12px;color:var(--ops-muted,#6f685d);display:grid;gap:3px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:8px">
@@ -660,12 +660,12 @@
               </div>
             `).join('')}
           </div>
-        ` : `<p class="ops-cb-muted" style="margin:12px 0 0">${esc(tr3('En az bir mağaza veya pazaryeri siparişi çekildiğinde kanal bazlı net kâr kırılımı otomatik oluşur.', 'Connect and sync a store to generate channel net profit breakdowns.', 'Synchronisieren Sie mindestens einen Shop für Kanal-Gewinnanalysen.'))}</p>`}
+        ` : `<p class="ops-cb-muted" style="margin:12px 0 0">${esc(tr3('En az bir mağaza veya pazaryeri siparişi çekildiğinde kanal bazlı katkı kârı kırılımı otomatik oluşur.', 'Connect and sync a store to generate channel contribution profit breakdowns.', 'Synchronisieren Sie mindestens einen Shop für Kanal-Gewinnanalysen.'))}</p>`}
       </div>
 
       <div class="ops-cb-card">
         <h3 style="margin:0">🎯 ${esc(tr3('Aynı Ürün (SKU) Hangi Kanalda Daha Çok Kazandırıyor?', 'Channel Profit Arbitrage by SKU', 'Gewinnarbitrage pro SKU nach Kanal'))}</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Aynı ürünün Shopify, Trendyol, Amazon ve Etsy komisyon/kargo yükleri sonrası net kâr karşılaştırması ve fiyat artışı önerisi.', 'Compare net profit per SKU across Shopify, Trendyol, Amazon, and Etsy after fee & shipping loads.', 'Vergleichen Sie den Nettogewinn pro SKU über Shopify, Amazon, Etsy & Trendyol.'))}</p>
+        <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Aynı ürünün Shopify, Trendyol, Amazon ve Etsy komisyon/kargo yükleri sonrası katkı kârı karşılaştırması ve fiyat artışı önerisi.', 'Compare contribution profit per SKU across Shopify, Trendyol, Amazon, and Etsy after fee & shipping loads.', 'Vergleichen Sie den Deckungsbeitrag pro SKU über Shopify, Amazon, Etsy & Trendyol.'))}</p>
         ${arb.length ? `
           <div style="display:grid;gap:12px;margin-top:14px">
             ${arb.map((a) => `
@@ -702,8 +702,8 @@
             `).join('')}
           </div>
           <div style="margin-top:18px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:14px">
-            <h4 style="margin:0 0 6px;font-size:14.5px">🏷️ ${esc(tr3('Kanal Bazlı Eşit Net Kâr Fiyat Tablosu', 'Equal-Net-Profit Channel Price Parity', 'Kanal-Preisparität für gleichen Nettogewinn'))}</h4>
-            <p class="ops-cb-muted" style="margin:0 0 10px">${esc(tr3('Aynı birim net kârı korumak için her pazaryerinde ürünün hangi fiyattan listelenmesi gerektiğini gösterir.', 'Target selling price per marketplace required to keep identical net profit per unit.', 'Zielverkaufspreis pro Marktplatz für identischen Stückgewinn.'))}</p>
+            <h4 style="margin:0 0 6px;font-size:14.5px">🏷️ ${esc(tr3('Kanal Bazlı Eşit Katkı Kârı Fiyat Tablosu', 'Equal contribution profit: Channel Price Parity', 'Kanal-Preisparität für gleichen Deckungsbeitrag'))}</h4>
+            <p class="ops-cb-muted" style="margin:0 0 10px">${esc(tr3('Aynı birim katkı kârını korumak için her pazaryerinde ürünün hangi fiyattan listelenmesi gerektiğini gösterir.', 'Target selling price per marketplace required to keep identical contribution profit per unit.', 'Zielverkaufspreis pro Marktplatz für identischen Stückgewinn.'))}</p>
             <div style="overflow-x:auto">
               <table class="table" style="margin-top:0">
                 <thead><tr><th>SKU</th><th>Shopify (%2.9 + Kargo)</th><th>Trendyol (%21 + %1 Stopaj)</th><th>Amazon (%15 Referral)</th><th>Etsy (~%11 Kesinti)</th><th>Hepsiburada (%18)</th></tr></thead>
@@ -754,7 +754,7 @@
     return `
       <div class="ops-cb-card" style="margin-top:14px">
         <h3 style="margin:0">${tr3('Pazaryeri Komisyon, Stopaj &amp; Kargo Barem Profilleri', 'Marketplace commission, withholding &amp; shipping profiles', 'Provision, Einbehalt &amp; Versand je Marktplatz')}</h3>
-        <p class="ops-cb-muted" style="margin:4px 0 12px">${tr3('Trendyol/Hepsiburada %1 e-ticaret stopajı, kategori komisyonu ve kargo baremini her kanal için özelleştirin; tüm arbitraj ve net kârlar anında güncellensin.', 'Set commission, the 1% Turkish e-commerce withholding (Trendyol/Hepsiburada) and shipping for each channel; every comparison and profit figure updates at once.', 'Legen Sie Provision, 1 % türkischen E-Commerce-Einbehalt (Trendyol/Hepsiburada) und Versand je Kanal fest; alle Vergleiche werden sofort aktualisiert.')}</p>
+        <p class="ops-cb-muted" style="margin:4px 0 12px">${tr3('Trendyol/Hepsiburada %1 e-ticaret stopajı, kategori komisyonu ve kargo baremini her kanal için özelleştirin; tüm arbitraj ve katkı kârları anında güncellensin.', 'Set commission, the 1% Turkish e-commerce withholding (Trendyol/Hepsiburada) and shipping for each channel; every comparison and profit figure updates at once.', 'Legen Sie Provision, 1 % türkischen E-Commerce-Einbehalt (Trendyol/Hepsiburada) und Versand je Kanal fest; alle Vergleiche werden sofort aktualisiert.')}</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px">
           ${channels.map(([ch, label]) => {
             const c = profs[ch] || { commission_pct: 15, withholding_pct: 0, fixed_fee: 0, shipping_per_order: 0 };
@@ -790,7 +790,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
             <h3 style="margin:0">${tr3('Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', 'Sales &amp; Stock Needs Forecast', 'Absatz- &amp; Bestandsprognose')}</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, net kâr ve ürün stok ihtiyacınız.', 'Expected revenue, net profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Nettogewinn und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, katkı kârı ve ürün stok ihtiyacınız.', 'Expected revenue, contribution profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Deckungsbeitrag und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">${tr3('Talep İvmesi:', 'Demand momentum:', 'Nachfragetrend:')} <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
@@ -803,7 +803,7 @@
             <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:15px;background:var(--od-well,#fcfbf8)">
               <div style="font-size:11.5px;font-weight:700;color:var(--od-accent-text,#9a702a);text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
               <div style="font-size:24px;font-weight:800;margin:6px 0;color:var(--ops-ink,#171510)">${fmt(h.projected_revenue)}</div>
-              <div style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Tahmini Net Kâr:', 'Est. net profit:', 'Erw. Nettogewinn:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(h.projected_net_profit)}</b></div>
+              <div style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Tahmini katkı kârı:', 'Est. contribution profit:', 'Erw. Deckungsbeitrag:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(h.projected_net_profit)}</b></div>
               <div style="font-size:12px;color:var(--ops-muted,#786f60);margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
             </div>
           `).join('')}
@@ -894,9 +894,9 @@
     const cfg = p.config || { default_cogs_pct: 35, shipping_per_order: 0, gateway_fee_pct: 2.9, gateway_fee_fixed: 0.3, currency: 'USD' };
     const skus = Array.isArray(p.skus) ? p.skus : [];
     const sym = curSym(p.currency || cfg.currency);
-    const fmt = (n) => `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
+    const fmt = (n) => n === null ? '—' : `${sym}${Number(n || 0).toLocaleString(numLocale(), { maximumFractionDigits: 2 })}`;
     const yValue = yKnown ? y.net_profit : y.profit_before_ads;
-    const yesterdayText = (yKnown ? tr3('Dün net kâr: ', 'Net profit yesterday: ', 'Nettogewinn gestern: ') : tr3('Dün reklam öncesi kâr: ', 'Profit before ads yesterday: ', 'Gewinn vor Werbung gestern: ')) +
+    const yesterdayText = (yKnown ? tr3('Dün katkı kârı: ', 'Contribution profit yesterday: ', 'Deckungsbeitrag gestern: ') : tr3('Dün reklam öncesi kâr: ', 'Profit before ads yesterday: ', 'Gewinn vor Werbung gestern: ')) +
       (yValue === null || yValue === undefined ? tr3('veri yok', 'no data', 'keine Daten') : fmt(yValue));
     const cogsPlusFees = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0);
     const dg = st.digest || {};
@@ -912,11 +912,17 @@
           </div>
           <div class="ops-cb-pill">
             <span>${esc(l.kpiNetProfit)}</span>
-            <strong>${fmt(pnl.net_profit || 0)}</strong>
+            <strong>${fmt(pnl.net_profit)}</strong>
           </div>
         </div>
 
         ${st.msg ? `<div class="ops-cb-msg ${st.msg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.msg.text)}</div>` : ''}
+
+        ${p.connected ? `
+          <div class="ops-cb-msg" id="ops-profit-basis" style="margin-top:0;background:var(--od-well,#fbf6e9);color:var(--od-accent-text,#6d572e);border:1px solid var(--od-line,#e5d3ad)">
+            <div>${esc(tr3('Katkı kârı; ürün, kargo, ödeme ve reklam giderlerinden sonra kalan tutardır. Kira, maaş, yazılım ve vergi dahil değildir.', 'Contribution profit is what is left after product, shipping, payment and ad costs. Rent, salaries, software and tax are not included.', 'Der Deckungsbeitrag bleibt nach Produkt-, Versand-, Zahlungs- und Werbekosten. Miete, Gehälter, Software und Steuern sind nicht enthalten.'))}</div>
+            ${(p.data_notes || []).map((n) => `<div style="margin-top:6px">${esc(tr3(n.tr, n.en, n.de))}</div>`).join('')}
+          </div>` : ''}
 
         ${!p.connected ? `
           <div class="ops-cb-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--od-well,#fbf9f3)">
@@ -954,8 +960,8 @@
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${p.connected ? fmt(pnl.net_sales || 0) : esc(tr3('Veri Yok', 'Unavailable', 'Nicht verfügbar'))}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiCogsFees)}</span><strong>${p.connected ? fmt(cogsPlusFees) : esc(tr3('Mağaza Gerekli', 'Store Required', 'Shop nötig'))}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiAds)}</span><strong>${fmt(pnl.ad_spend || 0)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${!p.connected ? 'var(--ops-muted,#6f675a)' : (Number(pnl.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)')}">${p.connected ? `${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}` : esc(tr3('Bağlantı Bekleniyor', 'Awaiting Sync', 'Warte auf Sync'))}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiAds)}</span><strong>${fmt(pnl.ad_spend)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${!p.connected ? 'var(--ops-muted,#6f675a)' : (Number(pnl.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)')}">${p.connected ? (pnl.net_profit === null ? '—' : `${fmt(pnl.net_profit)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}`) : esc(tr3('Bağlantı Bekleniyor', 'Awaiting Sync', 'Warte auf Sync'))}</strong></div>
         </div>
 
         <div class="ops-cb-subtabs" style="margin:4px 0 0">
@@ -1029,7 +1035,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <div>
               <h3 style="margin:0">${esc(l.skuTitle)} (${skus.length} ${tr3('Ürün)</h3', 'products)</h3', 'Produkte)</h3')}>
-              <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve net kâr marjları.', 'Product photos, Shopify prices, unit costs (COGS) and net margins.', 'Produktfotos, Shopify-Preise, Stückkosten (COGS) und Nettomargen.')}</p>
+              <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Ürün fotoğrafları, Shopify satış fiyatları, birim maliyetler (COGS) ve katkı kârı marjları.', 'Product photos, Shopify prices, unit costs (COGS) and contribution margins.', 'Produktfotos, Shopify-Preise, Stückkosten (COGS) und Deckungsbeitragsmargen.')}</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${skus.length ? '<button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" id="ops-sku-csv-dl">' + tr3('COGS Şablonu İndir (CSV)', 'Download COGS template (CSV)', 'COGS-Vorlage laden (CSV)') + '</button><label class="ops-cb-btn-ghost ops-cb-btn-sm" style="cursor:pointer;display:inline-flex;align-items:center">' + tr3('Toplu COGS Yükle (.csv)', 'Upload COGS in bulk (.csv)', 'COGS gesammelt hochladen (.csv)') + '<input type="file" id="ops-sku-csv-up" accept=".csv,text/csv" style="display:none"></label>' : ''}
@@ -1082,7 +1088,7 @@
                           <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Satış Fiyatı', 'Price', 'Preis')}</span><strong>${fmt(s.price || 0)}</strong></div>
                           <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Birim Kâr', 'Unit profit', 'Gewinn/Stück')}</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
                           <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Satılan Adet', 'Units sold', 'Verkauft')}</span><strong>${Number(s.units_sold || 0)}</strong></div>
-                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Top. Net Kâr', 'Total net profit', 'Nettogewinn ges.')}</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
+                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Toplam katkı kârı', 'Total contribution profit', 'Deckungsbeitrag ges.')}</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center">
                           <div style="flex:1">
@@ -1246,7 +1252,7 @@
 
         simOut.innerHTML = `
           <div class="ops-at-kpi"><span>${tr3('İndirimli Satış Fiyatı', 'Discounted price', 'Rabattpreis')}</span><strong>${fmt(effPrice)}</strong></div>
-          <div class="ops-at-kpi"><span>${tr3('Birim Net Kâr &amp; Marj', 'Unit net profit &amp; margin', 'Nettogewinn/Stück &amp; Marge')}</span><strong style="color:${netUnit >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Birim katkı kârı &amp; Marj', 'Unit contribution profit &amp; margin', 'Deckungsbeitrag/Stück &amp; Marge')}</span><strong style="color:${netUnit >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
           <div class="ops-at-kpi"><span>${tr3('Başabaş Maks. İndirim', 'Max. discount at break-even', 'Max. Rabatt bis Break-even')}</span><strong style="color:var(--od-accent-text,#9a702a)">%${maxDiscPct.toFixed(1)}</strong></div>
           <div class="ops-at-kpi"><span>${tr3('Min. Başabaş ROAS', 'Min. break-even ROAS', 'Min. Break-even-ROAS')}</span><strong>${netUnit > 0 ? `${minBeRoas.toFixed(2)}×` : tr3('Zarar Ediyor', 'Losing money', 'Verlust')}</strong></div>
         `;
@@ -1385,7 +1391,7 @@
           slack_webhook_url: sec.querySelector('#ops-dg-slack')?.value.trim() || '',
         });
         st.digest = { ...st.digest, ...res };
-        st.digestMsg = { text: 'Günlük sabah Net Kâr & ROAS özet ayarları (E-posta / Telegram / Slack) kaydedildi.', ok: true };
+        st.digestMsg = { text: 'Günlük sabah Katkı Kârı & ROAS özet ayarları (E-posta / Telegram / Slack) kaydedildi.', ok: true };
         renderOnboardingAndPwa();
         renderProfit();
       } catch (err) {

@@ -44,6 +44,11 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def profit_before_ads(pnl: Dict[str, Any]) -> float:
+    known = pnl.get("profit_before_ads")
+    return float(known) if known is not None else float(pnl.get("net_profit") or 0) + float(pnl.get("ad_spend") or 0)
+
+
 def ads_totals(ads_summary: Optional[Dict[str, Any]]) -> tuple:
     """(total spend, ROAS or None) from the ads overview; the totals live under "summary"."""
     ads = ads_summary or {}
@@ -555,9 +560,9 @@ def build_domain_insight_interpretation(
                 "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
                 "data_state": "live" if est_skus == 0 else "estimated",
                 "what_happened": pick(
-                    f"Bağlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
-                    f"Your connected store shows {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution/net profit ({fmt_num(margin_pct, lang, 1)}% margin).",
-                    f"Im verbundenen Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Nettogewinn ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
+                    f"Bağlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
+                    f"Your connected store shows {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution profit ({fmt_num(margin_pct, lang, 1)}% margin).",
+                    f"Im verbundenen Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Deckungsbeitrag ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
                 ),
                 "why_it_matters": pick(
                     "Gerçek katkı kârı, yalnızca brüt ciro değil; iade, indirim, COGS, kargo ve ödeme komisyonları düşüldükten sonra kalan tutardır.",
@@ -570,7 +575,7 @@ def build_domain_insight_interpretation(
                     f"Ersetzen Sie geschätzte Stückkosten bei {est_skus} SKUs durch exakte COGS." if est_skus > 0 else "Sichern Sie die Deckungsbeiträge Ihrer Top-Kanäle und prüfen Sie laufende Fixkosten.",
                 ),
                 "how_calculated": {
-                    "formula": "Net Profit = Gross Sales - Discounts - Refunds - COGS - Shipping - Payment Fees - Ad Spend - Fixed Costs",
+                    "formula": "Contribution Profit = Gross Sales - Discounts - Refunds - COGS - Shipping - Payment Fees - Ad Spend. Fixed costs and tax are not included.",
                     "cogs_note": pick(
                         f"{est_skus} SKU tahmini maliyet kullanıyor." if est_skus > 0 else "Bilinen tüm SKU'lar gerçek maliyet içerir.",
                         f"{est_skus} SKU(s) currently rely on fallback cost estimates." if est_skus > 0 else "All priced SKUs include explicit COGS.",
@@ -797,10 +802,10 @@ def _connected_domain_insight(domain: str, lp: Dict[str, Any], pnl: Dict[str, An
             "how_calculated": {"formula": "Required volume uplift = discount / (contribution share - discount); payment fees held constant"},
             "reliability": "Medium", "metrics": {"contribution_share_pct": round(share * 100, 1), "uplift_needed_at_10pct_discount": round(uplift, 1) if uplift is not None else None, "currency": currency},
         }
-    net_profit = float(pnl.get("net_profit") or 0)
+    net_profit = pnl.get("net_profit")
     return {
         "domain": domain, "screen_id": "UX-218", "title": pick("Yönetici Raporları", "Executive Reports", "Management-Berichte"), "data_state": "live",
-        "what_happened": pick(f"Rapor {fmt(orders)} siparişi, {fmt(net_sales)} {currency} net satışı ve {fmt(net_profit)} {currency} net kârı kapsıyor.", f"The report covers {fmt(orders)} orders, {fmt(net_sales)} {currency} net sales and {fmt(net_profit)} {currency} net profit.", f"Der Bericht umfasst {fmt(orders)} Bestellungen, {fmt(net_sales)} {currency} Nettoumsatz und {fmt(net_profit)} {currency} Nettogewinn."),
+        "what_happened": pick(f"Rapor {fmt(orders)} siparişi, {fmt(net_sales)} {currency} net satışı ve {fmt(net_profit)} {currency} katkı kârı kapsıyor.", f"The report covers {fmt(orders)} orders, {fmt(net_sales)} {currency} net sales and {fmt(net_profit)} {currency} contribution profit.", f"Der Bericht umfasst {fmt(orders)} Bestellungen, {fmt(net_sales)} {currency} Nettoumsatz und {fmt(net_profit)} {currency} Deckungsbeitrag."),
         "why_it_matters": pick("Muhasebeciniz veya ekibinizle aynı rakamlar üzerinden konuşmanızı sağlar.", "It lets you and your accountant or team work from the same figures.", "So arbeiten Sie mit Steuerberatung und Team auf derselben Zahlenbasis."),
         "recommended_action": pick("PDF veya Excel olarak indirip dönem kapanışında saklayın.", "Download it as PDF or Excel and keep it with your period close.", "Laden Sie ihn als PDF oder Excel und bewahren Sie ihn zum Periodenabschluss auf."),
         "how_calculated": {"formula": "Same figures as Financial Intelligence, over the synced sales window", "sales_window_days": lp.get("sales_window_days")},
@@ -948,13 +953,15 @@ def compute_business_mind_nodes(
     has_live = bool(lp.get("connected"))
     calc = tax.get("calculations") or tax
     due = float(calc.get("estimated_tax_due") or 0)
+    ltv = lp.get("ltv_summary") or {}
+    buyers = ltv.get("total_unique_customers") if ltv.get("data_available") else None  # no permission or no names: unknown, not the order count
     tax_pct = calc.get("reserve_progress_pct") if due > 0 else None
     h_status = (projections or {}).get("status", "insufficient_history")
 
     nodes = [
-        {"id": "finance", "name": p3("Finans", "Finance", "Finanzen"), "route": "insights:financial", "status": "healthy" if (margin or 0) >= 15 else ("warning" if has_live else "neutral"), "summary": p3(f"Net kâr ve nakit akışı · {mem_count} hafıza kuralı bağlı.", f"Net profit & cashflow · {mem_count} memory rules linked.", f"Nettogewinn & Cashflow · {mem_count} Regeln."), "metric": f"%{round(float(margin), 1)}" if margin is not None else "—"},
+        {"id": "finance", "name": p3("Finans", "Finance", "Finanzen"), "route": "insights:financial", "status": "healthy" if (margin or 0) >= 15 else ("warning" if has_live else "neutral"), "summary": p3(f"Katkı kârı ve nakit akışı · {mem_count} hafıza kuralı bağlı.", f"Contribution profit & cashflow · {mem_count} memory rules linked.", f"Deckungsbeitrag & Cashflow · {mem_count} Regeln."), "metric": f"%{round(float(margin), 1)}" if margin is not None else "—"},
         {"id": "products", "name": p3("Ürünler", "Products", "Produkte"), "route": "insights:product", "status": "healthy" if has_live else "neutral", "summary": p3("Birim ekonomisi, COGS ve öncelikli kâr getiren ürünler.", "Unit economics, COGS and high-margin SKU focus.", "Stückkosten, COGS und Top-Margen-SKUs."), "metric": p3("Canlı SKU", "SKU Focus", "SKU-Fokus")},
-        {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if (lp.get("orders_count") or 0) > 0 else "neutral", "summary": p3("Müşteri ağı, sadakat, LTV ve tekrar satın alma.", "Customer network, loyalty, LTV and repeat purchases.", "Kundennetzwerk, Treue, LTV & Wiederkauf."), "metric": f"{lp.get('orders_count') or 0}"},
+        {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if buyers else "neutral", "summary": p3("Müşteri ağı, sadakat, LTV ve tekrar satın alma.", "Customer network, loyalty, LTV and repeat purchases.", "Kundennetzwerk, Treue, LTV & Wiederkauf."), "metric": "—" if buyers is None else str(buyers)},
         {"id": "marketing", "name": p3("Pazarlama", "Marketing", "Marketing"), "route": "insights:marketing", "status": "neutral", "summary": p3("Reklam kuleleri, başabaş ROAS ve bütçe dağılımı.", "ROAS towers, break-even thresholds and channel split.", "ROAS-Türme, Break-even und Kanalbudget."), "metric": p3("ROAS Takibi", "ROAS Watch", "ROAS-Fokus")},
         {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "neutral" if tax_pct is None else ("healthy" if float(tax_pct) >= 60 else "warning"), "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{float(tax_pct):.0f}" if tax_pct is not None else "—"},
         {"id": "future", "name": p3("Gelecek", "Future", "Zukunft"), "route": "insights:forecasting", "status": "healthy" if h_status == "validated" else "warning", "summary": p3("Ay/çeyrek/yıl sonu projeksiyonu ve doğruluk kalibrasyonu.", "Month/quarter/year projections & forecast calibration.", "Monats-/Quartals-/Jahresprognosen."), "metric": p3("3 Senaryo", "3 Bands", "3 Szenarien")},

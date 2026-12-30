@@ -12,7 +12,7 @@
       currency: 'Rapor para birimi',
       income: 'Toplam gelir',
       expense: 'Toplam gider',
-      profit: 'Net kâr',
+      profit: 'Katkı kârı',
       adSpend: 'Reklam harcaması',
       roasLbl: 'Genel ROAS',
       skuCountLbl: 'Kayıtlı SKU',
@@ -54,7 +54,7 @@
       currency: 'Report currency',
       income: 'Total revenue',
       expense: 'Total expenses',
-      profit: 'Net profit',
+      profit: 'Contribution profit',
       adSpend: 'Ad spend',
       roasLbl: 'Blended ROAS',
       skuCountLbl: 'Tracked SKUs',
@@ -96,7 +96,7 @@
       currency: 'Berichtswährung',
       income: 'Gesamteinnahmen',
       expense: 'Gesamtausgaben',
-      profit: 'Nettogewinn',
+      profit: 'Deckungsbeitrag',
       adSpend: 'Werbeausgaben',
       roasLbl: 'Gesamt-ROAS',
       skuCountLbl: 'Erfasste SKUs',
@@ -179,14 +179,13 @@
       const storeCur = liveProfit.currency || 'USD';
       const pnl = liveProfit.pnl;
       const netSalesConv = opsFx.convert(Number(pnl.net_sales || 0), storeCur, currency);
-      const totCostOrig = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
-      const totCostConv = opsFx.convert(totCostOrig, storeCur, currency);
-      if (netSalesConv !== null && totCostConv !== null) {
-        // The server's own net profit wins: it also knows refunds, fees and fixed costs that these four lines miss.
+      if (netSalesConv !== null) {
+        // The server's own figure wins: it also knows refunds and fees that these lines miss.
         const netConv = pnl.net_profit === null || pnl.net_profit === undefined ? null : opsFx.convert(Number(pnl.net_profit), storeCur, currency);
         income = netSalesConv;
-        profit = netConv !== null && Number.isFinite(netConv) ? netConv : netSalesConv - totCostConv;
-        expense = netSalesConv - profit;
+        // No profit means a cost is missing (an ad account whose currency has no rate); leaving it out would overstate profit.
+        profit = netConv !== null && Number.isFinite(netConv) ? netConv : null;
+        expense = profit === null ? null : netSalesConv - profit;
       }
     }
 
@@ -196,6 +195,8 @@
     const adsChannels = Array.isArray(adsSnap?.channels) ? adsSnap.channels : [];
     const adsCampaigns = Array.isArray(adsSnap?.campaigns) ? adsSnap.campaigns : [];
     const adsSummary = adsSnap?.summary || { total_spend: 0, total_revenue: 0, roas: 0, cpc: 0, ctr: 0 };
+    const adsCurrency = adsSummary.currency || adsCampaigns[0]?.currency || currency;
+    const adSpendTotal = opsFx.convert(Number(adsSummary.total_spend || 0), adsCurrency, currency);
 
     return {
       currency,
@@ -215,17 +216,22 @@
       adsChannels,
       adsCampaigns,
       adsSummary,
+      adsCurrency,
+      adSpendTotal,
       rate: opsFx.message(),
       date: new Date().toLocaleString(({ tr: 'tr-TR', en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR'),
     };
   }
+
+  // Hand-entered records are plain income minus expenses; only a connected store has a contribution profit.
+  const profitName = (s) => (s.hasLiveStore ? t().profit : ({ en: 'Net result', de: 'Ergebnis' })[localStorage.getItem('ops-language')] || 'Net sonuç');
 
   function renderReport() {
     const l = t();
     const s = snapshot();
     const fmt = (n) => opsFx.format(n, s.currency);
     button.querySelector('span').textContent = l.nav;
-    const marginPct = s.income && s.income > 0 ? ((s.profit / s.income) * 100).toFixed(1) : '0.0';
+    const marginPct = s.income > 0 && s.profit !== null ? ((s.profit / s.income) * 100).toFixed(1) : '—';
 
     section.innerHTML = `
       <div class="heading">
@@ -250,7 +256,7 @@
         <div class="report-totals" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr))">
           <div><span>${l.income}</span><strong>${fmt(s.income)}</strong></div>
           <div><span>${l.expense}</span><strong>${fmt(s.expense)}</strong></div>
-          <div><span>${l.profit}</span><strong style="color:${Number(s.profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.profit)} (%${marginPct})</strong></div>
+          <div><span>${profitName(s)}</span><strong style="color:${Number(s.profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.profit)} (%${marginPct})</strong></div>
           <div><span>${l.adSpend} · ${l.roasLbl}</span><strong>${Number(s.adsSummary.roas || 0).toFixed(2)}×</strong></div>
           <div><span>${l.skuCountLbl}</span><strong>${s.skus.length}</strong></div>
         </div>
@@ -429,7 +435,7 @@
       const kpis = [
         { lbl: l.income, val: opsFx.format(s.income, s.currency), color: COL.dark },
         { lbl: l.expense, val: opsFx.format(s.expense, s.currency), color: COL.red },
-        { lbl: l.profit, val: opsFx.format(s.profit, s.currency), color: Number(s.profit || 0) >= 0 ? COL.green : COL.red },
+        { lbl: profitName(s), val: opsFx.format(s.profit, s.currency), color: Number(s.profit || 0) >= 0 ? COL.green : COL.red },
       ];
       kpis.forEach((k, i) => {
         const kx = M + i * (cardW + cardGap);
@@ -474,7 +480,7 @@
           Number(c.cpc || 0).toFixed(2),
           `${Number(c.roas || 0).toFixed(2)}x`,
         ]);
-        drawTable(['Kanal', 'Harcama', 'Gelir', 'CPC', 'ROAS'], [143, 100, 100, 90, 90], adRows);
+        drawTable(['Kanal', `Harcama (${s.adsCurrency})`, `Gelir (${s.adsCurrency})`, 'CPC', 'ROAS'], [143, 100, 100, 90, 90], adRows);
       }
 
       // Table 3: Transactions Ledger
@@ -598,9 +604,9 @@
         [{ v: l.generated, s: 2 }, { v: s.date, s: 0 }],
         [{ v: l.currency, s: 2 }, { v: s.currency, s: 0 }],
         [{ v: l.income, s: 9 }, { v: Number(s.income || 0), s: 7 }],
-        [{ v: l.expense, s: 9 }, { v: Number(s.expense || 0), s: 8 }],
-        [{ v: l.profit, s: 9 }, { f: 'B4-B5', s: Number(s.profit || 0) >= 0 ? 7 : 8 }],
-        [{ v: l.adSpend, s: 2 }, { v: Number(s.adsSummary.total_spend || 0), s: 5 }],
+        [{ v: l.expense, s: 9 }, s.expense === null ? { v: '—', s: 0 } : { v: Number(s.expense), s: 8 }],
+        [{ v: profitName(s), s: 9 }, s.profit === null ? { v: '—', s: 0 } : { f: 'B4-B5', s: Number(s.profit) >= 0 ? 7 : 8 }],
+        [{ v: l.adSpend, s: 2 }, s.adSpendTotal === null ? { v: '—', s: 0 } : { v: Number(s.adSpendTotal), s: 5 }],
         [{ v: l.roasLbl, s: 2 }, { v: Number(s.adsSummary.roas || 0), s: 5 }],
         [{ v: l.skuCountLbl, s: 2 }, { v: s.skus.length, s: 0 }],
         [{ v: s.rate, s: 4 }, { v: s.hasLiveStore ? l.liveMode : l.demo, s: 4 }],
@@ -664,7 +670,7 @@
           { v: Number(c.cpc || 0), s: zeb ? 6 : 5 },
           { v: Number(c.ctr || 0), s: zeb ? 6 : 5 },
           { v: Number(c.roas || 0), s: Number(c.roas || 0) >= 2 ? 7 : 8 },
-          { v: c.currency || s.currency, s: zeb ? 4 : 0 },
+          { v: c.currency || s.adsCurrency, s: zeb ? 4 : 0 },
         ];
       });
       sheets.push({ name: safeSheetName(l.adsSheet), xml: buildStyledSheet([adsHeader, ...adsRowsData], [14, 34, 14, 14, 12, 12, 12, 12, 12, 12], 1) });

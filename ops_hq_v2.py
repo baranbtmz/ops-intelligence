@@ -278,13 +278,13 @@ def build_daily_brief(
             "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
             "title": _lang_pick(
                 lang,
-                f"Net Kâr: {profit_txt} {cur} · Marj %{margin_txt}",
-                f"Net Profit: {profit_txt} {cur} · {margin_txt}% Margin",
-                f"Nettogewinn: {profit_txt} {cur} · {margin_txt}% Marge",
+                f"Katkı kârı: {profit_txt} {cur} · Marj %{margin_txt}",
+                f"Contribution profit: {profit_txt} {cur} · {margin_txt}% Margin",
+                f"Deckungsbeitrag: {profit_txt} {cur} · {margin_txt}% Marge",
             ),
             "what_happened": _lang_pick(
                 lang,
-                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} net kâr hesaplandı.",
+                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
                 f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
                 f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
             ),
@@ -610,7 +610,7 @@ def _capture_baseline(row: Dict[str, Any], context: Optional[Dict[str, Any]]) ->
 
 def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: str) -> str:
     names = {
-        "net_profit": ("Net kâr", "Net profit", "Nettogewinn"),
+        "net_profit": ("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
         "net_margin_pct": ("Marj", "Margin", "Marge"),
         "net_sales": ("Net satış", "Net sales", "Nettoumsatz"),
         "orders": ("Sipariş", "Orders", "Bestellungen"),
@@ -935,9 +935,9 @@ def sync_living_memory_from_context(
                 "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
                 "value_text": _lang_pick(
                     lang,
-                    f"Bağlı mağazada net kâr marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
-                    f"Connected store net margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
-                    f"Beobachtete Nettomarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
+                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
+                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
+                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
                 ),
             })
 
@@ -1660,7 +1660,7 @@ def run_ask_ops_turn(
 
     inline_metrics = [
         {
-            "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
+            "label": pick("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
             "value": f"{fmt_num(net_profit if is_live_sync else (manual_inc - manual_exp), lang)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
@@ -1684,7 +1684,7 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr ölçüldü.",
+            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
             f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {int(orders_cnt or 0)} synced orders.",
             f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
@@ -2044,7 +2044,7 @@ def build_experience_2_bundle(
     try:
         import analytics_ie_engine as ie
         bm_bundle = ie.compute_business_mind_nodes(
-            live_profit={"connected": connected, "currency": cur, "revenue": pnl.get("net_sales"), "net_profit": pnl.get("net_profit"), "profit_margin": pnl.get("net_margin_pct"), "orders_count": pnl.get("orders")},
+            live_profit={"connected": connected, "currency": cur, "revenue": pnl.get("net_sales"), "net_profit": pnl.get("net_profit"), "profit_margin": pnl.get("net_margin_pct"), "orders_count": pnl.get("orders"), "ltv_summary": lp.get("ltv_summary")},
             tax_summary=tax_summary,
             living_memory=base.get("living_memory"),
             lang=lang,
@@ -2080,6 +2080,8 @@ def build_experience_2_bundle(
             "orders": pnl.get("orders") if connected else None,
             "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
+            "tax_currency": tx_prof.get("currency") or cur,
+            "profit_basis": pnl.get("profit_basis", "contribution") if connected else "ledger",
             "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
             "period_comparison_available": has_prev,
             "revenue_delta_pct": rev_delta,

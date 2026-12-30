@@ -27,6 +27,7 @@ test('tax profile asks what it needs and never relabels a currency', async ({ pa
   await tax.locator('#ops-tx-hebesatz').blur();
   await expect(tax).toContainText('6,595 EUR');
   await tax.locator('[data-tax-preset="TR:sole"]').click();
+  await expect(tax.locator('label[for="ops-tx-rev"]')).toContainText('TRY');
   await expect(tax.locator('#ops-tx-rev')).not.toHaveValue('0'); // the lira figures are still there
   await tax.locator('#ops-tx-btype').selectOption('ecommerce_micro');
   await tax.locator('#ops-tx-rev').fill('500000');
@@ -37,6 +38,31 @@ test('tax profile asks what it needs and never relabels a currency', async ({ pa
   await tax.locator('#ops-tx-young').check();
   await expect(tax).toContainText('15,000 TRY');
   if (process.env.OPS_SHOT_DIR) await tax.screenshot({ path: `${process.env.OPS_SHOT_DIR}/tax.png` });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('figures typed while a calculation is on its way are not replaced', async ({ page }) => {
+  await page.goto('/app.html?demo=1');
+  await page.locator('#exp2-demo-reset-btn').waitFor();
+  await page.evaluate(() => { localStorage.setItem('ops-language', 'en'); window.go('tax'); });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  let first = true;
+  await page.route('**/tax/preview**', async (route) => {
+    if (first) { first = false; await held; }
+    await route.fallback();
+  });
+  const tax = page.locator('#tax');
+  await tax.locator('[data-tax-preset="TR:sole"]').click();
+  await tax.locator('#ops-tx-rev').fill('500000');
+  await tax.locator('#ops-tx-exp').fill('0');
+  const answered = page.waitForResponse('**/tax/preview**');
+  release();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(tax.locator('#ops-tx-rev')).toHaveValue('500000');
+  await tax.locator('#ops-tx-btype').selectOption('ecommerce_micro');
+  await expect(tax).toContainText('500,000 TRY');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

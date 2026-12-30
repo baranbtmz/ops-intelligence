@@ -46,7 +46,7 @@ def compute_live_alerts(
                 "target_page": "sku-profit",
                 "target_sub": "skus",
                 "title": f"Kâr Erimesi: {title}",
-                "detail": f"Net kâr {net_profit:,.0f} {cur} (marj %{margin:.1f}). Fiyat artışı veya reklam durdurma önerilir.",
+                "detail": f"Katkı kârı {net_profit:,.0f} {cur} (marj %{margin:.1f}). Fiyat artışı veya reklam durdurma önerilir.",
                 "metric": f"%{margin:.1f}",
             })
         elif ret_pct >= 12.0 and sold > 0:

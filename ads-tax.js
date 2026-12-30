@@ -7,6 +7,8 @@
       navTax: 'Vergi & Kasa',
       adsEyebrow: 'Performans Pazarlama & Kanal Giderleri',
       adsTitle: 'Reklam giderleri, CPC ve ROAS tek yerde.',
+      curMixed: 'Kampanyalarınız farklı para birimlerinde. Toplamlar, kampanya gününün kuruyla {x} para birimine çevrildi.',
+      curLeft: '{x} için kur bulunamadı. Bu kampanyalar toplamlara eklenmedi, listede kendi para birimiyle duruyor.',
       adsSub: 'Meta Ads hesabınızı bağlayarak canlı kampanya CPC ve ROAS metriklerini çekin ya da Google, TikTok ve Organik kanal giderlerinizi ekleyip izleyin.',
       kpiSpend: 'Toplam Reklam Gideri',
       kpiRev: 'Reklam Kaynaklı Gelir',
@@ -78,6 +80,8 @@
       navTax: 'Tax & Vault',
       adsEyebrow: 'Performance Marketing & Channel Spend',
       adsTitle: 'Ad spend, CPC, and ROAS in one view.',
+      curMixed: 'Your campaigns use several currencies. Totals are converted to {x} at the rate of the campaign day.',
+      curLeft: 'No exchange rate was found for {x}. Those campaigns are left out of the totals and stay in the list in their own currency.',
       adsSub: 'Connect your Meta Ads account for live CPC & ROAS metrics or log Google, TikTok, and Organic marketing expenses.',
       kpiSpend: 'Total Ad Spend',
       kpiRev: 'Attributed Revenue',
@@ -149,6 +153,8 @@
       navTax: 'Steuern & Tresor',
       adsEyebrow: 'Performance-Marketing & Werbekosten',
       adsTitle: 'Werbekosten, CPC und ROAS an einem Ort.',
+      curMixed: 'Ihre Kampagnen nutzen mehrere Währungen. Die Summen sind zum Kurs des Kampagnentags in {x} umgerechnet.',
+      curLeft: 'Für {x} wurde kein Wechselkurs gefunden. Diese Kampagnen fehlen in den Summen und stehen in der Liste in ihrer eigenen Währung.',
       adsSub: 'Verbinden Sie Meta Ads für Live-CPC & ROAS oder erfassen Sie Google, TikTok und organische Marketingausgaben.',
       kpiSpend: 'Werbeausgaben',
       kpiRev: 'Umsatz aus Werbung',
@@ -304,7 +310,17 @@
     });
     if (!r.ok) throw new Error('preview');
     const d = await r.json();
-    if (seq === previewSeq) { st.tax = d; st.taxError = false; renderTax(); }
+    if (seq !== previewSeq) return;
+    st.tax = d; st.taxError = false;
+    settleTyped(profile);
+    renderTax();
+  }
+  // Figures typed while an answer is on its way stay in their fields; only what that answer already covers is let go.
+  const TYPED = { '#ops-tx-rev': 'revenue_ytd', '#ops-tx-exp': 'expenses_ytd', '#ops-tx-hebesatz': 'trade_tax_multiplier' };
+  function settleTyped(sent) {
+    Object.entries(st.taxTyped || {}).forEach(([id, t]) => {
+      if (t.cur === (sent.currency || t.cur) && Number(t.value || 0) === Number(sent[TYPED[id]] || 0)) delete st.taxTyped[id];
+    });
   }
   let previewSeq = 0;
   function acctStatusLabel(status) {
@@ -319,6 +335,7 @@
     adsTab: 'meta',
     metaPreset: 'last_30d',
     adsMsg: null,
+    taxTyped: {}, taxTouched: false, taxFigures: {},
     tax: null,
     taxMsg: null,
     team: { members: [], can_invite: false, plan: 'free', max_members: 0 },
@@ -420,8 +437,10 @@
     const camps = Array.isArray(st.ads.campaigns) ? st.ads.campaigns : [];
     const sortedAccts = [...(st.metaOAuth.available_accounts || [])].sort((a, b) => (Number(b.status) === 1 ? 1 : 0) - (Number(a.status) === 1 ? 1 : 0));
     const selectedAcct = sortedAccts.find((a) => a.id === st.metaOAuth.ad_account_id) || sortedAccts[0];
-    const displayCur = (camps[0]?.currency || selectedAcct?.currency || 'USD').toUpperCase();
+    const displayCur = (sm.currency || camps[0]?.currency || selectedAcct?.currency || 'USD').toUpperCase();
     const curSym = curSymbol(displayCur);
+    const left = (sm.currencies_without_rate || []).join(', ');
+    const mixNote = left ? l.curLeft.replace('{x}', left) : sm.converted ? l.curMixed.replace('{x}', displayCur) : '';
     const maxCh = Math.max(1, ...chs.map((c) => Math.max(Number(c.spend || 0), Number(c.revenue || 0))));
     const colors = { meta: '#171510', google: '#2563eb', tiktok: '#c9963a', organic: '#2f6b3e', influencer: '#7c3aed', other: '#6b7280' };
 
@@ -450,6 +469,8 @@
         </div>
 
         ${st.adsMsg ? `<div class="ops-cb-msg ${st.adsMsg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.adsMsg.text)}</div>` : ''}
+
+        ${mixNote ? `<div class="ops-cb-msg" id="ops-ads-currency-note" role="note" style="margin-top:0">${esc(mixNote)}</div>` : ''}
 
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>${curSym}${Number(sm.total_spend || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
@@ -933,7 +954,7 @@
     st.taxError = false;
     if (getToken()) {
       await Promise.all([
-        apiCall(`/tax/overview?lang=${langCode()}`).then((d) => { st.tax = d; }).catch(() => { st.taxError = !st.tax; }),
+        apiCall(`/tax/overview?lang=${langCode()}`).then((d) => { if (!st.taxTouched) st.tax = d; }).catch(() => { st.taxError = !st.tax; }),
         window.opsTeamReadOnly ? Promise.resolve() : apiCall('/team/members').then((d) => { st.team = d; }).catch(() => {}),
       ]);
     } else {
@@ -984,7 +1005,7 @@
     const l = w();
     const tx = st.tax;
     if (!tx) {
-      sec.innerHTML = `<div class="ops-cb-wrap"><div class="ops-cb-card" role="status"><h3>${esc(l.taxTitle)}</h3>
+    sec.innerHTML = `<div class="ops-cb-wrap"><div class="ops-cb-card" role="status"><h3>${esc(l.taxTitle)}</h3>
         <p class="ops-cb-muted">${esc(st.taxError
     ? tr3('Vergi bilgileri alınamadı. Kayıtlı tutarların değişmedi.', 'Tax data could not be loaded. Your saved figures are unchanged.', 'Steuerdaten konnten nicht geladen werden. Ihre gespeicherten Werte sind unverändert.')
     : tr3('Vergi bilgileri yükleniyor…', 'Loading tax data…', 'Steuerdaten werden geladen…'))}</p>
@@ -1022,6 +1043,7 @@
       ? Math.min(100, Math.round((Math.max(0, c.exemption_limit - c.remaining_until_taxable) / c.exemption_limit) * 100))
       : 100;
 
+    const focused = sec.contains(document.activeElement) ? document.activeElement.id : '';
     sec.innerHTML = `
       <div class="ops-cb-wrap">
         <div class="ops-cb-hero">
@@ -1263,7 +1285,30 @@
       return out;
     };
 
+    // Drawing the screen again must not take the cursor away from someone who is typing.
+    if (focused) {
+      const el = document.getElementById(focused);
+      if (el) {
+        const t = (st.taxTyped || {})[`#${focused}`];
+        if (t && t.cur === formCur) el.value = t.value;
+        el.focus({ preventScroll: true });
+        if (t && el.type === 'number') { el.type = 'text'; el.setSelectionRange(el.value.length, el.value.length); el.type = 'number'; }
+        else if (el.select) el.select();
+      }
+    }
+    Object.keys(TYPED).forEach((id) => {
+      const el = sec.querySelector(id);
+      if (!el) return;
+      const t = (st.taxTyped || {})[id];
+      if (t && t.cur === formCur) el.value = t.value;
+      el.addEventListener('input', () => {
+        st.taxTouched = true;
+        st.taxTyped = { ...(st.taxTyped || {}), [id]: { value: el.value, cur: formCur } };
+      });
+    });
+
     const previewLiveTax = (overrideProfile) => {
+      st.taxTouched = true;
       const nextProf = {
         ...currentPayload(),
         reserve_saved: Number(p.reserve_saved || 0),
@@ -1330,6 +1375,7 @@
         text: tr3(`Defterden ${items.length} işlem (${Math.round(inc).toLocaleString()} gelir, ${Math.round(exp).toLocaleString()} gider ${curTarget}) aktarıldı.`, `Loaded ${items.length} ledger entries (${curTarget}).`, `${items.length} Buchungen übernommen (${curTarget}).`),
         ok: true,
       };
+      st.taxTyped = {};
       previewLiveTax({ revenue_ytd: Math.round(inc), expenses_ytd: Math.round(exp) });
     };
 
@@ -1343,6 +1389,7 @@
       btn.disabled = true; btn.textContent = l.working;
       try {
         st.tax = await apiCall(`/tax/profile?lang=${langCode()}`, payload);
+        st.taxTouched = false; settleTyped(payload);
         st.taxMsg = { text: tr3('Vergi profili ve eşik hesabı güncellendi ✓', 'Tax profile and threshold updated ✓', 'Steuerprofil & Schwellenwert aktualisiert ✓'), ok: true };
         renderTax();
       } catch (err) {

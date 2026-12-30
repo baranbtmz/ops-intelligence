@@ -1664,7 +1664,7 @@ def test_live_sku_profit_cohorts_and_daily_digest(monkeypatch):
         "users": [{"email": "profit@example.com", "name": "Baran", "plan": "growth"}],
         "profit_sku_configs": [],
         "ad_campaigns_expenses": [
-            {"id": 1, "user_email": "profit@example.com", "channel": "meta", "campaign_name": "Meta Scale", "spend": 100.0, "revenue": 450.0, "currency": "TRY", "period_date": "2026-12-12"},
+            {"id": 1, "user_email": "profit@example.com", "channel": "meta", "campaign_name": "Meta Scale", "spend": 100.0, "revenue": 450.0, "currency": "USD", "period_date": "2026-12-12"},
         ],
         "daily_digest_settings": [],
     }

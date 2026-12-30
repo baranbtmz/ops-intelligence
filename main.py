@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, File
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr
+import requests as req_lib
 from typing import Optional, Any, Dict, List
 import os
 import jwt
@@ -81,12 +82,15 @@ def _effective_db(email: str):
 def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
 import ad_daily
+import fx_rates
 from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
     _yesterday_line,
     build_daily_digest_html,
     build_daily_digest_text,
+    data_note,
+    _iso_day,
     compute_live_profit_and_cohorts,
     fetch_google_ads_insights,
     fetch_tiktok_ads_insights,
@@ -6655,12 +6659,24 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     for ch in ("meta", "google", "tiktok", "organic", "influencer", "other"):
         by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": 0.0, "cpc": 0.0}
 
+    # Totals need one currency: the one most spend is in. Other rows are converted at the rate of their day.
+    spent: Dict[str, float] = {}
+    for r in rows:
+        cur = str(r.get("currency") or "USD").upper()
+        spent[cur] = spent.get(cur, 0.0) + float(r.get("spend") or 0.0)
+    currency = max(spent, key=lambda c: spent[c]) if spent else ""
+    without_rate = set()
     for r in rows:
         ch = (r.get("channel") or "other").lower()
         if ch not in by_channel:
             ch = "other"
-        sp = float(r.get("spend") or 0.0)
-        rv = float(r.get("revenue") or 0.0)
+        cur = str(r.get("currency") or "USD").upper()
+        factor = 1.0 if cur == currency else fx_rates.rate(cur, currency, _iso_day(r.get("period_date")) or datetime.utcnow().date())
+        if factor is None:
+            without_rate.add(cur)
+            continue
+        sp = float(r.get("spend") or 0.0) * factor
+        rv = float(r.get("revenue") or 0.0) * factor
         cl = int(r.get("clicks") or 0)
         im = int(r.get("impressions") or 0)
         total_spend += sp
@@ -6689,6 +6705,9 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "roas": round(total_rev / total_spend, 2) if total_spend > 0 else 0.0,
             "cpc": round(total_spend / total_clicks, 2) if total_clicks > 0 else 0.0,
             "ctr": round((total_clicks / total_impr) * 100.0, 2) if total_impr > 0 else 0.0,
+            "currency": currency,
+            "converted": len(spent) > 1,
+            "currencies_without_rate": sorted(without_rate),
             "has_live_meta": any(r.get("source") == "meta_live" for r in rows),
         },
     }
@@ -6846,13 +6865,30 @@ async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days
     return inserted
 
 
+def _ad_account_info(channel: str, account: str, token: str, developer_token: str = "") -> Dict[str, str]:
+    if channel == "meta":
+        return ad_daily.account_meta(account, token)
+    return ad_daily.account_google(account, token, developer_token) if channel == "google" else ad_daily.account_tiktok(account, token)
+
+
+def _ad_account_currency(channel: str, account: str, token: str, developer_token: str = "") -> str:
+    """The currency the platform bills in. Connecting stops without it: a guessed one would change every total."""
+    try:
+        currency = fx_rates.code(_ad_account_info(channel, account, token, developer_token).get("currency"))
+    except Exception:
+        currency = ""
+    if not currency:
+        raise HTTPException(status_code=502, detail="Reklam hesabının para birimi okunamadı. Lütfen biraz sonra tekrar deneyin.")
+    return currency
+
+
 def _sync_ad_daily(db: Any, email: str, channel: str, account: str, token: str, developer_token: str = "") -> bool:
     fetchers = {
         "meta": lambda a, b: ad_daily.fetch_meta(account, token, a, b, _extract_meta_purchase_revenue),
         "google": lambda a, b: ad_daily.fetch_google(account, token, developer_token, a, b),
         "tiktok": lambda a, b: ad_daily.fetch_tiktok(account, token, a, b),
     }
-    return ad_daily.sync(db, email, channel, account, fetchers[channel])
+    return ad_daily.sync(db, email, channel, account, fetchers[channel], lambda: _ad_account_info(channel, account, token, developer_token))
 
 
 def _google_ads_fresh_token(refresh_token: str) -> str:
@@ -7423,6 +7459,9 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     source_labels: List[str] = []
     sync_errors: List[str] = []
     active_shop_dom = ""
+    base_currency, time_zone = "", ""
+    channel_currencies: Dict[str, str] = {}
+    notes: List[Dict[str, str]] = []
 
     if store:
         shop_dom = store["domain"]
@@ -7438,6 +7477,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                 products_frames.append(s_prod)
             cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
             if cached_entry and isinstance(cached_entry[1], dict):
+                shop_info = cached_entry[1].get("shop") or {}
+                base_currency, time_zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
                 shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
                 shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
                 shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
@@ -7453,6 +7494,21 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
             source_labels.append(f"{ch_name} ({lbl})" if ch_name.lower() not in lbl.lower() else lbl)
             if not active_shop_dom:
                 active_shop_dom = str(mr.get("store_identifier") or "")
+            m_cur = "" if ops_demo.is_demo_email(email) else fx_rates.code(mr.get("currency"))
+            if not base_currency and not store:
+                base_currency = m_cur
+            if not time_zone and not store and str(mr.get("region") or "").upper() == "TR":
+                time_zone = "Europe/Istanbul"
+            if m_cur and base_currency and m_cur != base_currency:
+                channel_currencies[ch_name.lower()] = m_cur
+                m_prod = fx_rates.convert_products(m_prod, m_cur, base_currency) if m_prod is not None and not m_prod.empty else m_prod
+                if m_ord is not None and not m_ord.empty:
+                    total = len(m_ord)
+                    m_ord, left_out = fx_rates.convert_orders(m_ord, m_cur, base_currency)
+                    if left_out < total:
+                        notes.append(data_note("orders_converted", channel=ch_name, have=m_cur, need=base_currency))
+                    if left_out:
+                        notes.append(data_note("orders_left_out", count=left_out, channel=ch_name, have=m_cur))
             if m_ord is not None and not m_ord.empty:
                 orders_frames.append(m_ord)
             if m_prod is not None and not m_prod.empty:
@@ -7483,6 +7539,10 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         raw_customers=shopify_raw_customers or None,
         customers_auth_ok=shopify_cust_auth_ok,
         ad_daily_state=daily,
+        currency=base_currency,
+        time_zone=time_zone,
+        channel_currencies=channel_currencies,
+        notes=notes,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
@@ -7989,10 +8049,11 @@ async def google_ads_oauth_callback(code: Optional[str] = None, state: Optional[
         res_names = (cust_r.json() or {}).get("resourceNames") or [] if cust_r.status_code == 200 else []
         first_cid = str(res_names[0]).split("/")[-1] if res_names else ""
         db = get_supabase()
-        _upsert_ad_channel_conn(db, email, "google", first_cid, f"Google Ads {first_cid}" if first_cid else "Google Ads", access_tok, "USD", tok_j.get("refresh_token", ""))
+        currency = await run_in_threadpool(_ad_account_currency, "google", first_cid, access_tok, dev_tok) if first_cid else ""
+        _upsert_ad_channel_conn(db, email, "google", first_cid, f"Google Ads {first_cid}" if first_cid else "Google Ads", access_tok, currency, tok_j.get("refresh_token", ""))
         if first_cid:
             rows = await run_in_threadpool(fetch_google_ads_insights, first_cid, access_tok, dev_tok, 30)
-            _replace_channel_live_rows(db, email, "google", "google_live", rows, "USD")
+            _replace_channel_live_rows(db, email, "google", "google_live", rows, currency)
             await run_in_threadpool(_sync_ad_daily, db, email, "google", first_cid, access_tok, dev_tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#google_connected=1")
     except Exception:
@@ -8006,8 +8067,9 @@ async def connect_google_ads(req: GoogleAdsConnectRequest, payload: dict = Depen
     rows = await run_in_threadpool(fetch_google_ads_insights, req.customer_id, req.access_token, dev_tok, req.days)
     db = get_supabase()
     cid = "".join(ch for ch in req.customer_id if ch.isdigit())
-    _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), req.currency)
-    inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, req.currency)
+    currency = await run_in_threadpool(_ad_account_currency, "google", cid, req.access_token.strip(), dev_tok)
+    _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), currency)
+    inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, currency)
     await run_in_threadpool(_sync_ad_daily, db, email, "google", cid, req.access_token.strip(), dev_tok)
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
@@ -8070,9 +8132,10 @@ async def tiktok_ads_oauth_callback(auth_code: Optional[str] = None, state: Opti
         if not tok or not adv_id:
             return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok Advertiser ID veya Token alınamadı.')}")
         db = get_supabase()
-        _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, "USD")
+        currency = await run_in_threadpool(_ad_account_currency, "tiktok", adv_id, tok)
+        _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, currency)
         rows = await run_in_threadpool(fetch_tiktok_ads_insights, adv_id, tok, 30)
-        _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, "USD")
+        _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, currency)
         await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#tiktok_connected=1")
     except Exception:
@@ -8085,8 +8148,9 @@ async def connect_tiktok_ads(req: TikTokAdsConnectRequest, payload: dict = Depen
     rows = await run_in_threadpool(fetch_tiktok_ads_insights, req.advertiser_id, req.access_token, req.days)
     db = get_supabase()
     adv_id = req.advertiser_id.strip()
-    _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), req.currency)
-    inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, req.currency)
+    currency = await run_in_threadpool(_ad_account_currency, "tiktok", adv_id, req.access_token.strip())
+    _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), currency)
+    inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, currency)
     await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, req.access_token.strip())
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
