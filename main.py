@@ -79,6 +79,7 @@ def _effective_db(email: str):
 
 def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
+import ad_daily
 from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
@@ -6774,7 +6775,7 @@ def _fetch_live_meta_insights(ad_account_id: str, access_token: str, days: int =
     act = ad_account_id.strip()
     if not act.startswith("act_"):
         act = f"act_{act}"
-    url = f"https://graph.facebook.com/v20.0/{act}/insights"
+    url = f"https://graph.facebook.com/{ad_daily.META_VERSION}/{act}/insights"
 
     preset = (date_preset or "").strip().lower()
     if preset not in ("last_7d", "last_30d", "last_90d", "maximum"):
@@ -6840,7 +6841,46 @@ async def _sync_meta_campaigns_for_user(db, email: str, act: str, tok: str, days
             "period_date": today_str,
         }).execute()
         inserted += 1
+    await run_in_threadpool(_sync_ad_daily, db, email, "meta", act, tok)
     return inserted
+
+
+def _sync_ad_daily(db: Any, email: str, channel: str, account: str, token: str, developer_token: str = "") -> bool:
+    fetchers = {
+        "meta": lambda a, b: ad_daily.fetch_meta(account, token, a, b, _extract_meta_purchase_revenue),
+        "google": lambda a, b: ad_daily.fetch_google(account, token, developer_token, a, b),
+        "tiktok": lambda a, b: ad_daily.fetch_tiktok(account, token, a, b),
+    }
+    return ad_daily.sync(db, email, channel, account, fetchers[channel])
+
+
+def _google_ads_fresh_token(refresh_token: str) -> str:
+    """Google access tokens live one hour."""
+    cid, csec, _, _ = _google_ads_oauth_cfg()
+    r = req_lib.post(
+        "https://oauth2.googleapis.com/token",
+        data={"client_id": cid, "client_secret": csec, "refresh_token": refresh_token, "grant_type": "refresh_token"}, timeout=15,
+    )
+    return str((r.json() or {}).get("access_token") or "") if r.status_code == 200 else ""
+
+
+def _refresh_ad_daily(db: Any, email: str, state: Dict[str, Dict[str, Any]]) -> None:
+    """Bring connected ad accounts up to yesterday. Runs beside the request, so a slow platform delays no page."""
+    try:
+        jobs = [("meta", c.get("ad_account_id"), c) for c in db.table("meta_connections").select("*").eq("user_email", email).limit(1).execute().data or []]
+        jobs += [(c.get("channel"), c.get("account_id"), c) for c in db.table("ad_channel_connections").select("*").eq("user_email", email).execute().data or []]
+    except Exception:
+        return
+    for channel, account, conn in jobs:
+        token = str(conn.get("access_token") or "")
+        if channel not in ad_daily.CHANNELS or not account or not token or not ad_daily.due(email, channel, state.get(channel)):
+            continue
+        try:
+            if channel == "google" and conn.get("refresh_token"):
+                token = _google_ads_fresh_token(str(conn["refresh_token"])) or token
+            _sync_ad_daily(db, email, channel, str(account), token, _google_ads_oauth_cfg()[2])
+        except Exception as exc:
+            print(f"[ad_daily] {channel} refresh failed: {type(exc).__name__}")
 
 
 def _inspect_meta_token_accounts(act: str, access_token: str) -> tuple[str, str, List[Dict[str, Any]]]:
@@ -6851,7 +6891,7 @@ def _inspect_meta_token_accounts(act: str, access_token: str) -> tuple[str, str,
     accounts: List[Dict[str, Any]] = []
     try:
         r_single = req_lib.get(
-            f"https://graph.facebook.com/v20.0/{norm_act}",
+            f"https://graph.facebook.com/{ad_daily.META_VERSION}/{norm_act}",
             params={"access_token": access_token.strip(), "fields": "id,name,currency,account_status"},
             timeout=10,
         )
@@ -6870,7 +6910,7 @@ def _inspect_meta_token_accounts(act: str, access_token: str) -> tuple[str, str,
         pass
     try:
         r_list = req_lib.get(
-            "https://graph.facebook.com/v20.0/me/adaccounts",
+            f"https://graph.facebook.com/{ad_daily.META_VERSION}/me/adaccounts",
             params={"access_token": access_token.strip(), "fields": "id,name,currency,account_status", "limit": 25},
             timeout=10,
         )
@@ -6989,13 +7029,13 @@ def meta_oauth_login(payload: dict = Depends(verify_token)):
         "scope": "ads_read",
         "response_type": "code",
     })
-    return {"success": True, "auth_url": f"https://www.facebook.com/v20.0/dialog/oauth?{qs}"}
+    return {"success": True, "auth_url": f"https://www.facebook.com/{ad_daily.META_VERSION}/dialog/oauth?{qs}"}
 
 
 def _exchange_meta_oauth_code(app_id: str, app_secret: str, redirect_uri: str, code: str) -> tuple[str, List[Dict[str, Any]]]:
     import requests as req_lib
     r1 = req_lib.get(
-        "https://graph.facebook.com/v20.0/oauth/access_token",
+        f"https://graph.facebook.com/{ad_daily.META_VERSION}/oauth/access_token",
         params={"client_id": app_id, "redirect_uri": redirect_uri, "client_secret": app_secret, "code": code},
         timeout=15,
     )
@@ -7006,7 +7046,7 @@ def _exchange_meta_oauth_code(app_id: str, app_secret: str, redirect_uri: str, c
     # Upgrade to long-lived 60-day token when supported
     try:
         r_long = req_lib.get(
-            "https://graph.facebook.com/v20.0/oauth/access_token",
+            f"https://graph.facebook.com/{ad_daily.META_VERSION}/oauth/access_token",
             params={"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret, "fb_exchange_token": tok},
             timeout=12,
         )
@@ -7016,7 +7056,7 @@ def _exchange_meta_oauth_code(app_id: str, app_secret: str, redirect_uri: str, c
         pass
 
     r_acct = req_lib.get(
-        "https://graph.facebook.com/v20.0/me/adaccounts",
+        f"https://graph.facebook.com/{ad_daily.META_VERSION}/me/adaccounts",
         params={"access_token": tok, "fields": "id,name,currency,account_status", "limit": 25},
         timeout=15,
     )
@@ -7329,6 +7369,9 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         ad_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(200).execute().data or []
     except Exception:
         ad_rows = []
+    daily = ad_daily.load(db, email)
+    if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
+        threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
     try:
         mp_rows = db.table("marketplace_connections").select("*").eq("user_email", email).order("created_at", desc=True).execute().data or []
     except Exception:
@@ -7416,6 +7459,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         shop_domain=display_dom,
         raw_customers=shopify_raw_customers or None,
         customers_auth_ok=shopify_cust_auth_ok,
+        ad_daily_state=daily,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
@@ -7915,7 +7959,7 @@ async def google_ads_oauth_callback(code: Optional[str] = None, state: Optional[
         if not access_tok:
             return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Google OAuth token alınamadı.')}")
         cust_r = req_lib.get(
-            "https://googleads.googleapis.com/v18/customers:listAccessibleCustomers",
+            f"https://googleads.googleapis.com/{ad_daily.GOOGLE_ADS_VERSION}/customers:listAccessibleCustomers",
             headers={"Authorization": f"Bearer {access_tok}", "developer-token": dev_tok},
             timeout=15,
         )
@@ -7926,6 +7970,7 @@ async def google_ads_oauth_callback(code: Optional[str] = None, state: Optional[
         if first_cid:
             rows = await run_in_threadpool(fetch_google_ads_insights, first_cid, access_tok, dev_tok, 30)
             _replace_channel_live_rows(db, email, "google", "google_live", rows, "USD")
+            await run_in_threadpool(_sync_ad_daily, db, email, "google", first_cid, access_tok, dev_tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#google_connected=1")
     except Exception:
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('Google Ads verisi alınırken hata oluştu.')}")
@@ -7940,6 +7985,7 @@ async def connect_google_ads(req: GoogleAdsConnectRequest, payload: dict = Depen
     cid = "".join(ch for ch in req.customer_id if ch.isdigit())
     _upsert_ad_channel_conn(db, email, "google", cid, f"Google Ads {cid}", req.access_token.strip(), req.currency)
     inserted = _replace_channel_live_rows(db, email, "google", "google_live", rows, req.currency)
+    await run_in_threadpool(_sync_ad_daily, db, email, "google", cid, req.access_token.strip(), dev_tok)
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
     out["success"] = True
@@ -8004,6 +8050,7 @@ async def tiktok_ads_oauth_callback(auth_code: Optional[str] = None, state: Opti
         _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", tok, "USD")
         rows = await run_in_threadpool(fetch_tiktok_ads_insights, adv_id, tok, 30)
         _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, "USD")
+        await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, tok)
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#tiktok_connected=1")
     except Exception:
         return RedirectResponse(url=f"{FRONTEND_PUBLIC_URL}/app.html#ads_error={quote('TikTok verileri çekilirken hata oluştu.')}")
@@ -8017,6 +8064,7 @@ async def connect_tiktok_ads(req: TikTokAdsConnectRequest, payload: dict = Depen
     adv_id = req.advertiser_id.strip()
     _upsert_ad_channel_conn(db, email, "tiktok", adv_id, f"TikTok {adv_id}", req.access_token.strip(), req.currency)
     inserted = _replace_channel_live_rows(db, email, "tiktok", "tiktok_live", rows, req.currency)
+    await run_in_threadpool(_sync_ad_daily, db, email, "tiktok", adv_id, req.access_token.strip())
     all_rows = db.table("ad_campaigns_expenses").select("*").eq("user_email", email).order("created_at", desc=True).limit(100).execute()
     out = _build_ads_overview(all_rows.data or [])
     out["success"] = True

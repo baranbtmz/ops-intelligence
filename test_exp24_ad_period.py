@@ -7,7 +7,7 @@ from test_exp24_engine_contract import _ask, _day, _engine, _node
 import analytics_ie_engine as ie
 
 SALES = [_node(i, d, email=f"c{i}@example.test") for i, d in enumerate(range(1, 71), 1)]
-SYNCED = [{"spend": 900, "revenue": 2700, "period_date": _day(1), "source": "meta_live"}]
+SYNCED = [{"spend": 900, "revenue": 2700, "period_date": _day(1), "source": "meta_live", "channel": "meta"}]
 
 
 def _digest(lp):
@@ -39,7 +39,7 @@ def test_a_synced_total_does_not_fake_a_profit_drop():
 def test_ask_ops_names_the_missing_daily_spend():
     lp = _engine(SALES, ads=SYNCED)
     text = str(_ask("What changed compared to last month?", lp))
-    assert "cannot be calculated" in text and "reports one total" in text
+    assert "cannot be calculated" in text and "has not arrived yet" in text
 
 
 def test_digest_says_before_ads_and_uses_the_real_window():

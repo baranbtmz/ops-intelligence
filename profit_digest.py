@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 import math
 import pandas as pd
 import requests as req_lib
+import ad_daily
 from commerce_model import fmt_num
 from fastapi import HTTPException
 
@@ -116,12 +117,11 @@ def _iso_day(value: Any) -> Any:
         return None
 
 
-def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, today: Any, ads_between: Any, ads_dated: bool = True) -> Dict[str, Any]:
+def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, today: Any, ads_between: Any, ads_known: Any) -> Dict[str, Any]:
     """Daily, monthly and period-over-period series from dated orders.
 
     A day without orders is an observed zero. Today is left out of daily figures because it is not over.
-    Synced ad platforms report one total for a whole period, stamped with the sync day. That total cannot be
-    split over months, so net profit stays unknown (None) there and only profit before ads is given."""
+    Net profit stays unknown (None) for a period whose ad spend is not known by day; profit before ads is given."""
     out: Dict[str, Any] = {"daily_actuals": [], "monthly_series": [], "current_period_pnl": None, "previous_pnl": None}
     if not day_totals or first_day is None:
         return out
@@ -136,7 +136,7 @@ def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, toda
         rows = [v for d, v in day_totals.items() if start <= d <= end]
         revenue = sum(r["revenue"] for r in rows)
         before_ads = sum(r["net"] for r in rows)
-        net = before_ads - ads_between(start, end) if ads_dated else None
+        net = before_ads - ads_between(start, end) if ads_known(start, end) else None
         return {
             "start": start.isoformat(), "end": end.isoformat(), "orders": int(sum(r["orders"] for r in rows)),
             "net_sales": round(revenue, 2), "net_profit": round(net, 2) if net is not None else None,
@@ -173,6 +173,7 @@ def compute_live_profit_and_cohorts(
     shop_domain: str = "",
     raw_customers: Optional[List[Dict[str, Any]]] = None,
     customers_auth_ok: bool = True,
+    ad_daily_state: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
     channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
@@ -459,10 +460,20 @@ def compute_live_profit_and_cohorts(
                 "display_name": raw_cust_disp or cust_key,
             })
 
+    # A synced campaign row is one total for a whole period. Daily totals replace it where the channel has them.
+    ad_daily_state = ad_daily_state or {}
+    spend_rows = [r for r in ad_rows or [] if not (str(r.get("source") or "").endswith("_live") and str(r.get("channel") or "") in ad_daily_state)]
+    undated = any(str(r.get("source") or "").endswith("_live") and _safe_float(r.get("spend"), 0.0) > 0 for r in spend_rows)
+    period_rows = [r for r in spend_rows if _safe_float(r.get("spend"), 0.0) > 0]
+    spend_rows = spend_rows + ad_daily.rows(ad_daily_state)
+
+    def _ads_known(start: Any, end: Any) -> bool:
+        return not undated and all(ad_daily.covers(s, start, end) for s in ad_daily_state.values())
+
     # Match costs to sales: spend from before the first synced order belongs to revenue that is not in this P&L.
     def _ads_between(start: Any, end: Any, field: str = "spend") -> float:
         total = 0.0
-        for r in ad_rows or []:
+        for r in spend_rows:
             ad_day = _iso_day(r.get("period_date"))
             if ad_day is None and start != first_order_day:
                 continue
@@ -475,7 +486,7 @@ def compute_live_profit_and_cohorts(
     ad_revenue = _ads_between(first_order_day, None, "revenue")
     history = _build_history(
         day_totals, first_order_day, today_utc, _ads_between,
-        ads_dated=not any(str(r.get("source") or "").endswith("_live") and _safe_float(r.get("spend"), 0.0) > 0 for r in ad_rows or []),
+        ads_known=_ads_known,
     )
 
     # Include catalog SKUs with 0 sales so merchant can set their unit costs too
@@ -851,9 +862,11 @@ def compute_live_profit_and_cohorts(
     blended_roas = round(net_sales / ad_spend, 2) if ad_spend > 0 else 0.0
     channel_roas = round(ad_revenue / ad_spend, 2) if ad_spend > 0 else 0.0
 
-    # Ad rows cover a period, not a day, so yesterday's spend is unknown as soon as there is any.
+    # A typed-in or period row does not say what was spent yesterday, so one such row makes yesterday unknown.
     y_before_ads = round(y_gross - y_cogs - y_ship - y_gw, 2)
-    y_has_ads = ad_spend > 0
+    y_known = not period_rows and _ads_known(yesterday_utc, yesterday_utc)
+    y_ads = _ads_between(yesterday_utc, yesterday_utc) if y_known else None
+    y_ad_revenue = _ads_between(yesterday_utc, yesterday_utc, "revenue") if y_known else 0.0
 
     estimated_sku_count = sum(1 for s in sku_list if s["cost_source"] == "estimated")
     critical_stock_skus = sum(1 for s in sku_list if s["reorder_status"] in ("critical", "out_of_stock"))
@@ -971,9 +984,9 @@ def compute_live_profit_and_cohorts(
             "total_cogs": round(y_cogs, 2),
             "shipping_and_fees": round(y_ship + y_gw, 2),
             "profit_before_ads": y_before_ads,
-            "ad_spend": None if y_has_ads else 0.0,
-            "net_profit": None if y_has_ads else y_before_ads,
-            "roas": None,
+            "ad_spend": y_ads,
+            "net_profit": round(y_before_ads - y_ads, 2) if y_ads is not None else None,
+            "roas": round(y_ad_revenue / y_ads, 2) if y_ads else None,
         },
         "skus": sku_list[:100],
         "estimated_sku_count": estimated_sku_count,
@@ -1131,7 +1144,7 @@ def fetch_google_ads_insights(customer_id: str, access_token: str, developer_tok
         f"FROM campaign WHERE segments.date DURING LAST_{'7' if days_clamped <= 7 else ('30' if days_clamped <= 30 else '90')}_DAYS"
     )
     resp = req_lib.post(
-        f"https://googleads.googleapis.com/v18/customers/{cid}/googleAds:searchStream",
+        f"https://googleads.googleapis.com/{ad_daily.GOOGLE_ADS_VERSION}/customers/{cid}/googleAds:searchStream",
         headers={
             "Authorization": f"Bearer {tok}",
             "developer-token": dev,
