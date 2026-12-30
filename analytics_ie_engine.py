@@ -13,7 +13,7 @@ Statistical Honesty Rules:
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import math
 from typing import Any, Dict, List, Optional, Tuple
@@ -981,6 +981,31 @@ def compute_product_plan(sku: Dict[str, Any], *, window_days: float, currency: s
         "currency": currency, "sku_key": sku.get("sku_key"), "title": sku.get("title") or sku.get("sku"), "window_days": window, "units_sold": sold,
         "baseline": base, "plan": plan, "today": today, "planned": planned, "profit_delta": delta, "units_to_match": match,
         "stock": stock, "confidence": confidence, "limits": limits,
+    }
+
+
+def plan_outcome(scenario: Dict[str, Any], sku: Optional[Dict[str, Any]], *, currency: str, window_days: float, today: date) -> Optional[Dict[str, Any]]:
+    """
+    What the product did on the full days after a plan was saved, next to what the plan expected, both per 30 days.
+    None when nothing can be compared yet. It shows what happened, not that the plan caused it. Extra ads are left out on both sides.
+    """
+    seen, plan = scenario.get("seen") or {}, scenario.get("plan") or {}
+    if sku is None or not isinstance(sku.get("recent_sales"), dict) or not currency or seen.get("currency") != currency:
+        return None
+    try:
+        saved = datetime.fromisoformat(str(scenario.get("updated_at") or "").replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+    start = max(saved + timedelta(days=1), today - timedelta(days=int(min(90.0, float(window_days or 0)))))
+    days = (today - start).days  # today is not over
+    if days < 1:
+        return None
+    rows = [v for k, v in sku["recent_sales"].items() if start.isoformat() <= k < today.isoformat()]
+    units, kept = sum(r[0] for r in rows), sum(r[1] for r in rows)
+    planned = seen.get("planned_profit")
+    return {
+        "days": days, "early": days < 14, "units": units, "units_month": round(units / days * 30.0, 1), "kept_month": round(kept / days * 30.0, 2),
+        "planned_units": seen.get("planned_units", plan.get("units_month")), "planned_kept": None if planned is None else round(planned + plan.get("ads_month", 0.0), 2),
     }
 
 

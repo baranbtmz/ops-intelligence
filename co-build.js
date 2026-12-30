@@ -1546,21 +1546,7 @@
         low_stock: Number(live.critical_stock_skus || 0),
       };
     }
-    let customerCount = 0;
-    const custRows = document.querySelectorAll('#customers > .card.panel:not(#ops-cohort-card) table tbody tr:not(.ops-empty-row)');
-    if (custRows.length) customerCount = custRows.length;
-    const orderRows = document.querySelectorAll('#transactions tr:not(.ops-empty-row)');
-    const ordersCount = orderRows.length || 3;
-    const txt = (document.querySelector('#overview')?.innerText || '').replace(/\./g, '').replace(',', '.');
-    const pctMatch = txt.match(/%\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*%/);
-    const margin = pctMatch ? Number(pctMatch[1] || pctMatch[2] || 42.5) : 42.5;
-    return {
-      profit_margin: Number.isFinite(margin) ? margin : 42.5,
-      expenses_ratio: 57.5,
-      customer_count: customerCount,
-      orders_count: ordersCount,
-      low_stock: 2,
-    };
+    return {}; // no connected store: every figure is unknown, none is made up
   }
 
   function ensureSidebarAndSections() {
@@ -2578,8 +2564,11 @@
       autoEval.onclick = async () => {
         autoEval.disabled = true; autoEval.textContent = words.sending;
         try {
-          const d = await apiCall('/cobuild/automations/evaluate', collectWorkspaceSnapshot());
-          state.notice = { text: tr3(`${d.evaluated || 0} kural kontrol edildi, ${(d.triggered || []).length} kural tetiklendi.`, `Evaluated ${d.evaluated || 0} rules, ${(d.triggered || []).length} triggered.`, `${d.evaluated || 0} Regeln geprüft, ${(d.triggered || []).length} ausgelöst.`), ok: true };
+          const d = await apiCall('/cobuild/automations/evaluate', {}); // the server reads the account's own figures
+          const hit = (d.triggered || []).length, gap = (d.unknown || []).length, unsent = (d.triggered || []).filter((x) => x.email_sent === false).length;
+          state.notice = { text: tr3(`${d.evaluated || 0} kural kontrol edildi, ${hit} tanesi gerçekleşti.`, `${d.evaluated || 0} rules checked, ${hit} came true.`, `${d.evaluated || 0} Regeln geprüft, ${hit} eingetreten.`)
+            + (gap ? ' ' + tr3(`${gap} kural için rakam bilinmiyor, kontrol edilemedi.`, `${gap} could not be checked because the figure is unknown.`, `${gap} nicht prüfbar, der Wert ist unbekannt.`) : '')
+            + (unsent ? ' ' + tr3(`${unsent} uyarı e-postası gönderilemedi.`, `${unsent} alert e-mails could not be sent.`, `${unsent} Warn-E-Mails konnten nicht gesendet werden.`) : ''), ok: !unsent };
           await refreshAllCobuildData();
         } catch (err) { setNotice(err.message, false); }
       };

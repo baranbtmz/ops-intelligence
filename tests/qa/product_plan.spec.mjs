@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 // Experience 2.4.2, package 04B: the owner's plan for a product, worked out by the server, saved and reopened. Demo workspaces, so tests never share data.
 const LIVE = 'https://ops-intelligence-production.up.railway.app';
@@ -81,4 +82,20 @@ test('a failed calculation or save is said, and no old answer stands next to new
   net.fail = '';
   await page.click('[data-plan-do="action"]');
   await expect(page.locator('#exp2-root')).toContainText('Satış fiyatı: ₺450');
+});
+
+test('a saved plan stands next to what happened, and the order draft carries the same quantity', async ({ page }) => {
+  await open(page, 'tr', 'light');
+  await page.route('**/exp2/scenarios', (r) => r.fulfill({ json: { success: true, scenarios: [{ id: 'sc_1', name: 'Yaz', sku_key: 'gone', title: 'Serum', plan: { price: 500 }, outcome: { days: 9, early: true, units: 12, units_month: 40, kept_month: 8000, planned_units: 60, planned_kept: 13000 } }] }, headers: { 'access-control-allow-origin': '*' } }));
+  const [res] = await Promise.all([planned(page), page.fill('[data-plan="lead_days"]', '30')]);
+  const stock = (await res.json()).result.stock;
+  await expect(page.locator('.od-plan-stock p')).toContainText(String(stock.order_qty));
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-plan-do="draft"]')]);
+  const text = await readFile(await file.path(), 'utf8');
+  expect(text).toContain(`"${stock.order_qty}"`);
+  expect(text).toContain('Gönderilmedi');
+  await page.reload();
+  await show(page);
+  await expect(page.locator('.od-plan-real')).toContainText('Planın ayda 60 satıştı, gerçekleşen hız 40.');
+  await expect(page.locator('.od-plan-real')).toContainText('9 güne göre, henüz erken');
 });
