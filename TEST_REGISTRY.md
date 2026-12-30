@@ -34,6 +34,7 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-30 | `test_read_ahead_never_answers_another_account...` | Wrong test scenario | A read sent ahead that nobody uses landed after the test had started counting, on a slow runner; reproduced locally with a delayed pool read; job 163540622772 | 1: the test waits for that read, all its checks kept | Fixed locally, CI pending |
 | 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |

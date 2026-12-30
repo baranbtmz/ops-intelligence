@@ -2,6 +2,7 @@
 import inspect
 import threading
 import time
+from concurrent.futures import wait
 
 import pandas as pd
 import pytest
@@ -133,7 +134,10 @@ def test_read_ahead_never_answers_another_account_and_ends_with_the_request():
     db = _SlowDb(delay=0)
     with ops_hq_v2.read_ahead(db, "a@example.com", ["ops_actions"]):
         assert ops_hq_v2._safe_db_select(db, "ops_actions", "b@example.com")[0]["user_email"] == "b@example.com"
+        # Nobody uses the read sent ahead for a@; let it land first, or a slow runner counts it as a later read.
+        wait(ops_hq_v2._read_ahead.get().values(), timeout=5)
     reads = len(db.reads)
+    assert reads == 2
     assert ops_hq_v2._safe_db_select(db, "ops_actions", "a@example.com")[0]["user_email"] == "a@example.com"
     assert len(db.reads) == reads + 1
 

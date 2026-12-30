@@ -190,7 +190,7 @@ def test_memory_and_circle_receive_no_customer_from_live_figures():
 
 
 def test_documents_name_one_operator_and_match_the_code():
-    for name in ("privacy.html", "legal.html", "SECURITY.md"):
+    for name in ("privacy.html", "legal.html", "support.html", "SECURITY.md"):
         text = _read(name)
         assert "Aurellia LLC" in text and "OPS Intelligence LLC" not in text, name
     assert "customer country" not in _read("privacy.html").lower()
