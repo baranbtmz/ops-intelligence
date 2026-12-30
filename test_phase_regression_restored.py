@@ -25,7 +25,7 @@ def _tok(email: str, plan: str = "scale", purpose: str = "") -> str:
 
 def test_ops_hq_strict_admin_isolation_and_review_gate(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "founder@opsintelligence.org")
-    ops_hq_v2._MEM_HQ_OVERRIDES.clear()
+    ops_hq_v2._MEM_STATE.clear()
     client = TestClient(main.app)
 
     assert client.get("/ops-hq/overview").status_code in (401, 403)

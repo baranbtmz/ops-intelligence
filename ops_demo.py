@@ -1,359 +1,398 @@
-"""Isolated 12-month synthetic Shopify merchant workspace for OPS Live Demo (EXP24 / Issue #20).
+"""Isolated interactive demo workspaces (EXP24 / Issue #20).
 
-Strict guarantees:
-- Generates mathematically consistent 12-month synthetic Shopify, SKU, customer, ads, tax & ledger data.
-- Feeds the EXACT same deterministic engines (`analytics_ie_engine`, `ops_hq_v2`) used in production.
-- Strictly isolated under `@ops-demo.local` demo identities: never reads/writes real merchant DB rows,
-  never triggers Shopify/Stripe/Resend side effects, and resets cleanly on demand.
-"""
+A demo visitor gets a private in-memory database with the same interface as the real one, seeded with a sample
+store. Every screen then runs the production code path, so the demo cannot drift from the product, and a demo
+token has no way to reach a real merchant's rows. Orders are generated, never copied from a customer."""
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timedelta, timezone
+import random
+import re
 import secrets
 import threading
-from typing import Any, Dict, List, Optional
+import uuid
+from contextvars import ContextVar
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
+from typing import Any, Callable, Dict, List, Optional
 
 DEMO_EMAIL_SUFFIX = "@ops-demo.local"
-_LOCK = threading.Lock()
+DEMO_SHOP_DOMAIN = "aurellia-demo.example"
+DEMO_SHOP_NAME = "Aurellia Atelier (Örnek Mağaza)"
+STATE_KEY = "demo_workspace"
+MAX_ROWS_PER_TABLE = 300
+MAX_TEXT = 4000
+MAX_LIVE_WORKSPACES = 500  # oldest idle ones leave process memory; their stored copy stays
+EXPIRE_DAYS = 14
+
+_LOCK = threading.RLock()
 _DEMO_WORKSPACES: Dict[str, Dict[str, Any]] = {}
+current_demo_email: ContextVar[str] = ContextVar("ops_current_demo_email", default="")
+
+
+class DemoLimitError(Exception):
+    """A demo workspace is full."""
 
 
 def is_demo_email(email: Optional[str]) -> bool:
     return bool(email and str(email).lower().strip().endswith(DEMO_EMAIL_SUFFIX))
 
 
-def _build_initial_workspace(demo_email: str) -> Dict[str, Any]:
+# ── Requests a demo token may not make: they would reach another company or a real person ──────────
+_BLOCKED = [(m, re.compile(p)) for m, p in (
+    ("*", r"^/(admin|ops-hq)(/|$)"),
+    ("*", r"^/payments/"),
+    ("*", r"^/shopify/(connect|callback|app|billing)"),
+    ("*", r"^/ads/(meta|google|tiktok)/(login|connect|sync|disconnect|callback)"),
+    ("*", r"^/analysis/run$"),
+    ("*", r"^/ai/ask$"),
+    ("*", r"^/api/ai/workspace$"),
+    ("POST", r"^/marketplaces/"),
+    ("DELETE", r"^/marketplaces/"),
+    ("POST", r"^/(digest/send-now|alerts/dispatch|finance/scan-invoice|referrals/claim|team/invite)$"),
+    ("POST", r"^/cobuild/automations/evaluate$"),
+    ("PUT", r"^/user/plan$"),
+)]
+
+
+def is_blocked(method: str, path: str) -> bool:
+    return any(m in ("*", method.upper()) and rx.search(path) for m, rx in _BLOCKED)
+
+
+# ── Sample store ───────────────────────────────────────────────────────────────────────────────────
+# sku, title, category, price, unit cost (None = not entered yet), stock, popularity
+PRODUCTS = [
+    ("AUR-SERUM-30", "Peptit Serum 30 ml", "Cilt Bakımı", 690.0, 195.0, 21, 26),
+    ("AUR-CREAM-50", "Seramid Bariyer Kremi", "Cilt Bakımı", 540.0, 168.0, 162, 20),
+    ("AUR-CLEANSER", "Amino Jel Temizleyici", "Cilt Bakımı", 380.0, 112.0, 12, 17),
+    ("AUR-SPF-50", "Mineral Güneş Kremi SPF 50", "Güneş", 460.0, 154.0, 240, 14),
+    ("AUR-MIST-100", "Gül Suyu Tonik", "Cilt Bakımı", 310.0, 126.0, 180, 9),
+    ("AUR-GUA-TOOL", "Obsidyen Gua Sha", "Aksesuar", 290.0, 212.0, 95, 6),
+    ("AUR-MASK-SET", "Gece Maskesi Seti", "Set", 720.0, None, 64, 5),
+    ("AUR-LIP-BALM", "Shea Dudak Balmı", "Aksesuar", 145.0, 38.0, 0, 3),
+]
+_MONTH_FACTOR = [0.86, 0.90, 0.95, 0.97, 1.02, 0.96, 0.93, 0.98, 1.04, 1.08, 1.32, 1.18]
+_WEEKDAY_FACTOR = [0.92, 0.90, 0.96, 1.0, 1.08, 1.18, 1.12]
+_cache: Dict[str, Any] = {}
+
+
+def _utc_today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def history_start(today: date) -> date:
+    y, m = (today.year - 1, today.month + 1) if today.month < 12 else (today.year, 1)
+    return date(y, m, 1)
+
+
+def _orders_of_day(day: date, today: date) -> List[Dict[str, Any]]:
+    """The orders of one day depend only on the date, so yesterday looks the same tomorrow."""
+    rng = random.Random(f"aurellia-{day.isoformat()}")
+    age_months = (today - day).days / 30.4
+    mean = 7.0 * _MONTH_FACTOR[day.month - 1] * _WEEKDAY_FACTOR[day.weekday()] * (1.018 ** (12 - age_months))
+    out = []
+    for n in range(max(1, int(round(rng.gauss(mean, 1.6))))):
+        items = []
+        for sku, title, _, price, _, _, weight in rng.choices(PRODUCTS, weights=[p[6] for p in PRODUCTS], k=rng.choice((1, 1, 1, 2, 2, 3))):
+            hit = next((i for i in items if i["sku"] == sku), None)
+            if hit:
+                hit["quantity"] += 1
+            else:
+                items.append({"sku": sku, "variant_id": f"v-{sku}", "title": title, "quantity": 1, "price": price})
+        total = sum(i["price"] * i["quantity"] for i in items)
+        serial = day.toordinal() * 100 + n
+        # About a third of orders come from a small loyal group, the rest from a wide one.
+        customer = rng.randrange(160) if rng.random() < 0.34 else 1000 + rng.randrange(6000)
+        roll = rng.random()
+        out.append({
+            "order_id": f"demo-{serial}", "order_number": f"#{serial % 1000000}",
+            "created_at": datetime(day.year, day.month, day.day, 8 + rng.randrange(13), rng.randrange(60), tzinfo=timezone.utc).isoformat(),
+            "financial_status": "refunded" if roll < 0.022 else ("partially_refunded" if roll < 0.03 else "paid"),
+            "fulfillment_status": "fulfilled", "total_price": total, "subtotal_price": total,
+            "refunded_amount": round(total * 0.4, 2) if 0.022 <= roll < 0.03 else 0,
+            "line_items": items, "customer_email": f"ornek-musteri-{customer}@example.com", "customer_country": "TR",
+            "channel": "trendyol" if rng.random() < 0.28 else "shopify",
+        })
+    return out
+
+
+def sample_orders() -> List[Dict[str, Any]]:
     now = datetime.now(timezone.utc)
-    today = now.strftime("%Y-%m-%d")
-    yesterday = (now - timedelta(days=1)).strftime("%Y-%m-%d")
-    last_week = (now - timedelta(days=6)).strftime("%Y-%m-%d")
-    last_month = (now - timedelta(days=28)).strftime("%Y-%m-%d")
+    today = now.date()
+    with _LOCK:
+        if _cache.get("day") != today:
+            start = history_start(today)
+            _cache.update(day=today, orders=[o for i in range((today - start).days + 1) for o in _orders_of_day(start + timedelta(days=i), today)], frames={})
+        return [o for o in _cache["orders"] if o["created_at"] <= now.isoformat()]
 
-    # Consistent 12-month time series (Jan .. Dec trailing) summing cleanly to annual/recent KPIs
-    months_specs = [
-        ("2026-01", 198400, 146800, 412, 34200),
-        ("2026-02", 214600, 156900, 446, 36800),
-        ("2026-03", 236500, 169200, 492, 39100),
-        ("2026-04", 249800, 177400, 518, 41200),
-        ("2026-05", 268400, 188200, 554, 43900),
-        ("2026-06", 259200, 183100, 536, 42500),
-        ("2026-07", 274900, 191600, 569, 44800),
-        ("2026-08", 291400, 200800, 602, 46200),
-        ("2026-09", 312600, 212400, 648, 49100),
-        ("2026-10", 334800, 224100, 691, 51900),
-        ("2026-11", 398200, 261900, 819, 61200),
-        ("2026-12", 342800, 224500, 708, 46400),
-    ]
-    monthly_series = [
-        {
-            "month": m,
-            "revenue": rev,
-            "costs": cost,
-            "net_profit": rev - cost,
-            "margin_pct": round(((rev - cost) / rev) * 100, 1),
-            "orders": orders,
-            "ad_spend": ad,
-            "roas": round(rev / max(1, ad), 2),
-        }
-        for m, rev, cost, orders, ad in months_specs
-    ]
 
-    # Trailing 30-day revenue series (averages ~11,426 TRY/day -> 342,800 TRY / 30 days)
-    daily_actuals: List[Dict[str, Any]] = []
-    base_pattern = [10400, 10850, 11200, 10650, 11900, 12800, 11500]
-    for i in range(30):
-        dt = (now - timedelta(days=29 - i)).strftime("%Y-%m-%d")
-        val = float(base_pattern[i % 7] + (i * 45))
-        daily_actuals.append({"date": dt, "revenue": round(val, 2), "orders": max(16, int(round(val / 485)))})
+def sample_frames(channel: str):
+    """(orders, products) DataFrames for one channel, in the shape the store connectors return."""
+    from data_layer import DataTransformer
+    orders = DataTransformer.orders_to_dataframe([o for o in sample_orders() if o["channel"] == channel])
+    orders["channel"] = channel
+    products = DataTransformer.products_to_dataframe([
+        {"id": f"p-{sku}", "title": title, "product_type": cat,
+         "variants": [{"id": f"v-{sku}", "sku": sku, "price": price, "cost": cost, "inventory_quantity": stock}]}
+        for sku, title, cat, price, cost, stock, _ in PRODUCTS
+    ]) if channel == "shopify" else None
+    return orders, products
 
-    skus = [
-        {"sku": "AUR-SERUM-30", "title": "Botanical Peptide Serum 30ml", "price": 690.0, "cogs": 195.0, "units_sold": 268, "net_sales": 184920.0, "revenue": 184920.0, "stock_qty": 44, "daily_velocity": 8.9, "lead_time_days": 10, "return_rate": 1.8, "abc_class": "A"},
-        {"sku": "AUR-CREAM-50", "title": "Barrier Repair Ceramide Cream", "price": 540.0, "cogs": 168.0, "units_sold": 194, "net_sales": 104760.0, "revenue": 104760.0, "stock_qty": 162, "daily_velocity": 6.4, "lead_time_days": 12, "return_rate": 2.1, "abc_class": "A"},
-        {"sku": "AUR-CLEANSER", "title": "Amino Gel Cleanser 150ml", "price": 380.0, "cogs": 112.0, "units_sold": 146, "net_sales": 55480.0, "revenue": 55480.0, "stock_qty": 29, "daily_velocity": 4.9, "lead_time_days": 14, "return_rate": 1.4, "abc_class": "B"},
-        {"sku": "AUR-SPF-50", "title": "Mineral Veil SPF 50+", "price": 460.0, "cogs": 154.0, "units_sold": 92, "net_sales": 42320.0, "revenue": 42320.0, "stock_qty": 118, "daily_velocity": 3.1, "lead_time_days": 9, "return_rate": 2.6, "abc_class": "B"},
-        {"sku": "AUR-GUA-TOOL", "title": "Obsidian Sculpting Gua Sha", "price": 290.0, "cogs": 138.0, "units_sold": 64, "net_sales": 18560.0, "revenue": 18560.0, "stock_qty": 95, "daily_velocity": 2.1, "lead_time_days": 15, "return_rate": 5.8, "abc_class": "C"},
-        {"sku": "AUR-MIST-100", "title": "Hyaluronic Rosewater Mist", "price": 310.0, "cogs": 162.0, "units_sold": 48, "net_sales": 14880.0, "revenue": 14880.0, "stock_qty": 82, "daily_velocity": 1.6, "lead_time_days": 10, "return_rate": 4.9, "abc_class": "C"},
-    ]
 
-    customers = [
-        {"id": "c-vip-1", "segment": "loyal_vip", "orders_count": 5, "total_spent": 3420.0},
-        {"id": "c-vip-2", "segment": "loyal_vip", "orders_count": 4, "total_spent": 2890.0},
-        {"id": "c-rep-1", "segment": "repeat_growth", "orders_count": 2, "total_spent": 1140.0},
-        {"id": "c-new-1", "segment": "first_time", "orders_count": 1, "total_spent": 590.0},
-    ]
+def _revenue_between(start: date, end: date) -> float:
+    return sum(float(o["total_price"]) for o in sample_orders() if start.isoformat() <= o["created_at"][:10] <= end.isoformat() and o["financial_status"] != "refunded")
 
-    ads_channels = [
-        {"channel": "meta", "campaign": "Meta · Serum Advantage+", "spend": 26400.0, "revenue": 108240.0, "roas": 4.10, "clicks": 9200, "conversions": 224, "cac": 117.86},
-        {"channel": "google", "campaign": "Google · High-Intent Shopping", "spend": 13800.0, "revenue": 49680.0, "roas": 3.60, "clicks": 5100, "conversions": 106, "cac": 130.19},
-        {"channel": "tiktok", "campaign": "TikTok · Spark UGC Test", "spend": 6200.0, "revenue": 13640.0, "roas": 2.20, "clicks": 4120, "conversions": 31, "cac": 200.00},
-    ]
 
-    live_profit = {
-        "connected": True,
-        "demo": True,
-        "store_name": "Aurellia Nordic Atelier (Sample Demo)",
-        "currency": "TRY",
-        "customers_auth_ok": True,
-        "orders_count": 708,
-        "estimated_sku_count": 0,
-        "critical_stock_skus": 2,
-        "out_of_stock_skus": 0,
-        "pnl": {
-            "gross_sales": 389400.0,
-            "discounts": 29400.0,
-            "refunds": 17200.0,
-            "net_sales": 342800.0,
-            "cogs": 109696.0,
-            "shipping": 24800.0,
-            "payment_fees": 11998.0,
-            "ad_spend": 46400.0,
-            "fixed_costs": 31606.0,
-            "net_profit": 118300.0,
-            "net_margin_pct": 34.5,
-            "orders": 708,
-            "aov": 484.18,
-            "repeat_rate_pct": 31.4,
-            "ltv_avg": 1380.0,
-            "cac_avg": 128.5,
-        },
-        "previous_pnl": {
-            "net_sales": 316200.0,
-            "net_profit": 101800.0,
-            "net_margin_pct": 32.2,
-            "orders": 654,
-        },
-        "skus": skus,
-        "customers": customers,
-        "customer_summary": {
-            "total_customers": 1420,
-            "repeat_customers": 446,
-            "repeat_rate_pct": 31.4,
-            "loyal_vip_count": 168,
-            "avg_ltv": 1380.0,
-        },
-        "demand_forecast": {
-            "daily_actuals": daily_actuals,
-            "monthly_series": monthly_series,
-        },
-        "transactions": [
-            {"id": "ord-9401", "date": today, "total_price": 1230.0, "sku": "AUR-SERUM-30"},
-            {"id": "ord-9400", "date": yesterday, "total_price": 690.0, "sku": "AUR-SERUM-30"},
-            {"id": "ord-9399", "date": last_week, "total_price": 920.0, "sku": "AUR-CREAM-50"},
+def _ad_rows(email: str, today: date) -> List[Dict[str, Any]]:
+    """Weekly spend for the last ten weeks, monthly before that. One channel loses money on purpose."""
+    spans, end = [], today - timedelta(days=1)
+    for _ in range(10):
+        spans.append((end - timedelta(days=6), end))
+        end -= timedelta(days=7)
+    while end > history_start(today):
+        begin = max(history_start(today), end - timedelta(days=29))
+        spans.append((begin, end))
+        end = begin - timedelta(days=1)
+    rows = []
+    for begin, stop in spans:
+        rev = _revenue_between(begin, stop)
+        rng = random.Random(f"ads-{stop.isoformat()}")
+        for ch, name, share, roas, cpc in (
+            ("meta", "Serum · Geniş Kitle", 0.062, 3.9, 4.1), ("google", "Alışveriş · Marka Dışı", 0.034, 3.5, 5.2), ("tiktok", "Video Denemesi", 0.018, 1.2, 2.6),
+        ):
+            spend = round(rev * share * rng.uniform(0.92, 1.08), 2)
+            value = round(spend * roas * rng.uniform(0.94, 1.06), 2)
+            clicks = int(spend / cpc)
+            rows.append({
+                "id": stop.toordinal() * 10 + len(rows) % 10, "user_email": email, "channel": ch, "campaign_name": name, "spend": spend, "revenue": value,
+                "clicks": clicks, "impressions": clicks * 48, "cpc": cpc, "ctr": 2.08, "roas": round(value / spend, 2) if spend else 0,
+                "currency": "TRY", "source": "demo", "period_date": stop.isoformat(), "created_at": stop.isoformat() + "T21:00:00+00:00",
+            })
+    return rows
+
+
+def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
+    now = datetime.now(timezone.utc)
+    today = now.date()
+
+    def ago(n: int) -> str:
+        return (today - timedelta(days=n)).isoformat()
+
+    ytd = round(_revenue_between(max(date(today.year, 1, 1), history_start(today)), today), 2)
+    expenses = round(ytd * 0.72, 2)
+    post = {"user_email": "", "challenge_id": "", "metric_badge": "", "hide_financials": True, "is_demo": True, "saved_emails_json": []}
+    return {
+        "users": [{
+            "id": f"demo-user-{email}", "email": email, "name": "Demo Kullanıcısı", "plan": "scale", "is_active": True, "is_admin": False,
+            "analyses_used": 0, "bonus_analyses": 0, "referral_code": "DEMO", "created_at": ago(365) + "T09:00:00+00:00",
+            "stores": [{
+                "platform": "shopify", "status": "connected", "domain": DEMO_SHOP_DOMAIN, "shop_name": DEMO_SHOP_NAME, "is_demo": True,
+                "access_token": "demo-no-credential", "token_expires_at": 4102444800, "scope": "read_orders,read_products,read_customers",
+                "customers_auth_ok": True, "connected_at": ago(365), "last_synced_at": now.isoformat(),
+            }],
+        }],
+        "marketplace_connections": [{
+            "id": "demo-mp-trendyol", "user_email": email, "channel": "trendyol", "store_label": "Aurellia Trendyol (Örnek)", "store_identifier": "000000",
+            "region": "TR", "currency": "TRY", "status": "connected", "credentials_json": {}, "created_at": ago(300), "updated_at": ago(1),
+        }],
+        "profit_sku_configs": [{
+            "id": "demo-defaults", "user_email": email, "shop_domain": "", "sku_key": "__STORE_DEFAULTS__", "currency": "TRY", "shipping_per_order": 48,
+            "gateway_fee_pct": 2.9, "gateway_fee_fixed": 3, "default_cogs_pct": 38, "updated_at": ago(20),
+        }],
+        "ad_campaigns_expenses": _ad_rows(email, today),
+        "tax_profiles": [{
+            "user_email": email, "country": "TR", "business_type": "ltd", "currency": "TRY", "revenue_ytd": ytd, "expenses_ytd": expenses,
+            "reserve_saved": round((ytd - expenses) * 0.25 * 0.68, -2), "updated_at": ago(3),
+        }],
+        "ledger_entries": [
+            {"id": f"demo-led-{i}", "user_email": email, "description": d, "entry_type": t, "amount": a, "currency": "TRY", "entry_date": ago(n), "source": "demo", "created_at": ago(n) + "T10:00:00+00:00", "updated_at": ago(n) + "T10:00:00+00:00"}
+            for i, (d, t, a, n) in enumerate([
+                ("Atölye kirası", "expense", 18500.0, 4), ("Ambalaj ve kutu alımı", "expense", 9400.0, 9),
+                ("Pop-up stant satışı", "income", 26800.0, 12), ("Muhasebe hizmeti", "expense", 4200.0, 18), ("Kurumsal hediye siparişi", "income", 31500.0, 24)], 1)
+        ],
+        "ops_circle_posts": [
+            {**post, "id": "demo-post-1", "author_name": "Örnek Üye · Cilt Bakımı", "author_handle": "@ornek-atolye", "sector": "Kozmetik & Bakım", "tag": "Kârlılık",
+             "title": "Kargo payını görünce iki ürünü set yaptık",
+             "body": "Örnek paylaşım: Tek ürünlü siparişlerde kargo, sepetin büyük bir kısmını alıyordu. İki ürünü birlikte sunmaya başladık ve sepet ortalamasını haftalık takip ediyoruz.",
+             "likes_count": 3, "liked_emails_json": ["a@demo.invalid", "b@demo.invalid", "c@demo.invalid"],
+             "comments_json": [{"id": "demo-c-1", "author_name": "Örnek Üye · Ev", "author_handle": "@ornek-ev", "body": "Sette iade oranı değişti mi?", "created_at": ago(1)}],
+             "created_at": ago(2) + "T09:00:00+00:00", "updated_at": ago(2)},
+            {**post, "id": "demo-post-2", "author_name": "Örnek Üye · Ev", "author_handle": "@ornek-ev", "sector": "Ev & Yaşam", "tag": "Haftalık Mücadele",
+             "challenge_id": "chl-stock-turns", "title": "Yavaş dönen stoğu nakde çevirme denemesi",
+             "body": "Örnek paylaşım: 90 gündür satılmayan ürünleri ayırıp en çok satanların yanında önerdik. Sonucu iki hafta sonra burada yazacağım.",
+             "likes_count": 2, "liked_emails_json": ["a@demo.invalid", "d@demo.invalid"], "comments_json": [],
+             "created_at": ago(5) + "T09:00:00+00:00", "updated_at": ago(5)},
         ],
     }
 
-    tax_summary = {
-        "profile": {"country": "TR", "business_type": "llc", "currency": "TRY", "tax_year": "2026"},
-        "calculations": {
-            "estimated_tax_due": 29575.0,
-            "reserve_saved": 22800.0,
-            "reserve_gap": 6775.0,
-            "reserve_progress_pct": 77.1,
-            "currency": "TRY",
-        },
-    }
 
-    upcoming_dates = [
-        {"date": (now + timedelta(days=9)).strftime("%Y-%m-%d"), "title": "KDV-1 & Stopaj Rezerv Kontrolü (TR)", "category": "Tax Calendar"},
-        {"date": (now + timedelta(days=24)).strftime("%Y-%m-%d"), "title": "Kurumlar Geçici Vergi Rezerv Kapanışı", "category": "Tax Calendar"},
-    ]
+def _seed_story(email: str, db: "DemoDB") -> None:
+    """Starter notes and rules, written through the same functions a merchant's clicks use."""
+    import ops_hq_v2 as hq
+    today = _utc_today()
+    hq.upsert_journal_note(db, email, {
+        "title": "Meta serum kampanyasının bütçesi artırıldı", "body": "Örnek karar: Bütçe %15 artırıldı. Etkisi ciro ve marj üzerinden izlenecek.",
+        "category": "decision", "target_date": (today - timedelta(days=18)).isoformat(), "target_time": "11:00", "allow_ai_context": True, "client_request_id": "demo-seed-1",
+    })
+    soon = (today + timedelta(days=3)).isoformat()
+    hq.upsert_journal_note(db, email, {
+        "title": "En çok satanların stok kontrolü", "body": "Serum ve temizleyici için tedarik süresi 10-14 gün.", "category": "reminder",
+        "target_date": soon, "target_time": "09:30", "reminder_at": f"{soon}T09:30", "recurrence": "weekly", "client_request_id": "demo-seed-2",
+    })
+    hq.upsert_coo_memory(email, "financial_targets", "En az %20 net kâr marjı", "Yeni kampanyalarda net marj %20 altına inmesin.", provenance="merchant_provided", fact_key="demo:min_margin", db=db)
+    hq.upsert_coo_memory(email, "supplier_lead_times", "Tedarik süresi 10-14 gün", "Serum ve temizleyici siparişini 14 günlük stok kalmadan ver.", provenance="merchant_provided", fact_key="demo:lead_time", db=db)
+    hq.add_growth_timeline_entry(db, email, {"event_type": "milestone", "title": "Trendyol mağazası açıldı", "summary": "Örnek kilometre taşı", "event_date": (today - timedelta(days=300)).isoformat()})
 
-    ads_summary = {
-        "currency": "TRY",
-        "total_spend": 46400.0,
-        "attributed_revenue": 171560.0,
-        "blended_roas": 3.70,
-        "avg_cac": 128.5,
-        "channels": ads_channels,
-    }
 
-    ledger_items = [
-        {"id": "demo-led-1", "description": "Shopify Sipariş Hakedişi (Haftalık)", "type": "income", "amount": 184250.0, "currency": "TRY", "date": today, "source": "demo"},
-        {"id": "demo-led-2", "description": "Ambalaj & Soğuk Zincir Lojistik", "type": "expense", "amount": 14600.0, "currency": "TRY", "date": yesterday, "source": "demo"},
-        {"id": "demo-led-3", "description": "Meta & Google Reklam Ödemesi", "type": "expense", "amount": 40200.0, "currency": "TRY", "date": last_week, "source": "demo"},
-        {"id": "demo-led-4", "description": "Stok Üretim Ödemesi (AUR-SERUM-30)", "type": "expense", "amount": 46800.0, "currency": "TRY", "date": last_month, "source": "demo"},
-    ]
+# ── Workspace lifecycle ────────────────────────────────────────────────────────────────────────────
+# Set by main: load(email) -> stored tables or None, save(email, tables) -> bool. Without a store the demo
+# still works and simply ends with the server process.
+store_load: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None
+store_save: Optional[Callable[[str, Dict[str, Any]], bool]] = None
 
-    shopify_stores = [
-        {
-            "id": "demo-store-1",
-            "platform": "shopify",
-            "shop_domain": "aurellia-nordic-demo.myshopify.com",
-            "shop_name": "Aurellia Nordic Atelier (Sample Demo)",
-            "status": "connected",
-            "needs_reauth": False,
-            "is_demo": True,
-            "last_synced_at": now.isoformat(),
-        }
-    ]
 
-    # Pre-seed clearly separated Circle 2.0 sample community posts ONLY visible inside Demo
-    demo_circle_posts = [
-        {
-            "id": "demo-post-1",
-            "author_name": "Selin K. (Örnek Üye)",
-            "author_handle": "@nordicglow",
-            "sector": "Kozmetik & Bakım",
-            "title": "Birim kargo ve iade maliyetini ekleyince 2 ürünü paket (bundle) yaptık",
-            "body": "Örnek topluluk paylaşımı: Tekli serum satışında kargo oranı %12’ye çıkıyordu; krem ile ikili sete çevirince sepet ortalaması belirgin yükseldi. (Finansal rakamlar gizli tutulur.)",
-            "tag": "Kârlılık Kazanımı",
-            "metric_badge": "Sepet Ort. Artışı (Doğrulanmış Demo)",
-            "likes_count": 24,
-            "liked_by_me": False,
-            "saved_by_me": False,
-            "is_demo": True,
-            "created_at": yesterday,
-            "comments": [
-                {"id": "dc-1", "author_name": "Mert A. (Örnek Üye)", "body": "İkili sette iade oranı değişti mi?", "created_at": yesterday},
-            ],
-        },
-        {
-            "id": "demo-post-2",
-            "author_name": "Deniz T. (Örnek Üye)",
-            "author_handle": "@atolyeevim",
-            "sector": "Ev & Yaşam",
-            "title": "Haftalık kârlı büyüme mücadelesinde stok devir hızını %18 hızlandırdık",
-            "body": "Örnek topluluk paylaşımı: C grubu yavaş dönen ürünlerde fazla stoğu nakde çevirip A grubu stok güvenliğini artırdık.",
-            "tag": "Haftalık Mücadele",
-            "metric_badge": "Stok Devir İyileşmesi",
-            "likes_count": 17,
-            "liked_by_me": False,
-            "saved_by_me": False,
-            "is_demo": True,
-            "created_at": last_week,
-            "comments": [],
-        },
-    ]
-
-    return {
-        "demo_email": demo_email,
-        "user_name": "Baran (Demo)",
-        "shopify_stores": shopify_stores,
-        "live_profit": live_profit,
-        "tax_summary": tax_summary,
-        "upcoming_dates": upcoming_dates,
-        "ads_summary": ads_summary,
-        "ledger_items": ledger_items,
-        "monthly_series": monthly_series,
-        "demo_circle_posts": demo_circle_posts,
-        "created_at": now.isoformat(),
-    }
+def new_demo_email() -> str:
+    return f"demo+{secrets.token_hex(8)}{DEMO_EMAIL_SUFFIX}"
 
 
 def seed_demo_workspace(demo_email: Optional[str] = None, *, reset: bool = False) -> Dict[str, Any]:
-    key = (demo_email or f"demo+{secrets.token_hex(5)}{DEMO_EMAIL_SUFFIX}").lower().strip()
-    if not key.endswith(DEMO_EMAIL_SUFFIX):
-        key = f"demo+{secrets.token_hex(5)}{DEMO_EMAIL_SUFFIX}"
+    key = (demo_email or "").lower().strip()
+    if not is_demo_email(key):
+        key = new_demo_email()
     with _LOCK:
-        if reset or key not in _DEMO_WORKSPACES:
-            ws = _build_initial_workspace(key)
-            _DEMO_WORKSPACES[key] = ws
-            # Lazy seed starter journal / memory / actions cleanly inside ops_hq_v2 memory only
-            try:
-                import ops_hq_v2
-                if reset:
-                    for bucket in (
-                        ops_hq_v2._MEM_ACTIONS,
-                        ops_hq_v2._MEM_MEMORY,
-                        ops_hq_v2._MEM_MEMORY_HISTORY,
-                        ops_hq_v2._MEM_AUTO_LEARN,
-                        ops_hq_v2._MEM_MOMENTUM,
-                        ops_hq_v2._MEM_PREFS,
-                        ops_hq_v2._MEM_TIMELINE,
-                        ops_hq_v2._MEM_CONVERSATIONS,
-                        ops_hq_v2._MEM_JOURNAL,
-                    ):
-                        bucket.pop(key, None)
-                now = datetime.now(timezone.utc)
-                today = now.strftime("%Y-%m-%d")
-                past_d = (now - timedelta(days=18)).strftime("%Y-%m-%d")
-                next_d = (now + timedelta(days=3)).strftime("%Y-%m-%d")
-                if not ops_hq_v2._MEM_JOURNAL.get(key):
-                    ops_hq_v2.upsert_journal_note(None, key, {
-                        "title": "Meta Prospecting bütçesi %15 artırıldı (Demo Kararı)",
-                        "body": "Örnek işletme kararı: AUR-SERUM-30 stok kontrolü sonrası yüksek ROAS kampanyasına ek bütçe verildi.",
-                        "category": "decision",
-                        "target_date": past_d,
-                        "target_time": "11:00",
-                        "linked_entity_label": "Meta · Serum Advantage+",
-                        "allow_ai_context": True,
-                        "client_request_id": "demo-seed-decision-1",
-                    })
-                    ops_hq_v2.upsert_journal_note(None, key, {
-                        "title": "Haftalık A-Sınıfı Stok Güvenlik Kontrolü",
-                        "body": "AUR-SERUM-30 ve AUR-CLEANSER tedarik siparişlerini tedarik süresi (10-14 gün) dolmadan kontrol et.",
-                        "category": "reminder",
-                        "target_date": next_d,
-                        "target_time": "09:30",
-                        "recurrence": "weekly",
-                        "reminder_at": f"{next_d}T09:30",
-                        "linked_entity_label": "AUR-SERUM-30",
-                        "client_request_id": "demo-seed-rem-1",
-                    })
-                if not ops_hq_v2._MEM_MEMORY.get(key):
-                    ops_hq_v2.upsert_coo_memory(
-                        key,
-                        "financial_targets",
-                        "Minimum katkı marjı hedefi (%30+)",
-                        "Tüm yeni kampanyalarda net kâr marjını %30 üzerinde tut.",
-                        provenance="merchant_provided",
-                        fact_key="demo:min_margin",
-                    )
-                    ops_hq_v2.upsert_coo_memory(
-                        key,
-                        "supplier_lead_times",
-                        "Kozmetik tedarik süresi 10–14 gün",
-                        "AUR-SERUM-30 ve AUR-CLEANSER için stok 14 günlük satışın altına inmeden sipariş aç.",
-                        provenance="observed",
-                        fact_key="demo:lead_time",
-                    )
-                if not ops_hq_v2._MEM_TIMELINE.get(key):
-                    ops_hq_v2.add_growth_timeline_entry(None, key, {
-                        "event_type": "milestone",
-                        "title": "İkili Serum + Krem Seti Lansmanı (Demo)",
-                        "summary": "Ortalama sepet tutarı ve birim kârlılık yukarı taşındı.",
-                        "metric_before": "₺412 AOV",
-                        "metric_after": "₺484 AOV",
-                        "verification_status": "verified_observed",
-                        "event_date": today,
-                    })
-            except Exception:
-                pass
-        return copy.deepcopy(_DEMO_WORKSPACES[key])
+        ws = _DEMO_WORKSPACES.get(key)
+        if ws is None and not reset and store_load:
+            tables = store_load(key)
+            if tables:
+                ws = _DEMO_WORKSPACES[key] = {"demo_email": key, "tables": tables, "dirty": False}
+        if ws is None or reset:
+            ws = _DEMO_WORKSPACES[key] = {"demo_email": key, "tables": _seed_tables(key), "dirty": True}
+            _seed_story(key, DemoDB(key))
+        ws["used_at"] = datetime.now(timezone.utc)
+        for old in sorted(_DEMO_WORKSPACES, key=lambda k: _DEMO_WORKSPACES[k]["used_at"])[:max(0, len(_DEMO_WORKSPACES) - MAX_LIVE_WORKSPACES)]:
+            _DEMO_WORKSPACES.pop(old)
+        return ws
 
 
-def get_demo_workspace(email: str) -> Dict[str, Any]:
-    key = (email or "").lower().strip()
-    if key not in _DEMO_WORKSPACES:
-        return seed_demo_workspace(key)
+def flush(email: str) -> None:
     with _LOCK:
-        return copy.deepcopy(_DEMO_WORKSPACES[key])
+        ws = _DEMO_WORKSPACES.get(email)
+        if not ws or not ws["dirty"] or not store_save:
+            return
+        tables = copy.deepcopy(ws["tables"])
+        ws["dirty"] = False
+    store_save(email, tables)
 
 
-def add_demo_ledger_item(email: str, item: Dict[str, Any]) -> Dict[str, Any]:
-    key = (email or "").lower().strip()
-    if key not in _DEMO_WORKSPACES:
-        seed_demo_workspace(key)
-    with _LOCK:
-        ws = _DEMO_WORKSPACES[key]
-        row = {
-            "id": f"demo-led-{secrets.token_hex(4)}",
-            "description": str(item.get("description") or "Demo İşlem").strip()[:140],
-            "type": "expense" if str(item.get("type") or "").lower() == "expense" else "income",
-            "amount": float(item.get("amount") or 0),
-            "currency": str(item.get("currency") or "TRY")[:8],
-            "date": str(item.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:16],
-            "source": "demo",
-        }
-        ws["ledger_items"].insert(0, row)
+def db_for(email: str) -> "DemoDB":
+    key = email.lower().strip()
+    seed_demo_workspace(key)
+    return DemoDB(key)
+
+
+# ── The database double demo requests talk to ──────────────────────────────────────────────────────
+_KEYS = {"users": ["email"], "tax_profiles": ["user_email"], "daily_digest_settings": ["user_email"], "ops_notification_prefs": ["user_email"],
+         "ops_circle_profiles": ["user_email"], "ops_user_state": ["user_email", "state_key"], "cobuild_preferences": ["user_email"]}
+
+
+def _clip(v: Any) -> Any:
+    return v[:MAX_TEXT] if isinstance(v, str) else copy.deepcopy(v)
+
+
+class DemoDB:
+    is_demo = True
+
+    def __init__(self, email: str):
+        self.email = email
+
+    def table(self, name: str) -> "DemoQuery":
+        return DemoQuery(self.email, name)
+
+
+class DemoQuery:
+    def __init__(self, email: str, table: str):
+        self._email, self._table = email, table
+        self._op, self._payload, self._conflict = "select", None, None
+        self._where: List[Callable[[Dict[str, Any]], bool]] = []
+        self._orders: List[tuple] = []
+        self._n: Optional[int] = None
+
+    def select(self, *_cols: str, **_kw: Any) -> "DemoQuery":
+        return self
+
+    def _write(self, op: str, payload: Any = None, on_conflict: Optional[str] = None) -> "DemoQuery":
+        self._op, self._payload, self._conflict = op, payload, on_conflict
+        return self
+
+    def insert(self, payload: Any, **_kw: Any) -> "DemoQuery":
+        return self._write("insert", payload)
+
+    def upsert(self, payload: Any, on_conflict: Optional[str] = None, **_kw: Any) -> "DemoQuery":
+        return self._write("upsert", payload, on_conflict)
+
+    def update(self, payload: Any, **_kw: Any) -> "DemoQuery":
+        return self._write("update", payload)
+
+    def delete(self, **_kw: Any) -> "DemoQuery":
+        return self._write("delete")
+
+    def eq(self, col: str, val: Any) -> "DemoQuery":
+        self._where.append(lambda r: r.get(col) == val or (r.get(col) is not None and str(r.get(col)) == str(val)))
+        return self
+
+    def contains(self, col: str, val: Any) -> "DemoQuery":
+        def _has(row_v: Any) -> bool:
+            if isinstance(row_v, list):
+                return all(any(isinstance(x, dict) and isinstance(w, dict) and w.items() <= x.items() or x == w for x in row_v) for w in (val if isinstance(val, list) else [val]))
+            return isinstance(row_v, dict) and isinstance(val, dict) and val.items() <= row_v.items()
+        self._where.append(lambda r: _has(r.get(col)))
+        return self
+
+    def order(self, col: str, desc: bool = False, **_kw: Any) -> "DemoQuery":
+        self._orders.append((col, desc))
+        return self
+
+    def limit(self, n: int, **_kw: Any) -> "DemoQuery":
+        self._n = int(n)
+        return self
+
+    def _insert_one(self, rows: List[Dict[str, Any]], payload: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
+        if len(rows) >= MAX_ROWS_PER_TABLE:
+            raise DemoLimitError(self._table)
+        now = datetime.now(timezone.utc).isoformat()
+        row = {"created_at": now, "updated_at": now, **{k: _clip(v) for k, v in payload.items()}}
+        if keys == ["id"]:
+            # The older tables use integer keys, and their routes parse them as integers.
+            row.setdefault("id", str(uuid.uuid4()) if self._table.startswith("ops_") else secrets.randbits(40))
+        if any(all(r.get(k) == row.get(k) for k in keys) for r in rows):
+            raise ValueError(f"23505: duplicate key in demo table {self._table}")
+        rows.append(row)
         return row
 
-
-def delete_demo_ledger_item(email: str, item_id: str) -> None:
-    key = (email or "").lower().strip()
-    if key not in _DEMO_WORKSPACES:
-        return
-    with _LOCK:
-        ws = _DEMO_WORKSPACES[key]
-        ws["ledger_items"] = [x for x in ws["ledger_items"] if str(x.get("id")) != str(item_id)]
+    def execute(self) -> SimpleNamespace:
+        with _LOCK:
+            ws = seed_demo_workspace(self._email)
+            rows = ws["tables"].setdefault(self._table, [])
+            keys = _KEYS.get(self._table, ["id"])
+            if self._op != "select":
+                ws["dirty"] = True
+            if self._op in ("insert", "upsert"):
+                out = []
+                for p in self._payload if isinstance(self._payload, list) else [self._payload]:
+                    match = [c.strip() for c in self._conflict.split(",")] if self._conflict else keys
+                    hit = next((r for r in rows if all(k in p and r.get(k) == p[k] for k in match)), None) if self._op == "upsert" else None
+                    if hit is not None:
+                        hit.update({k: _clip(v) for k, v in p.items()})
+                    else:
+                        hit = self._insert_one(rows, p, keys)
+                    out.append(hit)
+                return SimpleNamespace(data=copy.deepcopy(out), count=len(out))
+            hits = [r for r in rows if all(f(r) for f in self._where)]
+            if self._op == "update":
+                for r in hits:
+                    r.update({k: _clip(v) for k, v in self._payload.items()})
+            elif self._op == "delete":
+                rows[:] = [r for r in rows if not any(r is h for h in hits)]
+            for col, desc in reversed(self._orders):
+                hits.sort(key=lambda r: (r.get(col) is not None, str(r.get(col) if r.get(col) is not None else "")), reverse=desc)
+            return SimpleNamespace(data=copy.deepcopy(hits[: self._n] if self._n is not None else hits), count=len(hits))

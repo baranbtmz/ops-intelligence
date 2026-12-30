@@ -291,3 +291,15 @@ def build_channel_snapshot(
         customers=customers,
         warnings=list(warnings or []),
     )
+
+
+def fmt_num(v: Any, lang: str, digits: Optional[int] = None) -> str:
+    """Number for a sentence: 62.410 in Turkish/German, 62,410 in English; decimals only where they matter."""
+    if digits is None:
+        digits = 0 if abs(float(v or 0)) >= 100 or float(v or 0) == int(float(v or 0)) else 2
+    return _num(v, lang, digits)
+
+
+def _num(v: Any, lang: str, digits: int = 0) -> str:
+    s = f"{float(v or 0):,.{digits}f}"
+    return s if lang == "en" else s.replace(",", "\0").replace(".", ",").replace("\0", ".")

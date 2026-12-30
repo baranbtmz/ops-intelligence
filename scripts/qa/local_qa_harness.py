@@ -24,6 +24,7 @@ from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 QA_REVIEWER_EMAIL = os.environ.get("OPS_REVIEWER_EMAIL") or "qa-reviewer@ops-verify.local"
 QA_DURABILITY_EMAIL = "qa-durability@ops-verify.local"
+QA_SHOP = "qa-sandbox-store.myshopify.com"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
 # CI exports an empty string when the secret is absent; setdefault() would keep it and the API
@@ -37,60 +38,27 @@ if os.path.exists(_QA_DB_FILE):
     except OSError:
         pass
 QA_DB = SQLiteSupabaseDB(_QA_DB_FILE)
+main._real_supabase = lambda: QA_DB
+
+# The reviewer owns a connected store whose orders are generated. Everything after the Shopify download is
+# the production code path: figures, field names and rounding are the product's own, not a hand-written fixture.
+_REAL_SHOPIFY_FRAMES = main._get_live_shopify_dfs
+main._get_live_shopify_dfs = lambda email, shop_domain, *a, **kw: (*ops_demo.sample_frames("shopify"), "") if shop_domain == QA_SHOP else _REAL_SHOPIFY_FRAMES(email, shop_domain, *a, **kw)
+
+# The subscription check calls Shopify; the sandbox store does not exist there.
+main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_row
+
 for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EMAIL, "QA Durability")):
-    QA_DB.table("users").upsert({
-        "email": _qa_mail,
-        "name": _qa_name,
-        "plan": "growth",
-        "is_admin": False,
-        "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}],
+    _qa_mail = _qa_mail.lower()
+    _seed = ops_demo._seed_tables(_qa_mail)
+    QA_DB.table("users").insert({
+        "email": _qa_mail, "name": _qa_name, "plan": "growth",
+        "stores": [{**_seed["users"][0]["stores"][0], "domain": QA_SHOP, "is_demo": False}],
     }).execute()
-
-SYNTH_LIVE_PROFIT = {
-    "connected": True,
-    "shop_domain": "qa-sandbox-store.myshopify.com",
-    "currency": "TRY",
-    "data_source": "live",
-    "freshness_at": "2026-12-23T00:00:00Z",
-    "customers_auth_ok": True,
-    "pnl": {"orders": 142, "net_sales": 184250.0, "net_profit": 62410.0, "net_margin_pct": 33.9},
-    "estimated_sku_count": 2,
-    "critical_stock_skus": 2,
-    "out_of_stock_skus": 1,
-    "skus": [
-        {"sku": "QA-SERUM-30", "title": "QA Serum 30ml", "net_sales": 82400, "revenue": 82400, "margin_pct": 44.5},
-        {"sku": "QA-CREAM-50", "title": "QA Night Cream", "net_sales": 54100, "revenue": 54100, "margin_pct": 31.2},
-        {"sku": "QA-TONER-100", "title": "QA Mist Toner", "net_sales": 47750, "revenue": 47750, "margin_pct": 21.8},
-    ],
-    "customers": [{"email": f"cust{i}@example.test", "orders_count": 2 if i % 2 == 0 else 1, "total_spent": 1200} for i in range(18)],
-    "demand_forecast": {"daily_actuals": [{"date": f"2026-12-{d:02d}", "revenue": 5000 + d * 180} for d in range(1, 21)]},
-}
-
-_ORIG_COLLECT_EXP2 = main._collect_exp2_context_sync
-
-
-def _qa_collect_exp2_context_sync(email: str):
-    if ops_demo.is_demo_email(email):
-        return _ORIG_COLLECT_EXP2(email)
-    return {
-        "db": QA_DB,
-        "user_name": "Reviewer",
-        "shopify_stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False, "connection_health_pct": 100}],
-        "live_profit": SYNTH_LIVE_PROFIT,
-        "tax_summary": {"profile": {"country": "TR", "currency": "TRY", "reserve_saved": 14000}, "calculations": {"estimated_tax_due": 22500, "reserve_gap": 8500}},
-        "upcoming_dates": [{"title": "KDV-1 Beyannamesi", "kind": "vat", "due_date": "2026-12-28", "days_left": 5}],
-        "ads_summary": {"total_spend": 31200, "roas": 3.4, "channels": [{"channel": "meta", "spend": 21000}, {"channel": "google", "spend": 10200}]},
-        "ledger_items": [
-            {"id": "qa-l1", "description": "QA Shipping Expense", "type": "expense", "amount": 9400, "currency": "TRY", "date": "2026-12-18"},
-        ],
-    }
-
-
-main._collect_exp2_context_sync = _qa_collect_exp2_context_sync
-
-main.get_supabase = lambda: QA_DB
-_ORIG_COMPUTE_LIVE_PROFIT = main._compute_user_live_profit_sync
-main._compute_user_live_profit_sync = lambda db, email, *a, **kw: _ORIG_COMPUTE_LIVE_PROFIT(db, email, *a, **kw) if ops_demo.is_demo_email(email) else SYNTH_LIVE_PROFIT
+    for _table in ("profit_sku_configs", "ad_campaigns_expenses", "tax_profiles", "ledger_entries"):
+        for _row in _seed[_table]:
+            _row = {k: v for k, v in _row.items() if k != "id"} if _table != "ledger_entries" else {**_row, "id": f"{_qa_name}-{_row['id']}"}
+            QA_DB.table(_table).insert(_row).execute()
 
 
 @main.app.get("/api/fx")
@@ -149,6 +117,8 @@ def start_static():
 
 
 if __name__ == "__main__":
+    from scripts.generate_release_manifest import main as write_release_manifest
+    write_release_manifest()
     t = threading.Thread(target=start_static, daemon=True)
     t.start()
     uvicorn.run(main.app, host="127.0.0.1", port=18442, log_level="warning")

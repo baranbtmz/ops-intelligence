@@ -5,12 +5,18 @@ Preserve existing architecture: Enhance, do not replace.
 """
 from __future__ import annotations
 
+import calendar
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
 import secrets
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+import analytics_ie_engine
+import ask_ops_answers
+from commerce_model import fmt_num
 
 
 def _now_iso() -> str:
@@ -28,7 +34,6 @@ _MEM_GOALS: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_CONVERSATIONS: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_TIMELINE: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_PREFS: Dict[str, Dict[str, Any]] = {}
-_MEM_HQ_OVERRIDES: Dict[str, Dict[str, Any]] = {}
 _MEM_MEMORY_HISTORY: Dict[str, List[Dict[str, Any]]] = {}
 _MEM_AUTO_LEARN: Dict[str, bool] = {}
 _MEM_CIRCLE_EVENTS: List[Dict[str, Any]] = []
@@ -146,6 +151,45 @@ def _safe_db_delete(db: Any, table: str, email: str, row_id: str) -> None:
         db.table(table).delete().eq("user_email", email).eq("id", row_id).execute()
     except Exception as exc:
         raise DurablePersistenceError(f"Durable delete failed for {table}: {exc}") from exc
+
+
+# Small per-account documents (ops_user_state, migration 007). Until that migration is applied the state
+# stays in process memory, as it always did, instead of failing the request.
+_MEM_STATE: Dict[tuple, Any] = {}
+
+
+def _table_missing(exc: Exception) -> bool:
+    text = str(exc)
+    return getattr(exc, "code", "") in ("PGRST205", "42P01") or "PGRST205" in text or "42P01" in text or "no such table" in text
+
+
+def state_get(db: Any, email: str, key: str, default: Any = None) -> Any:
+    clean = (email or "").lower().strip()
+    fallback = {} if default is None else default
+    if db is not None:
+        try:
+            rows = db.table("ops_user_state").select("value_json").eq("user_email", clean).eq("state_key", key).limit(1).execute().data
+            return rows[0]["value_json"] if rows else fallback
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable read failed for ops_user_state: {exc}") from exc
+    return json.loads(json.dumps(_MEM_STATE.get((clean, key), fallback)))
+
+
+def state_put(db: Any, email: str, key: str, value: Any) -> bool:
+    """True when the value is stored durably, False when it only lives in this process."""
+    clean = (email or "").lower().strip()
+    if db is not None:
+        try:
+            db.table("ops_user_state").upsert(
+                {"user_email": clean, "state_key": key, "value_json": value, "updated_at": _now_iso()}, on_conflict="user_email,state_key",
+            ).execute()
+            return True
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable write failed for ops_user_state: {exc}") from exc
+    _MEM_STATE[(clean, key)] = value
+    return False
 
 
 def classify_account_segment(user_row: Dict[str, Any]) -> str:
@@ -533,7 +577,7 @@ def snapshot_measurable_metrics(context: Optional[Dict[str, Any]]) -> Dict[str, 
     lp = ctx.get("live_profit") or {}
     pnl = lp.get("pnl") or {}
     if lp.get("connected") and pnl.get("net_sales") is not None and int(pnl.get("orders") or 0) > 0:
-        out["live_sync"] = {"currency": str(lp.get("currency") or ""), **{k: pnl.get(k) for k in _LIVE_METRICS if pnl.get(k) is not None}}
+        out["live_sync"] = {"currency": str(lp.get("currency") or ""), **({"sample": True} if lp.get("demo") else {}), **{k: pnl.get(k) for k in _LIVE_METRICS if pnl.get(k) is not None}}
     ledger = ctx.get("ledger_items") or []
     currencies = {str(x.get("currency") or "") for x in ledger}
     if ledger and len(currencies) == 1:  # mixed currencies cannot be added up
@@ -569,11 +613,11 @@ def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: 
     }
     label = _lang_pick(lang, *names[metric])
     diff = after - before
+    sign = "+" if diff > 0 else ""
     if metric == "net_margin_pct":
-        return f"{label} {before:.1f}% → {after:.1f}% ({diff:+.1f} {_lang_pick(lang, 'puan', 'pp', 'Pp.')})"
-    if metric == "orders":
-        return f"{label} {before:,.0f} → {after:,.0f} ({diff:+,.0f})"
-    return f"{label} {before:,.0f} → {after:,.0f} {currency} ({diff:+,.0f})"
+        return f"{label} {fmt_num(before, lang, 1)}% → {fmt_num(after, lang, 1)}% ({sign}{fmt_num(diff, lang, 1)} {_lang_pick(lang, 'puan', 'pp', 'Pp.')})"
+    unit = "" if metric == "orders" else f" {currency}"
+    return f"{label} {fmt_num(before, lang, 0)} → {fmt_num(after, lang, 0)}{unit} ({sign}{fmt_num(diff, lang, 0)})"
 
 
 def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[Dict[str, Any]], *, lang: str = "tr") -> Dict[str, Any]:
@@ -618,9 +662,11 @@ def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[D
     started = _parse_snooze_dt(str(baseline.get("at") or "")) or datetime.now(timezone.utc)
     days = max(0, (datetime.now(timezone.utc) - started).days)
     period = _lang_pick(lang, f"{days} gün", f"{days} day(s)", f"{days} Tag(e)") if days else _lang_pick(lang, "aynı gün", "same day", "gleicher Tag")
-    text = " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
+    sample = bool((context or {}).get("live_profit", {}).get("demo"))
+    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
     return {
         "source": source,
+        "is_sample": sample,
         "at": _now_iso(),
         "days_elapsed": days,
         "result": "improved" if lead > 0 else ("declined" if lead < 0 else "unchanged"),
@@ -653,7 +699,7 @@ def _apply_action_evidence(
         row["measurement"] = measurement
         row["measurement_source"] = source
         row["verified_measurement"] = measurement["text"]
-        row["evidence_type"] = "verified"
+        row["evidence_type"] = "sample" if measurement["is_sample"] else "verified"
         row["verified_at"] = measurement["at"]
         return
     # Leaving Verified (or never reaching it) must not keep a verified badge around.
@@ -862,9 +908,9 @@ def sync_living_memory_from_context(
                 "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
                 "value_text": _lang_pick(
                     lang,
-                    f"Bağlı mağazada net kâr marjı %{round(float(margin), 1)} ({round(sales, 0):,.0f} {cur} ciro üzerinden).",
-                    f"Connected store net margin is {round(float(margin), 1)}% across {round(sales, 0):,.0f} {cur}.",
-                    f"Beobachtete Nettomarge liegt bei {round(float(margin), 1)}% über {round(sales, 0):,.0f} {cur}.",
+                    f"Bağlı mağazada net kâr marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
+                    f"Connected store net margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
+                    f"Beobachtete Nettomarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
                 ),
             })
 
@@ -1249,7 +1295,7 @@ def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, A
 def record_circle_telemetry(event_type: str, user_email: str, *, task_id: str = "", credits: int = 0, meta: Optional[Dict[str, Any]] = None) -> None:
     _MEM_CIRCLE_EVENTS.insert(0, {
         "event": event_type,
-        "user_hash": secrets.token_hex(3) if not user_email else str(abs(hash(user_email.lower().strip())) % 9999999),
+        "user_hash": secrets.token_hex(3) if not user_email else _member_code(user_email),
         "task_id": task_id,
         "credits": int(credits or 0),
         "meta": meta or {},
@@ -1259,36 +1305,39 @@ def record_circle_telemetry(event_type: str, user_email: str, *, task_id: str = 
         del _MEM_CIRCLE_EVENTS[2000:]
 
 
-def toggle_author_block(email: str, target_handle: str, block: bool = True) -> List[str]:
-    clean_e = (email or "").lower().strip()
+def toggle_author_block(db: Any, email: str, target_handle: str, block: bool = True) -> List[str]:
+    blocked = set(get_blocked_authors(db, email))
     clean_t = (target_handle or "").lower().strip()[:80]
-    bucket = _MEM_BLOCKED_AUTHORS.setdefault(clean_e, set())
     if clean_t:
-        if block:
-            bucket.add(clean_t)
-        else:
-            bucket.discard(clean_t)
-    return sorted(bucket)
+        (blocked.add if block else blocked.discard)(clean_t)
+        state_put(db, email, "blocked_authors", sorted(blocked))
+    return sorted(blocked)
 
 
-def get_blocked_authors(email: str) -> List[str]:
-    return sorted(_MEM_BLOCKED_AUTHORS.get((email or "").lower().strip(), set()))
+def get_blocked_authors(db: Any, email: str) -> List[str]:
+    return list(state_get(db, email, "blocked_authors", []))
 
 
 def build_circle_hq_telemetry(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
+    stored = real_metrics.get("circle") or {}
+
+    def count(key: str, *events: str) -> int:
+        """The database is the record; the event log of this process only stands in when no database answered."""
+        return int(stored[key]) if key in stored else sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") in events)
+
     users = {e.get("user_hash") for e in _MEM_CIRCLE_EVENTS if e.get("user_hash")}
-    claimed = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_claimed")
-    submitted = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_submitted")
-    approved = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") in ("mission_approved", "peer_approved"))
-    appealed = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "mission_appealed")
-    qa_answers = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "qa_answered")
-    qa_accepted = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "qa_accepted")
-    reports = sum(1 for e in _MEM_CIRCLE_EVENTS if e.get("event") == "moderation_report")
-    credits_granted = sum(int(e.get("credits") or 0) for e in _MEM_CIRCLE_EVENTS)
+    claimed = count("claimed", "mission_claimed")
+    submitted = count("submitted", "mission_submitted")
+    approved = count("approved", "mission_approved", "peer_approved")
+    appealed = count("appealed", "mission_appealed")
+    qa_answers = count("answers", "qa_answered")
+    qa_accepted = count("accepted", "qa_accepted")
+    reports = count("reports", "moderation_report")
+    credits_granted = int(stored["credits"]) if "credits" in stored else sum(int(e.get("credits") or 0) for e in _MEM_CIRCLE_EVENTS)
     helpful_rate = _safe_rate(qa_accepted, qa_answers)
     completion_rate = _safe_rate(submitted, claimed)
     return {
-        "active_contributors": len(users) if users else real_metrics.get("circle_active_contributors"),
+        "active_contributors": stored.get("contributors", len(users) if users else real_metrics.get("circle_active_contributors")),
         "helpful_answer_rate_pct": helpful_rate,
         "missions_claimed": claimed,
         "missions_submitted": submitted,
@@ -1305,10 +1354,14 @@ def build_circle_hq_telemetry(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
+HQ_STATE_OWNER = "ops-hq@system.internal"  # decisions belong to the HQ, not to whoever is signed in
+
+
+def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) -> Dict[str, Any]:
     tasks = []
+    overrides = state_get(db, HQ_STATE_OWNER, "hq_task_overrides", {})
     for t in DEFAULT_HQ_TASKS:
-        ov = _MEM_HQ_OVERRIDES.get(t["task_id"], {})
+        ov = overrides.get(t["task_id"], {})
         merged = {**t, **ov}
         tasks.append(merged)
 
@@ -1351,10 +1404,13 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def approve_hq_task(task_id: str, actor_role: str, status: str, feedback: str = "") -> Dict[str, Any]:
+def approve_hq_task(task_id: str, actor_role: str, status: str, feedback: str = "", *, db: Any = None) -> Dict[str, Any]:
     if status == "Approved" and actor_role != "founder":
         raise PermissionError("Implementation agent cannot self-approve final release.")
-    cur = _MEM_HQ_OVERRIDES.setdefault(task_id, {})
+    if task_id not in {t["task_id"] for t in DEFAULT_HQ_TASKS}:
+        raise KeyError("Unknown HQ task")
+    overrides = state_get(db, HQ_STATE_OWNER, "hq_task_overrides", {})
+    cur = dict(overrides.get(task_id) or {})
     if status:
         cur["implementation_status"] = status
         if status == "Approved":
@@ -1363,6 +1419,7 @@ def approve_hq_task(task_id: str, actor_role: str, status: str, feedback: str = 
     if feedback:
         cur["reviewer_feedback"] = feedback[:400]
     cur["updated_at"] = _now_iso()
+    state_put(db, HQ_STATE_OWNER, "hq_task_overrides", {**overrides, task_id: cur})
     return {"task_id": task_id, **cur}
 
 
@@ -1546,7 +1603,7 @@ def run_ask_ops_turn(
     raw_source = str(lp.get("data_source") or "").strip().lower()
     connected = bool(lp.get("connected"))
     is_demo_or_sample = bool(lp.get("demo")) or raw_source in ("demo", "sample", "synthetic")
-    is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live"))
+    is_live_sync = bool(connected and not is_demo_or_sample and raw_source in ("", "live", "live_sync"))
     metric_source = "live" if is_live_sync else ("demo" if is_demo_or_sample else ("manual" if (ledger_items or []) else "unavailable"))
     ledger = ledger_items or []
     stores = shopify_stores or []
@@ -1563,8 +1620,7 @@ def run_ask_ops_turn(
     net_profit = pnl.get("net_profit")
     margin_pct = pnl.get("net_margin_pct")
     orders_cnt = pnl.get("orders")
-    ad_spend = float(ads.get("total_spend") or 0)
-    roas = ads.get("roas")
+    ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
     manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
@@ -1585,22 +1641,22 @@ def run_ask_ops_turn(
     inline_metrics = [
         {
             "label": pick("Net Kâr", "Net Profit", "Nettogewinn"),
-            "value": f"{net_profit if is_live_sync else (manual_inc - manual_exp)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_num(net_profit if is_live_sync else (manual_inc - manual_exp), lang)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
-            "value": f"{net_sales if is_live_sync else manual_inc} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_num(net_sales if is_live_sync else manual_inc, lang)} {cur}" if (is_live_sync or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": "live" if is_live_sync else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Kâr Marjı", "Profit Margin", "Gewinnmarge"),
-            "value": f"%{margin_pct}" if (is_live_sync and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"%{fmt_num(margin_pct, lang, 1)}" if (is_live_sync and margin_pct is not None) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": "live" if (is_live_sync and margin_pct is not None) else "unavailable",
         },
         {
             "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
-            "value": f"{ad_spend:.2f} {cur}" + (f" ({roas}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
+            "value": f"{fmt_num(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
             "source": "live" if (is_live_sync and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
         },
     ]
@@ -1608,9 +1664,9 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Son {period_days} günde {int(orders_cnt or 0)} canlı siparişten {net_sales} {cur} net satış ve {net_profit} {cur} net kâr ölçüldü.",
-            f"Measured {net_sales} {cur} net sales and {net_profit} {cur} profit across {int(orders_cnt or 0)} synced orders.",
-            f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Gewinn gemessen.",
+            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr ölçüldü.",
+            f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {int(orders_cnt or 0)} synced orders.",
+            f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
         if est_skus > 0:
             findings.append(pick(
@@ -1644,7 +1700,15 @@ def run_ask_ops_turn(
             "Die Kunden-Berechtigung muss erneuert werden — Kundensegmente bleiben sicher verborgen.",
         ))
 
-    if "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
+    computed = ask_ops_answers.answer_from_figures(
+        q_lower, live_profit=lp if (is_live_sync or is_demo_or_sample) else {}, tax_summary=tax_summary or {},
+        ads_summary=ads, lang=l, currency=cur, pick=pick,
+    )
+    if computed:
+        headline, summary = computed
+        if is_demo_or_sample:
+            summary += " " + pick("(Örnek mağaza verisi.)", "(Sample store data.)", "(Beispieldaten.)")
+    elif "indirim" in q_lower or "discount" in q_lower or "rabatt" in q_lower or "fiyat" in q_lower or "price" in q_lower:
         headline = pick(
             "İndirim kararı öncesinde birim katkı kârı eşiği kontrol edilmeli.",
             "Check unit contribution break-even lift before running a discount.",
@@ -1923,9 +1987,10 @@ def build_experience_2_bundle(
     timeline = list_growth_timeline(db, email, live_profit=live_profit)
     convs = list_conversations(db, email)
     journal_notes = list_journal_notes(db, email, limit=250)
-    due_reminders = get_journal_due_reminders(journal_notes)
+    open_reminders = get_journal_due_reminders(journal_notes)
+    due_reminders = get_journal_due_reminders(journal_notes, ref_date=_today_yyyy_mm_dd(prefs.get("timezone_name")))
     decision_comparisons = compare_journal_decisions_with_outcomes(journal_notes, live_profit=live_profit, tax_summary=tax_summary)
-    for rem in due_reminders[:4]:
+    for rem in open_reminders[:4]:
         upcoming_events.append({
             "date": rem.get("reminder_at") or rem.get("target_date") or "",
             "title": rem.get("title") or (rem.get("body") or "")[:64] or "Reminder",
@@ -1968,12 +2033,14 @@ def build_experience_2_bundle(
 
     is_demo = bool(lp.get("demo"))
     prev = lp.get("previous_pnl") or {}
+    cur_period = lp.get("current_period_pnl") or pnl
     rev_cur = pnl.get("net_sales") if connected else (manual_inc if ledger else None)
     prof_cur = pnl.get("net_profit") if connected else (round(manual_inc - manual_exp, 2) if ledger else None)
     has_prev = bool(connected and prev and prev.get("net_sales"))
-    rev_delta = round(((float(rev_cur or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cur is not None else None
-    prof_delta = round(((float(prof_cur or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cur is not None else None
-    margin_delta = round(float(pnl.get("net_margin_pct") or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and pnl.get("net_margin_pct") is not None and prev.get("net_margin_pct") is not None else None
+    rev_cmp, prof_cmp, margin_cmp = cur_period.get("net_sales"), cur_period.get("net_profit"), cur_period.get("net_margin_pct")
+    rev_delta = round(((float(rev_cmp or 0) - float(prev.get("net_sales") or 0)) / max(1.0, float(prev.get("net_sales") or 1))) * 100, 1) if has_prev and rev_cmp is not None else None
+    prof_delta = round(((float(prof_cmp or 0) - float(prev.get("net_profit") or 0)) / max(1.0, abs(float(prev.get("net_profit") or 1)))) * 100, 1) if has_prev and prof_cmp is not None else None
+    margin_delta = round(float(margin_cmp or 0) - float(prev.get("net_margin_pct") or 0), 1) if has_prev and margin_cmp is not None and prev.get("net_margin_pct") is not None else None
     monthly_series = list((lp.get("demand_forecast") or {}).get("monthly_series") or [])
 
     return {
@@ -2145,8 +2212,24 @@ JOURNAL_RECURRENCES = {"none", "daily", "weekly", "monthly"}
 _DATE_YYYY_MM_DD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _today_yyyy_mm_dd() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+def _today_yyyy_mm_dd(tz_name: Optional[str] = "Europe/Istanbul") -> str:
+    """Today where the merchant is: with UTC, notes written after midnight in Istanbul landed on yesterday."""
+    try:
+        zone: Any = ZoneInfo(str(tz_name or "Europe/Istanbul"))
+    except Exception:
+        zone = timezone.utc
+    return datetime.now(zone).strftime("%Y-%m-%d")
+
+
+def _next_occurrence(day: str, recurrence: str) -> str:
+    d = datetime.strptime(day, "%Y-%m-%d").date()
+    if recurrence != "monthly":
+        return (d + timedelta(days=1 if recurrence == "daily" else 7)).isoformat()
+    year, month = d.year + d.month // 12, d.month % 12 + 1
+    last = calendar.monthrange(year, month)[1]
+    # A month-end reminder stays at month end (31 Jan, 28 Feb, 31 Mar); any other keeps its day.
+    is_month_end = d.day == calendar.monthrange(d.year, d.month)[1]
+    return d.replace(year=year, month=month, day=last if is_month_end else min(d.day, last)).isoformat()
 
 
 def _normalize_target_date(raw: Optional[str]) -> str:
@@ -2292,15 +2375,13 @@ def complete_journal_reminder(db: Any, email: str, note_id: str, completed: bool
     next_occ = ""
     patch: Dict[str, Any] = {"id": note_id, "reminder_completed": bool(completed)}
     if completed and rec in ("daily", "weekly", "monthly"):
-        delta_days = 1 if rec == "daily" else (7 if rec == "weekly" else 30)
-        try:
-            cur_dt = datetime.strptime(_normalize_target_date(target.get("target_date")), "%Y-%m-%d")
-        except Exception:
-            cur_dt = datetime.now(timezone.utc)
-        nxt = (cur_dt + timedelta(days=delta_days)).strftime("%Y-%m-%d")
-        next_occ = nxt
-        patch["target_date"] = nxt
-        patch["reminder_at"] = f"{nxt}T{target.get('target_time') or '09:00'}"
+        # Move past today: finishing a reminder that was three days late must not leave the next one overdue too.
+        today = _today_yyyy_mm_dd(target.get("timezone_name"))
+        next_occ = _next_occurrence(_normalize_target_date(target.get("target_date")), rec)
+        while next_occ <= today:
+            next_occ = _next_occurrence(next_occ, rec)
+        patch["target_date"] = next_occ
+        patch["reminder_at"] = f"{next_occ}T{target.get('target_time') or '09:00'}"
         patch["reminder_completed"] = False
     updated = upsert_journal_note(db, clean_email, patch)
     if next_occ:
@@ -2359,6 +2440,7 @@ def get_journal_due_reminders(notes: List[Dict[str, Any]], *, ref_date: str = ""
         n
         for n in (notes or [])
         if not n.get("reminder_completed") and (bool(n.get("reminder_at")) or n.get("category") == "reminder")
+        and (not ref_date or str(n.get("target_date") or "") <= ref_date)
     ]
     rems.sort(key=lambda x: (str(x.get("target_date") or "9999-99-99"), str(x.get("target_time") or "23:59")))
     return rems
@@ -2424,8 +2506,43 @@ CIRCLE_CHALLENGES = [
 
 
 def _default_circle_handle(email: str) -> str:
-    local = re.sub(r"[^a-z0-9]", "", (email or "member").split("@")[0].lower())[:16] or "founder"
-    return f"@{local}"
+    # Never built from the address: other members see it, and it must be unique for follow and block.
+    return f"@uye-{_member_code(email)}"
+
+
+def _member_code(email: str) -> str:
+    return hashlib.sha256(f"ops-circle:{(email or '').lower().strip()}".encode()).hexdigest()[:8]
+
+
+def _notify_circle(db: Any, owner: str, text: str) -> None:
+    notes = state_get(db, owner, "circle_notifications", [])
+    notes.insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": text, "at": _now_iso()})
+    state_put(db, owner, "circle_notifications", notes[:50])
+
+
+def _circle_rows(db: Any, query: Any) -> List[Dict[str, Any]]:
+    try:
+        return [dict(r) for r in query(db.table("ops_circle_posts").select("*")).execute().data or []]
+    except Exception as exc:
+        raise DurablePersistenceError(f"Durable read failed for ops_circle_posts: {exc}") from exc
+
+
+def _find_circle_post(db: Any, post_id: str) -> Dict[str, Any]:
+    rows = _circle_rows(db, lambda q: q.eq("id", post_id).limit(1)) if db is not None else [p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id]
+    if not rows:
+        raise KeyError("Post not found")
+    return rows[0]
+
+
+def _save_circle_post(db: Any, post: Dict[str, Any], changes: Dict[str, Any]) -> None:
+    """Write only what changed, so a like and a comment at the same moment do not erase each other."""
+    if db is None:
+        post.update(changes)
+        return
+    try:
+        db.table("ops_circle_posts").update(changes).eq("id", post["id"]).execute()
+    except Exception as exc:
+        raise DurablePersistenceError(f"Durable write failed for ops_circle_posts: {exc}") from exc
 
 
 def get_circle_profile(db: Any, email: str) -> Dict[str, Any]:
@@ -2433,19 +2550,19 @@ def get_circle_profile(db: Any, email: str) -> Dict[str, Any]:
     if db is not None:
         try:
             res = db.table("ops_circle_profiles").select("*").eq("user_email", clean_email).limit(1).execute()
-            if res.data:
-                p = dict(res.data[0])
-                p.setdefault("hide_financials", True)
-                p.setdefault("challenge_opt_in", False)
-                p.setdefault("following_handles", [])
-                p.setdefault("joined_sectors", [])
-                _MEM_CIRCLE_PROFILES[clean_email] = p
-                return p
-        except Exception:
-            pass
+        except Exception as exc:
+            raise DurablePersistenceError(f"Durable read failed for ops_circle_profiles: {exc}") from exc
+        if res.data:
+            p = dict(res.data[0])
+            p.setdefault("hide_financials", True)
+            p.setdefault("challenge_opt_in", False)
+            p.setdefault("following_handles", [])
+            p.setdefault("joined_sectors", [])
+            return p
+        _MEM_CIRCLE_PROFILES.pop(clean_email, None)
     return dict(_MEM_CIRCLE_PROFILES.setdefault(clean_email, {
         "user_email": clean_email,
-        "display_name": clean_email.split("@")[0].replace(".", " ").title()[:40] or "OPS Kurucu",
+        "display_name": f"OPS Üyesi {_member_code(clean_email)[:4].upper()}",
         "handle": _default_circle_handle(clean_email),
         "sector": "Genel E-Ticaret",
         "bio": "",
@@ -2489,6 +2606,15 @@ def update_circle_profile(db: Any, email: str, payload: Dict[str, Any]) -> Dict[
             else:
                 following.append(h)
     cur["following_handles"] = following[:100]
+
+    if payload.get("toggle_challenge_id"):
+        cid = str(payload["toggle_challenge_id"])
+        if cid not in {c["id"] for c in CIRCLE_CHALLENGES}:
+            raise ValueError("Bu mücadele artık açık değil.")
+        mine = list(state_get(db, clean_email, "circle_challenges", []))
+        mine = [c for c in mine if c != cid] if cid in mine else mine + [cid]
+        state_put(db, clean_email, "circle_challenges", mine)
+        cur["challenge_opt_in"] = bool(mine)
 
     joined = list(cur.get("joined_sectors") or [])
     if payload.get("toggle_sector"):
@@ -2542,33 +2668,23 @@ def get_circle_bundle(
 ) -> Dict[str, Any]:
     clean_email = (email or "").lower().strip()
     profile = get_circle_profile(db, clean_email)
-    blocked = set(get_blocked_authors(clean_email))
-
-    raw_posts: List[Dict[str, Any]] = []
-    if is_demo:
-        import ops_demo
-        ws = ops_demo.get_demo_workspace(clean_email)
-        raw_posts = list(ws.get("demo_circle_posts") or [])
+    blocked = set(get_blocked_authors(db, clean_email))
+    if db is not None:
+        raw_posts = _circle_rows(db, lambda q: q.order("created_at", desc=True).limit(80))
     else:
-        if db is not None:
-            try:
-                res = db.table("ops_circle_posts").select("*").order("created_at", desc=True).limit(80).execute()
-                raw_posts = list(res.data or [])
-            except Exception:
-                raw_posts = list(_MEM_CIRCLE_POSTS)
-        else:
-            raw_posts = [p for p in _MEM_CIRCLE_POSTS if not p.get("is_demo")]
+        raw_posts = list(_MEM_CIRCLE_POSTS)
 
     visible: List[Dict[str, Any]] = []
     following = set(profile.get("following_handles") or [])
     joined = set(profile.get("joined_sectors") or [])
+    my_challenges = set(state_get(db, clean_email, "circle_challenges", []))
     for p in raw_posts:
         handle = str(p.get("author_handle") or "")
-        if handle and handle in blocked:
+        if handle and handle.lower() in blocked:
             continue
         if sector and sector != "all" and p.get("sector") != sector:
             continue
-        pub = _public_circle_post(p, clean_email)
+        pub = _public_circle_post({**p, "is_demo": is_demo}, clean_email)
         if tab == "following":
             if handle not in following and not pub["is_mine"]:
                 continue
@@ -2588,7 +2704,7 @@ def get_circle_bundle(
         challenge_rows.append({
             **ch,
             "entries_count": len(entries),
-            "joined": bool(profile.get("challenge_opt_in")),
+            "joined": cid in my_challenges,
         })
 
     return {
@@ -2597,7 +2713,8 @@ def get_circle_bundle(
         "posts": visible[:60],
         "sectors": [{"name": s, "joined": s in joined} for s in CIRCLE_SECTORS],
         "challenges": challenge_rows,
-        "notifications": list(_MEM_CIRCLE_NOTIFS.get(clean_email, []))[:20],
+        "notifications": state_get(db, clean_email, "circle_notifications", [])[:20],
+        "blocked_authors": sorted(blocked),
     }
 
 
@@ -2625,7 +2742,7 @@ def create_circle_post(db: Any, email: str, payload: Dict[str, Any], *, is_demo:
         "title": title or body[:60],
         "body": body,
         "tag": str(payload.get("tag") or "Paylaşım")[:40],
-        "challenge_id": str(payload.get("challenge_id") or "")[:48] if prof.get("challenge_opt_in") else "",
+        "challenge_id": str(payload.get("challenge_id") or "") if payload.get("challenge_id") in state_get(db, clean_email, "circle_challenges", []) else "",
         "metric_badge": "" if hide_fin else str(payload.get("metric_badge") or "")[:64],
         "hide_financials": 1 if hide_fin else 0,
         "likes_count": 0,
@@ -2636,17 +2753,28 @@ def create_circle_post(db: Any, email: str, payload: Dict[str, Any], *, is_demo:
         "created_at": now_iso,
         "updated_at": now_iso,
     }
-    if is_demo:
-        import ops_demo
-        ws = ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"].insert(0, post)
+    if db is not None:
+        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in post.items() if k != "is_demo"})
     else:
-        if db is not None:
-            db_row = {k: v for k, v in post.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row)
         _MEM_CIRCLE_POSTS.insert(0, post)
     return _public_circle_post(post, clean_email)
+
+
+def get_circle_post(db: Any, email: str, post_id: str) -> Dict[str, Any]:
+    return _public_circle_post(_find_circle_post(db, post_id), (email or "").lower().strip())
+
+
+def delete_circle_post(db: Any, email: str, post_id: str) -> None:
+    target = _find_circle_post(db, post_id)
+    if (target.get("user_email") or "").lower().strip() != (email or "").lower().strip():
+        raise PermissionError("Yalnızca kendi paylaşımınızı silebilirsiniz.")
+    if db is None:
+        _MEM_CIRCLE_POSTS[:] = [p for p in _MEM_CIRCLE_POSTS if p.get("id") != post_id]
+        return
+    try:
+        db.table("ops_circle_posts").delete().eq("id", post_id).eq("user_email", target["user_email"]).execute()
+    except Exception as exc:
+        raise DurablePersistenceError(f"Durable delete failed for ops_circle_posts: {exc}") from exc
 
 
 def react_circle_post(db: Any, email: str, post_id: str, action: str = "like", *, is_demo: bool = False) -> Dict[str, Any]:
@@ -2654,45 +2782,19 @@ def react_circle_post(db: Any, email: str, post_id: str, action: str = "like", *
     act = (action or "like").strip().lower()
     if act not in ("like", "save"):
         raise ValueError("Unsupported reaction.")
-
-    target = None
-    if is_demo:
-        import ops_demo
-        ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
-            target = next((p for p in posts if p.get("id") == post_id), None)
-    else:
-        if db is not None:
-            res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
-            if res.data:
-                target = dict(res.data[0])
-        if target is None:
-            target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
-    if not target:
-        raise KeyError("Post not found")
-
+    target = _find_circle_post(db, post_id)
     key = "liked_emails_json" if act == "like" else "saved_emails_json"
-    arr = list(target.get(key) or [])
-    if clean_email in arr:
-        arr.remove(clean_email)
-    else:
-        arr.append(clean_email)
-    target[key] = arr
+    people = list(target.get(key) or [])
+    added = clean_email not in people
+    people = people + [clean_email] if added else [p for p in people if p != clean_email]
+    changes: Dict[str, Any] = {key: people, "updated_at": _now_iso()}
     if act == "like":
-        target["likes_count"] = len(arr)
-    target["updated_at"] = _now_iso()
-
-    if not is_demo:
-        if db is not None:
-            db_row = {k: v for k, v in target.items() if k != "is_demo"}
-            _safe_db_upsert(db, "ops_circle_posts", db_row)
-        _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
-        owner = (target.get("user_email") or "").lower().strip()
-        if act == "like" and owner and owner != clean_email:
-            notifs = _MEM_CIRCLE_NOTIFS.setdefault(owner, [])
-            notifs.insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{_default_circle_handle(clean_email)} paylaşımını beğendi.", "at": _now_iso()})
-    return _public_circle_post(target, clean_email)
+        changes["likes_count"] = len(people)
+    _save_circle_post(db, target, changes)
+    owner = (target.get("user_email") or "").lower().strip()
+    if act == "like" and added and owner and owner != clean_email:
+        _notify_circle(db, owner, f"{get_circle_profile(db, clean_email)['handle']} paylaşımını beğendi.")
+    return _public_circle_post({**target, **changes, "is_demo": is_demo}, clean_email)
 
 
 def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo: bool = False) -> Dict[str, Any]:
@@ -2702,47 +2804,18 @@ def comment_circle_post(db: Any, email: str, post_id: str, body: str, *, is_demo
         raise ValueError("Yorum en az 2 karakter olmalıdır.")
     if contains_pii_or_secret(text):
         raise ValueError("Yorumda e-posta, telefon veya gizli anahtar bulunamaz.")
-
+    target = _find_circle_post(db, post_id)
     prof = get_circle_profile(db, clean_email)
-    cmt = {
+    comments = list(target.get("comments_json") or []) + [{
         "id": f"cc-{secrets.token_hex(4)}",
-        "author_name": prof.get("display_name") or "OPS Kurucu",
+        "author_name": prof.get("display_name") or "OPS Üyesi",
         "author_handle": prof.get("handle") or _default_circle_handle(clean_email),
         "body": text,
         "created_at": _now_iso(),
-    }
-
-    target = None
-    if is_demo:
-        import ops_demo
-        ops_demo.get_demo_workspace(clean_email)
-        with ops_demo._LOCK:
-            posts = ops_demo._DEMO_WORKSPACES[clean_email]["demo_circle_posts"]
-            target = next((p for p in posts if p.get("id") == post_id), None)
-            if not target:
-                raise KeyError("Post not found")
-            cmts = list(target.get("comments_json") or target.get("comments") or [])
-            cmts.append(cmt)
-            target["comments_json"] = cmts
-            target["comments"] = cmts
-            return _public_circle_post(target, clean_email)
-
-    if db is not None:
-        res = db.table("ops_circle_posts").select("*").eq("id", post_id).limit(1).execute()
-        if res.data:
-            target = dict(res.data[0])
-    if target is None:
-        target = next((p for p in _MEM_CIRCLE_POSTS if p.get("id") == post_id), None)
-    if not target:
-        raise KeyError("Post not found")
-    cmts = list(target.get("comments_json") or [])
-    cmts.append(cmt)
-    target["comments_json"] = cmts[-50:]
-    target["updated_at"] = _now_iso()
-    if db is not None:
-        _safe_db_upsert(db, "ops_circle_posts", {k: v for k, v in target.items() if k != "is_demo"})
-    _MEM_CIRCLE_POSTS[:] = [target if p.get("id") == post_id else p for p in _MEM_CIRCLE_POSTS]
+    }]
+    changes = {"comments_json": comments[-50:], "updated_at": _now_iso()}
+    _save_circle_post(db, target, changes)
     owner = (target.get("user_email") or "").lower().strip()
     if owner and owner != clean_email:
-        _MEM_CIRCLE_NOTIFS.setdefault(owner, []).insert(0, {"id": f"cn-{secrets.token_hex(4)}", "text": f"{cmt['author_handle']} gönderine yorum yaptı.", "at": _now_iso()})
-    return _public_circle_post(target, clean_email)
+        _notify_circle(db, owner, f"{prof.get('handle')} gönderine yorum yaptı.")
+    return _public_circle_post({**target, **changes, "is_demo": is_demo}, clean_email)

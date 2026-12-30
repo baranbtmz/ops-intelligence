@@ -19,6 +19,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import commerce_model
+from commerce_model import fmt_num
 
 
 FRIENDLY_LABELS: Dict[str, Dict[str, str]] = {
@@ -41,6 +42,14 @@ _MEM_PREDICTIONS: Dict[str, List[Dict[str, Any]]] = {}
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def ads_totals(ads_summary: Optional[Dict[str, Any]]) -> tuple:
+    """(total spend, ROAS or None) from the ads overview; the totals live under "summary"."""
+    ads = ads_summary or {}
+    totals = ads.get("summary") if isinstance(ads.get("summary"), dict) else ads
+    spend = float(totals.get("total_spend") or 0)
+    return spend, (totals.get("roas") if spend > 0 else None)
 
 
 def _safe_std(vals: List[float]) -> float:
@@ -81,7 +90,7 @@ def forecast_sales_outlook(daily_revenues: List[float], horizon_days: int = 30, 
     series = [max(0.0, float(x or 0.0)) for x in (daily_revenues or [])]
     n = len(series)
     zero_days = sum(1 for x in series if x == 0.0)
-    if n < 14:
+    if n < 14 or zero_days == n:  # nothing was sold: there is no demand to project or to validate against
         return {
             "label": FRIENDLY_LABELS["forecast"]["customer_label"],
             "technical_name": FRIENDLY_LABELS["forecast"]["technical_name"],
@@ -427,6 +436,7 @@ def log_model_prediction(
     if db is not None:
         try:
             db.table("model_predictions").insert({
+                "id": pred_id,  # the column has no default; without it no prediction was ever stored
                 "user_email": email,
                 "shop_domain": shop_domain,
                 "model_name": model_name,
@@ -517,13 +527,11 @@ def build_domain_insight_interpretation(
 
     # Compute SKU ABC & Inventory summaries deterministically if SKUs present
     sku_rev_list = [
-        {"sku": str(s.get("sku") or s.get("title") or "SKU"), "revenue": float(s.get("net_sales") or s.get("revenue") or 0)}
+        {"sku": str(s.get("sku") or s.get("title") or "SKU"), "revenue": float(s.get("gross_revenue") or s.get("net_sales") or s.get("revenue") or 0)}
         for s in skus
     ]
     abc = compute_abc_pareto(sku_rev_list)
     demand_series = [float(d.get("revenue") or 0) for d in (lp.get("demand_forecast") or {}).get("daily_actuals", [])]
-    if not demand_series and lp.get("transactions"):
-        demand_series = [float(t.get("total_price") or 0) for t in (lp.get("transactions") or [])[:30]]
     forecast = forecast_sales_outlook(demand_series, horizon_days=30)
     anomalies = detect_anomalies(demand_series)
 
@@ -545,9 +553,9 @@ def build_domain_insight_interpretation(
                 "title": pick("Finansal Zekâ", "Financial Intelligence", "Finanzintelligenz"),
                 "data_state": "live" if est_skus == 0 else "estimated",
                 "what_happened": pick(
-                    f"Canlı mağazada {net_sales} {cur} net satış ve {net_profit} {cur} net kâr (marj %{margin_pct}) hesaplandı.",
-                    f"Live store calculated {net_sales} {cur} net sales and {net_profit} {cur} contribution/net profit ({margin_pct}% margin).",
-                    f"Im Live-Shop wurden {net_sales} {cur} Nettoumsatz und {net_profit} {cur} Nettogewinn ({margin_pct}% Marge) berechnet.",
+                    f"Canlı mağazada {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} net kâr (marj %{fmt_num(margin_pct, lang, 1)}) hesaplandı.",
+                    f"Live store calculated {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution/net profit ({fmt_num(margin_pct, lang, 1)}% margin).",
+                    f"Im Live-Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Nettogewinn ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
                 ),
                 "why_it_matters": pick(
                     "Gerçek katkı kârı, yalnızca brüt ciro değil; iade, indirim, COGS, kargo ve ödeme komisyonları düşüldükten sonra kalan tutardır.",
@@ -690,9 +698,9 @@ def build_domain_insight_interpretation(
             "title": pick("Vergi & Nakit Planlama", "Tax and Cash Planning", "Steuer- & Liquiditätsplanung"),
             "data_state": "estimated" if due > 0 else "unavailable",
             "what_happened": pick(
-                f"Tahmini vergi hedefi {due:,.2f} {cur}, ayrılan tutar {saved:,.2f} {cur} (kalan açık: {gap:,.2f} {cur})." if due > 0 else "Seçili vergi bölgesi için henüz tahmini vergi yükümlülüğü hesaplanmadı.",
-                f"Estimated tax reserve target {due:,.2f} {cur}, reserved {saved:,.2f} {cur} (remaining gap: {gap:,.2f} {cur})." if due > 0 else "No estimated tax obligation computed for the active jurisdiction yet.",
-                f"Geschätztes Steuerziel {due:,.2f} {cur}, reserviert {saved:,.2f} {cur} (offene Lücke: {gap:,.2f} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
+                f"Tahmini vergi hedefi {fmt_num(due, lang)} {cur}, ayrılan tutar {fmt_num(saved, lang)} {cur} (kalan açık: {fmt_num(gap, lang)} {cur})." if due > 0 else "Seçili vergi bölgesi için henüz tahmini vergi yükümlülüğü hesaplanmadı.",
+                f"Estimated tax reserve target {fmt_num(due, lang)} {cur}, reserved {fmt_num(saved, lang)} {cur} (remaining gap: {fmt_num(gap, lang)} {cur})." if due > 0 else "No estimated tax obligation computed for the active jurisdiction yet.",
+                f"Geschätztes Steuerziel {fmt_num(due, lang)} {cur}, reserviert {fmt_num(saved, lang)} {cur} (offene Lücke: {fmt_num(gap, lang)} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
             ),
             "why_it_matters": pick(
                 "Satışlardan gelen brüt nakdin vergi ve KDV/income tax payı ayrılmadığında kasa yanılsaması oluşur (kesin mali müşavirlik tavsiyesi değildir).",
@@ -700,9 +708,9 @@ def build_domain_insight_interpretation(
                 "Steuerrücklagen verhindern Cashflow-Engpässe bei Fälligkeit (Schätzung auf Basis Ihrer Angaben, keine Steuerberatung).",
             ),
             "recommended_action": pick(
-                f"Kasaya {gap:,.2f} {cur} ek rezerv ayırın ve vergi takvimini doğrulayın." if gap > 0 else "Vergi bölgenizi ve efektif oranınızı profilinizden güncel tutun.",
-                f"Allocate {gap:,.2f} {cur} into your Tax Vault reserve and confirm jurisdiction filings." if gap > 0 else "Review jurisdiction, tax year, and effective rate assumptions.",
-                f"Legen Sie {gap:,.2f} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
+                f"Kasaya {fmt_num(gap, lang)} {cur} ek rezerv ayırın ve vergi takvimini doğrulayın." if gap > 0 else "Vergi bölgenizi ve efektif oranınızı profilinizden güncel tutun.",
+                f"Allocate {fmt_num(gap, lang)} {cur} into your Tax Vault reserve and confirm jurisdiction filings." if gap > 0 else "Review jurisdiction, tax year, and effective rate assumptions.",
+                f"Legen Sie {fmt_num(gap, lang)} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
             ),
             "how_calculated": {
                 "jurisdiction": tx_prof.get("country") or tx_prof.get("jurisdiction") or "TR",
@@ -722,17 +730,16 @@ def build_domain_insight_interpretation(
         "reports": ("UX-218", pick("Yönetici Raporları", "Executive Reports", "Management-Berichte")),
     }
     sid, title = screen_map.get(domain, ("UX-209", domain.title()))
-    total_ad = float(ads.get("total_spend") or 0)
-    roas = ads.get("roas")
+    total_ad, roas = ads_totals(ads)
     return {
         "domain": domain,
         "screen_id": sid,
         "title": title,
         "data_state": "live" if (domain == "marketing" and total_ad > 0) or connected else "manual",
         "what_happened": pick(
-            f"Reklam harcaması {total_ad:,.2f} {cur} | Ortalama ROAS: {roas if roas is not None else 'Hesaplanamıyor'}." if domain == "marketing" else pick("Karar simülasyonu ve yönetici dışa aktarım araçları aktif verinizle çalışmaya hazır.", "Deterministic decision models and export tools are ready.", "Deterministische Entscheidungsmodelle und Berichte stehen bereit."),
-            f"Tracked ad spend {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Unavailable'}." if domain == "marketing" else "Deterministic decision engines and executive exports run directly on your verified store & ledger state.",
-            f"Erfasste Werbeausgaben {total_ad:,.2f} {cur} | Blended ROAS: {roas if roas is not None else 'Nicht verfügbar'}." if domain == "marketing" else "Deterministische Entscheidungsmodelle und Berichte arbeiten direkt auf Ihrem verifizierten Datenstand.",
+            f"Reklam harcaması {fmt_num(total_ad, lang)} {cur} | Ortalama ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Hesaplanamıyor'}." if domain == "marketing" else pick("Karar simülasyonu ve yönetici dışa aktarım araçları aktif verinizle çalışmaya hazır.", "Deterministic decision models and export tools are ready.", "Deterministische Entscheidungsmodelle und Berichte stehen bereit."),
+            f"Tracked ad spend {fmt_num(total_ad, lang)} {cur} | Blended ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Unavailable'}." if domain == "marketing" else "Deterministic decision engines and executive exports run directly on your verified store & ledger state.",
+            f"Erfasste Werbeausgaben {fmt_num(total_ad, lang)} {cur} | Blended ROAS: {fmt_num(roas, lang, 2) if roas is not None else 'Nicht verfügbar'}." if domain == "marketing" else "Deterministische Entscheidungsmodelle und Berichte arbeiten direkt auf Ihrem verifizierten Datenstand.",
         ),
         "why_it_matters": pick(
             "Hesaplamalar yapay zekâ tahmini değil, deterministik birim ekonomi formülleri kullanır.",
@@ -860,7 +867,7 @@ def compute_multi_horizon_projections(
         "validation_metrics": f30.get("validation_metrics", {}),
         "data_sources": srcs,
         "assumptions": [
-            f"Son dönem günlük ortalama ciro ({daily_avg:,.2f} {currency}) ve geri-test sapma bandı (±%{round(spread * 100.0, 1)}) baz alındı.",
+            f"Son dönem günlük ortalama ciro ({fmt_num(daily_avg, "tr")} {currency}) ve geri-test sapma bandı (±%{fmt_num(spread * 100, "tr", 1)}) baz alındı.",
             "Enflasyon/kur/kampanya şoku için Senaryo Simülatörü parametreleri ayrıca uygulanabilir.",
         ],
         "horizons": horizons,
@@ -888,7 +895,9 @@ def compute_business_mind_nodes(
     margin = lp.get("profit_margin")
     mem_count = int(mem.get("approved_count") or len(mem.get("learned_facts") or []))
     has_live = bool(lp.get("connected"))
-    tax_pct = tax.get("reserve_progress_pct")
+    calc = tax.get("calculations") or tax
+    due = float(calc.get("estimated_tax_due") or 0)
+    tax_pct = calc.get("reserve_progress_pct") if due > 0 else None
     h_status = (projections or {}).get("status", "insufficient_history")
 
     nodes = [
@@ -896,7 +905,7 @@ def compute_business_mind_nodes(
         {"id": "products", "name": p3("Ürünler", "Products", "Produkte"), "route": "insights:product", "status": "healthy" if has_live else "neutral", "summary": p3("Birim ekonomisi, COGS ve öncelikli kâr getiren ürünler.", "Unit economics, COGS and high-margin SKU focus.", "Stückkosten, COGS und Top-Margen-SKUs."), "metric": p3("Canlı SKU", "SKU Focus", "SKU-Fokus")},
         {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if (lp.get("orders_count") or 0) > 0 else "neutral", "summary": p3("Müşteri ağı, sadakat, LTV ve tekrar satın alma.", "Customer network, loyalty, LTV and repeat purchases.", "Kundennetzwerk, Treue, LTV & Wiederkauf."), "metric": f"{lp.get('orders_count') or 0}"},
         {"id": "marketing", "name": p3("Pazarlama", "Marketing", "Marketing"), "route": "insights:marketing", "status": "neutral", "summary": p3("Reklam kuleleri, başabaş ROAS ve bütçe dağılımı.", "ROAS towers, break-even thresholds and channel split.", "ROAS-Türme, Break-even und Kanalbudget."), "metric": p3("ROAS Takibi", "ROAS Watch", "ROAS-Fokus")},
-        {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "warning" if not tax_pct and has_live else "healthy", "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{round(float(tax_pct), 0)}" if tax_pct is not None else "—"},
+        {"id": "operations", "name": p3("Operasyon", "Operations", "Betrieb"), "route": "insights:inventory", "status": "neutral" if tax_pct is None else ("healthy" if float(tax_pct) >= 60 else "warning"), "summary": p3("Stok koruma, akıllı sipariş, vergi rezervi ve aksiyonlar.", "Inventory safety, smart reorder, tax vault and actions.", "Bestandsschutz, Nachbestellung & Steuertresor."), "metric": f"%{float(tax_pct):.0f}" if tax_pct is not None else "—"},
         {"id": "future", "name": p3("Gelecek", "Future", "Zukunft"), "route": "insights:forecasting", "status": "healthy" if h_status == "validated" else "warning", "summary": p3("Ay/çeyrek/yıl sonu projeksiyonu ve doğruluk kalibrasyonu.", "Month/quarter/year projections & forecast calibration.", "Monats-/Quartals-/Jahresprognosen."), "metric": p3("3 Senaryo", "3 Bands", "3 Szenarien")},
         {"id": "economy", "name": p3("Ekonomi", "Economy", "Ökonomie"), "route": "insights:simulator", "status": "neutral", "summary": p3("Enflasyon, döviz kuru (USD/EUR/TRY), maliyet ve fiyat duyarlılığı.", "Inflation, FX sensitivity, unit cost and price simulation.", "Inflation, Wechselkurse, Kosten & Preissimulation."), "metric": cur},
     ]

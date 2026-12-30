@@ -112,7 +112,7 @@ def test_v2_coo_state_memory_actions_momentum_and_founder_hq_rbac(monkeypatch):
     ops_hq_v2._MEM_ACTIONS.clear()
     ops_hq_v2._MEM_MEMORY.clear()
     ops_hq_v2._MEM_GOALS.clear()
-    ops_hq_v2._MEM_HQ_OVERRIDES.clear()
+    ops_hq_v2._MEM_STATE.clear()
 
     client = TestClient(main.app)
     hdr_a = {"Authorization": f"Bearer {_tok('merchant-a@shop.test')}"}

@@ -182,9 +182,11 @@
       const totCostOrig = Number(pnl.total_cogs || 0) + Number(pnl.total_shipping || 0) + Number(pnl.total_gateway || 0) + Number(pnl.ad_spend || 0);
       const totCostConv = opsFx.convert(totCostOrig, storeCur, currency);
       if (netSalesConv !== null && totCostConv !== null) {
+        // The server's own net profit wins: it also knows refunds, fees and fixed costs that these four lines miss.
+        const netConv = pnl.net_profit === null || pnl.net_profit === undefined ? null : opsFx.convert(Number(pnl.net_profit), storeCur, currency);
         income = netSalesConv;
-        expense = totCostConv;
-        profit = netSalesConv - totCostConv;
+        profit = netConv !== null && Number.isFinite(netConv) ? netConv : netSalesConv - totCostConv;
+        expense = netSalesConv - profit;
       }
     }
 
