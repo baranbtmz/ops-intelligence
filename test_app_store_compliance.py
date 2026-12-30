@@ -23,7 +23,7 @@ def _db_with_user(user_row):
 
 def test_shopify_client_uses_graphql_only_for_orders_and_products(monkeypatch):
     client = ShopifyClient(ShopifyConfig(shop_domain="test.myshopify.com", access_token="tok", use_mock=False))
-    assert client.graphql_url == "https://test.myshopify.com/admin/api/2026-01/graphql.json"
+    assert client.graphql_url == "https://test.myshopify.com/admin/api/2026-10/graphql.json"
 
     orders_resp = Mock(status_code=200)
     orders_resp.json.return_value = {
@@ -62,7 +62,7 @@ def test_shopify_client_uses_graphql_only_for_orders_and_products(monkeypatch):
     orders = client.fetch_orders()
     assert len(orders) == 1
     assert orders[0]["name"] == "#1001"
-    assert post_mock.call_args.args[0].endswith("/admin/api/2026-01/graphql.json")
+    assert post_mock.call_args.args[0].endswith("/admin/api/2026-10/graphql.json")
     df = DataTransformer.orders_to_dataframe(orders)
     assert float(df.iloc[0]["total_price"]) == 120.0
 

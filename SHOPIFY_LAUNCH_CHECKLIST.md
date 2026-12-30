@@ -8,7 +8,7 @@
 - OAuth callback: https://ops-intelligence-production.up.railway.app/shopify/callback
 - Uninstall webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/app-uninstalled
 - Privacy webhook: https://ops-intelligence-production.up.railway.app/shopify/webhooks/privacy
-- API version: 2026-01
+- API version: 2026-10
 - Scopes: read_orders, read_products, read_inventory, read_fulfillments, read_locations
 
 ## Shopify Dev Dashboard
@@ -26,7 +26,8 @@
 - `SHOPIFY_API_KEY`
 - `SHOPIFY_API_SECRET`
 - `SHOPIFY_SCOPES`
-- `SHOPIFY_API_VERSION=2026-01`
+- `SHOPIFY_API_VERSION=2026-10` (an older value is ignored)
+- `SHOPIFY_APP_LISTING_URL` once the App Store listing is public
 - `SHOPIFY_BILLING_MODE=shopify_app_pricing`
 - `SHOPIFY_APP_HANDLE=ops-intelligence-aurellia`
 - `SHOPIFY_APP_PRICING_HANDLE=ops-intelligence-aurellia`
