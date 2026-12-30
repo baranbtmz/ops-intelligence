@@ -6363,17 +6363,17 @@ def _get_verified_store_metrics(db, email: str) -> Dict[str, Any]:
 
 def _validate_benchmark_inputs(pm: float, rep: float, ref_r: float, ad_r: float, is_verified: bool) -> None:
     if pm < 0 or pm > 75:
-        raise HTTPException(status_code=400, detail="Net Kâr Marjı %0 ile %75 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Net Kâr Marjı %0 ile %75 arasında olmalıdır.", "Net profit margin must be between 0% and 75%.", "Die Nettomarge muss zwischen 0 % und 75 % liegen.")
     if rep < 0 or rep > 85:
-        raise HTTPException(status_code=400, detail="Tekrar Sipariş Oranı %0 ile %85 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Tekrar Sipariş Oranı %0 ile %85 arasında olmalıdır.", "The repeat order rate must be between 0% and 85%.", "Die Wiederkaufrate muss zwischen 0 % und 85 % liegen.")
     if ref_r < 0 or ref_r > 60:
-        raise HTTPException(status_code=400, detail="İade Oranı %0 ile %60 arasında olmalıdır.")
+        raise ops_circle.CircleInput("İade Oranı %0 ile %60 arasında olmalıdır.", "The return rate must be between 0% and 60%.", "Die Retourenquote muss zwischen 0 % und 60 % liegen.")
     if ad_r < 0 or ad_r > 80:
-        raise HTTPException(status_code=400, detail="Reklam / Gelir Oranı %0 ile %80 arasında olmalıdır.")
+        raise ops_circle.CircleInput("Reklam / Gelir Oranı %0 ile %80 arasında olmalıdır.", "Ads as a share of revenue must be between 0% and 80%.", "Der Werbeanteil am Umsatz muss zwischen 0 % und 80 % liegen.")
     if pm + ad_r > 98:
-        raise HTTPException(status_code=400, detail="Net Kâr Marjı + Reklam Oranı toplamı %98'i aşamaz; ürün ve operasyon maliyetleri de hesaba katılmalıdır.")
+        raise ops_circle.CircleInput("Net Kâr Marjı + Reklam Oranı toplamı %98'i aşamaz; ürün ve operasyon maliyetleri de hesaba katılmalıdır.", "Margin and ad share cannot add up to more than 98%: products and operations cost something too.", "Marge und Werbeanteil dürfen zusammen nicht über 98 % liegen: Ware und Betrieb kosten ebenfalls.")
     if not is_verified and pm >= 65 and ref_r <= 0.5 and rep >= 70:
-        raise HTTPException(status_code=400, detail="Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.")
+        raise ops_circle.CircleInput("Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.", "These figures look too perfect. Please enter your real ones or run the live Shopify analysis.", "Diese Werte wirken zu perfekt. Bitte gib deine echten Werte ein oder starte die Shopify-Analyse.")
 
 
 def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
@@ -6387,7 +6387,7 @@ def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
     return round(sum(v * w for v, w in pairs) / total_w, 1)
 
 
-def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None) -> Dict[str, Any]:
+def _build_benchmark_response(db, email: str, industry: Optional[str] = None, revenue_band: Optional[str] = None, fallback_industry: str = "general") -> Dict[str, Any]:
     my_row: Optional[Dict[str, Any]] = None
     all_consented: List[Dict[str, Any]] = []
     try:
@@ -6397,13 +6397,14 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
             if (r.get("user_email") or "").lower().strip() == email:
                 my_row = r
                 break
-    except Exception:
-        all_consented = []
+    except Exception as exc:
+        # An outage must not read as "you never joined": the member could not withdraw what is still stored.
+        raise ops_hq_v2.DurablePersistenceError(f"Benchmark read failed: {type(exc).__name__}") from exc
 
     verified = _get_verified_store_metrics(db, email)
     locked_fields = [k for k in ("revenue_band", "refund_rate", "repeat_rate") if k in verified]
 
-    active_industry = (industry or (my_row or {}).get("industry") or "general").strip().lower()
+    active_industry = (industry or (my_row or {}).get("industry") or fallback_industry).strip().lower()
     if active_industry not in INDUSTRY_BENCHMARKS:
         active_industry = "general"
     active_band = (verified.get("revenue_band") or revenue_band or (my_row or {}).get("revenue_band") or "5k_25k").strip().lower()
@@ -6532,7 +6533,7 @@ def get_store_benchmark(industry: Optional[str] = None, revenue_band: Optional[s
 @app.post("/cobuild/benchmark/consent")
 def opt_in_store_benchmark(req: BenchmarkConsentRequest, payload: dict = Depends(verify_token)):
     if not req.consent_accepted:
-        raise HTTPException(status_code=400, detail="Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.")
+        raise ops_circle.CircleInput("Anonim sektör kıyaslamasına katılmak için Açık Rıza onay kutusunu işaretlemelisiniz.", "To join the anonymous comparison, please tick the consent box.", "Bitte setze das Häkchen für die Einwilligung, um am anonymen Vergleich teilzunehmen.")
     email = payload["sub"].lower().strip()
     industry = (req.industry or "general").strip().lower()
     if industry not in INDUSTRY_BENCHMARKS:
@@ -9845,6 +9846,16 @@ def get_v2_circle_wins_endpoint(payload: dict = Depends(verify_token)):
     context = _collect_exp2_context_sync(email)
     now = {c["id"]: ops_circle._challenge_figure(c, context) for c in ops_circle.CIRCLE_CHALLENGES}
     return make_json_safe({"success": True, "wins": ops_circle.verified_wins(db, email, context), "challenge_now": now})
+
+
+@app.get("/v2/circle/compare")
+def get_v2_circle_compare_endpoint(industry: Optional[str] = None, payload: dict = Depends(verify_token)):
+    """Sector comparison for one member. Looking stores nothing and shares nothing; only the consent call does."""
+    db, email, _ = _circle_caller(payload, "tr")
+    bench = _build_benchmark_response(db, email, industry=industry, fallback_industry=ops_circle.industry_of(db, email))
+    own = ops_circle.own_ratios(_collect_exp2_context_sync(email))
+    own["values"].update({k: v for k, v in bench["verified_metrics"].items() if k in own["values"]})
+    return make_json_safe({"success": True, "compare": ops_circle.compare_view(bench, own)})
 
 
 @app.get("/v2/circle/members/{handle}")

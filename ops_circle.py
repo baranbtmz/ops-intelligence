@@ -655,6 +655,43 @@ def verified_wins(db: Any, email: str, context: Optional[Dict[str, Any]]) -> Lis
     return out
 
 
+# ── Sector comparison: percentages only, and other members only as an average of a group ─────────────
+def own_ratios(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The four ratios OPS can read from this shop's own records. What it cannot know stays None, never 0."""
+    lp = (context or {}).get("live_profit") or {}
+    pnl = lp.get("pnl") or {}
+    gross, net, ads = (float(pnl.get(k) or 0) for k in ("gross_revenue", "net_sales", "ad_spend"))
+    known = bool(lp.get("connected")) and int(pnl.get("orders") or 0) > 0 and net > 0
+    values = {
+        "profit_margin": pnl.get("net_margin_pct") if known else None,
+        "repeat_rate": (lp.get("ltv_summary") or {}).get("repeat_rate_pct") if known else None,
+        "refund_rate": round(float(pnl.get("refunded_amount") or 0) / gross * 100, 1) if known and gross > 0 else None,
+        "ad_spend_ratio": round(ads / net * 100, 1) if known and ads > 0 else None,  # no spend on record is not "spends nothing"
+    }
+    return {"values": values, "sample": bool(lp.get("demo")), "days": lp.get("sales_window_days") if known else None}
+
+
+_INDUSTRY = {"Kozmetik & Bakım": "beauty", "Moda & Tekstil": "fashion", "Ev & Yaşam": "home", "Teknoloji & Aksesuar": "electronics", "Gıda & Takviye": "food"}
+
+
+def industry_of(db: Any, email: str) -> str:
+    return _INDUSTRY.get(get_circle_profile(db, email)["sector"], "general")
+
+
+def compare_view(bench: Dict[str, Any], own: Dict[str, Any]) -> Dict[str, Any]:
+    """What the comparison screen may know. A group smaller than MIN_COHORT is only "too small", without its size."""
+    cmp = bench["comparison"]
+    live = cmp["source"] == "hybrid"
+    return {
+        "opted_in": bench["opted_in"], "since": str(bench["consent_given_at"] or "")[:10], "industry": bench["industry"], "revenue_band": bench["revenue_band"],
+        "locked": bench["locked_fields"], "sample": own["sample"], "days": own["days"], "min_peers": cmp["min_peer_threshold"],
+        "peers": cmp["peer_count"] if live else None, "same_sector": live and cmp["segment_peer_count"] >= cmp["min_peer_threshold"],
+        "rank": cmp["percentile_rank"],
+        "cards": [{k: c[k] for k in ("key", "ref_avg", "ref_top25", "range_low", "range_high", "peer_avg", "higher_is_better")}
+                  | {"shared": c["mine"], "own": own["values"].get(c["key"])} for c in cmp["metric_cards"]],
+    }
+
+
 # ── Challenges: against one's own start, never against another shop's revenue ──────────────────────
 MIN_COHORT = 5
 
@@ -829,10 +866,13 @@ def reward_summary(db: Any, email: str, lang: str) -> Dict[str, Any]:
         paid = ops_credit.settle(db, clean)
         _announce(db, clean, paid)
         rows = _own_ledger(db, clean) if paid else rows
+    used = _read(db, "ops_usage_ledger", lambda q: q.eq("user_email", clean).eq("source", "bonus").in_("status", ["reserved", "settled"]).order("created_at", desc=True).limit(500))
+    history = [{"amount": int(r["amount"]), "status": r["status"], "at": r["created_at"], "label": _lang_pick(lang, *_REASONS.get(r["reason"], _REASONS["manual"]))} for r in rows[:14]]
+    history += [{"amount": -1, "status": "used", "at": r["created_at"], "label": _lang_pick(lang, "Bir analizde kullandın", "Used for an analysis", "Für eine Analyse verwendet")} for r in used[:14]]
     return {
         "balance": _balance(db, clean), "earned_today": _spent(rows, 1), "earned_week": _spent(rows, 7), "daily_limit": ops_credit.MAX_DAILY_CREDITS, "weekly_limit": ops_credit.MAX_WEEKLY_CREDITS,
         "earned_total": sum(int(r["amount"]) for r in rows if r["status"] == "applied" and r["reason"] not in ("opening", "adjust")), "queued": sum(int(r["amount"]) for r in rows if r["status"] == "queued"),
-        "history": [{"amount": int(r["amount"]), "status": r["status"], "at": r["created_at"], "label": _lang_pick(lang, *_REASONS.get(r["reason"], _REASONS["manual"]))} for r in rows[:12]],
+        "used_total": len(used), "history": sorted(history, key=lambda h: str(h["at"]), reverse=True)[:14],
     }
 
 
@@ -1159,6 +1199,8 @@ def leave_circle(db: Any, email: str) -> None:
         _run(db, table, lambda t: t.delete().eq("user_email", clean))
     _run(db, "ops_circle_follows", lambda t: t.delete().eq("handle", prof["handle"]))
     _run(db, "ops_circle_notifications", lambda t: t.delete().eq("actor_handle", prof["handle"]))
+    if db is not None:
+        _run(db, "store_benchmarks", lambda t: t.delete().eq("user_email", clean))
 
 
 # ── Moderation ─────────────────────────────────────────────────────────────────────────────────────

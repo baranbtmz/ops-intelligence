@@ -447,3 +447,69 @@ def test_an_outage_is_not_an_empty_community(circle):
     a = circle.add("ayse")
     circle.db.fail_reads = True
     circle.get(a, code=503)
+
+
+# ── Sector comparison and credit history ───────────────────────────────────────────────────────────
+JOIN = {"consent_accepted": True, "industry": "fashion", "revenue_band": "5k_25k", "profit_margin": 22, "repeat_rate": 25, "refund_rate": 6, "ad_spend_ratio": 20}
+
+
+def test_looking_at_the_comparison_shares_nothing_and_unknown_figures_stay_unknown(circle):
+    a = circle.add("ayse")
+    c = circle.get(a, "/v2/circle/compare?industry=fashion")["compare"]
+    cards = {x["key"]: x for x in c["cards"]}
+    assert (c["opted_in"], c["peers"], c["industry"]) == (False, None, "fashion")
+    assert cards["profit_margin"]["own"] == 22.0 and cards["ad_spend_ratio"]["own"] is None and cards["repeat_rate"]["own"] is None
+    assert circle.db.table("store_benchmarks").select("*").execute().data == []
+
+
+def test_other_members_appear_only_as_the_average_of_a_large_enough_group(circle):
+    names = ["ayse", "burak", "cem", "derya", "ece"]
+    for i, n in enumerate(names[:4]):
+        circle.post(circle.add(n), "/cobuild/benchmark/consent", {**JOIN, "profit_margin": 20 + i})
+    first = circle.get(circle.add("zeki"), "/v2/circle/compare?industry=fashion")["compare"]
+    assert first["peers"] is None and all(x["peer_avg"] is None for x in first["cards"])
+    circle.post(circle.add(names[4]), "/cobuild/benchmark/consent", JOIN)
+    seen = circle.c.get("/v2/circle/compare?industry=fashion", headers=circle.add("yeni"))
+    body = seen.json()["compare"]
+    assert body["peers"] == 5 and body["same_sector"] is True and body["cards"][0]["peer_avg"] is not None
+    assert "@shop.test" not in seen.text and "score" not in seen.text
+    other = circle.get(circle.add("baska"), "/v2/circle/compare?industry=food")["compare"]
+    assert other["peers"] == 5 and other["same_sector"] is False  # the page must say that this group is mixed
+
+
+def test_consent_is_needed_said_in_the_members_language_and_can_be_taken_back(circle):
+    a = circle.add("ayse")
+    r = circle.c.post("/cobuild/benchmark/consent?lang=en", headers=a, json={**JOIN, "consent_accepted": False})
+    assert r.status_code == 400 and "consent" in r.json()["detail"]
+    circle.post(a, "/cobuild/benchmark/consent", JOIN)
+    assert circle.get(a, "/v2/circle/compare")["compare"]["opted_in"] is True
+    circle.post(a, "/cobuild/benchmark/withdraw")
+    assert circle.db.table("store_benchmarks").select("*").execute().data == []
+    circle.post(a, "/cobuild/benchmark/consent", JOIN)
+    assert circle.c.delete("/v2/circle/me", headers=a).status_code == 200  # leaving Circle leaves nothing behind
+    assert circle.db.table("store_benchmarks").select("*").execute().data == []
+
+
+def test_an_outage_never_reads_as_not_joined(circle, monkeypatch):
+    a = circle.add("ayse")
+    circle.post(a, "/cobuild/benchmark/consent", JOIN)
+    real = circle.db.table
+
+    def broken(name):
+        if name == "store_benchmarks":
+            raise RuntimeError("down")
+        return real(name)
+    monkeypatch.setattr(circle.db, "table", broken)
+    circle.get(a, "/v2/circle/compare", 503)
+    circle.get(a, "/cobuild/benchmark", 503)
+
+
+def test_the_credit_history_shows_what_was_earned_and_what_was_spent(circle):
+    a = circle.add("ayse")
+    circle.post(a, "/feedback", {"kind": "task", "task_id": "mt_layout_template", "message": ANSWER})
+    now = datetime.now(timezone.utc).isoformat()
+    for i, (source, status) in enumerate([("bonus", "settled"), ("plan", "settled"), ("bonus", "released")]):
+        circle.db.table("ops_usage_ledger").insert({"id": f"u{i}", "user_email": "ayse@shop.test", "period": now[:7], "source": source, "status": status, "created_at": now, "updated_at": now}).execute()
+    r = circle.get(a)["rewards"]
+    assert r["used_total"] == 1 and [h["amount"] for h in r["history"] if h["status"] == "used"] == [-1]
+    assert circle.get(circle.add("burak"))["rewards"]["history"] == []
