@@ -8,7 +8,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 |---|---|---|
 | Tax (`tax_model.py`, tax screen, calculator) | `test_audit_003_tax.py`, `test_exp24_tax_and_text.py` | `tax_answers` |
 | Profit, currencies, days, ads | `test_audit_003_money.py`, `test_exp24_ad_daily.py`, `test_exp24_ad_period.py`, `test_exp24_engine_contract.py` | `money_text`, `demo_experience` |
-| Analyses, forecast, Ask OPS | `test_audit_002_ask_and_analytics.py`, `test_exp24_engine_contract.py`, `test_exp24_workspace_ai.py`, `test_ask_evidence.py` | `demo_ai_buttons`, `ask_and_actions` |
+| Analyses, forecast, Ask OPS | `test_audit_002_ask_and_analytics.py`, `test_exp24_engine_contract.py`, `test_exp24_workspace_ai.py`, `test_ask_evidence.py` | `demo_ai_buttons`, `ask_and_actions`, `insights_modules` |
 | Any new route or tenant table | `test_audit_003_isolation.py`, `test_exp24_persistence.py`, `test_audit_002_durability.py` | `account_switch`, `two_devices` |
 | Memory, actions, goals | `test_experience_2_3_living.py`, `test_audit_002_action_goal_evidence.py` | `action_save_durability`, `ask_and_actions`, `progress_memory_journal` |
 | Circle, rewards | `test_ops_circle.py` | `ops_circle` |
@@ -19,3 +19,13 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Release | `test_release_traceability.py` | none |
 
 Not covered by any test: real Shopify, Meta, Google, TikTok, Stripe accounts; real phones; the Safari app.
+
+## Failures
+One line per root cause. "Open" after two attempts means it is waiting for the independent audit.
+
+| Date | Test | Kind | Root cause and evidence | Attempts | State |
+|---|---|---|---|---|---|
+| 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
+| 2026-12-30 | `home_page` "fits every width" (en, de, 1280x720) | Wrong test scenario | Layout was read before the page applied the new size on a slow runner; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
+| 2026-12-30 | `account_switch` late answers | Wrong test scenario | A fixed 1 s pause; only one request was on its way after requests moved behind the summary. Reproduced with a slowed summary | 1: `2683bc7` | Solved, run 163301916180 |
+| 2026-12-30 | `ops-exp21-design-recovery` `.nav-more` | Unstable test | Timed out at 10 s with the element visible (PR 33 run). Likely cause, not proven: 3D drawn in software starves the page | 1: 30 s wait; PR 35 also stops 3D on very slow machines | Passed twice since; watch |
