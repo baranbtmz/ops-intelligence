@@ -117,7 +117,8 @@ def _shopify_status(value: str | None, financial_status: str | None = None) -> s
     financial_status = (financial_status or "").lower()
     if value in {"fulfilled", "partial"}:
         return "fulfilled"
-    if financial_status in {"refunded", "partially_refunded", "voided"}:
+    # One returned item does not undo the whole order; only a cancelled one with money back does.
+    if financial_status in {"refunded", "voided"} or (financial_status == "partially_refunded" and value in {"cancelled", "canceled"}):
         return "refunded"
     if value in {"cancelled", "canceled"}:
         return "cancelled"
@@ -1201,18 +1202,21 @@ class MetricsEngine:
 
         valid = self.orders[~self.orders["fulfillment_status"].isin(["cancelled", "refunded"])]
 
-        daily_revenue = valid.groupby(
-            valid["created_at"].dt.date
-        )["total_price"].sum()
+        # The same sales as the profit figures: without the tax collected for the state and without the money given back.
+        amounts = lambda key: pd.to_numeric(valid[key], errors="coerce") if key in valid.columns else pd.Series(np.nan, index=valid.index)
+        tax = amounts("total_tax").fillna(0)
+        back = (amounts("refunded_amount").fillna(0) - (tax - amounts("current_tax").fillna(tax))).clip(lower=0)
+        sales = (valid["total_price"] - tax - back).clip(lower=0)
+        daily_revenue = sales.groupby(valid["created_at"].dt.date).sum()
 
         return {
             "metric": "Revenue Metrics",
-            "total_revenue":     round(valid["total_price"].sum(), 2),
+            "total_revenue":     round(sales.sum(), 2),
             "total_orders":      len(self.orders),
             "valid_orders":      len(valid),
             "cancelled_orders":  len(self.orders[self.orders["fulfillment_status"] == "cancelled"]),
             "refunded_orders":   len(self.orders[self.orders["fulfillment_status"] == "refunded"]),
-            "aov":               round(valid["total_price"].mean(), 2),  # Average Order Value
+            "aov":               round(sales.mean(), 2),  # Average Order Value
             "avg_items_per_order": round(valid["item_count"].mean(), 1),
             "cancellation_rate": round(len(self.orders[self.orders["fulfillment_status"] == "cancelled"]) / max(len(self.orders), 1) * 100, 1),
             "refund_rate":       round(len(self.orders[self.orders["fulfillment_status"] == "refunded"]) / max(len(self.orders), 1) * 100, 1),
