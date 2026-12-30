@@ -31,13 +31,13 @@
     catch { return 'https://ops-intelligence-production.up.railway.app'; }
   }
   function getToken() {
-    try { return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_token') || ''; } catch { return ''; }
+    try { if (typeof window.opsAuthToken === 'function') return window.opsAuthToken(); return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_token') || ''; } catch { return ''; }
   }
 
   async function apiCall(path, opts = {}) {
     const tok = getToken();
     if (!tok) return null;
-    const res = await fetch(`${apiBase()}${path}`, {
+    const res = await (window.opsFetch || fetch)(`${apiBase()}${path}`, {
       ...opts,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}`, ...(opts.headers || {}) },
     });

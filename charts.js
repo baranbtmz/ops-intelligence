@@ -519,8 +519,10 @@
     const w = cw();
     const f = getFinancialSummary();
     const connSnap = typeof window.opsGetConnectionSnapshot === 'function' ? window.opsGetConnectionSnapshot() : { stores: [], marketplaces: [] };
+    // Nothing read yet, or the read failed: no percentages at all (the card above says which).
+    if (['idle', 'loading', 'error'].includes(connSnap.state) && !connSnap.stores.length && !connSnap.marketplaces.length) { host.replaceChildren(); return; }
     const h = window.OPS_TRUST?.computeConnectionHealth
-      ? window.OPS_TRUST.computeConnectionHealth({ ...connSnap, liveSnap: f.liveSnap })
+      ? window.OPS_TRUST.computeConnectionHealth({ ...connSnap, liveSnap: f.liveSnap || (window.opsGetLiveProfitSnapshot && window.opsGetLiveProfitSnapshot()) }) // f.liveSnap is empty when the sync failed
       : { connected: false, ordersPct: 0, productsPct: 0, customersPct: 0, note: 'Bağlantı verisi kontrol ediliyor.' };
 
     host.innerHTML = `
@@ -580,6 +582,7 @@
   document.addEventListener('ops-fx-change', () => setTimeout(renderAllCharts, 20));
   document.addEventListener('ops-auth-changed', () => setTimeout(renderAllCharts, 100));
   document.addEventListener('ops-customers-updated', () => setTimeout(renderAllCharts, 20));
+  document.addEventListener('ops-connections-updated', () => setTimeout(renderConnectionsCharts, 20));
   document.addEventListener('ops-report-data-changed', () => setTimeout(renderAllCharts, 20));
 
   if (document.readyState === 'loading') {

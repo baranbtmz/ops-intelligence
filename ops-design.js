@@ -21,6 +21,63 @@
     return accountOf(askedWith) === accountOf(now);
   };
 
+  // One way to ask the server, for every data layer. Same call and answer as fetch(), with four promises added:
+  //   – a read ends: 20 s for ordinary ones, 45 s where the server may first have to download from the shop;
+  //   – a read belongs to the account that asked, and is dropped the moment the account changes;
+  //   – only a read is repeated, once, and only after a passing fault (never after a refusal, a cancel or a time-out);
+  //   – a write is never repeated or called undone: when nobody answers, the message says the result is not known.
+  // Errors carry .code: timeout | offline | network | cancelled | unconfirmed.
+  var HEAVY = /\/(exp2\/bundle|exp2\/insights|profit\/overview|alerts\/live|v2\/circle\/compare)/;
+  var reads = [];
+  function failure(code) {
+    var e = new Error(code === 'timeout' ? t3('Veriler beklenenden uzun sürüyor. Yeniden deneyebilirsin.', 'This is taking longer than expected. You can try again.', 'Das dauert länger als erwartet. Sie können es erneut versuchen.')
+      : code === 'offline' ? t3('İnternet bağlantın yok. Bağlanınca yeniden dene.', 'You are offline. Try again once you are connected.', 'Sie sind offline. Versuchen Sie es mit Verbindung erneut.')
+      : code === 'network' ? t3('Sunucuya ulaşılamadı. Yeniden deneyebilirsin.', 'The server could not be reached. You can try again.', 'Der Server ist nicht erreichbar. Sie können es erneut versuchen.')
+      : code === 'unconfirmed' ? t3('Sunucudan onay gelmedi; işlemin tamamlanıp tamamlanmadığı bilinmiyor. Tekrarlamadan önce sayfayı yenileyip kontrol et.', 'The server did not confirm this, so it may or may not have gone through. Reload and check before you repeat it.', 'Der Server hat nicht bestätigt; es ist offen, ob der Vorgang ausgeführt wurde. Bitte neu laden und prüfen, bevor Sie ihn wiederholen.')
+      : t3('İstek durduruldu.', 'The request was stopped.', 'Die Anfrage wurde gestoppt.'));
+    e.code = code;
+    return e;
+  }
+  window.opsFailure = failure;
+  window.opsFetch = async function (url, init, opts) {
+    init = init || {};
+    opts = opts || {};
+    var reading = !init.method || String(init.method).toUpperCase() === 'GET';
+    var stop = new AbortController(), why = '';
+    var end = function (code) { if (!why) { why = code; stop.abort(); } };
+    var outer = init.signal, onOuter = function () { end('cancelled'); };
+    if (outer) { if (outer.aborted) throw failure('cancelled'); outer.addEventListener('abort', onOuter); }
+    if (reading) reads.push(end);
+    var timer = setTimeout(function () { end('timeout'); }, opts.timeout || (!reading ? 120000 : HEAVY.test(url) ? 45000 : 20000));
+    var settings = Object.assign({}, init, { signal: stop.signal });
+    try {
+      for (var attempt = 0; ; attempt++) {
+        var res = null, wait = 500 + Math.random() * 400;
+        try {
+          res = await fetch(url, settings);
+          var body = await res.arrayBuffer(); // an answer that stops halfway is covered by the same clock
+        } catch (err) {
+          if (!why && navigator.onLine === false) why = reading ? 'offline' : 'unconfirmed';
+          if (why || !reading || attempt) throw err;
+        }
+        if (res && body) {
+          var asked = Number(res.headers.get('Retry-After')) || 0;
+          var passing = [502, 503, 504].indexOf(res.status) >= 0 || (res.status === 429 && asked > 0);
+          if (!reading || attempt || !passing || asked > 10) return new Response([204, 205, 304].indexOf(res.status) >= 0 ? null : body, { status: res.status, statusText: res.statusText, headers: res.headers });
+          wait = Math.max(wait, asked * 1000);
+        }
+        await new Promise(function (ok) { setTimeout(ok, wait); });
+        if (why) throw failure(why);
+      }
+    } catch (err) {
+      throw failure(!reading && why !== 'cancelled' ? 'unconfirmed' : (why || 'network'));
+    } finally {
+      clearTimeout(timer);
+      if (outer) outer.removeEventListener('abort', onOuter);
+      reads = reads.filter(function (x) { return x !== end; });
+    }
+  };
+
   // The critical summary comes first. Work for screens that are not open yet waits here until the summary has
   // arrived (or failed), so it does not compete for the same connection and server.
   var waiting = {}, summarySettled = false, giveUp = 0;
@@ -38,7 +95,7 @@
   };
   document.addEventListener('ops-summary-settled', function () { summarySettled = true; flushWaiting(); });
   // Registered before every data layer, so what they ask for on this event belongs to the new account.
-  document.addEventListener('ops-auth-changed', function () { summarySettled = false; waiting = {}; clearTimeout(giveUp); giveUp = 0; });
+  document.addEventListener('ops-auth-changed', function () { summarySettled = false; waiting = {}; clearTimeout(giveUp); giveUp = 0; reads.slice().forEach(function (end) { end('cancelled'); }); });
 
   function lang() {
     var l = 'tr';
@@ -82,6 +139,8 @@
     bell: '<path d="M17.600 10a5.600 5.600 0 0 0-11.200 0c0 5-1.900 6.300-1.900 6.300h15s-1.900-1.300-1.900-6.300z"/><path d="M10.300 19a2 2 0 0 0 3.400 0"/>',
     sun: '<circle cx="12" cy="12" r="3.800"/><path d="M12 3.500v1.800M12 18.700v1.800M3.500 12h1.800M18.700 12h1.800M6 6l1.300 1.300M16.700 16.700 18 18M18 6l-1.300 1.300M7.300 16.700 6 18"/>',
     moon: '<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>',
+    panel: '<rect x="3.500" y="5" width="17" height="14" rx="3.500"/><path d="M9.500 5v14"/>',
+    refresh: '<path d="M19 12a7 7 0 1 1-2.200-5.100M19 4.500v4h-4"/>',
     menu: '<path d="M4.500 8h15M4.500 16h10"/>',
     pin: '<path d="M9 4.500h6l-.8 5 2.800 3.200H7l2.800-3.200z"/><path d="M12 12.700v6.800"/>',
     chevron: '<path d="m9.500 6.500 5.500 5.500-5.500 5.500"/>',

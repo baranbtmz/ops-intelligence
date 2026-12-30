@@ -238,7 +238,7 @@
     const tok = getToken();
     if (!tok || document.documentElement.classList.contains('ops-auth-locked')) return;
     try {
-      const r = await fetch(`${API_BASE}/alerts/live`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
+      const r = await (window.opsFetch || fetch)(`${API_BASE}/alerts/live`, { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
       if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) return;

@@ -16,6 +16,8 @@
 
   function token() {
     try {
+      // The session of this page. Browser storage is shared: a demo opened in another tab must not become this tab's account.
+      if (typeof window.opsAuthToken === 'function') return window.opsAuthToken();
       return localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || '';
     } catch (_) {
       return '';
@@ -79,32 +81,30 @@
     return h;
   }
 
+  function stillMine(asked) { return !window.opsSameAccount || window.opsSameAccount(asked, token()); }
+  function accountChanged() { return Object.assign(new Error('account_changed'), { code: 'cancelled' }); }
   async function apiGet(path, signal) {
-    var r, asked = token();
-    try {
-      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
-    } catch (err) {
-      if (signal && signal.aborted) throw err;
-      // A dropped connection is common on phones; reading again is safe, so try once more before saying it failed.
-      await new Promise(function (res) { setTimeout(res, 600); });
-      r = await fetch(API + path, { headers: apiHeaders(), signal: signal });
-    }
+    var asked = token();
+    // Time limit, one repeat after a passing fault, and dropping on an account change live in opsFetch (ops-design.js).
+    var r = await (window.opsFetch || fetch)(API + path, { headers: apiHeaders(), signal: signal });
     if (r.status === 401 && window.opsSessionRefused) window.opsSessionRefused(asked);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     var d = await r.json();
-    if (window.opsSameAccount && !window.opsSameAccount(asked, token())) throw new Error('account_changed');
+    if (!stillMine(asked)) throw accountChanged();
     return d;
   }
 
   async function apiSend(method, path, body) {
-    var r = await fetch(API + path, {
+    var asked = token();
+    var r = await (window.opsFetch || fetch)(API + path, {
       method: method,
       headers: apiHeaders(),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     var d = {};
     try { d = await r.json(); } catch (_) {}
-    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    if (!stillMine(asked)) throw accountChanged();
+    if (!r.ok) throw Object.assign(new Error(typeof d.detail === 'string' && d.detail ? d.detail : t3('İşlem tamamlanamadı. Yeniden deneyebilirsin.', 'That did not work. You can try again.', 'Das hat nicht geklappt. Sie können es erneut versuchen.')), { status: r.status });
     return d;
   }
 
@@ -131,6 +131,12 @@
     journalTo: '',
     bundle: null,
     insightCache: {},
+    insightFailed: {},
+    loadIssue: '',             // why the last read of the figures failed: timeout | offline | network | server | stopped
+    loadedAt: 0,               // when the figures on screen arrived
+    slow: false,
+    syncClosed: '',            // the store problem the person has already put away
+    syncBusy: false,
     loading: false,
     asking: false,
     savingAction: false,
@@ -353,6 +359,8 @@
       crumb.parentNode.insertBefore(mbtn, crumb);
     }
 
+    document.body.classList.toggle('od-rail', railOn());
+    if (document.querySelector('aside')) watchTips(document.querySelector('aside'));
     // Render Experience 2.0 sidebar inside <aside>
     renderSidebar();
     syncHeaderUtilities();
@@ -369,19 +377,16 @@
     }
     var sp = document.getElementById('exp2-store-pill');
     if (sp) {
-      var b = STATE.bundle;
-      var isDemo = !!(b && b.is_demo);
-      var connected = !!(b && b.connected);
-      var reauth = !!(b && b.needs_reauth);
-      var arriving = firstLoad();
-      var dotCls = isDemo || arriving ? 'exp2-dot' : (connected ? (reauth ? 'exp2-dot warn' : 'exp2-dot') : 'exp2-dot off');
-      var lbl = arriving
-        ? t3('Bağlanıyor', 'Connecting', 'Verbindet')
-        : isDemo
-        ? t3('Örnek veri', 'Sample data', 'Beispieldaten')
-        : connected
-          ? (reauth ? t3('Shopify izni yenilenmeli', 'Shopify needs reconnecting', 'Shopify neu verbinden') : t3('Shopify canlı', 'Shopify live', 'Shopify live'))
-          : t3('Mağaza bağlı değil', 'No store connected', 'Kein Shop verbunden');
+      var pillFor = {
+        checking: ['', t3('Bağlanıyor', 'Connecting', 'Verbindet')],
+        demo: ['', t3('Örnek veri', 'Sample data', 'Beispieldaten')],
+        ok: ['', t3('Mağaza canlı', 'Store live', 'Shop live')],
+        reauth: [' warn', t3('Shopify izni yenilenmeli', 'Shopify needs reconnecting', 'Shopify neu verbinden')],
+        error: [' warn', t3('Mağaza verisi alınamadı', 'Store data unavailable', 'Shopdaten nicht verfügbar')],
+        unknown: [' off', t3('Veri alınamadı', 'Data unavailable', 'Daten nicht verfügbar')],
+        none: [' off', t3('Mağaza bağlı değil', 'No store connected', 'Kein Shop verbunden')],
+      }[storeHealth().state];
+      var dotCls = 'exp2-dot' + pillFor[0], lbl = pillFor[1];
       sp.innerHTML = '<span class="' + dotCls + '"></span><span>' + esc(lbl) + '</span>';
     }
 
@@ -473,6 +478,42 @@
     }).join('');
   }
 
+  // The side panel folds to an icon rail on wide screens. The choice belongs to this device, not to the account.
+  function railOn() { try { return localStorage.getItem('ops_side_rail') === '1'; } catch (_) { return document.body.classList.contains('od-rail'); } }
+  function railLabel() { return railOn() ? t3('Yan paneli genişlet', 'Expand side panel', 'Seitenleiste ausklappen') : t3('Yan paneli daralt', 'Collapse side panel', 'Seitenleiste einklappen'); }
+  function setRail(on) {
+    try { localStorage.setItem('ops_side_rail', on ? '1' : '0'); } catch (_) {}
+    document.body.classList.toggle('od-rail', on);
+    hideTip();
+    renderSidebar();
+    // Drawings that measure themselves get told once the new width has settled.
+    setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 260);
+  }
+  // Folded, a label is shown next to its icon for the pointer and for the keyboard alike.
+  function hideTip() { var t = document.getElementById('od-tip'); if (t) t.remove(); }
+  function watchTips(aside) {
+    if (aside._odTips) return;
+    aside._odTips = true;
+    var shown = null;
+    var show = function (e) {
+      hideTip();
+      var el = shown = e.target.closest && e.target.closest('[data-tip], .exp2-nav-btn, .exp2-side-legal a');
+      if (!el || !document.body.classList.contains('od-rail') || !matchMedia('(min-width: 901px)').matches) return;
+      var tip = document.createElement('div'), r = el.getBoundingClientRect(), name = el.querySelector('span:not(.exp2-nav-badge)');
+      tip.id = 'od-tip';
+      tip.setAttribute('aria-hidden', 'true'); // the control already carries this name
+      tip.textContent = el.getAttribute('data-tip') || (name && name.textContent) || '';
+      tip.style.left = (aside.getBoundingClientRect().right + 8) + 'px';
+      tip.style.top = (r.top + r.height / 2) + 'px';
+      document.body.appendChild(tip);
+    };
+    aside.addEventListener('mouseover', show);
+    aside.addEventListener('focusin', show);
+    ['mouseleave', 'focusout', 'click'].forEach(function (n) { aside.addEventListener(n, hideTip); });
+    // The list scrolled under the pointer: the label follows its icon, or goes when the icon is no longer the one in use.
+    aside.addEventListener('scroll', function () { if (shown && shown.isConnected && shown.matches(':hover, :focus-visible')) show({ target: shown }); else hideTip(); }, true);
+  }
+
   function renderSidebar() {
     var aside = document.querySelector('aside');
     if (!aside) return;
@@ -483,11 +524,13 @@
     var scroller = aside.querySelector('.exp2-nav');
     var keepScroll = scroller ? scroller.scrollTop : 0;
 
+    var backToFocus = holdFocus(aside);
     aside.innerHTML =
       '<div class="exp2-brand-head">' +
-        '<div class="exp2-brand-mark">OPS<span>.</span></div>' +
+        '<div class="exp2-brand-mark" data-tip="OPS. Understand. Act. Grow.">OPS<span>.</span></div>' +
+        '<button type="button" id="exp2-side-toggle" class="od-side-toggle" aria-expanded="' + !railOn() + '" aria-controls="exp2-side-nav" aria-label="' + esc(railLabel()) + '" data-tip="' + esc(railLabel()) + '">' + OD.icon('panel') + '</button>' +
       '</div>' +
-      '<nav class="exp2-nav" aria-label="' + esc(t3('Ana gezinme', 'Primary navigation', 'Hauptnavigation')) + '">' +
+      '<nav class="exp2-nav" id="exp2-side-nav" aria-label="' + esc(t3('Ana gezinme', 'Primary navigation', 'Hauptnavigation')) + '">' +
         primaryNav().map(function (it) {
           var isAct = STATE.view === it.id || (STATE.view === 'brief' && it.id === 'overview');
           return '<button type="button" class="exp2-nav-btn' + (isAct ? ' active' : '') + '" data-exp2-nav="' + it.id + '"' + (isAct && it.id !== 'insights' ? ' aria-current="page"' : '') + '>' +
@@ -508,13 +551,15 @@
       '<div class="exp2-side-footer">' +
         '<div class="exp2-side-motto">Understand. Act. Grow.</div>' +
         '<div class="exp2-side-legal">' +
-          '<a href="legal.html#privacy">' + esc(t3('Gizlilik', 'Privacy', 'Datenschutz')) + '</a>' +
-          '<a href="legal.html#terms">' + esc(t3('Koşullar', 'Terms', 'AGB')) + '</a>' +
-          '<a href="index.html">' + esc(t3('Ana sayfa', 'Home page', 'Startseite')) + '</a>' +
+          [['legal.html#privacy', 'vault', t3('Gizlilik', 'Privacy', 'Datenschutz')], ['legal.html#terms', 'reports', t3('Koşullar', 'Terms', 'AGB')], ['index.html', 'overview', t3('Ana sayfa', 'Home page', 'Startseite')]].map(function (l) {
+            return '<a href="' + l[0] + '">' + OD.icon(l[1]) + '<span>' + esc(l[2]) + '</span></a>';
+          }).join('') +
         '</div>' +
       '</div>';
     scroller = aside.querySelector('.exp2-nav');
     if (scroller) scroller.scrollTop = keepScroll;
+    backToFocus();
+    aside.querySelector('#exp2-side-toggle').onclick = function () { setRail(!railOn()); };
 
     aside.querySelectorAll('[data-exp2-nav]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -616,6 +661,8 @@
     var mapped = LEGACY_TO_EXP2[dest] || { view: dest };
     STATE.view = mapped.view || 'overview';
     if (STATE.view !== 'community') window.OPS_CIRCLE.close();
+    if (STATE.view !== 'insights') dropInsightFlight();
+    lastUsed = -1;
     if (opts.insightDomain || mapped.insightDomain) STATE.insightDomain = opts.insightDomain || mapped.insightDomain;
     if (opts.settingTab || mapped.settingTab) STATE.settingTab = opts.settingTab || mapped.settingTab;
     if (opts.circleTab || mapped.circleTab) STATE.circleTab = opts.circleTab || mapped.circleTab;
@@ -631,12 +678,13 @@
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
   }
 
-  var bundleSeq = 0;
+  var bundleSeq = 0, slowTimer = 0;
   // Signed in, but this account's figures have not arrived yet. Not the same as having no data, so nothing may say "no data".
   function firstLoad() { return Boolean(STATE.loading && !STATE.bundle && token()); }
   function loadingText() { return t3('Verilerin getiriliyor…', 'Getting your data…', 'Ihre Daten werden geladen…'); }
   function renderFirstLoad() {
-    return '<section class="exp2-card od-first-load" role="status" aria-busy="true"><p>' + esc(loadingText()) + '</p>' +
+    return '<section class="exp2-card od-first-load" role="status" aria-busy="true"><p>' + esc(STATE.slow ? t3('Verileri hazırlıyoruz. Büyük mağazalarda bu biraz sürebilir.', 'We are preparing your data. Larger stores take a little longer.', 'Wir bereiten Ihre Daten vor. Bei größeren Shops dauert es etwas länger.') : loadingText()) + '</p>' +
+      (STATE.slow ? '<button type="button" class="exp2-btn exp2-btn-secondary exp2-btn-sm" id="exp2-stop-wait">' + esc(t3('Beklemeyi durdur', 'Stop waiting', 'Nicht länger warten')) + '</button>' : '') +
       '<div class="exp2-skeleton" style="width:46%"></div><div class="exp2-skeleton" style="width:72%"></div><div class="exp2-skeleton" style="width:60%"></div></section>';
   }
 
@@ -662,6 +710,9 @@
     dropBundleFlight();
     var flight = { key: bundleKey(), at: Date.now(), stop: typeof AbortController === 'undefined' ? null : new AbortController(), promise: null };
     bundleFlight = flight;
+    STATE.slow = false;
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(function () { if (bundleFlight === flight && firstLoad()) { STATE.slow = true; renderMain(true); } }, 8000);
     var load = loadBundle(background, flight.stop && flight.stop.signal);
     // Whoever joins must not get an error meant for the caller that asked to hear about it.
     flight.promise = load.catch(function () {});
@@ -679,9 +730,11 @@
       if (seq !== bundleSeq) return;
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
-      if (data && data.sync_error) {
-        STATE.lastError = t3('Mağaza rakamları şu anda hesaplanamadı. Bağlantınız duruyor; birazdan yeniden denenecek.', 'Store figures could not be calculated right now. Your connection is intact; OPS will try again shortly.', 'Die Shop-Zahlen konnten gerade nicht berechnet werden. Ihre Verbindung besteht weiter; OPS versucht es gleich erneut.');
-      }
+      STATE.loadIssue = '';
+      STATE.loadedAt = Date.now();
+      // The detailed figures are read separately. If they still tell another story about the store than this answer, read them again.
+      var fine = liveNumbers().profit;
+      if (data && !data.sync_error && fine.connected_channels && (Boolean(data.connected) !== Boolean(fine.connected) || (data.connected && fine.sync_error)) && window.opsRefreshProfit) window.opsRefreshProfit(false);
       try {
         var prefs = (data && data.preferences) || {};
         if (Array.isArray(prefs.pinned_modules_json) && prefs.pinned_modules_json.length) {
@@ -706,9 +759,11 @@
       }
     } catch (err) {
       if (seq !== bundleSeq) return;
+      STATE.loadIssue = err.code === 'cancelled' ? 'stopped' : (err.code || (err.status === 401 || err.status === 403 ? 'refused' : 'server'));
       // Offline / unauthenticated safe fallback without fabricating revenue figures
       if (!STATE.bundle) {
         STATE.bundle = {
+          unavailable: true, // nothing was read: no screen may take this for "no store"
           philosophy: 'Understand. Act. Grow.',
           user: { name: t3('Kurucu', 'Founder', 'Gründer') },
           connected: false,
@@ -728,6 +783,8 @@
     } finally {
       if (seq === bundleSeq) {
         bundleFlight = null;
+        clearTimeout(slowTimer);
+        STATE.slow = false;
         STATE.loading = false;
         syncHeaderUtilities();
         renderSidebar();
@@ -737,15 +794,125 @@
     }
   }
 
+  // One analysis is read at a time: leaving it, or changing the language, ends the read nobody waits for any more.
+  var insightFlight = null;
+  function dropInsightFlight() {
+    if (insightFlight) insightFlight.stop.abort();
+    insightFlight = null;
+  }
   async function loadInsightDomain(domain) {
-    if (!token()) return;
-    try {
-      var d = await apiGet('/exp2/insights/' + encodeURIComponent(domain) + '?lang=' + encodeURIComponent(lang()));
-      if (d && d.insight) {
-        STATE.insightCache[domain] = d.insight;
-        if (STATE.view === 'insights' && STATE.insightDomain === domain) renderMain();
+    if (!token() || domain === 'stage3d') return;
+    var key = bundleKey() + '|' + domain;
+    if (insightFlight && insightFlight.key === key) return insightFlight.promise;
+    dropInsightFlight();
+    var flight = insightFlight = { key: key, stop: new AbortController(), promise: null };
+    delete STATE.insightFailed[domain];
+    flight.promise = (async function () {
+      try {
+        var d = await apiGet('/exp2/insights/' + encodeURIComponent(domain) + '?lang=' + encodeURIComponent(lang()), flight.stop.signal);
+        if (insightFlight !== flight) return;
+        if (d && d.insight) STATE.insightCache[domain] = d.insight;
+        else STATE.insightFailed[domain] = 'server';
+      } catch (err) {
+        if (insightFlight !== flight || err.code === 'cancelled') return;
+        STATE.insightFailed[domain] = err.code || 'server';
       }
-    } catch (_) {}
+      insightFlight = null;
+      if (STATE.view === 'insights' && STATE.insightDomain === domain) renderMain(true);
+    })();
+    return flight.promise;
+  }
+
+  // ── The state of the store connection, decided in one place so no two screens contradict each other ──
+  // demo | checking | none | ok | reauth | error (linked, figures did not come) | unknown (nothing could be read)
+  function storeHealth() {
+    var b = STATE.bundle, p = liveNumbers().profit;
+    var conn = (window.opsGetConnectionSnapshot && window.opsGetConnectionSnapshot()) || { stores: [], marketplaces: [] };
+    var load = (window.opsProfitLoad && window.opsProfitLoad()) || {};
+    if (!token()) return { state: 'none' };
+    if (!b) return { state: 'checking' };
+    var shops = (p.connected_channels || []).filter(function (c) { return c && c.channel; });
+    if (b.is_demo) return { state: 'demo', issue: STATE.loadIssue, shops: shops };
+    var step = ((b.onboarding || {}).steps || []).filter(function (s) { return s.key === 'connect_store'; })[0];
+    var linked = Boolean(b.connected || shops.length || (step && step.done) || conn.marketplaces.length || conn.stores.some(function (s) { return s.status === 'connected'; }));
+    var why = String(p.sync_error || '');
+    // A newer summary that is connected settles a single store; with several, one of them may still be failing.
+    if (b.connected && !b.sync_error && shops.length < 2) why = '';
+    var refused = b.needs_reauth || /\b40[13]\b|unauthori[sz]ed|forbidden|invalid api key|access token|expired/i.test(why);
+    var out = { linked: linked, shops: shops, issue: STATE.loadIssue, reauth: Boolean(refused), partial: false, failing: [] };
+    if (why) out.failing = shops.filter(function (c) { return why.toLowerCase().indexOf(String(c.channel).toLowerCase() + ':') >= 0; });
+    if (b.unavailable) out.state = linked ? 'error' : 'unknown';
+    else if (linked && (b.sync_error || why || (!b.connected && !p.connected && (shops.length || load.failed)))) {
+      out.state = 'error';
+      out.partial = Boolean(b.connected);
+      if (!out.issue) out.issue = 'store';
+    } else if (linked && b.needs_reauth) out.state = 'reauth';
+    else if (b.connected) out.state = 'ok';
+    else if (linked) out.state = 'checking';
+    else if (p.connected_channels || (conn.state === 'ready' && !conn.marketplacesUnread)) out.state = 'none';
+    else if (load.failed || conn.state === 'error') out.state = 'unknown';
+    else out.state = 'checking';
+    return out;
+  }
+  function shopNames(list) { return list.map(function (c) { return String(c.label || c.channel).replace(/\s*·\s*/, ', '); }).join(' + '); }
+  function clock(ms) { return new Date(ms).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
+  function healthText(h) {
+    if (h.issue && h.issue !== 'store') {
+      return {
+        timeout: [t3('Veriler beklenenden uzun sürüyor', 'Your data is taking longer than expected', 'Die Daten brauchen länger als erwartet'), t3('Yeniden deneyebilirsin.', 'You can try again.', 'Sie können es erneut versuchen.')],
+        offline: [t3('İnternet bağlantın yok', 'You are offline', 'Sie sind offline'), t3('Bağlantı gelince veriler yenilenir.', 'Your data refreshes once you are connected.', 'Die Daten werden mit Verbindung aktualisiert.')],
+        stopped: [t3('Beklemeyi durdurdun', 'You stopped waiting', 'Sie warten nicht mehr'), t3('Verilerini istediğin zaman yeniden isteyebilirsin.', 'You can ask for your data again at any time.', 'Sie können die Daten jederzeit erneut anfordern.')],
+        refused: [t3('Bu verileri okuma iznin yok', 'You may not read this data', 'Sie dürfen diese Daten nicht lesen'), t3('Yeniden giriş yapman gerekebilir.', 'You may need to sign in again.', 'Eventuell müssen Sie sich neu anmelden.')],
+      }[h.issue] || [t3('Veriler yenilenemedi', 'Your data could not be refreshed', 'Daten konnten nicht aktualisiert werden'), t3('Sunucuya ulaşılamadı.', 'The server could not be reached.', 'Der Server war nicht erreichbar.')];
+    }
+    var who = h.failing && h.failing.length ? shopNames(h.failing) : '';
+    return [t3('Mağaza verisi güncellenemedi', 'Store data could not be refreshed', 'Shopdaten konnten nicht aktualisiert werden') + (who ? ': ' + who : ''),
+      h.reauth ? t3('Mağaza izni geçersiz veya eksik. Bağlantıyı yenilemen gerekiyor.', 'The store permission is missing or no longer valid. Please reconnect it.', 'Die Shop-Berechtigung fehlt oder ist ungültig. Bitte neu verbinden.')
+        : h.partial ? t3('Bu mağazanın rakamları toplamlara dahil değil.', 'Its figures are not included in the totals.', 'Diese Zahlen fehlen in den Summen.')
+        : t3('Bağlantı kaydın duruyor. Rakamlar gelene kadar “Veri yok” görünür.', 'Your connection is still saved. Figures show as unavailable until they arrive.', 'Ihre Verbindung ist gespeichert. Bis die Zahlen da sind, steht „Nicht verfügbar“.')];
+  }
+  function healthButtons(h) {
+    return '<button type="button" class="exp2-btn exp2-btn-sm exp2-btn-secondary" data-sync-retry' + (STATE.syncBusy ? ' disabled' : '') + '>' + OD.icon('refresh') + esc(STATE.syncBusy ? t3('Deneniyor…', 'Trying…', 'Wird versucht…') : t3('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button>' +
+      (h.reauth && STATE.view !== 'settings' ? '<button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" data-nav="connections">' + esc(t3('Bağlantıyı yenile', 'Reconnect', 'Neu verbinden')) + '</button>' : '');
+  }
+  function healthKey(h) { return [h.state, h.issue || '', h.reauth ? 'r' : '', (h.failing || []).map(function (c) { return c.key; }).join()].join('|'); }
+  // A small line in the flow of the page, above the figures it is about. Put away, it stays away until the problem changes.
+  function renderSyncLine() {
+    var h = storeHealth();
+    if (!h.issue) { STATE.syncClosed = ''; return ''; }
+    if (['overview', 'brief', 'insights'].indexOf(STATE.view) < 0 || STATE.syncClosed === healthKey(h)) return '';
+    var text = healthText(h);
+    return '<div class="od-sync" role="status">' + OD.icon('refresh') + '<p><b>' + esc(text[0]) + '</b> ' + esc(text[1]) + (h.issue !== 'store' && STATE.bundle && !STATE.bundle.unavailable ? ' ' + esc(t3('Gördüğün rakamlar ' + clock(STATE.loadedAt) + ' tarihli.', 'The figures you see are from ' + clock(STATE.loadedAt) + '.', 'Die angezeigten Zahlen sind vom ' + clock(STATE.loadedAt) + '.')) : '') + '</p>' +
+      healthButtons(h) + '<button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary od-icon-btn" id="exp2-sync-close" aria-label="' + esc(t3('Bu uyarıyı kapat', 'Dismiss this notice', 'Hinweis schließen')) + '">' + OD.icon('close') + '</button></div>';
+  }
+  async function retrySync() {
+    if (STATE.syncBusy) return;
+    var asked = token();
+    STATE.syncBusy = true;
+    renderMain(true);
+    try {
+      if (STATE.bundle && !STATE.bundle.unavailable && window.opsRefreshProfit) await window.opsRefreshProfit(true); // fetches from the store again; the summary then reuses it
+      await Promise.all([refreshBundle(false, true), window.opsRefreshConnections ? window.opsRefreshConnections() : null]);
+    } finally {
+      if (stillMine(asked)) {
+        STATE.syncBusy = false;
+        if (!storeHealth().issue) say(t3('Veriler güncellendi.', 'Your data is up to date.', 'Daten sind aktuell.'));
+        renderMain(true);
+      }
+    }
+  }
+
+  // Good news leaves by itself; an error stays until the person closes it or tries again.
+  var toastTimer = 0;
+  function say(text) {
+    STATE.toast = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      if (STATE.toast !== text) return;
+      STATE.toast = '';
+      var el = document.querySelector('#exp2-root .od-notice:not(.bad)');
+      if (el) el.remove();
+    }, 6000);
   }
 
   async function askOpsSubmit(questionText) {
@@ -769,7 +936,7 @@
         await refreshBundle();
       }
     } catch (err) {
-      STATE.lastError = t3('OPS yanıtı alınamadı: ', 'Unable to reach Ask OPS: ', 'Fehler bei Ask OPS: ') + err.message;
+      if (err.code !== 'cancelled') STATE.lastError = t3('OPS yanıtı alınamadı: ', 'Unable to reach Ask OPS: ', 'Fehler bei Ask OPS: ') + err.message;
     } finally {
       STATE.asking = false;
       renderMain();
@@ -881,10 +1048,11 @@
           : '')
       : '';
 
-    var demoBtn = !isDemo && !b.connected
+    var health = storeHealth().state;
+    var demoBtn = !isDemo && health === 'none'
       ? '<button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" id="exp2-enter-demo-btn">' + esc(t3('12 aylık demoyu gez', 'Explore the 12-month demo', '12-Monate-Demo ansehen')) + '</button>' : '';
     var steps = Math.max(1, Number(ob.total_steps) || 6);
-    var onboardHtml = !ob.all_done
+    var onboardHtml = b.unavailable ? '' : !ob.all_done
       ? '<div class="od-setup">' +
           '<div class="od-setup-bar" role="img" aria-label="' + esc(ob.completed_count + ' / ' + steps) + '">' + Array.apply(null, { length: steps }).map(function (_, i) { return '<i' + (i < Number(ob.completed_count) ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
           '<div class="od-grow">' + esc(t3('Kurulumda ' + (steps - ob.completed_count) + ' adım kaldı. Tamamladıkça OPS daha kesin konuşur.', (steps - ob.completed_count) + ' setup steps left. Each one makes OPS more precise.', 'Noch ' + (steps - ob.completed_count) + ' Schritte. Jeder macht OPS genauer.')) + '</div>' +
@@ -893,7 +1061,7 @@
       : (demoBtn ? '<div class="od-setup"><div class="od-grow">' + esc(t3('Mağazanı bağlamadan önce her şeyi örnek veriyle deneyebilirsin.', 'Try everything with sample data before you connect a store.', 'Testen Sie alles mit Beispieldaten, bevor Sie einen Shop verbinden.')) + '</div>' + demoBtn + '</div>' : '');
 
     var flowSteps = [
-      { label: t3('Veri al', 'Sync data', 'Daten'), val: isDemo ? t3('12 aylık örnek', '12-month sample', '12M-Beispiel') : (b.connected ? t3('Mağaza bağlı', 'Store connected', 'Shop verbunden') : t3('Elle giriş', 'Manual entry', 'Manuell')), state: (b.connected || isDemo) ? 'done' : 'active' },
+      { label: t3('Veri al', 'Sync data', 'Daten'), val: isDemo ? t3('12 aylık örnek', '12-month sample', '12M-Beispiel') : (b.connected ? t3('Mağaza bağlı', 'Store connected', 'Shop verbunden') : health === 'none' ? t3('Elle giriş', 'Manual entry', 'Manuell') : t3('Mağaza verisi bekleniyor', 'Waiting for store data', 'Wartet auf Shopdaten')), state: (b.connected || isDemo) ? 'done' : 'active' },
       { label: t3('Analiz et', 'Analyze', 'Analysieren'), val: k.net_profit !== null && k.net_profit !== undefined ? t3('Katkı kârı hesaplandı', 'Contribution profit computed', 'Deckungsbeitrag berechnet') : t3('Veri bekleniyor', 'Waiting for data', 'Wartet auf Daten'), state: k.net_profit !== null && k.net_profit !== undefined ? 'done' : '' },
       { label: t3('Açıkla', 'Explain', 'Erklären'), val: (brief.items || []).length + ' ' + t3('bulgu', 'findings', 'Befunde'), state: (brief.items || []).length ? 'done' : '' },
       { label: t3('Öner', 'Recommend', 'Empfehlen'), val: actions.length + ' ' + t3('öncelik', 'priorities', 'Prioritäten'), state: actions.length ? 'done' : '' },
@@ -2095,6 +2263,8 @@
             '</div></div>' +
           '<details><summary>' + esc(t3('Nasıl hesaplandı?', 'How was this calculated?', 'Wie wurde das berechnet?')) + '</summary>' + (viz.why && d.why_it_matters ? '<p>' + esc(humanText(d.why_it_matters)) + '</p>' : '') + methodHtml(d.how_calculated) + '</details>' +
         '</section>'
+      : STATE.insightFailed[dom]
+      ? '<section class="od-answers"><div><h3>' + esc(t3('Bu analiz şu anda açılamadı', 'This analysis could not be opened right now', 'Diese Analyse konnte gerade nicht geöffnet werden')) + '</h3><p>' + esc(healthText({ issue: STATE.insightFailed[dom] })[0]) + '.</p><button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-insight-retry">' + OD.icon('refresh') + esc(t3('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div></section>'
       : '<section class="od-answers" aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:45%"></div><div class="exp2-skeleton" style="width:60%"></div></section>';
 
     return explorerHtml + head + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' +
@@ -2143,14 +2313,28 @@
 
   // What each connected shop is, how fresh its data is and what OPS may read; written for the owner, not for a developer.
   function storeSummary() {
-    var p = liveNumbers().profit, shops = (p.connected_channels || []).filter(function (c) { return c && c.channel; });
-    if (!p.connected || !shops.length) return '<section class="exp2-card od-shops"><h2>' + esc(firstLoad() ? loadingText() : t3('Henüz bağlı mağaza yok', 'No store connected yet', 'Noch kein Shop verbunden')) + '</h2><p>' + esc(t3('Aşağıdan platformunu seç. Bağladığında siparişlerin, ürünlerin ve stokların okunur, mağazanda hiçbir şey değiştirilmez.', 'Pick your platform below. Once connected, OPS reads your orders, products and stock and changes nothing in your store.', 'Wählen Sie unten Ihre Plattform. OPS liest Bestellungen, Produkte und Bestand und ändert nichts in Ihrem Shop.')) + '</p></section>';
-    var when = p.freshness_at ? new Date(p.freshness_at).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+    var p = liveNumbers().profit, h = storeHealth(), shops = h.shops || [];
+    var conn = (window.opsGetConnectionSnapshot && window.opsGetConnectionSnapshot()) || { stores: [], marketplaces: [] };
+    // Linked stores are named even when their figures did not come.
+    if (!shops.length) shops = conn.stores.filter(function (s) { return s.status === 'connected'; }).map(function (s) { return { channel: 'shopify', label: 'Shopify · ' + s.domain }; })
+      .concat(conn.marketplaces.map(function (m) { return { channel: m.channel, label: (m.channel_name || m.channel) + ' · ' + (m.store_label || m.store_identifier || '') }; }));
+    var card = function (title, text, rest) { return '<section class="exp2-card od-shops" data-store-state="' + h.state + '"><h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') + (rest || '') + '</section>'; };
+    if (h.state === 'none') return card(t3('Henüz bağlı mağaza yok', 'No store connected yet', 'Noch kein Shop verbunden'), t3('Aşağıdan platformunu seç. Bağladığında siparişlerin, ürünlerin ve stokların okunur, mağazanda hiçbir şey değiştirilmez.', 'Pick your platform below. Once connected, OPS reads your orders, products and stock and changes nothing in your store.', 'Wählen Sie unten Ihre Plattform. OPS liest Bestellungen, Produkte und Bestand und ändert nichts in Ihrem Shop.'));
+    if (h.state === 'checking' || (h.state === 'demo' && !p.connected_channels && !h.issue)) return card(t3('Mağaza bağlantın kontrol ediliyor…', 'Checking your store connection…', 'Ihre Shop-Verbindung wird geprüft…'));
+    var list = shops.length ? '<ul class="od-shop-list">' + shops.map(function (c) { return '<li><span class="od-badge">' + OD.icon('product') + '</span><b>' + esc(String(c.label || c.channel).replace(/\s*·\s*/, ', ')) + '</b></li>'; }).join('') + '</ul>' : '';
+    if (h.state === 'unknown') return card(t3('Mağaza bağlantıların okunamadı', 'Your store connections could not be read', 'Shop-Verbindungen konnten nicht gelesen werden'), t3('Bu, mağazan olmadığı anlamına gelmez.', 'This does not mean you have no store.', 'Das heißt nicht, dass kein Shop verbunden ist.'), '<div class="od-btns">' + healthButtons(h) + '</div>');
+    if (h.issue) {
+      var text = healthText(h);
+      return card(text[0], text[1] + (h.reauth ? t3(' Aşağıdaki mağaza kartından yenileyebilirsin.', ' Use the store card below.', ' Nutzen Sie die Shop-Karte unten.') : ''), list + '<div class="od-btns">' + healthButtons(h) + '</div>');
+    }
+    var when = p.freshness_at ? clock(p.freshness_at) : '';
     var reads = [[t3('Siparişler', 'Orders', 'Bestellungen'), true], [t3('Ürünler ve stok', 'Products and stock', 'Produkte und Bestand'), (p.skus || []).length > 0], [t3('Müşteri sayıları', 'Customer counts', 'Kundenzahlen'), p.customers_auth_ok !== false]];
-    return '<section class="exp2-card od-shops"><h2>' + esc(p.sync_error ? t3('Mağaza verisi güncellenemedi', 'Store data could not be refreshed', 'Shopdaten konnten nicht aktualisiert werden') : (shops.length > 1 ? t3(shops.length + ' mağazan bağlı', shops.length + ' stores connected', shops.length + ' Shops verbunden') : t3('Mağazan bağlı', 'Your store is connected', 'Ihr Shop ist verbunden'))) + '</h2>' +
-      '<p>' + esc(p.sync_error ? t3('Eski rakamlar gösteriliyor. Aşağıdan mağazayı yeniden bağlayabilirsin.', 'You are seeing the earlier figures. Reconnect the store below.', 'Sie sehen ältere Zahlen. Verbinden Sie den Shop unten neu.') : (when ? t3('Son güncelleme: ' + when, 'Last updated: ' + when, 'Zuletzt aktualisiert: ' + when) : '')) + '</p>' +
-      '<ul class="od-shop-list">' + shops.map(function (c) { return '<li><span class="od-badge">' + OD.icon('product') + '</span><b>' + esc(String(c.label || c.channel).replace(/\s*·\s*/, ', ')) + '</b></li>'; }).join('') + '</ul>' +
-      '<h3>' + esc(t3('OPS neleri okuyabiliyor?', 'What can OPS read?', 'Was darf OPS lesen?')) + '</h3><ul class="od-reads">' + reads.map(function (x) { return '<li class="' + (x[1] ? 'yes' : 'no') + '">' + OD.icon(x[1] ? 'check' : 'close') + esc(x[0]) + (x[1] ? '' : ' <small>' + esc(t3('okunamıyor', 'not available', 'nicht lesbar')) + '</small>') + '</li>'; }).join('') + '</ul></section>';
+    var title = h.state === 'demo' ? t3('Örnek mağaza verisi', 'Sample store data', 'Beispieldaten')
+      : h.state === 'reauth' ? t3('Mağaza izni yenilenmeli', 'The store permission needs renewing', 'Shop-Berechtigung erneuern')
+      : shops.length > 1 ? t3(shops.length + ' mağazan bağlı', shops.length + ' stores connected', shops.length + ' Shops verbunden') : t3('Mağazan bağlı', 'Your store is connected', 'Ihr Shop ist verbunden');
+    var note = h.state === 'demo' ? t3('Demodasın. Gerçek hesabın ve bağlı mağazaların bu ekranda yer almaz.', 'You are in the demo. Your real account and stores are not part of this screen.', 'Sie sind in der Demo. Ihr echtes Konto und Ihre Shops sind hier nicht enthalten.')
+      : when ? t3('Son güncelleme: ' + when, 'Last updated: ' + when, 'Zuletzt aktualisiert: ' + when) : '';
+    return card(title, note, list + (p.connected ? '<h3>' + esc(t3('OPS neleri okuyabiliyor?', 'What can OPS read?', 'Was darf OPS lesen?')) + '</h3><ul class="od-reads">' + reads.map(function (x) { return '<li class="' + (x[1] ? 'yes' : 'no') + '">' + OD.icon(x[1] ? 'check' : 'close') + esc(x[0]) + (x[1] ? '' : ' <small>' + esc(t3('okunamıyor', 'not available', 'nicht lesbar')) + '</small>') + '</li>'; }).join('') + '</ul>' : ''));
   }
 
   function renderSettings(b) {
@@ -2253,7 +2437,8 @@
   // A redraw must not take the keyboard away from whoever is on a button: go back to the same element, or to its twin in the new drawing.
   function holdFocus(root) {
     var a = document.activeElement;
-    if (!a || a === document.body || !root.contains(a) || /^(INPUT|TEXTAREA)$/.test(a.tagName)) return function () {};
+    // Fields drawn here are restored by restoreTyped; the older screens' own fields only move and need the focus back.
+    if (!a || a === document.body || !root.contains(a) || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.closest('#exp2-legacy-slot'))) return function () {};
     var attrs = Array.prototype.filter.call(a.attributes, function (x) { return x.name.indexOf('data-') === 0 && x.name !== 'data-fam'; });
     var sel = a.id ? '#' + CSS.escape(a.id) : (attrs.length ? a.tagName.toLowerCase() + attrs.map(function (x) { return '[' + x.name + '="' + CSS.escape(x.value) + '"]'; }).join('') : '');
     var nth = sel ? Array.prototype.indexOf.call(root.querySelectorAll(sel), a) : -1;
@@ -2326,7 +2511,8 @@
         '</div>'
       : '';
 
-    root.innerHTML = statusBanner + notifDrawer + html;
+    root.innerHTML = statusBanner + notifDrawer + renderSyncLine() + html;
+    placeNotice(root);
     syncLegacyContainers();
     watchSlot();
     bindViewEvents();
@@ -2334,12 +2520,33 @@
     backToFocus();
   }
 
+  // A message appears beside the part of the page that was used, in the flow: it is seen, and it never covers anything.
+  var lastUsed = -1, noticeSeen = '';
+  function placeNotice(root) {
+    var note = root.querySelector('.od-notice'), text = STATE.lastError || STATE.toast || '';
+    if (!note) { noticeSeen = ''; return; }
+    var parts = Array.prototype.filter.call(root.children, function (x) { return x !== note && !x.classList.contains('od-sync'); });
+    if (parts[lastUsed]) root.insertBefore(note, parts[lastUsed]);
+    if (text === noticeSeen) return;
+    noticeSeen = text;
+    requestAnimationFrame(function () {
+      var r = note.getBoundingClientRect();
+      if (note.isConnected && (r.top < 70 || r.bottom > innerHeight - 90)) note.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var root = document.getElementById('exp2-root'), el = e.target && e.target.closest ? e.target.closest('#exp2-root > *') : null;
+    if (!el || el.classList.contains('od-notice') || el.classList.contains('od-sync')) return;
+    lastUsed = Array.prototype.filter.call(root.children, function (x) { return !x.classList.contains('od-notice') && !x.classList.contains('od-sync'); }).indexOf(el);
+  }, true);
+
   async function safeRun(fn, okMsg) {
     STATE.lastError = '';
     try {
       await fn();
-      if (okMsg) STATE.toast = okMsg;
+      if (okMsg) say(okMsg);
     } catch (err) {
+      if (err && err.code === 'cancelled') return; // the account changed meanwhile; this message is not for the next one
       STATE.lastError = (err && err.message) ? err.message : t3('İşlem tamamlanamadı.', 'Action failed.', 'Aktion fehlgeschlagen.');
     }
     renderMain(true);
@@ -2363,6 +2570,14 @@
 
     var mc = document.getElementById('exp2-msg-close');
     if (mc) mc.onclick = function () { STATE.toast = ''; STATE.lastError = ''; renderMain(); };
+
+    root.querySelectorAll('[data-sync-retry]').forEach(function (el) { el.onclick = retrySync; });
+    var sc = document.getElementById('exp2-sync-close');
+    if (sc) sc.onclick = function () { STATE.syncClosed = healthKey(storeHealth()); renderMain(true); };
+    var sw = document.getElementById('exp2-stop-wait');
+    if (sw) sw.onclick = function () { if (bundleFlight && bundleFlight.stop) bundleFlight.stop.abort(); };
+    var ir = document.getElementById('exp2-insight-retry');
+    if (ir) ir.onclick = function () { loadInsightDomain(STATE.insightDomain); renderMain(true); };
 
     var nc = document.getElementById('exp2-notif-close');
     if (nc) nc.onclick = function () { STATE.notifOpen = false; renderMain(); };
@@ -2506,6 +2721,7 @@
       } catch (err) {
         // Failed durable write: preserve draft + client_request_id cleanly for safe retry
         STATE.savingAction = false;
+        if (err && err.code === 'cancelled') return;
         STATE.lastError = (err && err.message) ? err.message : t3('Kayıt başarısız.', 'Save failed.', 'Speichern fehlgeschlagen.');
         renderMain();
         return;
@@ -2524,10 +2740,10 @@
 
       try {
         await refreshBundle(true);
-        STATE.toast = t3('Yeni aksiyon kaydedildi.', 'Action created.', 'Aktion gespeichert.');
+        say(t3('Yeni aksiyon kaydedildi.', 'Action created.', 'Aktion gespeichert.'));
       } catch (_) {
         STATE.refreshFailedAfterSave = true;
-        STATE.toast = t3('Kaydedildi; liste yenilenemedi.', 'Saved; list could not refresh.', 'Gespeichert; Liste konnte nicht aktualisiert werden.');
+        say(t3('Kaydedildi; liste yenilenemedi.', 'Saved; list could not refresh.', 'Gespeichert; Liste konnte nicht aktualisiert werden.'));
       }
       renderMain(true);
     };
@@ -3090,6 +3306,8 @@
         apiSend('POST', '/exp2/preferences', { preferred_language: _explicitLang }).catch(function () {});
       }
       STATE.insightCache = {};
+      STATE.insightFailed = {};
+      dropInsightFlight();
       renderSidebar();
       syncHeaderUtilities();
       updateCrumb();
@@ -3111,7 +3329,7 @@
     function maybeSyncWorkspace() {
       var now = Date.now();
       if (now - lastSyncAt < 15000) return;
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
       if (!token() || document.documentElement.classList.contains('ops-auth-locked')) return;
       lastSyncAt = now;
       wantBundle(true);
@@ -3123,9 +3341,14 @@
     // Two devices open side by side never lose focus, so a visible page also looks by itself.
     setInterval(maybeSyncWorkspace, 60000);
     // Re-sync workspace immediately whenever auth token/user changes (e.g. Demo enter/exit/reset or account switch)
+    var screenOwner = window.opsAccountOf ? window.opsAccountOf(token()) : token();
     function onAuthChanged(ev) {
       var u = ev && ev.detail && ev.detail.user;
       if (u && u.email) window.OPS_AUTH_EMAIL = u.email;
+      // What one account was writing is not the next one's draft.
+      var now = window.opsAccountOf ? window.opsAccountOf(token()) : token();
+      if (now !== screenOwner) STATE.actionDraft = { title: '', category: 'Profit', due_date: '', suggested_action: '', client_request_id: '' };
+      screenOwner = now;
       // Never show one account's figures to the next one while (or if) its own data is still loading.
       dropBundleFlight();
       STATE.bundle = null;
@@ -3134,6 +3357,17 @@
       STATE.lastError = '';
       STATE.toast = '';
       STATE.insightCache = {};
+      STATE.insightFailed = {};
+      dropInsightFlight();
+      STATE.loadIssue = '';
+      STATE.loadedAt = 0;
+      STATE.syncClosed = '';
+      STATE.syncBusy = false;
+      STATE.asking = false;
+      STATE.askingText = '';
+      STATE.notifOpen = false;
+      STATE.hqPreviewOpen = false;
+      STATE.hqPreviewData = null;
       window.OPS_CIRCLE.reset();
       if (token()) {
         refreshBundle();
@@ -3143,6 +3377,19 @@
       }
     }
     document.addEventListener('ops-auth-changed', onAuthChanged);
+    // The store lists and detailed figures arrive after the summary; draw again only if they change what is said about the store.
+    var healthDrawn = '';
+    document.addEventListener('ops-auth-changed', function () { healthDrawn = ''; });
+    document.addEventListener('ops-stores-changed', function () { refreshBundle(false, true); });
+    function onStoreNews() {
+      var h = storeHealth(), key = healthKey(h) + '|' + (h.shops || []).length + '|' + Boolean(liveNumbers().profit.connected_channels);
+      if (key === healthDrawn) return;
+      healthDrawn = key;
+      syncHeaderUtilities();
+      renderMain(true);
+    }
+    document.addEventListener('ops-connections-updated', onStoreNews);
+    document.addEventListener('ops-report-data-changed', onStoreNews);
     // The gate can also open without that event. Only locked to unlocked counts: other class changes are no reason to reload.
     var wasLocked = document.documentElement.classList.contains('ops-auth-locked');
     var obs = new MutationObserver(function () {
