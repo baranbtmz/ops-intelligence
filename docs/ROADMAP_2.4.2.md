@@ -15,7 +15,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 7 | 03 Ana sayfa sahnesi | Yayında | PR 42, `d301d64` | Gerçek Safari ve telefon denenmedi |
 | 8 | 04 Benim OPS'im | Yayında | PR 44 `a26bcdb`, PR 45 `d011a62`, PR 55 `71f7bba` (logo, konu başına uyarı) | Gerçek Safari ve telefon denenmedi |
 | 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi PR 51 `9acc846` | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
-| 10 | 05B1 Talep tahmini | Tamam, yayınla birlikte canlı | `forecast_demand`, `test_demand_forecast.py`, `forecast.spec.mjs` | Gerçek mağazanın sonraki satışlarıyla karşılaştırma; sezon ve kampanya hesaba katılmıyor |
+| 10 | 05B1 Talep tahmini | Yayında, PR 56 `411b9a2` | `forecast_demand`, `test_demand_forecast.py`, `forecast.spec.mjs` | Gerçek mağazanın sonraki satışlarıyla karşılaştırma; sezon ve kampanya hesaba katılmıyor |
 | 11 | 05B2 Stok ve tedarik planı | Kısmi | PR 45, 46 (EOQ, ROP, emniyet stoku, en az sipariş, koli) | Bütçe sınırı, tedarikçi listesi, tüketilen nakit |
 | 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı PR 50; kargo geliri ile maliyeti PR 52 | Sipariş bazında izlenebilir rapor |
 | 13 | 05C2 Müşteri içgörüleri | Kısmi | Tekrar alım, aylık gruplar | CAC ve geri kazanım; müşteri izni gerekir |
