@@ -355,20 +355,30 @@
   const note = $('.sample');
   let scene = null, tagBoxes = [], chapterNow = -1, mids = [];
   const words = $('.hero-copy'), dock = $('.dock');
+  let stacked = false, foot = 0;
   let line = 0, below = null, beside = null; // line: the height on the screen at which the visitor is reading
   function measure() {
     const top = story.getBoundingClientRect().top, W = stage.clientWidth, HH = stage.clientHeight;
-    const stacked = getComputedStyle(stage).order === '1'; // phones and tablets: the scene is its own strip and text never shares it
+    stacked = getComputedStyle(stage).order === '1'; // phones and tablets: the scene is its own strip and text never shares it
     if (stacked) {
       const pad = Math.min(14, HH * 0.04);
       below = beside = { x: 6, y: pad, w: W - 12, h: HH - pad * 2 }; line = (72 + HH + innerHeight) / 2;
     } else {
-      const col = chapters[1].offsetWidth + 24, from = words.offsetHeight + 6, to = HH - dock.offsetHeight - 34;
-      below = { x: 24, y: from, w: W - 48, h: Math.max(120, to - from) };
-      beside = { x: col, y: 84, w: W - col - 24, h: HH - 84 - 84 }; line = innerHeight / 2;
-      story.style.setProperty('--copy-h', words.offsetHeight + 'px');
+      const col = chapters[1].offsetWidth + 24; foot = dock.offsetHeight + 24 + 10;
+      story.style.setProperty('--foot', foot + 'px');
+      beside = { x: col, y: 84, w: W - col - 24, h: HH - 84 - foot - 10 }; line = innerHeight / 2;
+      below = null; openBelow();
     }
     mids = chapters.map((c, i) => { const r = c.getBoundingClientRect(); return i ? r.top - top + r.height / 2 : line; });
+  }
+  // What the opening leaves free: from the last line of the headline block, wherever it has been scrolled to, down to the dock's band.
+  // As the words leave, the scene takes their room, so no hole opens between them.
+  function openBelow() {
+    const from = Math.max(84, Math.round(words.getBoundingClientRect().bottom - stage.getBoundingClientRect().top) + 6);
+    if (below && below.y === from && below.w === stage.clientWidth - 48 && below.b === foot) return false;
+    below = { x: 24, y: from, w: stage.clientWidth - 48, h: Math.max(120, stage.clientHeight - foot - 22 - from), b: foot };
+    story.style.setProperty('--free-top', from + 'px');
+    return true;
   }
   function progress() {
     const y = -story.getBoundingClientRect().top + line;
@@ -382,6 +392,9 @@
       chapterNow = c; stage.dataset.ch = c;
       $$('.story-nav a').forEach((a, i) => (i + 1 === c ? a.setAttribute('aria-current', 'step') : a.removeAttribute('aria-current')));
     }
+    // The dock's band becomes the chapter links' the moment the first chapter reaches it; the two never move over the scene.
+    story.toggleAttribute('data-told', stacked ? c > 0 : chapters[1].getBoundingClientRect().top < innerHeight - 24);
+    if (!stacked && foot && openBelow()) scene?.setFree(below, beside);
     document.body.toggleAttribute('data-in-story', story.getBoundingClientRect().bottom > innerHeight * 0.6);
     if (scene) scene.setStory(calm ? c : p);
   }
@@ -411,7 +424,7 @@
   async function startScene() {
     if (navigator.connection?.saveData || wasSlow() || !webgl()) { story.classList.add('is-flat'); return; }
     try {
-      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-3'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
+      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-4'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
       const canvas = $('#stage-canvas');
       const s = mod.createScene({ canvas, still: calm, onFrame: () => { if (scene) placeTags(); }, onTooSlow: tooSlow });
       canvas.addEventListener('webglcontextlost', goFlat);

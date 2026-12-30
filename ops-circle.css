@@ -379,3 +379,5 @@ html[data-theme="dark"] .oc-filter button.active, html[data-theme="dark"] .oc-ki
 /* The page itself has 12px sides here. */
 @media (max-width: 340px) { .oc .oc-missions, .oc .oc-ratios, .oc-tabs, .oc-circles, .oc-main .oc-posts, .oc-lessons .oc-posts { margin-inline: -12px; } html body.exp2-active .oc .od-page-head .exp2-h1 { font-size: 25px; } .oc .od-page-head { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { :is(.oc, .oc-sheet, .oc-burst), :is(.oc, .oc-sheet) * { animation: none !important; transition: none !important; } }
+/* Under the demo bar the first post must still be on a phone's first screen. */
+@media (max-width: 620px) { .exp2-demo-banner ~ .oc { gap: 6px; } .exp2-demo-banner ~ .oc #oc-body { gap: 8px; } .exp2-demo-banner ~ .oc .oc-layout { gap: 10px; } .exp2-demo-banner ~ .oc .oc-main { gap: 12px; } .exp2-demo-banner ~ .oc .od-page-head { min-height: 0; padding-block: 0; } }
