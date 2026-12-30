@@ -101,7 +101,7 @@ def test_orders_that_may_not_be_read_are_not_zero_sales(live):
 
 
 def test_the_shelf_counts_what_shopify_sells_from_a_shelf():
-    """The shape of a new Shopify development store, where OPS once read six products at zero and Shopify had one."""
+    """The shape of a new Shopify development store, where OPS read five items at zero and Shopify had one."""
     gift = {**product("", 0, cost=None, pid="gift", variants=[("", 0, "g10"), ("", 0, "g25")]), "isGiftCard": True, "status": "ACTIVE"}
     typed_in = order(2, 0.1, "", price=50)
     typed_in["lineItems"]["nodes"][0].update(title="Typed in by hand", sku=None, variant=None, product=None)
