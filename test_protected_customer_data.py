@@ -194,5 +194,11 @@ def test_documents_name_one_operator_and_match_the_code():
         text = _read(name)
         assert "Aurellia LLC" in text and "OPS Intelligence LLC" not in text, name
     assert "customer country" not in _read("privacy.html").lower()
-    # Encrypted backups are not proven, so no document may promise them.
+    # Erased data stays in the daily encrypted backups (backup/ops_backup.py) for a while; every document says for how long.
+    import ast
+    kept = next(n.value.value for n in ast.parse(_read("backup/ops_backup.py")).body if isinstance(n, ast.Assign) and n.targets[0].id == "KEEP_DAYS")
+    legal = _read("legal.html")
+    for phrase in (f"normalde {kept} güne kadar", f"normally for up to {kept} days", f"in der Regel bis zu {kept} Tage"):
+        assert legal.count(phrase) == 1, phrase
+    assert f"normally for up to {kept} days" in _read("privacy.html") and f"up to {kept} days" in _read("SECURITY.md")
     assert "backups are encrypted" not in _read("legal.html") and "automated backups at rest" not in _read("SECURITY.md")
