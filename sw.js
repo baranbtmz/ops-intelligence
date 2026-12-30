@@ -6,6 +6,8 @@ const SHELL_ASSETS = [
   '/design-system.css',
   '/ops-design.css',
   '/ops-design.js',
+  '/ops-circle.css',
+  '/ops-circle.js',
   '/assets/fonts/dm-sans-latin-wght-normal.woff2',
   '/assets/fonts/newsreader-latin-wght-normal.woff2',
   '/ops-exp2.js',
