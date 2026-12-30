@@ -1072,6 +1072,7 @@ def compute_live_profit_and_cohorts(
             "roas": round(y_ad_revenue / y_ads, 2) if y_ads else None,
         },
         "skus": sku_list[:100],
+        "sku_count": len(sku_list),  # `skus` below is cut at 100
         "estimated_sku_count": estimated_sku_count,
         "critical_stock_skus": critical_stock_skus,
         "out_of_stock_skus": out_of_stock_skus,
