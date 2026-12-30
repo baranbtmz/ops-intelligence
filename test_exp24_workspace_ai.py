@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+import ops_hq_v2
 import ops_demo
 import workspace_rules
 from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
@@ -19,8 +20,8 @@ def demo(tmp_path, monkeypatch):
     ops_demo._DEMO_WORKSPACES.clear()
     monkeypatch.setattr(main, "JWT_SECRET", "test-only-long-secret-key-32-bytes-minimum")
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-used")
-    main._DEMO_STARTS.clear()
-    main._AI_CALLS.clear()
+    ops_hq_v2._MEM_USAGE_SLOTS.clear()
+    ops_hq_v2._MEM_USAGE_SLOTS.clear()
 
     import openai
 
@@ -92,7 +93,7 @@ def test_no_store_data_means_no_made_up_answer(monkeypatch):
 
 def test_visitors_cannot_spend_ai_budget_without_limit(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    main._AI_CALLS.clear()
+    ops_hq_v2._MEM_USAGE_SLOTS.clear()
     calls = []
 
     class _Fake:
@@ -106,7 +107,7 @@ def test_visitors_cannot_spend_ai_budget_without_limit(monkeypatch):
     codes = [client.post("/api/ai/workspace", json={"mode": "forecast", "payload": {}}).status_code for _ in range(31)]
     assert codes[:30] == [200] * 30 and codes[30] == 429
     # A forged address does not open an unlimited budget: visitors share one ceiling.
-    main._AI_CALLS["visitors"] = [main.time.time()] * 600
+    ops_hq_v2._MEM_USAGE_SLOTS["visitors"] = [main.time.time()] * 600
     assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}, headers={"x-forwarded-for": "9.9.9.9"}).status_code == 429
     assert len(calls) == 30
-    main._AI_CALLS.clear()
+    ops_hq_v2._MEM_USAGE_SLOTS.clear()

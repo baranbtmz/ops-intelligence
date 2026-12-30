@@ -4795,7 +4795,7 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
             cleaned.append({"role": role, "content": text})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    _guard_ai_usage(request, "")
+    await run_in_threadpool(_guard_ai_usage, request, "")
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4827,7 +4827,12 @@ class WorkspaceAIRequest(BaseModel):
     language: Optional[str] = "tr"
 
 
-_AI_CALLS: Dict[str, List[float]] = {}
+def _limits_db():
+    """Ceilings are shared by every server process, also while a visitor is inside a demo workspace."""
+    try:
+        return _real_supabase()
+    except Exception:
+        return None
 
 
 def _guard_ai_usage(request: Request, user_email: str) -> None:
@@ -4835,15 +4840,8 @@ def _guard_ai_usage(request: Request, user_email: str) -> None:
     caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
     # The address header can be forged, so visitors also share one ceiling.
     limits = [(f"u:{user_email}", 120)] if user_email else [(f"ip:{caller}", 30), ("visitors", 600)]
-    now = time.time()
-    if len(_AI_CALLS) > 5000:
-        for key in [k for k, v in _AI_CALLS.items() if not v or now - v[-1] >= 3600]:
-            _AI_CALLS.pop(key, None)
-    recent = {key: [t for t in _AI_CALLS.get(key, []) if now - t < 3600] for key, _ in limits}
-    if any(len(recent[key]) >= cap for key, cap in limits):
+    if not ops_hq_v2.take_usage_slots(_limits_db(), limits):
         raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
-    for key, _ in limits:
-        _AI_CALLS[key] = recent[key] + [now]
 
 
 @app.post("/api/ai/workspace")
@@ -4948,7 +4946,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     # The demo never reaches a paid service; its answers come from the sample store's own figures.
     if not api_key or ops_demo.is_demo_email(u_email):
         return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
-    _guard_ai_usage(request, u_email)
+    await run_in_threadpool(_guard_ai_usage, request, u_email)
 
     if figures:
         data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
@@ -9756,7 +9754,6 @@ def promote_v2_coo_journal_endpoint(note_id: str, req: V2JournalPromoteRequest, 
         raise HTTPException(status_code=400, detail=str(e))
 
 
-_DEMO_STARTS: Dict[str, List[float]] = {}
 MAX_DEMO_STARTS_PER_HOUR = 20
 
 
@@ -9767,13 +9764,8 @@ def create_demo_session_endpoint(request: Request):
     resumed = bool(demo_email)
     if not resumed:
         caller = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
-        now = time.time()
-        recent = [t for t in _DEMO_STARTS.get(caller, []) if now - t < 3600]
-        if len(recent) >= MAX_DEMO_STARTS_PER_HOUR:
+        if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"demo:{caller}", MAX_DEMO_STARTS_PER_HOUR)]):
             raise HTTPException(status_code=429, detail="Kısa sürede çok fazla demo başlatıldı. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
-        if len(_DEMO_STARTS) > 5000:
-            _DEMO_STARTS.clear()
-        _DEMO_STARTS[caller] = recent + [now]
         demo_email = ops_demo.new_demo_email()
         ops_demo.seed_demo_workspace(demo_email)
         ops_demo.flush(demo_email)

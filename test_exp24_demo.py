@@ -14,7 +14,7 @@ from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 def env(tmp_path, monkeypatch):
     db = SQLiteSupabaseDB(str(tmp_path / "demo.db"))
     monkeypatch.setattr(main, "_real_supabase", lambda: db)
-    main._DEMO_STARTS.clear()
+    ops_hq_v2._MEM_USAGE_SLOTS.clear()
     ops_demo._DEMO_WORKSPACES.clear()
     yield TestClient(main.app, raise_server_exceptions=False), db
     ops_demo._DEMO_WORKSPACES.clear()

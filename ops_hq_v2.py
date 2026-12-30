@@ -9,6 +9,7 @@ import calendar
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import re
 import secrets
 from typing import Any, Dict, List, Optional
@@ -17,6 +18,8 @@ from zoneinfo import ZoneInfo
 import analytics_ie_engine
 import ask_ops_answers
 from commerce_model import fmt_num
+
+logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -455,7 +458,7 @@ def get_coo_v2_state(
             lang=lang,
         )
 
-    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on, lang)
+    living_mem_bundle = build_living_memory_overview(email, raw_mem, auto_learn_on, lang, db=db)
     memory = living_mem_bundle["visible_records"]
 
     # OPS Momentum Goals (read durably from DB first when configured)
@@ -784,17 +787,81 @@ def _tag_set(tags: List[str], prefix: str, val: str) -> List[str]:
     return out
 
 
-def _record_memory_change(email: str, action: str, item: Dict[str, Any]) -> None:
-    hist = _MEM_MEMORY_HISTORY.setdefault(email, [])
-    hist.insert(0, {
+def _record_memory_change(db: Any, email: str, action: str, item: Dict[str, Any]) -> None:
+    entry = {
         "action": action,
-        "memory_id": item.get("id"),
-        "title": item.get("title"),
-        "value_text": item.get("value_text"),
+        "memory_id": str(item.get("id") or ""),
+        "title": str(item.get("title") or ""),
+        "value_text": str(item.get("value_text") or ""),
         "at": _now_iso(),
-    })
-    if len(hist) > 40:
-        del hist[40:]
+    }
+    if db is not None:
+        try:
+            if action == "deleted":  # what the merchant removed must not live on in the history
+                db.table("ops_memory_history").delete().eq("user_email", email).eq("memory_id", entry["memory_id"]).execute()
+            db.table("ops_memory_history").insert({"id": f"mh-{secrets.token_hex(8)}", "user_email": email, **entry}).execute()
+            return
+        except Exception as exc:
+            # The memory itself is already saved; a missing line in its history must not report that save as failed.
+            logger.warning("Memory history not stored: %s", type(exc).__name__)
+            if not _table_missing(exc):
+                return
+    hist = _MEM_MEMORY_HISTORY.setdefault(email, [])
+    if action == "deleted":
+        hist[:] = [h for h in hist if h["memory_id"] != entry["memory_id"]]
+    hist.insert(0, entry)
+    del hist[40:]
+
+
+def memory_history(db: Any, email: str, limit: int = 12) -> List[Dict[str, Any]]:
+    if db is not None:
+        try:
+            rows = db.table("ops_memory_history").select("*").eq("user_email", email).order("at", desc=True).limit(limit).execute().data or []
+            return [{k: r.get(k) for k in ("action", "memory_id", "title", "value_text", "at")} for r in rows]
+        except Exception as exc:
+            if not _table_missing(exc):
+                raise DurablePersistenceError(f"Durable read failed for ops_memory_history: {exc}") from exc
+    return list(_MEM_MEMORY_HISTORY.get(email, []))[:limit]
+
+
+_MEM_USAGE_SLOTS: Dict[str, List[float]] = {}
+
+
+def take_usage_slots(db: Any, limits: List[tuple], window_s: int = 3600) -> bool:
+    """Take one slot in every (key, cap) bucket, or none when any of them is full.
+
+    The slot is written before it is counted, so of two requests that arrive together at least one sees both:
+    a ceiling can be reached a little early, never passed."""
+    now = datetime.now(timezone.utc)
+    if db is not None:
+        since = (now - timedelta(seconds=window_s)).isoformat()
+        rows = [{"id": f"us-{secrets.token_hex(10)}", "bucket": hashlib.sha256(key.encode()).hexdigest()[:32], "used_at": now.isoformat()} for key, _ in limits]
+        try:
+            slots = db.table("ops_usage_slots")
+            for row in rows:
+                slots.insert(row).execute()
+            full = False
+            for row, (_, cap) in zip(rows, limits):
+                used = db.table("ops_usage_slots").select("id").eq("bucket", row["bucket"]).gte("used_at", since).limit(cap + 1).execute().data or []
+                full = full or len(used) > cap
+            if full:  # a refused request does not use up the ceiling
+                for row in rows:
+                    db.table("ops_usage_slots").delete().eq("id", row["id"]).execute()
+            elif secrets.randbelow(50) == 0:
+                db.table("ops_usage_slots").delete().lt("used_at", (now - timedelta(days=1)).isoformat()).execute()
+            return not full
+        except Exception as exc:  # the database is away: this process still keeps its own count
+            logger.warning("Usage slots fall back to process memory: %s", type(exc).__name__)
+    t = now.timestamp()
+    if len(_MEM_USAGE_SLOTS) > 5000:
+        for key in [k for k, v in _MEM_USAGE_SLOTS.items() if not v or t - v[-1] >= window_s]:
+            _MEM_USAGE_SLOTS.pop(key, None)
+    recent = {key: [x for x in _MEM_USAGE_SLOTS.get(key, []) if t - x < window_s] for key, _ in limits}
+    if any(len(recent[key]) >= cap for key, cap in limits):
+        return False
+    for key, _ in limits:
+        _MEM_USAGE_SLOTS[key] = recent[key] + [t]
+    return True
 
 
 _REMINDER_LABELS = {
@@ -894,7 +961,7 @@ def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [m for m in mem_list if m.get("id") != pref_id]
     mem_list.insert(0, item)
-    _record_memory_change(email, "auto_learn_on" if enabled else "auto_learn_off", item)
+    _record_memory_change(db, email, "auto_learn_on" if enabled else "auto_learn_off", item)
     return {"auto_learn_enabled": bool(enabled), "updated_at": item["updated_at"]}
 
 
@@ -997,7 +1064,7 @@ def sync_living_memory_from_context(
             if db is not None:
                 _safe_db_upsert(db, "ops_business_memory", updated)
             rows = [updated if r.get("id") == updated["id"] else r for r in rows]
-            _record_memory_change(email, "updated_from_data", updated)
+            _record_memory_change(db, email, "updated_from_data", updated)
         else:
             new_row = {
                 "id": f"mem-auto-{secrets.token_hex(5)}",
@@ -1013,13 +1080,13 @@ def sync_living_memory_from_context(
             if db is not None:
                 _safe_db_upsert(db, "ops_business_memory", new_row)
             rows.insert(0, new_row)
-            _record_memory_change(email, "learned_suggestion", new_row)
+            _record_memory_change(db, email, "learned_suggestion", new_row)
 
     _MEM_MEMORY[email] = rows
     return rows
 
 
-def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool, lang: str = "tr") -> Dict[str, Any]:
+def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto_learn_on: bool, lang: str = "tr", *, db: Any = None) -> Dict[str, Any]:
     visible: List[Dict[str, Any]] = []
     for r in raw_mem:
         tags = _parse_tags(r.get("tags"))
@@ -1048,7 +1115,7 @@ def build_living_memory_overview(email: str, raw_mem: List[Dict[str, Any]], auto
         "pending_count": len(pending),
         "shared_count": sum(1 for m in visible if m.get("provenance") == "merchant_provided"),
         "observed_count": sum(1 for m in visible if m.get("provenance") in ("observed", "inferred")),
-        "recent_changes": list(_MEM_MEMORY_HISTORY.get(email, []))[:12],
+        "recent_changes": memory_history(db, email),
     }
 
 
@@ -1091,7 +1158,7 @@ def upsert_coo_memory(email: str, category: str, title: str, value_text: str, pr
     rows = _MEM_MEMORY.setdefault(email, [])
     rows[:] = [r for r in rows if r.get("id") != item["id"]]
     rows.insert(0, item)
-    _record_memory_change(email, "updated" if match_row else "saved", item)
+    _record_memory_change(db, email, "updated" if match_row else "saved", item)
     return _decorate_memory_record(item)
 
 
@@ -1123,7 +1190,7 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         _safe_db_upsert(db, "ops_business_memory", updated)
     mem_list = _MEM_MEMORY.setdefault(email, [])
     mem_list[:] = [updated if r.get("id") == memory_id else r for r in mem_list]
-    _record_memory_change(email, dec, updated)
+    _record_memory_change(db, email, dec, updated)
     return _decorate_memory_record(updated)
 
 
@@ -1132,7 +1199,7 @@ def delete_coo_memory(email: str, memory_id: str, *, db: Any = None) -> None:
         _safe_db_delete(db, "ops_business_memory", email, memory_id)
     if email in _MEM_MEMORY:
         _MEM_MEMORY[email] = [m for m in _MEM_MEMORY[email] if m.get("id") != memory_id]
-    _record_memory_change(email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
+    _record_memory_change(db, email, "deleted", {"id": memory_id, "title": "Removed record", "value_text": ""})
 
 
 def update_momentum_goal(email: str, goal_id: Optional[str], title: str = "", status: str = "active", evidence_type: str = "self_reported", *, measurement_source: str = "manual", db: Any = None) -> Dict[str, Any]:
