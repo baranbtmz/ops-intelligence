@@ -32,8 +32,8 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
-| 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Awaiting the next run |
-| 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Awaiting the next run |
+| 2026-12-30 | `profit_statement` (320 px, de) | Wrong test scenario | It failed within seconds on the slow runner and passed on retry; it read the store snapshot without waiting for it. Likely, the run's trace was lost with the cancelled job (163487768168) | 1: wait for the snapshot | Solved, passed without a retry in the PR 45 run on `63499ed` |
+| 2026-12-30 | `ops-qa` job cancelled | Suite longer than its 20 min limit | `home_page` was half of the browser time; job 163487768168 | 1: `home_page` runs in two jobs of its own, all tests kept | Solved, passed without a retry in the PR 45 run on `63499ed` |
 | 2026-12-30 | `home_page` "fits every width" (tr, 768 px) | Product defect | The sample label animated during a resize and widened the page by 10 px; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
 | 2026-12-30 | `home_page` "fits every width" (en, de, 1280x720) | Wrong test scenario | Layout was read before the page applied the new size on a slow runner; run 52758902319 | 1: `a809b4b` | Solved, run 163301916180 |
 | 2026-12-30 | `account_switch` late answers | Wrong test scenario | A fixed 1 s pause; only one request was on its way after requests moved behind the summary. Reproduced with a slowed summary | 1: `2683bc7` | Solved, run 163301916180 |
