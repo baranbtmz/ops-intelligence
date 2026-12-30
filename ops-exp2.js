@@ -558,6 +558,8 @@
   }
 
   var bundleSeq = 0;
+  var serverTheme = null;       // the account's theme as last received
+  var themeChosenHere = false;  // a theme was picked on this page
   async function refreshBundle(throwOnError, background) {
     if (!token()) return;
     // Refreshes can overlap (save, tab focus, language change). Only the newest answer may be shown,
@@ -579,9 +581,12 @@
           savePins(prefs.pinned_modules_json, false);
         }
         if (prefs.preferred_theme && (prefs.preferred_theme === 'light' || prefs.preferred_theme === 'dark')) {
-          var curTh = document.documentElement.getAttribute('data-theme') || 'light';
-          if (curTh !== prefs.preferred_theme && !window.__opsLocalThemeLocked) {
-            applyTheme(prefs.preferred_theme, false);
+          // Follow the account only when its saved theme changed (another device). An answer that left the
+          // server before the choice made here still carries the old value and must not undo that choice.
+          var themeChanged = prefs.preferred_theme !== serverTheme && !(serverTheme === null && themeChosenHere);
+          if (!window.__opsLocalThemeLocked) {
+            serverTheme = prefs.preferred_theme;
+            if (themeChanged) applyTheme(prefs.preferred_theme, false, true);
           }
         }
         if (typeof prefs.hot_corner_enabled === 'boolean') {
@@ -2150,7 +2155,10 @@
 
   // What the user has typed but not sent. A background refresh or a failed save must not wipe it.
   function captureTyped(root) {
-    var out = { fields: [], focus: '', start: null, end: null };
+    var out = { fields: [], focus: '', start: null, end: null, open: [] };
+    root.querySelectorAll('details[open] > summary').forEach(function (el) {
+      if (!el.closest('#exp2-legacy-slot')) out.open.push(el.parentNode.id || el.textContent);
+    });
     root.querySelectorAll('input[id],textarea[id],select[id]').forEach(function (el) {
       if (/^exp2-(c|na)-/.test(el.id)) return; // these forms already keep their draft in STATE
       if (el.closest('#exp2-legacy-slot') || el.type === 'password' || el.type === 'file') return;
@@ -2168,6 +2176,11 @@
     return out;
   }
   function restoreTyped(typed) {
+    if (typed.open.length) {
+      document.querySelectorAll('#exp2-root details > summary').forEach(function (el) {
+        if (typed.open.indexOf(el.parentNode.id || el.textContent) !== -1) el.parentNode.open = true;
+      });
+    }
     typed.fields.forEach(function (f) {
       var el = document.getElementById(f[0]);
       if (el) { if (f[2]) el.checked = f[1]; else el.value = f[1]; }
@@ -2995,8 +3008,9 @@
     };
   }
 
-  function applyTheme(mode, syncServer) {
+  function applyTheme(mode, syncServer, fromServer) {
     try {
+      if (mode && !fromServer) themeChosenHere = true;
       var m = String(mode || localStorage.getItem('ops-theme') || 'system').toLowerCase();
       if (m === 'dark' || m === 'light') {
         document.documentElement.setAttribute('data-theme', m);
