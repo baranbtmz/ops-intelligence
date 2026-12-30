@@ -32,7 +32,7 @@
 
   /* ── What visual-3d.js expects from its page ── */
   const state = { bundle: null, goalElsewhere: true };
-  let ads = null, mode = 'loading', overviewRun = 0, checkRun = null, result = { kind: 'idle' };
+  let ads = null, mode = 'loading', stale = false, overviewRun = 0, checkRun = null, result = { kind: 'idle' };
   window.opsLanguage = lang;
   window.opsFx = { currency: () => state.bundle?.currency || '', convert: (n, from, to) => (from === to ? n : null), format: (n, c) => money(n, c) };
   window.opsGetAdsSnapshot = () => ads;
@@ -66,12 +66,13 @@
     try {
       const d = await post('/shopify/app/overview', {}, 60000);
       if (mine !== overviewRun) return;
-      state.bundle = d.bundle; ads = d.ads || null;
+      state.bundle = d.bundle; ads = d.ads || null; stale = false;
       if (num(d.bundle.kpis?.orders) === 0) d.bundle.kpis.margin_pct = null; // a share of no sales is unknown, not 0%
       mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
     } catch (e) {
       if (mine !== overviewRun || expired(e)) return;
-      mode = 'error';
+      // A refresh that fails (Safari also cancels it when a module is opened) does not take away figures already read.
+      if (state.bundle && mode !== 'error') stale = true; else mode = 'error';
     }
     paint();
     document.dispatchEvent(new Event('ops-bundle-updated'));
@@ -87,7 +88,7 @@
     const b = state.bundle, k = b?.connected ? b.kpis || {} : {}, cur = b?.currency, pct = window.OPS_DESIGN.pct;
     $('sh-status').dataset.t = { loading: 'heroLoading', live: 'heroLive', empty: 'heroEmpty', error: 'heroError' }[mode];
     $('sh-status').textContent = t($('sh-status').dataset.t);
-    $('sh-retry').hidden = mode !== 'error';
+    $('sh-retry').hidden = mode !== 'error' && !stale;
     const box = $('sh-kpis');
     box.setAttribute('aria-busy', String(mode === 'loading'));
     box.innerHTML = mode === 'loading' ? '<div class="od-kpi"><div class="sh-wait"></div></div>'.repeat(4) : [

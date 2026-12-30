@@ -158,6 +158,18 @@ test('Figures that do not arrive are unknown, not zero, and can be asked for aga
   await expect(ops.locator('#sh-kpis .od-kpi').first()).not.toContainText('No data');
 });
 
+test('A refresh that fails keeps the figures and steps already read, and offers another try', async ({ page }) => {
+  const ops = await open(page);
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
+  const before = await ops.locator('#sh-kpis .exp2-kpi-val').nth(3).innerText();
+  await page.route('**/shopify/app/overview', (r) => r.abort());
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('#sh-retry')).toBeVisible();
+  await expect(ops.locator('.od-next li')).toHaveCount(3);
+  expect((await ops.locator('#sh-kpis .exp2-kpi-val').nth(3).innerText()).replace(/\D/g, '')).toBe(before.replace(/\D/g, ''));
+  await expect(ops.locator('#sh-status')).not.toContainText('nicht abrufbar');
+});
+
 test('The quick check shows its result, and a failed one says why', async ({ page }) => {
   let ok = false;
   await page.route('**/shopify/app/analyze', (r) => r.fulfill(ok
