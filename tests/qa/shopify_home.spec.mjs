@@ -1,0 +1,128 @@
+import { test, expect } from '@playwright/test';
+import { createHmac } from 'node:crypto';
+
+// The OPS home inside Shopify Admin, opened the way Shopify does it: a frame, a signed session token, then the page.
+const API_BASE = process.env.OPS_API_BASE || 'http://127.0.0.1:18442';
+const SHOP = 'qa-sandbox-store.myshopify.com';
+const ADMIN = `${API_BASE}/qa-shopify-admin.html`;
+
+test.skip(!/127\.0\.0\.1|localhost/.test(API_BASE), 'Runs against the isolated harness only.');
+
+const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function sessionToken() {
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss: `https://${SHOP}/admin`, dest: `https://${SHOP}`, aud: 'qa-shopify-key', sub: '1', nbf: now - 5, iat: now - 5, exp: now + 600 })}`;
+  return `${body}.${createHmac('sha256', 'qa-shopify-secret-not-a-real-one-32b').update(body).digest('base64url')}`;
+}
+async function open(page, { width = 1280, height = 900, locale = 'en', bridge = true } = {}) {
+  await page.setViewportSize({ width, height });
+  await page.route('https://cdn.shopify.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: bridge ? `window.shopify = { idToken: async () => ${JSON.stringify(sessionToken())} };` : '' }));
+  // Browsers follow frame-ancestors; the made-up admin page lives on another address than the real one.
+  await page.route(`${API_BASE}/shopify/app?**`, async (r) => {
+    const res = await r.fetch(), headers = { ...res.headers() };
+    expect(headers['content-security-policy']).toBe(`frame-ancestors https://${SHOP} https://admin.shopify.com;`);
+    delete headers['content-security-policy'];
+    await r.fulfill({ response: res, headers });
+  });
+  await page.route(ADMIN, (r) => r.fulfill({ contentType: 'text/html', body: `<body style="margin:0"><iframe name="ops" style="width:100%;height:${height}px;border:0;display:block" src="${API_BASE}/shopify/app?shop=${SHOP}&embedded=1&locale=${locale}"></iframe>` }));
+  await page.goto(ADMIN);
+  return page.frameLocator('iframe[name="ops"]');
+}
+const frameOf = (page) => page.frame('ops');
+
+for (const [width, locale, words] of [[1440, 'tr', ['Katkı kârı', 'Mağazanda bugün.']], [390, 'en', ['Contribution profit', 'Your store today.']], [320, 'de', ['Deckungsbeitrag', 'Ihr Shop heute.']]]) {
+  test(`The home shows this store's own figures and building (${width}px, ${locale})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const ops = await open(page, { width, locale });
+    await expect(ops.locator('h1')).toHaveText(words[1]);
+    await expect(ops.locator('html')).toHaveAttribute('lang', locale);
+    await expect(ops.locator('#sh-kpis')).toHaveAttribute('aria-busy', 'false');
+    await expect(ops.locator('#sh-kpis .od-kpi')).toHaveCount(4);
+
+    // The figure on the page is the one the full workspace shows.
+    const answer = await frameOf(page).evaluate(() => ({ profit: window.OPS_EXP2.state.bundle.kpis.net_profit, cur: window.OPS_EXP2.state.bundle.currency }));
+    const digits = String(Math.round(answer.profit));
+    await expect.poll(async () => (await ops.locator('#sh-kpis .od-kpi').nth(1).innerText()).replace(/[^\d]/g, '')).toContain(digits);
+    await expect(ops.locator('#sh-kpis .od-kpi').nth(1)).toContainText(words[0]);
+    await expect(ops.locator('#sh-kpi-note')).toContainText(answer.cur);
+
+    await expect(ops.locator('.ops-iso-floor')).toHaveCount(5);
+    await expect(ops.locator('.ops-iso-floor').nth(3)).toContainText(words[0]);
+    await expect(ops.locator('.ops-iso-floor').nth(3).locator('.win.on').first()).toBeVisible();
+    await ops.locator('[data-3d-mode="mindmap"]').click();
+    await expect(ops.locator('[data-mm-pick]')).toHaveCount(7);
+    await ops.locator('[data-3d-mode="tower"]').click();
+    await expect(ops.locator('.od-next li')).toHaveCount(3);
+    await expect(ops.locator('.sh-mod')).toHaveCount(6);
+    await expect(ops.locator('.sh-plan')).toHaveCount(4);
+
+    // No address field, nothing wider than the frame, no jargon left over from the old page.
+    await expect(ops.locator('input:not([type="range"])')).toHaveCount(0);
+    expect(await frameOf(page).evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await ops.locator('main').innerText()).not.toMatch(/COGS|read_orders|undefined|NaN/);
+    expect(errors).toEqual([]);
+    if (process.env.OPS_SHOTS) {
+      const h = await frameOf(page).evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height: h });
+      await page.locator('iframe').evaluate((f, px) => { f.style.height = `${px}px`; }, h);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${process.env.OPS_SHOTS}/shopify-home-${width}-${locale}.png` });
+    }
+  });
+}
+
+test('A floor, a step and a module open inside the frame, in the language on the page', async ({ page }) => {
+  const ops = await open(page);
+  const asked = [];
+  await page.route('**/shopify/app/launch?**', (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ status: 204, body: '' }); });
+  await expect(ops.locator('.ops-iso-floor')).toHaveCount(5);
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+  await expect(ops.locator('.ops-iso-floor').nth(3)).toContainText('Deckungsbeitrag');
+  for (const click of [() => ops.locator('#ops-3d-jump').click(), () => ops.locator('.od-next button').first().click(), () => ops.locator('.sh-mod').nth(3).click()]) await click();
+  await expect.poll(() => asked.length).toBe(3);
+  expect(asked.map((p) => p.get('section'))).toEqual(['finance', expect.stringMatching(/^[a-z-]+$/), 'ads']);
+  for (const p of asked) expect([p.get('embedded'), p.get('lang'), p.get('shop')]).toEqual(['1', 'de', SHOP]);
+  expect(page.url()).toBe(ADMIN);
+});
+
+test('Figures that do not arrive are unknown, not zero, and can be asked for again', async ({ page }) => {
+  let fail = true;
+  await page.route('**/shopify/app/overview', (r) => (fail ? r.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"x"}' }) : r.continue()));
+  const ops = await open(page);
+  await expect(ops.locator('#sh-status')).toContainText('unknown, not zero');
+  for (const box of await ops.locator('#sh-kpis .exp2-kpi-val').all()) await expect(box).toHaveText('No data');
+  fail = false;
+  await ops.getByRole('button', { name: 'Try again' }).click();
+  await expect(ops.locator('#sh-kpis .od-kpi').first()).not.toContainText('No data');
+});
+
+test('The quick check shows its result, and a failed one says why', async ({ page }) => {
+  let ok = false;
+  await page.route('**/shopify/app/analyze', (r) => r.fulfill(ok
+    ? { contentType: 'application/json', body: JSON.stringify({ analysis: { overall_health_score: 81, executive_summary: 'Net sales were 12,500 TRY.' }, metrics: { revenue: { total: 12500, orders: 40, aov: 312.5 }, inventory: { critical_count: 2 } }, record_counts: { products: 9 } }) }
+    : { status: 504, contentType: 'application/json', body: '{"detail":"Shopify API timed out. Please retry."}' }));
+  const ops = await open(page);
+  await expect(ops.locator('#sh-kpis')).toHaveAttribute('aria-busy', 'false');
+  await ops.locator('#sh-check').click();
+  await expect(ops.locator('#result')).toContainText('Shopify API timed out');
+  ok = true;
+  await ops.locator('#sh-check').click();
+  await expect(ops.locator('#result')).toContainText('81/100');
+  await expect(ops.locator('#result')).toContainText('₺12,500');
+});
+
+test('Opening outside Shopify says what to do, and an opening that keeps coming back stops', async ({ page }) => {
+  const ops = await open(page, { locale: 'tr', bridge: false });
+  await expect(ops.locator('#status')).toContainText('Shopify Admin', { timeout: 15000 });
+  await expect(ops.locator('#boot-retry')).toBeVisible();
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  let asked = 0;
+  await page.route('**/shopify/app/bootstrap', (r) => { asked++; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ url: `/shopify/app?shop=${SHOP}&session=broken` }) }); });
+  const again = await open(page, { locale: 'tr' });
+  await expect(again.locator('#boot-retry')).toBeVisible({ timeout: 20000 });
+  await expect(again.locator('#status')).toContainText('Bağlantı kurulamadı');
+  expect(asked).toBe(4);
+});

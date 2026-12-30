@@ -110,7 +110,7 @@
     }
     const taxPct = taxDue > 0 && taxSaved !== null ? Math.max(0, Math.min(100, (taxSaved / taxDue) * 100)) : null;
 
-    const goal = savedGoal();
+    const goal = savedGoal(), goalElsewhere = !goal && Boolean(window.OPS_EXP2?.state?.goalElsewhere); // inside Shopify the goal kept in the workspace cannot be read
     const goalPct = goal && profit !== null ? Math.max(0, Math.min(100, (profit / goal) * 100)) : null;
     const best = Math.max(0, ...(Array.isArray(bundle?.monthly_series) ? bundle.monthly_series.map((r) => num(r.revenue) || 0) : []));
     const f = (n, c) => {
@@ -121,9 +121,10 @@
       const r = Math.abs(v) >= 1000 ? Math.round(v) : Math.round(v * 100) / 100;
       return window.opsFx?.format ? window.opsFx.format(r, unit) : `${r.toLocaleString()} ${unit}`;
     };
-    return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
+    return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalElsewhere, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
   }
 
+  const noGoal = (d) => (d.goalElsewhere ? tr3('Panelde', 'In workspace', 'Im Workspace') : tr3('Hedef yok', 'No goal', 'Kein Ziel'));
   /* Index order is part of the public contract: 0 sales, 1 ads, 2 tax, 3 profit, 4 goal. */
   function buildNodes(d) {
     const x = (r) => (r === null ? none() : r.toLocaleString(vlang() === 'en' ? 'en-US' : (vlang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 1 }) + '×');
@@ -141,9 +142,9 @@
       { page: 'finance', fam: 'finance', name: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), short: d.fmt(d.profit), big: d.fmt(d.profit),
         light: d.margin === null ? null : Math.max(0, Math.min(100, d.margin * 2.5)),
         desc: d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
-      { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), big: d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
+      { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? noGoal(d) : pct(d.goalPct, 0), big: d.goalElsewhere ? noGoal(d) : d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
         light: d.goalPct,
-        desc: d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
+        desc: d.goalElsewhere ? tr3('Aylık kâr hedefini tam çalışma alanında belirler ve izlersin.', 'You set and follow your monthly profit goal in the full workspace.', 'Ihr monatliches Gewinnziel setzen und verfolgen Sie im Arbeitsbereich.') : d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
     ];
   }
 
@@ -251,7 +252,7 @@
       { i: 1, t: tr3('Reklam geri dönüyor', 'Ads pay back', 'Werbung zahlt sich'), ok: d.roas === null ? null : d.roas > 1, s: d.roas === null ? none() : d.roas.toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×', fam: 'marketing' },
       { i: 3, t: tr3('Kâr ediyor', 'Profitable', 'Profitabel'), ok: d.profit === null ? null : d.profit > 0, s: d.margin === null ? none() : pct(d.margin), fam: 'finance' },
       { i: 2, t: tr3('Vergi hazır', 'Tax covered', 'Steuer gedeckt'), ok: d.taxPct === null ? null : d.taxPct >= 100, s: d.taxPct === null ? none() : pct(d.taxPct, 0), fam: 'tax' },
-      { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), fam: 'future' },
+      { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? noGoal(d) : pct(d.goalPct, 0), fam: 'future' },
     ];
     let here = -1;
     while (here + 1 < S.length && S[here + 1].ok) here++;
@@ -281,7 +282,7 @@
     if (st.mode === 'mindmap') return { html: mindSvg(d, mindNodes(d)), note: '' };
     if (st.mode === 'stairs') { const s = stairsSvg(d, sel); return { html: s.svg, note: s.note }; }
     if (st.mode === 'vault') {
-      return { html: `<div class="od-cubes">${cube(d.taxPct, { fam: 'tax', i: 2, active: sel === 2, label: tr3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), missing: none() })}${cube(d.goalPct, { fam: 'finance', i: 4, active: sel === 4, label: tr3('Aylık kâr hedefi', 'Monthly profit goal', 'Monatliches Gewinnziel'), missing: tr3('Hedef yok', 'No goal', 'Kein Ziel') })}</div>`,
+      return { html: `<div class="od-cubes">${cube(d.taxPct, { fam: 'tax', i: 2, active: sel === 2, label: tr3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), missing: none() })}${cube(d.goalPct, { fam: 'finance', i: 4, active: sel === 4, label: tr3('Aylık kâr hedefi', 'Monthly profit goal', 'Monatliches Gewinnziel'), missing: noGoal(d) })}</div>`,
         note: tr3('Doluluk, gerçek orandır.', 'The fill level is the exact ratio.', 'Der Füllstand entspricht dem Verhältnis.') };
     }
     if (st.mode === 'towers') {
@@ -303,7 +304,7 @@
     const n = has ? nodes[st.selectedIdx] : { name: tr3('Tüm işletme', 'Whole business', 'Gesamtes Geschäft'), big: d.fmt(d.profit), fam: 'finance', desc: tr3('Katkı kârın. İncelemek için bir kata dokun.', 'Your contribution profit. Tap a floor to look closer.', 'Ihr Deckungsbeitrag. Tippen Sie auf eine Etage.') };
     return `<div class="od-info-main" data-fam="${n.fam}" aria-live="polite"><h3>${esc(n.name)}</h3><div class="ops-3d-big">${esc(n.big)}</div><p class="ops-3d-desc">${esc(n.desc)}</p></div>
       <div class="ops-3d-list">${[4, 3, 2, 1, 0].map((i) => `<button type="button" class="ops-3d-item${st.selectedIdx === i ? ' active' : ''}" data-fam="${nodes[i].fam}" data-3d-pick="${i}" aria-pressed="${st.selectedIdx === i}"><span>${esc(nodes[i].name)}</span><b>${esc(nodes[i].short)}</b></button>`).join('')}</div>
-      <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;
+      <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goalElsewhere ? tr3('Hedefi aç', 'Open goal', 'Ziel öffnen') : d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;
   }
 
   function renderOverview3D() {
