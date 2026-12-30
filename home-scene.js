@@ -14,20 +14,22 @@ const STOREY = 2.15, SLAB = 0.26, ROAS_H = 1.75, BAYS = 12, FOV = 24;
 
 /* t: point looked at. az/el: camera direction in degrees. w/h: size that must stay in frame. ox/oy: where the point sits
    on screen (0 = centre, positive = right / down, in fractions of the viewport); "p" values are for portrait screens. */
+// w and h are the size of what must be seen, in scene units; the page says which part of the canvas is free for it (setRegions).
+// pw and ph replace them where that free part is as narrow as a phone. r: 0 = below the headline, 1 = beside the story text.
 const VIEWS = {
-  wide: { t: [0, 6.3, 0], az: 5, el: 9, w: 42, h: 31, ox: 0, oy: 0.178, pw: 25, ph: 34, pox: 0, poy: 0.2 },
-  profit: { t: [0, 6.4, 1], az: 16, el: 9, w: 40, h: 29.5, ox: 0, oy: 0.19, pw: 17, ph: 30, pox: 0, poy: 0.17 },
-  ads: { t: [12.4, 5.8, 0], az: 12, el: 11, w: 34, h: 24, ox: 0, oy: 0.2, pw: 13, ph: 24, pox: 0, poy: 0.17 },
-  tax: { t: [8.6, 1.9, 7.4], az: 6, el: 13, w: 22, h: 15, ox: 0, oy: 0.2, pw: 8.5, ph: 16, pox: 0, poy: 0.17 },
-  customers: { t: [-12.6, 5, 0], az: -14, el: 11, w: 32, h: 23, ox: 0, oy: 0.2, pw: 13, ph: 24, pox: 0, poy: 0.17 },
-  assistant: { t: [2, 9, 0], az: -7, el: 5, w: 38, h: 30.5, ox: 0, oy: 0.185, pw: 24, ph: 34, pox: 0, poy: 0.14 },
-  what: { t: [0, 6.3, 0], az: 19, el: 10, w: 34, h: 18.5, ox: 0.18, oy: 0.02, pw: 14, ph: 28, pox: 0, poy: -0.2 },
-  why: { t: [12.7, 5.5, 0], az: 9, el: 17, w: 24, h: 12.5, ox: -0.2, oy: 0.0, pw: 12.5, ph: 23, pox: 0, poy: -0.2 },
-  act: { t: [6.4, 5.8, 0], az: 17, el: 14, w: 44, h: 18, ox: 0.22, oy: 0.02, pw: 30, ph: 58, pox: 0, poy: -0.33 },
-  grow: { t: [-1.5, 8, 0], az: -22, el: 20, w: 44, h: 22, ox: -0.19, oy: 0, pw: 24, ph: 34, pox: 0, poy: -0.2 },
+  wide: { t: [0, 7.3, 0], az: 5, el: 9, w: 42, h: 17.4, pw: 37, ph: 19, r: 0 },
+  profit: { t: [0, 6.7, 0], az: 16, el: 9, w: 21, h: 16.5, pw: 20, ph: 16.5, r: 0 },
+  ads: { t: [12.6, 5.9, 0], az: 12, el: 11, w: 17, h: 12.5, pw: 15, ph: 12.5, r: 0 },
+  tax: { t: [8, 2.6, 7.4], az: 6, el: 13, w: 14, h: 8, pw: 11.5, ph: 8, r: 0 },
+  customers: { t: [-12.6, 4.9, 0], az: -14, el: 11, w: 17, h: 11.5, pw: 15, ph: 11.5, r: 0 },
+  assistant: { t: [3.4, 11, 0], az: -7, el: 6, w: 28, h: 13, pw: 24, ph: 13, r: 0 },
+  what: { t: [0, 6.7, 0], az: 19, el: 10, w: 20.5, h: 17.5, pw: 20, ph: 16.5, r: 1 },
+  why: { t: [12.6, 5.6, 0], az: 9, el: 15, w: 16.5, h: 13.5, pw: 15.5, ph: 12.5, r: 1 },
+  act: { t: [5.8, 6.6, 1], az: 17, el: 13, w: 28.5, h: 18, pw: 30, ph: 18, r: 1 },
+  grow: { t: [-0.6, 7.4, 0], az: -22, el: 18, w: 35, h: 21.5, pw: 34, ph: 20.5, r: 1 },
 };
 const STORY = ['wide', 'what', 'why', 'act', 'grow'];
-const KEYS = ['az', 'el', 'w', 'h', 'ox', 'oy', 'pw', 'ph', 'pox', 'poy'];
+const KEYS = ['az', 'el', 'w', 'h', 'pw', 'ph', 'r'];
 const ease = (x) => x * x * (3 - 2 * x);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function mix(a, b, k) {
@@ -233,7 +235,8 @@ export function createScene({ canvas, still, onFrame, onTooSlow }) {
 
   /* ── State ── */
   const size = { w: 1, h: 1 };
-  let story = 0, focus = null, sway = [0, 0], view = null, on = true, raf = 0, last = 0, intro = still ? 1 : 0, slow = 0, crawl = 0, ratio = 1, dirty = true, peopleReady = false;
+  let regions = [{ x: 0, y: 0, w: 1, h: 1 }, { x: 0, y: 0, w: 1, h: 1 }];
+  let story = 0, focus = null, sway = [0, 0], view = null, on = true, raf = 0, last = 0, intro = still ? 1 : 0, slow = 0, crawl = 0, stalls = 0, ratio = 1, dirty = true, peopleReady = false;
   const speed = still ? 1e9 : 1;
 
   function setState(m, text) {
@@ -264,15 +267,15 @@ export function createScene({ canvas, still, onFrame, onTooSlow }) {
     const A = a === 0 && focus ? VIEWS[focus] : VIEWS[STORY[a]];
     return mix(A, VIEWS[STORY[b]], k);
   }
+  function free() { const L = (q) => regions[0][q] + (regions[1][q] - regions[0][q]) * view.r; return { x: L('x'), y: L('y'), w: L('w'), h: L('h') }; }
   function place() {
-    const asp = size.w / size.h, k = clamp((1.15 - asp) / 0.4, 0, 1), L = (a, b) => a + (b - a) * k;
-    const w = L(view.w, view.pw), h = L(view.h, view.ph), ox = L(view.ox, view.pox), oy = L(view.oy, view.poy);
-    const tan = Math.tan((FOV * Math.PI) / 360), dist = Math.max(h / 2 / tan, w / 2 / (tan * asp));
+    const R = free(), k = clamp((620 - R.w) / 160, 0, 1), w = view.w + (view.pw - view.w) * k, h = view.h + (view.ph - view.h) * k;
+    const tan = Math.tan((FOV * Math.PI) / 360), dist = Math.max(h / R.h, w / R.w) * size.h / 2 / tan;
     const az = ((view.az + sway[0] * 4) * Math.PI) / 180, el = ((view.el + sway[1] * 1.6) * Math.PI) / 180;
     camera.position.set(view.t[0] + Math.sin(az) * Math.cos(el) * dist, view.t[1] + Math.sin(el) * dist, view.t[2] + Math.cos(az) * Math.cos(el) * dist);
     camera.lookAt(view.t[0], view.t[1], view.t[2]);
-    camera.aspect = asp;
-    camera.setViewOffset(size.w, size.h, -ox * size.w, -oy * size.h, size.w, size.h);
+    camera.aspect = size.w / size.h;
+    camera.setViewOffset(size.w, size.h, size.w / 2 - R.x - R.w / 2, size.h / 2 - R.y - R.h / 2, size.w, size.h);
   }
   const want = { sway: [0, 0] };
   function step(now) {
@@ -283,7 +286,7 @@ export function createScene({ canvas, still, onFrame, onTooSlow }) {
     const go = (a, b, rate, eps) => { const d = b - a; if (Math.abs(d) < eps) return b; moving = true; return a + d * Math.min(1, dt * rate); };
     const tv = targetView();
     if (!view) view = tv;
-    else { view = { ...view, t: view.t.map((x, i) => go(x, tv.t[i], 5, 0.004)) }; KEYS.forEach((q) => { view[q] = go(view[q], tv[q], 5, q[0] === 'o' || q.startsWith('po') ? 0.0004 : 0.006); }); }
+    else { view = { ...view, t: view.t.map((x, i) => go(x, tv.t[i], 5, 0.004)) }; KEYS.forEach((q) => { view[q] = go(view[q], tv[q], 5, q === 'r' ? 0.0004 : 0.006); }); }
     sway = sway.map((x, i) => go(x, want.sway[i], 3, 0.004));
     if (intro < 1) { intro = Math.min(1, intro + dt / 1.9); moving = true; }
     floors.forEach((f, i) => {
@@ -308,22 +311,26 @@ export function createScene({ canvas, still, onFrame, onTooSlow }) {
     onFrame && onFrame();
     // Weak graphics: trade sharpness for smoothness instead of stuttering.
     if (moving && raw > 42 && raw < 400) { if (++slow > 14 && ratio > 1) { ratio = 1; slow = 0; renderer.setPixelRatio(1); } } else if (slow) slow--;
-    // Under 10 frames a second for three seconds without a break: no graphics chip is helping. The page shows its still picture instead.
-    crawl = moving && raw > 100 && raw < 2000 ? crawl + raw : 0;
-    if (crawl >= 3000) { crawl = 0; if (ratio > 1) { ratio = 1; renderer.setPixelRatio(1); } else if (onTooSlow) { onTooSlow(); return; } }
+    // Under 10 frames a second for about 2.5 seconds without a break: no graphics chip is helping. The page shows its still picture instead.
+    // Below 2.5 frames a second the page itself hardly answers, so that time counts double. The first two slow frames are the start-up and weigh less.
+    const hopeless = raw > 400;
+    crawl = moving && raw > 100 ? crawl + (++stalls > 2 ? Math.min(raw, 1400) * (hopeless ? 2 : 1) : Math.min(raw, 700)) : 0;
+    if (crawl >= 2500) { crawl = 0; if (ratio > 1 && !hopeless) { ratio = 1; renderer.setPixelRatio(1); } else if (onTooSlow) { onTooSlow(); return; } }
     if (moving) raf = requestAnimationFrame(step);
   }
   function wake() { if (!raf && on) { last = performance.now() - 16; raf = requestAnimationFrame(step); } }
-  function resize(w, h) {
+  // below, beside: the parts of the canvas, in CSS pixels, that no text covers in the opening and in the story.
+  function resize(w, h, below, beside) {
     size.w = Math.max(1, w); size.h = Math.max(1, h);
+    const all = { x: 0, y: 0, w: size.w, h: size.h }; regions = [below || all, beside || all];
     ratio = Math.min(window.devicePixelRatio || 1, w < 700 ? 1.75 : 2); renderer.setPixelRatio(ratio); renderer.setSize(size.w, size.h, false); dirty = true; wake();
   }
   return {
-    setState, resize, project, pulse, redrawText: () => { drawLogo(); wake(); },
+    setState, resize, project, free: () => (view ? free() : regions[0]), pulse, redrawText: () => { drawLogo(); wake(); },
     setStory: (p) => { if (p !== story) { story = p; wake(); } },
     setFocus: (id) => { focus = VIEWS[id] ? id : null; if (focus && ends[id]) pulse(id, -1); if (id === 'assistant') pulse(); wake(); },
     setSway: (x, y) => { if (!still) { want.sway = [x, y]; wake(); } },
-    setActive: (v) => { on = v; if (v) wake(); },
+    setActive: (v) => { on = v; if (v) { last = performance.now() - 16; wake(); } },
     dispose: () => { on = false; cancelAnimationFrame(raf); renderer.dispose(); },
     ready: () => intro >= 1,
   };
