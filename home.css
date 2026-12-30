@@ -63,7 +63,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sample { position: absolute; z-index: 2; left: 0; top: 0; transform: translate(calc(var(--col) + 80px), 88px); padding: 5px 13px; border-radius: 99px; background: #fff; color: var(--ink-2); font-size: 15px; font-weight: 500; }
 .stage[data-ch="0"] .sample { transform: translate(var(--pad), calc(var(--copy-h, 380px) + 44px)); }
 
-.tags { position: absolute; z-index: 2; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s .3s; } .is-live .tags { opacity: 1; }
+.tags { position: absolute; overflow: hidden; z-index: 2; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s .3s; } .is-live .tags { opacity: 1; }
 .tag { position: absolute; left: 0; top: 0; display: flex; gap: 8px; padding: 7px 13px; border-radius: 13px; background: #fff; box-shadow: 0 6px 20px rgba(60, 44, 16, .1); font-size: 15px; line-height: 1.35; white-space: nowrap; opacity: 0; transition: opacity .35s; will-change: transform; }
 .tag span { color: var(--ink-2); } .tag b { font-weight: 600; color: var(--f-ink); font-variant-numeric: tabular-nums; }
 .stage[data-ch="0"] .tag:is([data-tag="customers"], [data-tag="ads"], [data-tag="tax"]), .stage[data-ch="2"] .tag:is([data-tag^="tower"], [data-tag="breakEven"]) { opacity: 1; }
