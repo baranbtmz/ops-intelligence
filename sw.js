@@ -1,9 +1,17 @@
-const CACHE_NAME = 'ops-pwa-v6-exp24';
+const CACHE_NAME = 'ops-pwa-v6-exp24-design9-home1';
 const SHELL_ASSETS = [
   '/app.html',
   '/index.html',
   '/calculators.html',
   '/design-system.css',
+  '/ops-design.css',
+  '/ops-design.js',
+  '/home.css',
+  '/home-model.js',
+  '/home-scene.js',
+  '/marketing.js',
+  '/assets/fonts/dm-sans-latin-wght-normal.woff2',
+  '/assets/fonts/newsreader-latin-wght-normal.woff2',
   '/ops-exp2.js',
   '/quick-note.js',
   '/visual-3d.js',

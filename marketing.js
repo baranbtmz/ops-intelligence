@@ -1,27 +1,15 @@
+/* Home page behaviour: language, currency, the story beside the 3D scene, the product tabs and the content sections.
+ * Sample figures come from home-model.js only. The 3D scene (home-scene.js) loads after the page is readable.
+ */
 (() => {
-  const ICONS = {
-    coach: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
-    roas: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c0-1.1-1.3-2-3-2s-3 .9-3 2 1.3 2 3 2 3 .9 3 2-1.3 2-3 2-3-.9-3-2"/></svg>',
-    campaign: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    report: '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
-    forecast: '<svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg>',
-    radar: '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
-    sync: '<svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
-    sku: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>',
-    shield: '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
-    lock: '<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
-    check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>',
-  };
-
   const copy = {
     tr: {
-      mpEyebrow: 'GEÇERLİ PAZARYERLERİ & MAĞAZA KANALLARI',
       mpHead: 'Hangi platformlarda geçerli?',
       mpSub: 'OPS Intelligence; sipariş, ürün görseli, stok hızı ve gerçek net kâr hesabını tek kokpitte birleştirmek için önde gelen e-ticaret altyapılarıyla doğrudan çalışır.',
-      mpCta: 'Mağazanı Bağla →',
+      mpCta: 'Mağazanı Bağla',
       mpExtraLbl: 'Entegre Reklam & Sabah Özeti Kanalları:',
       mpCards: [
-        ['Shopify', '#15803d', 'Tek Tık OAuth', 'Siparişler, ürün görselleri, varyant COGS ve iade verileri'],
+        ['Shopify', '#15803d', 'Tek Tık OAuth', 'Siparişler, ürün görselleri, varyant maliyeti ve iade verileri'],
         ['Trendyol', '#ea580c', 'Seller API', 'Sipariş paketleri, onaylı ürünler, görseller ve iade oranları'],
         ['Amazon', '#b45309', 'SP-API (EU/TR · NA · FE)', 'LWA ile Amazon siparişleri, kalemleri ve katalog listeleri'],
         ['Etsy', '#c2410c', 'Open API v3', 'Etsy mağaza fişleri (receipts), kargo bedeli ve aktif listeler'],
@@ -31,35 +19,30 @@
       navCompare: 'Karşılaştır',
       navTrust: 'Güven & Senaryolar',
       navBlog: 'Blog',
-      blogTag: 'REHBERLER & KÂRLILIK BLOGU',
       blogHead: 'E-ticarette net kâr ve büyüme rehberleri.',
       blogSub: 'Başabaş ROAS formülleri, Trendyol %1 stopaj analizi, Etsy komisyon hesabı ve vergi kasası yönetimini adım adım inceleyin.',
-      blogAllBtn: 'Tüm Yazıları Gör (6 Rehber) →',
-      blogReadMore: 'Rehberi Oku →',
+      blogAllBtn: 'Tüm Yazıları Gör (6 Rehber)',
+      blogReadMore: 'Rehberi Oku',
       blogPosts: [
         ['Reklam & ROAS', '4 dk', 'Başabaş ROAS (Break-Even ROAS) Nasıl Hesaplanır?', 'Reklam panelinizde yüksek görünen ROAS rakamının COGS, KDV ve iade sonrası neden zarar ettirebileceğini formülle görün.', 'blog.html#basabas-roas'],
         ['Pazaryerleri', '5 dk', 'Trendyol & Hepsiburada’da %1 Stopaj ve Net Kâr Hesabı', 'Kategori komisyonu, desi kargo baremi ve %1 e-ticaret stopajını düşerek gerçek birim net kârınızı doğru hesaplayın.', 'blog.html#trendyol-stopaj-kar'],
         ['Strateji & Vergi', '4 dk', 'Çoklu Pazaryeri Kanal Arbitrajı ve Vergi Kasası Modeli', 'Shopify, Amazon, Etsy ve Trendyol’da hangi SKU hangi kanalda daha fazla net kâr bırakıyor?', 'blog.html#coklu-pazaryeri-kokpit'],
       ],
-      featuresTag: 'OPS MODÜL EKOSİSTEMİ',
-      featuresHead: 'Her birim ekonomisi kararı tek panelde.',
+      featuresHead: 'Bir mağazanın her sorusu için bir araç.',
       featuresSub: 'Sipariş verisinden vergi rezervine, reklam ROAS analizinden AI aksiyon planına kadar tüm canlı modüller aynı çalışma alanında.',
-      now: 'CANLI MODÜL',
-      planned: 'CANLI BAĞLANTI',
       features: [
-        ['AI Finans Koçu & İşlem Kaydı', 'Doğal dilde gelir-gider ekleyin, marj denetimi ve nakit akışı başabaş analizi çalıştırın.', 1, 'coach'],
-        ['AI Fiyatlandırma & ROAS Simülatörü', 'Birim maliyet, kargo ve reklam yüküne göre ideal fiyat ve minimum ROAS eşiğini hesaplayın.', 1, 'roas'],
-        ['AI Müşteri & Kampanya Stüdyosu', 'Tek tıkla VIP, tekrar alım ve geri kazanım segmentleri için hazır SMS + e-posta üretin.', 1, 'campaign'],
-        ['AI Rapor Özeti, PDF & Excel', 'Çoklu dövizli PDF ve Excel raporlarının yanı sıra tek tıkla yönetici özeti paylaşın.', 1, 'report'],
-        ['AI 30 Günlük Tahmin & Aksiyon Planı', 'Haftalık 3 öncelikli görev ve aylık büyüme kaldıraçlarını gerçek verinizden çıkarın.', 1, 'forecast'],
-        ['AI Reklam Bütçesi & Risk Radarı', 'Meta, Google, TikTok bütçe dağılımını optimize edin; kâr erimesi risklerini erken görün.', 1, 'radar'],
-        ['Çoklu Mağaza & Pazaryeri Sync', 'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce sipariş ve stoklarını birleştirin.', 1, 'sync'],
-        ['SKU Net Kâr & Sabah Özeti', 'COGS, kargo ve komisyonu düşerek gerçek net kârı görün; her sabah E-posta, Telegram veya Slack özeti alın.', 1, 'sku'],
+        ['AI Finans Koçu & İşlem Kaydı', 'Doğal dilde gelir-gider ekleyin, marj denetimi ve nakit akışı başabaş analizi çalıştırın.', 'ask'],
+        ['AI Fiyatlandırma & ROAS Simülatörü', 'Birim maliyet, kargo ve reklam yüküne göre ideal fiyat ve minimum ROAS eşiğini hesaplayın.', 'simulator'],
+        ['AI Müşteri & Kampanya Stüdyosu', 'Tek tıkla VIP, tekrar alım ve geri kazanım segmentleri için hazır SMS + e-posta üretin.', 'customer'],
+        ['AI Rapor Özeti, PDF & Excel', 'Çoklu dövizli PDF ve Excel raporlarının yanı sıra tek tıkla yönetici özeti paylaşın.', 'reports'],
+        ['AI 30 Günlük Tahmin & Aksiyon Planı', 'Haftalık 3 öncelikli görev ve aylık büyüme kaldıraçlarını gerçek verinizden çıkarın.', 'forecasting'],
+        ['AI Reklam Bütçesi & Risk Radarı', 'Meta, Google, TikTok bütçe dağılımını optimize edin; kâr erimesi risklerini erken görün.', 'marketing'],
+        ['Çoklu Mağaza & Pazaryeri Sync', 'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce sipariş ve stoklarını birleştirin.', 'community'],
+        ['SKU Net Kâr & Sabah Özeti', 'Ürün maliyeti, kargo ve komisyonu düşerek gerçek net kârı görün; her sabah E-posta, Telegram veya Slack özeti alın.', 'product'],
       ],
-      calcTag: 'HIZLI SİMÜLASYON',
-      calcHead: 'Kâr marjınızı anında test edin.',
+      calcHead: 'Kendi rakamlarınızla deneyin.',
       calcSub: 'Temel gelir ve maliyet kalemlerinizi girerek yaklaşık net kâr görün. Detaylı KDV, kargo ve başabaş ROAS hesabı için tam hesaplayıcıları açabilirsiniz.',
-      calcFullBtn: 'Başabaş ROAS & Vergi Hesaplayıcıları →',
+      calcFullBtn: 'Başabaş ROAS & Vergi Hesaplayıcıları',
       revenue: 'Toplam gelir',
       product: 'Ürün maliyeti',
       ads: 'Reklam gideri',
@@ -67,11 +50,10 @@
       profit: 'Tahmini net kâr',
       margin: 'Tahmini kâr marjı',
       calcNote: 'Formül: gelir − ürün maliyeti − reklam gideri − diğer giderler. Hesaplama tarayıcı içinde anlık yapılır; kaydedilmez ve resmi muhasebe raporu yerine geçmez.',
-      compareTag: 'KONUMLANDIRMA & KARŞILAŞTIRMA',
-      compareHead: 'Çoklu pazaryeri operasyonları için doğru mimari.',
+      compareHead: 'OPS diğerlerinden nerede ayrılıyor?',
       compareSub: 'Aşağıdaki özet, platformların kamuya açık ürün odaklarını ve çoklu pazaryeri + AI kârlılık ihtiyacına göre konumlanmasını özetler.',
       compareCols: ['Platform', 'Temel odak', 'Kimin için en uygun?'],
-      compareBadge: 'ÇOKLU KANAL + AI',
+      compareBadge: 'Çoklu kanal ve yapay zekâ',
       compare: [
         ['OPS Intelligence', 'Çoklu pazaryeri gerçek net kârı, Meta/Google/TikTok ROAS, Vergi Kasası ve AI Finans Koçu', 'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce verilerini tek kârlılık kokpitinde yönetmek isteyen markalar için.'],
         ['Shopify Analytics', 'Mağaza içi temel satış, ziyaretçi ve sipariş panoları', 'Yalnızca tek bir Shopify mağazasının ham satış ve trafik verisini izlemek için.'],
@@ -79,27 +61,25 @@
         ['Polar Analytics', 'Özel veri ambarı ve çok kaynaklı kurumsal BI bağlayıcıları', 'Kendi veri analisti ekibine sahip, özel BI boru hattı kuran büyük ölçekli şirketler için.'],
       ],
       sources: 'Kamuya açık ürün kaynakları',
-      trustTag: 'GÜVEN MİMARİSİ & SENARYOLAR',
-      trustHead: 'Veri güvenliği standart, net kâr ölçülebilir.',
-      trustSub: 'Sahte yıldızlar veya kurgusal müşteri isimleri yerine mimari güvenlik taahhütlerimiz ve platform üzerinde çalışan somut kâr senaryoları.',
+      trustHead: 'Verileriniz sizde kalır.',
+      trustSub: 'Bağlanmadan önce neye izin verdiğinizi bilin.',
       trustPillars: [
-        ['shield', 'Salt-Okunur (Read-Only) Yetki', 'Resmi Shopify OAuth ve pazaryeri API bağlantıları yalnızca sipariş, ürün ve stok okuma yetkisiyle çalışır; mağazanızda asla değişiklik yapmaz.'],
-        ['lock', 'AES-256 Şifreli İzole Altyapı', 'API anahtarları ve mağaza token’ları şifreli kasada saklanır. Verileriniz reklam hedeflemesi için kullanılmaz ve üçüncü taraflarla paylaşılmaz.'],
-        ['check', 'KVKK / GDPR & 14 Gün Güvence', 'İstediğiniz anda mağaza bağlantısını kesebilir veya hesabınızı kalıcı olarak silebilirsiniz. Tüm planlar şeffaf fiyatlıdır ve 14 gün güvence içerir.'],
+        ['shield', 'Shopify’da yalnızca okur', 'Resmi Shopify bağlantısı sipariş, ürün, stok, kargo ve müşteri verisini okuma izni ister. Yazma izni istemediği için mağazanızda hiçbir şeyi değiştiremez.'],
+        ['lock', 'Şifreli aktarım ve depolama', 'Bağlantılar TLS ile, veritabanı ve yedekler diskte şifreli tutulur. Verileriniz satılmaz ve reklam hedeflemesi için kullanılmaz.'],
+        ['check', 'Çıkış sizin elinizde', 'Mağaza bağlantısını istediğiniz an kesebilir, KVKK ve GDPR kapsamında verilerinizin silinmesini isteyebilirsiniz. Ödemeden sonraki 14 gün içinde iade talep edebilirsiniz.'],
       ],
-      scenarioLabel: 'TEMSİLİ VAKA SENARYOSU · ÖRNEK AKIŞ',
-      scenariosHead: 'Müşteri Hikâyeleri & Temsili Vaka Çalışmaları',
+      scenarioLabel: 'Örnek akış',
+      scenariosHead: 'OPS günlük işte nasıl kullanılır?',
       scenarios: [
-        ['Shopify + Trendyol · Kozmetik & Bakım', '+%12,4 Kanal Marj Arbitrajı', 'Aynı SKU’nun komisyon, kargo ve iade kesintileri düştükten sonraki net kârı iki kanal arasında otomatik kıyaslanır; reklam bütçesi daha kârlı kanala yönlendirilir.'],
+        ['Shopify + Trendyol · Kozmetik & Bakım', 'Aynı ürün hangi kanalda daha kârlı?', 'Aynı SKU’nun komisyon, kargo ve iade kesintileri düştükten sonraki net kârı iki kanal arasında otomatik kıyaslanır; reklam bütçesi daha kârlı kanala yönlendirilir.'],
         ['Amazon EU + Shopify + Meta Ads', 'Zarar Eden Kampanyaları Durdurma', 'Varyant bazlı iade oranı ve gerçek CPA aynı ekranda birleştiğinde başabaş ROAS sınırının altında kalan kampanyalar aynı gün AI Risk Radarı tarafından işaretlenir.'],
         ['Etsy + WooCommerce + Çoklu Döviz', 'Otomatik Kur & Vergi Kasası', 'USD, EUR ve TRY satışlar güncel kurdan konsolide edilir; aylık tahmini vergi matrahı ve kenara ayrılması gereken nakit rezervi otomatik hesaplanır.'],
       ],
     },
     en: {
-      mpEyebrow: 'SUPPORTED MARKETPLACES & PLATFORMS',
       mpHead: 'Which marketplaces work with OPS?',
       mpSub: 'OPS Intelligence connects directly with leading commerce ecosystems to unify orders, product photos, stock velocity, and true net profit.',
-      mpCta: 'Connect Your Store →',
+      mpCta: 'Connect Your Store',
       mpExtraLbl: 'Integrated Ad & Morning Digest Channels:',
       mpCards: [
         ['Shopify', '#15803d', '1-Click OAuth', 'Orders, product photos, variant COGS & fulfillment timelines'],
@@ -112,35 +92,30 @@
       navCompare: 'Compare',
       navTrust: 'Trust & Cases',
       navBlog: 'Blog',
-      blogTag: 'GUIDES & PROFITABILITY BLOG',
       blogHead: 'Playbooks for true e-commerce net profit.',
       blogSub: 'Step-by-step formulas on Break-Even ROAS, marketplace fee breakdowns, channel arbitrage, and cashflow tax vaults.',
-      blogAllBtn: 'Read All Guides (6) →',
-      blogReadMore: 'Read Guide →',
+      blogAllBtn: 'Read All Guides (6)',
+      blogReadMore: 'Read Guide',
       blogPosts: [
         ['Ads & ROAS', '4 min', 'How to Calculate Break-Even ROAS Without Losing Margin', 'Why a seemingly strong ad ROAS still drains cash once COGS, shipping, payment fees, and returns are deducted.', 'blog.html#basabas-roas'],
         ['Marketplaces', '5 min', 'Marketplace Fee Slabs, Shipping Tiers & 1% Withholding Tax', 'Model category commissions, shipping brackets, and return costs accurately before discounting any SKU.', 'blog.html#trendyol-stopaj-kar'],
         ['Strategy & Tax', '4 min', 'Multi-Marketplace Arbitrage & Weekly Tax Vaults', 'Compare Shopify, Amazon, and Etsy net profit per SKU and ring-fence VAT & tax cash automatically.', 'blog.html#coklu-pazaryeri-kokpit'],
       ],
-      featuresTag: 'OPS MODULE SUITE',
-      featuresHead: 'Every unit-economics lever in one cockpit.',
-      featuresSub: 'From live order sync to tax reserve projections, ad ROAS thresholds, and AI founder digests — every live module works together.',
-      now: 'LIVE MODULE',
-      planned: 'LIVE SYNC',
+      featuresHead: 'A tool for every question a store has.',
+      featuresSub: 'From live order sync to tax reserve projections, ad ROAS thresholds, and AI founder digests, every live module works together.',
       features: [
-        ['AI Finance Coach & Ledger', 'Log entries in plain language and run automated margin, expense, and cashflow audits.', 1, 'coach'],
-        ['AI Pricing & ROAS Simulator', 'Calculate unit profit margin, suggested pricing, and break-even ROAS before scaling ads.', 1, 'roas'],
-        ['AI Customer & Campaign Studio', 'Generate tailored VIP, 2nd-order, and win-back SMS + email campaigns in one click.', 1, 'campaign'],
-        ['AI Summary, PDF & Excel Reports', 'Export multi-currency PDF/Excel files plus a ready-to-share AI executive narrative.', 1, 'report'],
-        ['AI 30-Day Forecast & Action Plan', 'Get prioritized weekly founder tasks and concrete 30-day growth levers.', 1, 'forecast'],
-        ['AI Ad Budget & Risk Radar', 'Optimize Meta/Google/TikTok budget splits and catch margin erosion signals early.', 1, 'radar'],
-        ['Multi-Marketplace Live Sync', 'Sync Shopify, Amazon SP-API, Etsy v3, Trendyol, Hepsiburada & WooCommerce orders and photos together.', 1, 'sync'],
-        ['SKU Net Profit & Morning Digest', 'Track true net profit after COGS, fees & ads, with daily Email, Telegram or Slack digests.', 1, 'sku'],
+        ['AI Finance Coach & Ledger', 'Log entries in plain language and run automated margin, expense, and cashflow audits.', 'ask'],
+        ['AI Pricing & ROAS Simulator', 'Calculate unit profit margin, suggested pricing, and break-even ROAS before scaling ads.', 'simulator'],
+        ['AI Customer & Campaign Studio', 'Generate tailored VIP, 2nd-order, and win-back SMS + email campaigns in one click.', 'customer'],
+        ['AI Summary, PDF & Excel Reports', 'Export multi-currency PDF/Excel files plus a ready-to-share AI executive narrative.', 'reports'],
+        ['AI 30-Day Forecast & Action Plan', 'Get prioritized weekly founder tasks and concrete 30-day growth levers.', 'forecasting'],
+        ['AI Ad Budget & Risk Radar', 'Optimize Meta/Google/TikTok budget splits and catch margin erosion signals early.', 'marketing'],
+        ['Multi-Marketplace Live Sync', 'Sync Shopify, Amazon SP-API, Etsy v3, Trendyol, Hepsiburada & WooCommerce orders and photos together.', 'community'],
+        ['SKU Net Profit & Morning Digest', 'Track true net profit after COGS, fees & ads, with daily Email, Telegram or Slack digests.', 'product'],
       ],
-      calcTag: 'QUICK SIMULATION',
-      calcHead: 'Stress-test your margin in seconds.',
+      calcHead: 'Try it with your own numbers.',
       calcSub: 'Enter revenue and basic costs for an instant profit readout. Need VAT, return rate, and Break-Even ROAS? Open the full interactive calculators.',
-      calcFullBtn: 'Open Break-Even ROAS & Tax Calculators →',
+      calcFullBtn: 'Open Break-Even ROAS & Tax Calculators',
       revenue: 'Total revenue',
       product: 'Product costs (COGS)',
       ads: 'Advertising spend',
@@ -148,11 +123,10 @@
       profit: 'Estimated net profit',
       margin: 'Estimated net margin',
       calcNote: 'Formula: revenue − product costs − advertising − other expenses. Calculated locally in your browser; excludes tax unless modeled in the full tax calculator.',
-      compareTag: 'POSITIONING & COMPARISON',
-      compareHead: 'Built specifically for multi-channel net profit.',
+      compareHead: 'Where OPS differs from the others.',
       compareSub: 'A transparent overview based on public product focus areas and how teams combine marketplaces with AI unit economics.',
       compareCols: ['Platform', 'Primary focus', 'Best fit for'],
-      compareBadge: 'MULTI-CHANNEL + AI',
+      compareBadge: 'Multi-channel and AI',
       compare: [
         ['OPS Intelligence', 'Multi-marketplace net profit, Meta/Google/TikTok ROAS, Tax Vault & AI Finance Coach', 'E-commerce brands unifying Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce inside one net-profit cockpit.'],
         ['Shopify Analytics', 'Native single-store sales, visitor and checkout dashboards', 'Reviewing native traffic and sales inside a single Shopify store.'],
@@ -160,27 +134,25 @@
         ['Polar Analytics', 'Custom BI warehouse and multi-source reporting', 'Larger enterprises with dedicated analysts building custom data pipelines.'],
       ],
       sources: 'Public product documentation',
-      trustTag: 'SECURITY ARCHITECTURE & USE CASES',
-      trustHead: 'Enterprise-grade trust. Measurable profit.',
-      trustSub: 'Instead of fictional star ratings or made-up testimonials, explore our security guarantees and concrete multi-channel workflows.',
+      trustHead: 'Your data stays yours.',
+      trustSub: 'Know what you are allowing before you connect.',
       trustPillars: [
-        ['shield', 'Read-Only Store Permissions', 'Official OAuth and marketplace API integrations only request read-only access for orders, catalog, and inventory — never modifying live listings or themes.'],
-        ['lock', 'AES-256 Encrypted Isolation', 'All store tokens and ad credentials live in encrypted vaults. Your merchant data is never sold or used for cross-account ad targeting.'],
-        ['check', 'GDPR Compliant & 14-Day Guarantee', 'Disconnect any channel or permanently delete workspace data anytime. Transparent pricing backed by a 14-day refund guarantee.'],
+        ['shield', 'Read-only on Shopify', 'The official Shopify connection asks to read orders, products, stock, fulfilment and customers. It never asks for write access, so it cannot change your store.'],
+        ['lock', 'Encrypted in transit and at rest', 'Connections use TLS; the database and its backups are encrypted on disk. Your data is never sold or used for ad targeting.'],
+        ['check', 'Leaving is up to you', 'Disconnect a store at any time and ask for your data to be deleted under GDPR and KVKK. You can request a refund within 14 days of payment.'],
       ],
-      scenarioLabel: 'REPRESENTATIVE CASE STUDY · SAMPLE WORKFLOW',
-      scenariosHead: 'Merchant Success & Representative Case Studies',
+      scenarioLabel: 'Sample workflow',
+      scenariosHead: 'How OPS fits into daily work',
       scenarios: [
-        ['Shopify + Marketplace · Beauty DTC', '+12.4% Channel Margin Arbitrage', 'Compare net margin per SKU after commissions, shipping, and returns across channels, then shift ad spend toward the higher-margin storefront.'],
+        ['Shopify + Marketplace · Beauty DTC', 'Which channel earns more on the same product?', 'Compare net margin per SKU after commissions, shipping, and returns across channels, then shift ad spend toward the higher-margin storefront.'],
         ['Amazon EU + Shopify + Meta Ads', 'Stop Unprofitable Campaigns Early', 'Combine variant-level return rates with live ad CPA so campaigns dipping below break-even ROAS are flagged immediately by Risk Radar.'],
         ['Etsy + WooCommerce · Multi-Currency', 'Unified FX & Monthly Tax Reserve', 'Consolidate USD, EUR, and TRY orders automatically and calculate monthly tax vault set-aside targets without manual spreadsheets.'],
       ],
     },
     de: {
-      mpEyebrow: 'UNTERSTÜTZTE MARKTPLÄTZE & PLATTFORMEN',
       mpHead: 'Welche Plattformen werden unterstützt?',
       mpSub: 'OPS Intelligence verbindet sich direkt mit führenden E-Commerce-Systemen für Bestellungen, Produktfotos, Bestand & echten Nettogewinn.',
-      mpCta: 'Shop jetzt verbinden →',
+      mpCta: 'Shop jetzt verbinden',
       mpExtraLbl: 'Integrierte Werbe- & Berichts-Kanäle:',
       mpCards: [
         ['Shopify', '#15803d', '1-Klick OAuth', 'Bestellungen, Produktfotos, Varianten-COGS & Versandstatus'],
@@ -193,35 +165,30 @@
       navCompare: 'Vergleich',
       navTrust: 'Sicherheit & Praxis',
       navBlog: 'Blog',
-      blogTag: 'GUIDES & RENTABILITÄTS-BLOG',
       blogHead: 'Praxisleitfäden für echten E-Commerce-Nettogewinn.',
       blogSub: 'Klare Formeln für Break-Even-ROAS, Marktplatzgebühren, Kanal-Arbitrage und automatische Steuerrücklagen.',
-      blogAllBtn: 'Alle 6 Leitfäden lesen →',
-      blogReadMore: 'Beitrag lesen →',
+      blogAllBtn: 'Alle 6 Leitfäden lesen',
+      blogReadMore: 'Beitrag lesen',
       blogPosts: [
         ['Ads & ROAS', '4 Min.', 'Break-Even-ROAS exakt berechnen', 'Warum ein hoher ROAS im Werbekonto nach COGS, Versand und Retouren trotzdem Geld verlieren kann.', 'blog.html#basabas-roas'],
         ['Marktplätze', '5 Min.', 'Marktplatz-Marge: Versandstufen & Gebühren im Blick', 'Provisionen, Versandgewichte und Retourenkosten pro Artikel korrekt kalkulieren.', 'blog.html#trendyol-stopaj-kar'],
         ['Strategie & Steuer', '4 Min.', 'Multi-Kanal-Arbitrage & Steuerrücklagen-System', 'Shopify, Amazon und Etsy pro SKU vergleichen und MwSt.-Zahllasten sauber zurücklegen.', 'blog.html#coklu-pazaryeri-kokpit'],
       ],
-      featuresTag: 'OPS MODUL-SUITE',
-      featuresHead: 'Jede Marge und Kennzahl in einem Cockpit.',
+      featuresHead: 'Ein Werkzeug für jede Frage Ihres Shops.',
       featuresSub: 'Vom Bestellsync über Steuerrücklagen bis zu Break-Even-ROAS und KI-Berichten arbeiten alle Live-Module Hand in Hand.',
-      now: 'LIVE-MODUL',
-      planned: 'LIVE-SYNC',
       features: [
-        ['KI-Finanzcoach & Buchhaltung', 'Erfassen Sie Buchungen sprachlich und prüfen Sie Margen sowie Cashflow-Schwellen.', 1, 'coach'],
-        ['KI-Preis- & ROAS-Simulator', 'Berechnen Sie Stückmarge, optimalen Preis und Break-Even-ROAS vor der Skalierung.', 1, 'roas'],
-        ['KI-Kunden- & Kampagnenstudio', 'Erstellen Sie sofort SMS- & E-Mail-Kampagnen für VIP-, Wiederkauf- und Rückgewinnungssegmente.', 1, 'campaign'],
-        ['KI-Summary, PDF- & Excel-Berichte', 'Exportieren Sie PDF/Excel inklusive fertiger Management-Zusammenfassung.', 1, 'report'],
-        ['KI-30-Tage-Prognose & Aktionsplan', 'Erhalten Sie priorisierte Wochenaufgaben und konkrete Wachstumshebel.', 1, 'forecast'],
-        ['KI-Werbebudget & Risikoradar', 'Verteilen Sie Budgets optimal auf Meta, Google & TikTok und erkennen Sie Risiken früh.', 1, 'radar'],
-        ['Multi-Marktplatz Live-Sync', 'Verbinden Sie Shopify, Amazon SP-API, Etsy v3, Trendyol, Hepsiburada & WooCommerce in einem Panel.', 1, 'sync'],
-        ['SKU-Nettogewinn & Morgenbericht', 'Echter Gewinn nach COGS, Gebühren & Werbung — täglich per E-Mail, Telegram oder Slack.', 1, 'sku'],
+        ['KI-Finanzcoach & Buchhaltung', 'Erfassen Sie Buchungen sprachlich und prüfen Sie Margen sowie Cashflow-Schwellen.', 'ask'],
+        ['KI-Preis- & ROAS-Simulator', 'Berechnen Sie Stückmarge, optimalen Preis und Break-Even-ROAS vor der Skalierung.', 'simulator'],
+        ['KI-Kunden- & Kampagnenstudio', 'Erstellen Sie sofort SMS- & E-Mail-Kampagnen für VIP-, Wiederkauf- und Rückgewinnungssegmente.', 'customer'],
+        ['KI-Summary, PDF- & Excel-Berichte', 'Exportieren Sie PDF/Excel inklusive fertiger Management-Zusammenfassung.', 'reports'],
+        ['KI-30-Tage-Prognose & Aktionsplan', 'Erhalten Sie priorisierte Wochenaufgaben und konkrete Wachstumshebel.', 'forecasting'],
+        ['KI-Werbebudget & Risikoradar', 'Verteilen Sie Budgets optimal auf Meta, Google & TikTok und erkennen Sie Risiken früh.', 'marketing'],
+        ['Multi-Marktplatz Live-Sync', 'Verbinden Sie Shopify, Amazon SP-API, Etsy v3, Trendyol, Hepsiburada & WooCommerce in einem Panel.', 'community'],
+        ['SKU-Nettogewinn & Morgenbericht', 'Echter Gewinn nach COGS, Gebühren & Werbung, täglich per E-Mail, Telegram oder Slack.', 'product'],
       ],
-      calcTag: 'SCHNELLRECHNER',
-      calcHead: 'Testen Sie Ihre Gewinnmarge sofort.',
+      calcHead: 'Testen Sie es mit Ihren Zahlen.',
       calcSub: 'Geben Sie Umsatz und Kosten für eine schnelle Vorschau ein. Für MwSt., Retouren und Break-Even-ROAS nutzen Sie den vollständigen Rechner.',
-      calcFullBtn: 'Break-Even-ROAS & Steuerrechner öffnen →',
+      calcFullBtn: 'Break-Even-ROAS & Steuerrechner öffnen',
       revenue: 'Gesamtumsatz',
       product: 'Produktkosten (COGS)',
       ads: 'Werbekosten',
@@ -229,11 +196,10 @@
       profit: 'Geschätzter Nettogewinn',
       margin: 'Geschätzte Gewinnmarge',
       calcNote: 'Formel: Umsatz − Produktkosten − Werbung − sonstige Ausgaben. Berechnung erfolgt lokal im Browser und ersetzt keine Steuerberatung.',
-      compareTag: 'POSITIONIERUNG & VERGLEICH',
-      compareHead: 'Gebaut für echten Multi-Channel-Gewinn.',
+      compareHead: 'Worin sich OPS unterscheidet.',
       compareSub: 'Eine klare Übersicht basierend auf den öffentlichen Schwerpunkten der jeweiligen Plattformen.',
       compareCols: ['Plattform', 'Schwerpunkt', 'Optimal geeignet für'],
-      compareBadge: 'MULTI-CHANNEL + KI',
+      compareBadge: 'Multi-Channel und KI',
       compare: [
         ['OPS Intelligence', 'Multi-Marktplatz-Nettogewinn, Meta/Google/TikTok ROAS, Steuerrücklagen & KI-Coach', 'E-Commerce-Marken, die Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce in einem Cockpit bündeln.'],
         ['Shopify Analytics', 'Native Shopdaten für einzelne Shopify-Shops', 'Auswertung von Umsatz und Besuchern innerhalb eines einzelnen Shopify-Shops.'],
@@ -241,153 +207,48 @@
         ['Polar Analytics', 'Individuelle BI-Datenpipelines', 'Größere Unternehmen mit eigenem Datenanalysten-Team.'],
       ],
       sources: 'Öffentliche Produktdokumentation',
-      trustTag: 'SICHERHEITSARCHITEKTUR & PRAXIS',
-      trustHead: 'Verifizierbare Sicherheit statt Scheinzahlen.',
-      trustSub: 'Statt fiktiver Sternebewertungen finden Sie hier unsere konkreten Sicherheitsgarantien und realen Multi-Channel-Abläufe.',
+      trustHead: 'Ihre Daten bleiben Ihre Daten.',
+      trustSub: 'Wissen Sie vor dem Verbinden, was Sie erlauben.',
       trustPillars: [
-        ['shield', 'Reiner Lesezugriff (Read-Only)', 'Offizielle OAuth- und Marktplatz-APIs lesen ausschließlich Bestell-, Produkt- und Bestandsdaten — ohne Ihren Live-Shop jemals zu verändern.'],
-        ['lock', 'AES-256-Verschlüsselung', 'Alle API-Schlüssel und Shop-Token liegen verschlüsselt vor. Ihre Händlerdaten werden weder verkauft noch für Drittwerbung genutzt.'],
-        ['check', 'DSGVO-konform & 14-Tage-Garantie', 'Trennen Sie Shops jederzeit mit einem Klick. Alle Tarife sind transparent und beinhalten eine 14-tägige Geld-zurück-Garantie.'],
+        ['shield', 'Nur Lesezugriff auf Shopify', 'Die offizielle Shopify-Verbindung liest Bestellungen, Produkte, Bestand, Versand und Kunden. Schreibrechte werden nicht angefragt, Ihr Shop bleibt unverändert.'],
+        ['lock', 'Verschlüsselt übertragen und gespeichert', 'Verbindungen laufen über TLS, Datenbank und Backups sind auf der Festplatte verschlüsselt. Ihre Daten werden weder verkauft noch für Werbung genutzt.'],
+        ['check', 'Sie können jederzeit gehen', 'Trennen Sie Ihren Shop jederzeit und verlangen Sie die Löschung Ihrer Daten nach DSGVO. Eine Erstattung können Sie innerhalb von 14 Tagen nach der Zahlung anfragen.'],
       ],
-      scenarioLabel: 'REPRÄSENTATIVES FALLBEISPIEL · MUSTER',
-      scenariosHead: 'Kundenerfolge & Repräsentative Fallstudien',
+      scenarioLabel: 'Musterablauf',
+      scenariosHead: 'So hilft OPS im Alltag',
       scenarios: [
-        ['Shopify + Marktplatz · Beauty-Marke', '+12,4 % Kanal-Margenarbitrage', 'Nettomargen pro SKU nach Gebühren, Versand und Retouren vergleichen und Werbebudgets gezielt in den profitableren Kanal lenken.'],
+        ['Shopify + Marktplatz · Beauty-Marke', 'Welcher Kanal verdient am selben Produkt mehr?', 'Nettomargen pro SKU nach Gebühren, Versand und Retouren vergleichen und Werbebudgets gezielt in den profitableren Kanal lenken.'],
         ['Amazon EU + Shopify + Meta Ads', 'Verlustkampagnen früh stoppen', 'Varianten-Retourenquote mit Live-CPA kombinieren, damit Kampagnen unter dem Break-Even-ROAS sofort vom Risikoradar markiert werden.'],
         ['Etsy + WooCommerce · Mehrwährung', 'Automatische Währung & Steuerrücklage', 'USD-, EUR- und TRY-Bestellungen automatisch konsolidieren und monatliche Steuerrücklagen präzise planen.'],
       ],
     },
   };
 
-  const pick = () => copy[localStorage.getItem('ops-language')] || copy.tr;
-  const nav = document.querySelector('.navlinks');
-  const compareLink = document.createElement('a');
-  const trustLink = document.createElement('a');
-  const blogLink = document.createElement('a');
-  compareLink.href = '#compare';
-  trustLink.href = '#trust';
-  blogLink.href = 'blog.html';
-  const moreMenu = document.querySelector('.nav-more-menu');
-  if (moreMenu) {
-    moreMenu.append(compareLink, trustLink);
-    if (!moreMenu.querySelector('a[href="blog.html"]')) moreMenu.append(blogLink);
-  } else if (nav) {
-    const pricingLink = nav.querySelector('a[href="#pricing"]');
-    if (pricingLink) {
-      nav.insertBefore(compareLink, pricingLink);
-      nav.insertBefore(trustLink, pricingLink);
-      nav.insertBefore(blogLink, pricingLink);
-    } else {
-      nav.append(compareLink, trustLink, blogLink);
-    }
+
+  const H = window.OPS_HOME_MODEL, D = window.OPS_DESIGN;
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const lang = () => { const l = localStorage.getItem('ops-language'); return l === 'en' || l === 'de' ? l : 'tr'; };
+  const p3 = (tr, en, de) => ({ tr, en, de })[lang()];
+  const pick = () => copy[lang()];
+  const locale = () => ({ tr: 'tr-TR', en: 'en-US', de: 'de-DE' })[lang()];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const icon = (n) => D.icon(n);
+
+  /* ── Numbers ── */
+  function money(v) {
+    const cur = window.opsFx?.currency() || 'TRY', out = cur === 'TRY' ? v : window.opsFx.convert(v, 'TRY', cur);
+    // Without exchange rates the sample stays in lira instead of showing a dash.
+    return new Intl.NumberFormat(locale(), { style: 'currency', currency: out === null ? 'TRY' : cur, maximumFractionDigits: 0 }).format(out === null ? v : out);
   }
+  const pct = (v, d = 0) => D.pct(v, d);
+  const times = (v) => (v === null ? p3('Reklam yok', 'No ads', 'Keine Werbung') : v.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×');
+  const whole = (v) => Math.round(v).toLocaleString(locale());
 
-  const root = document.createElement('div');
-  document.querySelector('#pricing')?.before(root);
+  const START = H.base.channels[2].spend, state = { tiktok: START };
+  const before = H.compute(), returning = before.customers.few + before.customers.many;
+  let now = before;
 
-  const mpRoot = document.createElement('section');
-  mpRoot.id = 'pazaryerleri';
-  mpRoot.className = 'mk-mp-wrap';
-  const marqueeEl = document.querySelector('.strip');
-  if (marqueeEl) marqueeEl.after(mpRoot);
-  else document.querySelector('#ozellikler')?.before(mpRoot);
-
-  const style = document.createElement('style');
-  style.textContent = `
-    .mk-wrap{padding:92px 6%;max-width:1380px;margin:auto}
-    .mk-mp-wrap{padding:76px 6% 36px;max-width:1380px;margin:auto}
-    .mk-mp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
-    .mk-mp-wrap h2{font:400 clamp(38px,4.2vw,56px)/1.06 'Instrument Serif',Georgia,serif;letter-spacing:-.035em;margin:10px 0 8px}
-    .mk-mp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-    .mk-mp-card{background:#fff;border:1px solid #e6dfd2;border-radius:16px;padding:22px;transition:transform .2s,box-shadow .2s,border-color .2s;display:grid;gap:8px}
-    .mk-mp-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(68,53,27,.08);border-color:#d4ac5c}
-    .mk-mp-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-    .mk-mp-name{font-size:18px;font-weight:700;color:#171510;display:flex;align-items:center;gap:8px}
-    .mk-mp-dot{width:10px;height:10px;border-radius:50%}
-    .mk-mp-badge{font-size:11px;font-weight:700;padding:4px 10px;border-radius:99px;background:#eef8f0;color:#166534;border:1px solid #ccebd4}
-    .mk-mp-card p{margin:0;font-size:13.5px;line-height:1.58;color:#6f6659}
-    .mk-mp-foot{margin-top:18px;background:#171510;color:#f5efe4;border-radius:14px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px}
-    .mk-mp-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .mk-mp-pills span{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.15);padding:4px 10px;border-radius:99px;font-size:12px;color:#f4d482;font-weight:600}
-    .mk-wrap h2{font:400 clamp(40px,4.5vw,60px)/1.08 'Instrument Serif',Georgia,serif;letter-spacing:-.035em;margin:14px 0}
-    .mk-sub{color:#756c60;line-height:1.7;max-width:700px}
-    .mk-features{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:36px}
-    .mk-feature{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s}
-    .mk-feature-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
-    .mk-feature h3{font-size:16.5px;margin:0 0 8px;color:#171510}
-    .mk-feature p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
-    .mk-status{font-size:10px;letter-spacing:.9px;font-weight:700;color:#8c631c;background:#f7efe0;border:1px solid #ead8b5;padding:4px 10px;border-radius:999px}
-    .mk-calc{background:linear-gradient(155deg,#1a1711 0%,#12100c 100%);color:white;border-radius:26px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:42px;margin:76px 0 0;border:1px solid #352d1f;box-shadow:0 24px 60px rgba(20,17,11,.16)}
-    .mk-calc h2{color:white}
-    .mk-calc .mk-sub{color:#c6bbab;margin-bottom:22px}
-    .mk-calc-cta{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:999px;background:rgba(232,184,75,.14);border:1px solid rgba(232,184,75,.38);color:#f3cb6c;font-size:13px;font-weight:700;text-decoration:none;transition:all .2s ease}
-    .mk-calc-cta:hover{background:#e8b84b;color:#171510}
-    .mk-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .mk-form label{display:block;color:#d4c8b5;font-size:13px}
-    .mk-form input{display:block;width:100%;background:#fff;color:#171510;border:0;border-radius:14px;padding:12px 14px;margin-top:7px;font:inherit}
-    .mk-result{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.14);padding-top:18px;display:flex;justify-content:space-between;gap:15px}
-    .mk-result strong{display:block;font-size:26px;color:#e8bd68;margin-top:4px}
-    .mk-disclaimer{grid-column:1/-1;color:#aea495;font-size:12px;line-height:1.6;margin:0}
-    .mk-compare-wrap{overflow-x:auto;border:1px solid #e7e0d4;border-radius:22px;margin-top:30px;box-shadow:0 12px 30px rgba(33,26,14,.04)}
-    .mk-table{width:100%;min-width:680px;border-collapse:collapse;text-align:left;background:white}
-    .mk-table th,.mk-table td{padding:18px 20px;border-bottom:1px solid #eee8df;vertical-align:top;line-height:1.6}
-    .mk-table th{font-size:11.5px;text-transform:uppercase;letter-spacing:1px;color:#8b7b63;background:#f8f6f1}
-    .mk-table td:first-child{font-weight:700;width:21%}
-    .mk-table td{font-size:14px;color:#3c362c}
-    .mk-table tr.is-ops{background:#fcf9f1}
-    .mk-ops-pill{display:inline-block;margin-top:6px;font-size:10px;letter-spacing:.8px;font-weight:700;padding:4px 10px;border-radius:999px;background:#171510;color:#e8b84b}
-    .mk-sources{font-size:13px;color:#7c6d59;margin-top:14px}
-    .mk-sources a{color:#966d29;text-decoration:underline;margin-right:16px}
-    .mk-trust-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-    .mk-trust-card{background:#171510;color:#f5efe4;border:1px solid #352d1f;border-radius:22px;padding:24px}
-    .mk-trust-card .trust-ico{background:rgba(232,184,75,.12);border-color:rgba(232,184,75,.35);margin-bottom:16px;border-radius:14px}
-    .mk-trust-card h3{font-size:17px;margin:0 0 8px;color:#fff}
-    .mk-trust-card p{font-size:13.5px;line-height:1.62;color:#beb4a3;margin:0}
-    .mk-scenarios-title{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:#9e732b;font-weight:700;margin:38px 0 14px}
-    .mk-scenarios{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-    .mk-scenario{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:10px}
-    .mk-scenario-tag{font-size:10.5px;letter-spacing:1px;font-weight:700;color:#8b7b63}
-    .mk-scenario h3{font-size:17px;margin:0;color:#171510}
-    .mk-scenario .mk-delta{display:inline-block;align-self:flex-start;padding:4px 10px;border-radius:999px;background:#eef8f0;color:#166534;font-size:12px;font-weight:700}
-    .mk-scenario p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
-    .mk-scenario small{margin-top:auto;font-size:12px;color:#9a8f7e;font-weight:600}
-    .mk-blog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
-    .mk-blog-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-    .mk-blog-card{border:1px solid #e7e0d4;background:#fff;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s}
-    .mk-blog-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(68,53,27,.08);border-color:#d4ac5c}
-    .mk-blog-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#8c631c;text-transform:uppercase;letter-spacing:.08em}
-    .mk-blog-meta span.time{color:#8e8476;text-transform:none;letter-spacing:0}
-    .mk-blog-card h3{font-size:17.5px;line-height:1.3;margin:0;color:#171510}
-    .mk-blog-card p{font-size:13.5px;line-height:1.62;color:#756d61;margin:0}
-    .mk-blog-more{margin-top:auto;padding-top:10px;font-size:13px;font-weight:700;color:#9a702a}
-    .mk-demo-shell{background:#141310;color:#FAF7F2;border:1px solid #2E2A23;border-radius:28px;padding:30px;margin-top:26px;box-shadow:0 24px 60px rgba(20,19,16,.18)}
-    .mk-demo-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 22px}
-    .mk-demo-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#CFC7B5;border-radius:999px;padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .18s ease}
-    .mk-demo-tab:hover{border-color:#C9963A;color:#fff}
-    .mk-demo-tab.active{background:#C9963A;border-color:#C9963A;color:#141310}
-    .mk-demo-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center}
-    .mk-floors{display:grid;gap:8px}
-    .mk-floor{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#FAF7F2;cursor:pointer;transition:transform .18s,border-color .18s,background .18s;text-align:left;width:100%}
-    .mk-floor:hover,.mk-floor.active{border-color:#C9963A;background:rgba(201,150,58,.18);transform:translateX(4px)}
-    .mk-demo-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:22px}
-    .mk-vault-mini{width:130px;height:150px;border-radius:22px;border:2px solid #C9963A;background:linear-gradient(180deg,#1F1D17,#0E0D0B);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-    .mk-vault-fill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(201,150,58,.86),rgba(40,122,70,.88))}
-    .mk-roas-mini{display:flex;align-items:flex-end;gap:14px;min-height:140px;padding:16px;background:rgba(255,255,255,.03);border-radius:20px;border:1px solid rgba(255,255,255,.1)}
-    .mk-roas-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
-    .mk-roas-col{width:100%;max-width:60px;border-radius:14px 14px 6px 6px;display:flex;justify-content:center;padding-top:6px;font-size:11.5px;font-weight:700;color:#141310}
-    .mk-value-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
-    .mk-value-card{background:#fff;border:1px solid #e7e0d4;border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease,box-shadow .2s ease}
-    .mk-value-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(33,26,14,.06)}
-    .mk-value-tag{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#9a702a;text-transform:uppercase}
-    .mk-ai-chip{border:1px solid rgba(201,150,58,.4);background:rgba(201,150,58,.12);color:#F5E9CF;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;text-align:left}
-    .mk-ai-chip.active,.mk-ai-chip:hover{background:#C9963A;color:#141310}
-    @media(max-width:1050px){.navlinks{display:none}}
-    @media(max-width:900px){.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-value-grid{grid-template-columns:repeat(2,1fr)}.mk-calc,.mk-demo-grid{grid-template-columns:1fr;gap:22px}}
-    @media(max-width:600px){.mk-mp-wrap{padding:52px 20px 24px}.mk-wrap{padding:65px 20px}.mk-mp-grid,.mk-features,.mk-trust-grid,.mk-scenarios,.mk-blog-grid,.mk-value-grid,.mk-form{grid-template-columns:1fr}.mk-calc,.mk-demo-shell{padding:20px}.mk-result,.mk-disclaimer{grid-column:auto}}
-  `;
-  document.head.append(style);
-
-  const values = { revenue: '10000', product: '3500', ads: '1500', other: '1000' };
+  /* ── Usage counters (same events as before) ── */
   const funnelSid = (() => {
     try {
       const k = 'ops_funnel_sid';
@@ -397,422 +258,365 @@
     } catch { return 'anon'; }
   })();
   const sentFunnel = new Set();
-  function trackFunnel(ev, oncePerSession = false) {
-    if (oncePerSession && sentFunnel.has(ev)) return;
+  function trackFunnel(ev) {
+    if (sentFunnel.has(ev)) return;
     sentFunnel.add(ev);
     try {
       const base = (localStorage.getItem('ops_api_base') || 'https://ops-intelligence-production.up.railway.app').replace(/\/+$/, '');
-      fetch(base + '/telemetry/funnel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        keepalive: true,
-        body: JSON.stringify({ event: ev, session_id: funnelSid }),
-      }).catch(() => {});
+      fetch(base + '/telemetry/funnel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ event: ev, session_id: funnelSid }) }).catch(() => {});
     } catch {}
   }
-  trackFunnel('homepage_visit', true);
+  trackFunnel('homepage_visit');
+  const played = () => trackFunnel('demo_interaction');
+  document.addEventListener('click', (e) => { if (e.target.closest('a[href*="auth=register"]')) trackFunnel('homepage_to_register_click'); });
 
-  let activeDemoTab = 'stage3d';
-  let activeFloorIdx = 3;
-  let activeAiPromptIdx = 0;
+  /* ── Page text: Turkish is in the HTML, the other languages sit in data-en / data-de ── */
+  function translatePage() {
+    document.documentElement.lang = lang();
+    $$('[data-en]').forEach((el) => {
+      if (el._tr === undefined) el._tr = el.innerHTML;
+      el.innerHTML = lang() === 'tr' ? el._tr : el.dataset[lang()];
+    });
+    $$('[data-label-en]').forEach((el) => {
+      if (el._trl === undefined) el._trl = el.getAttribute('aria-label');
+      el.setAttribute('aria-label', lang() === 'tr' ? el._trl : el.dataset[lang() === 'en' ? 'labelEn' : 'labelDe']);
+    });
+  }
 
-  function render() {
+  /* ── Header ── */
+  const toggle = $('.nav-toggle'), menu = $('#site-menu');
+  function setMenu(open) { menu.classList.toggle('open', open); toggle.setAttribute('aria-expanded', String(open)); }
+  toggle.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+  menu.addEventListener('click', (e) => { if (e.target.closest('a')) { setMenu(false); $('.nav-more').open = false; } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (menu.classList.contains('open')) toggle.focus(); setMenu(false); $('.nav-more').open = false; } });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.nav-more')) $('.nav-more').open = false; });
+
+  /* ── Hero selector ── */
+  let focus = null;
+  const focusInfo = () => ({
+    profit: [p3('Net kâr', 'Net profit', 'Nettogewinn'), money(now.profit), p3(`Satışın ${pct(now.margin, 1)} kadarı size kalıyor.`, `You keep ${pct(now.margin, 1)} of sales.`, `Ihnen bleiben ${pct(now.margin, 1)} vom Umsatz.`)],
+    ads: [p3('Reklam getirisi', 'Return on ads', 'Werbeertrag'), times(now.roas), p3('Üç kanaldan biri başabaşın altında.', 'One of three channels is below break-even.', 'Einer von drei Kanälen liegt unter Break-even.')],
+    tax: [p3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), money(now.taxSaved), p3(`Tahmini ${money(now.taxDue)} verginin ${pct(now.taxPct)} kadarı.`, `${pct(now.taxPct)} of an estimated ${money(now.taxDue)}.`, `${pct(now.taxPct)} von geschätzt ${money(now.taxDue)}.`)],
+    customers: [p3('Müşteri', 'Customers', 'Kunden'), whole(now.customerTotal), p3(`${returning} kişi yeniden sipariş verdi.`, `${returning} came back to buy again.`, `${returning} haben erneut bestellt.`)],
+    assistant: [p3('Bugünün önceliği', 'Today’s priority', 'Heute wichtig'), p3('TikTok bütçesi', 'TikTok budget', 'TikTok-Budget'), p3('Reklam parasını geri getirmiyor.', 'It does not earn back what it costs.', 'Es bringt die Kosten nicht wieder ein.')],
+  });
+  function renderDock() {
+    const [label, value, note] = focusInfo()[focus || 'profit'];
+    $('#dock-read').innerHTML = `<span>${label}</span><b>${value}</b><small>${note}</small>`;
+    $$('[data-focus]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.focus === focus)));
+  }
+  $$('[data-focus]').forEach((b) => b.addEventListener('click', () => {
+    focus = focus === b.dataset.focus ? null : b.dataset.focus;
+    stage.toggleAttribute('data-close', ['ads', 'tax', 'customers'].includes(focus)); played(); renderDock(); scene?.setFocus(focus);
+  }));
+
+  /* ── Story figures ── */
+  const range = $('#tiktok-range'), decide = $('#tiktok-btn');
+  function renderStory() {
+    const set = (k, v) => $$(`[data-m="${k}"]`).forEach((el) => { if (el.textContent !== v) el.textContent = v; });
+    set('sales', money(before.sales)); set('product', money(before.product)); set('service', money(before.service)); set('ads', money(before.adSpend));
+    set('fixed', money(before.fixed)); set('profit', money(before.profit)); set('breakeven', times(before.breakEven)); set('goal', money(before.goal));
+    const tt = before.channels[2], lost = Math.round((1 - tt.roas * before.contribution) * 100);
+    set('tt-roas', times(tt.roas)); set('tt-loss', money(tt.spend * lost / 100)); set('tt-spend', money(tt.spend));
+    const row = (k, a, b, better) => {
+      const el = $(`[data-row="${k}"]`), same = a === b;
+      $('s', el).textContent = same ? '' : a; $('b', el).textContent = b; el.dataset.dir = same ? '' : better ? 'good' : 'soft';
+    };
+    row('spend', money(before.channels[2].spend), money(now.channels[2].spend), true);
+    row('sales', money(before.sales), money(now.sales), false);
+    row('profit', money(before.profit), money(now.profit), true);
+    row('margin', pct(before.margin, 1), pct(now.margin, 1), true);
+    range.value = state.tiktok; range.setAttribute('aria-valuetext', money(state.tiktok));
+    range.style.setProperty('--fill', (state.tiktok / START) * 100 + '%');
+    decide.textContent = state.tiktok > 0 ? p3('TikTok bütçesini durdur', 'Pause the TikTok budget', 'TikTok-Budget pausieren') : p3('Kararı geri al', 'Undo the decision', 'Entscheidung zurücknehmen');
+    const gain = now.profit - before.profit;
+    $('#act-result').textContent = gain < 1 ? p3('Kaydırıcıyı çekin ya da bütçeyi durdurun; bina anında yanıt verir.', 'Move the slider or pause the budget; the building responds at once.', 'Bewegen Sie den Regler oder pausieren Sie das Budget; das Gebäude reagiert sofort.')
+      : p3(`Satış ${money(before.sales - now.sales)} azaldı, kâr ${money(gain)} arttı.`, `Sales fell by ${money(before.sales - now.sales)}. Profit rose by ${money(gain)}.`, `Der Umsatz sank um ${money(before.sales - now.sales)}, der Gewinn stieg um ${money(gain)}.`);
+    $('#act-result').classList.toggle('won', gain >= 1);
+    $('#goal-fill').style.width = now.goalPct + '%'; $('#goal-before').style.left = before.goalPct + '%';
+    $('#goal-text').textContent = gain < 1 ? p3(`Hedefin ${pct(now.goalPct)} kadarındasınız.`, `You are at ${pct(now.goalPct)} of the goal.`, `Sie stehen bei ${pct(now.goalPct)} des Ziels.`)
+      : p3(`Bu kararla hedefin ${pct(before.goalPct)} noktasından ${pct(now.goalPct)} noktasına geldiniz.`, `This decision took you from ${pct(before.goalPct)} to ${pct(now.goalPct)} of the goal.`, `Diese Entscheidung brachte Sie von ${pct(before.goalPct)} auf ${pct(now.goalPct)} des Ziels.`);
+    $$('[data-tag]').forEach((t) => {
+      const k = t.dataset.tag, v = { customers: whole(now.customerTotal), ads: times(now.roas) + ' ROAS', tax: pct(now.taxPct) + ' ' + p3('dolu', 'full', 'voll'), breakEven: times(now.breakEven) }[k];
+      $('b', t).textContent = v || times(before.channels[+k.slice(-1)].roas);
+      if (k === 'tower2') t.hidden = state.tiktok === 0;
+    });
+  }
+  function decideTo(v, sendPulse) {
+    state.tiktok = Math.max(0, Math.min(START, v)); now = H.compute({ tiktokSpend: state.tiktok });
+    renderStory(); renderDock(); pushScene(); played();
+    if (sendPulse && scene) { scene.pulse('ads', -1); setTimeout(() => scene && scene.pulse('profit', 1), 700); }
+  }
+  range.addEventListener('input', () => decideTo(Number(range.value), false));
+  decide.addEventListener('click', () => decideTo(state.tiktok > 0 ? 0 : START, true));
+
+  /* ── 3D scene ── */
+  const story = $('.story'), stage = $('.stage'), chapters = $$('.chapter');
+  let scene = null, tagBoxes = [], chapterNow = -1, mids = [];
+  function measure() { const top = story.getBoundingClientRect().top; mids = chapters.map((c) => { const r = c.getBoundingClientRect(); return r.top - top + r.height / 2; }); }
+  function progress() {
+    const y = -story.getBoundingClientRect().top + innerHeight / 2;
+    if (y <= mids[0]) return 0;
+    for (let i = 0; i < mids.length - 1; i++) if (y < mids[i + 1]) return i + (y - mids[i]) / (mids[i + 1] - mids[i]);
+    return mids.length - 1;
+  }
+  function onScroll() {
+    const p = progress(), c = Math.round(p);
+    if (c !== chapterNow) {
+      chapterNow = c; stage.dataset.ch = c;
+      $$('.story-nav a').forEach((a, i) => (i + 1 === c ? a.setAttribute('aria-current', 'step') : a.removeAttribute('aria-current')));
+    }
+    document.body.toggleAttribute('data-in-story', story.getBoundingClientRect().bottom > innerHeight * 0.6);
+    if (scene) scene.setStory(calm ? c : p);
+  }
+  function pushScene() {
+    if (!scene) return;
+    const m = { ...now, lights: H.lights(now), channels: now.channels.map((c, i) => ({ ...c, full: H.base.channels[i].spend })) };
+    scene.setState(m, {
+      names: [p3('Satış', 'Sales', 'Umsatz'), p3('Reklam', 'Advertising', 'Werbung'), p3('Vergi kasası', 'Tax vault', 'Steuertresor'), p3('Net kâr', 'Net profit', 'Nettogewinn'), p3('Kâr hedefi', 'Profit goal', 'Gewinnziel')],
+      values: [money(now.sales), times(now.roas) + ' ROAS', pct(now.taxPct) + ' ' + p3('dolu', 'full', 'voll'), money(now.profit), pct(now.goalPct)],
+    });
+  }
+  function placeTags() {
+    tagBoxes.forEach((t) => { const p = scene.project(t.dataset.tag), half = t.offsetWidth / 2 + 10, x = Math.min(stage.clientWidth - half, Math.max(half, p.x)); t.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`; });
+  }
+  function webgl() { try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2')); } catch { return false; } }
+  async function startScene() {
+    if (navigator.connection?.saveData || !webgl()) { story.classList.add('is-flat'); return; }
+    try {
+      const [mod] = await Promise.all([import('/home-scene.js?v=20261230-1'), document.fonts.load("600 40px 'DM Sans'", 'Aş₺').catch(() => {})]);
+      const canvas = $('#stage-canvas');
+      const s = mod.createScene({ canvas, still: calm, onFrame: () => { if (scene) placeTags(); } });
+      canvas.addEventListener('webglcontextlost', () => { scene?.dispose(); scene = null; story.classList.remove('is-live'); story.classList.add('is-flat'); });
+      s.resize(stage.clientWidth, stage.clientHeight);
+      tagBoxes = $$('[data-tag]');
+      scene = s; pushScene(); onScroll();
+      new ResizeObserver(() => { scene?.resize(stage.clientWidth, stage.clientHeight); measure(); onScroll(); }).observe(stage);
+      new IntersectionObserver((e) => scene?.setActive(e[e.length - 1].isIntersecting)).observe(story);
+      document.addEventListener('visibilitychange', () => scene?.setActive(!document.hidden && story.getBoundingClientRect().bottom > 0));
+      if (matchMedia('(hover: hover)').matches) story.addEventListener('pointermove', (e) => scene?.setSway((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
+      requestAnimationFrame(() => requestAnimationFrame(() => story.classList.add('is-live')));
+      if (!calm) setTimeout(() => scene?.pulse(), 1500);
+    } catch (err) { console.warn('OPS 3D scene unavailable', err); scene = null; story.classList.add('is-flat'); }
+  }
+
+  /* ── Product tabs ── */
+  const TABS = ['mindmap', 'stage3d', 'vault', 'roas', 'network', 'ai'];
+  const TAB_FAM = { mindmap: 'market', stage3d: 'finance', vault: 'tax', roas: 'marketing', network: 'customers', ai: 'products' };
+  const TAB_ICON = { mindmap: 'mind', stage3d: 'building', vault: 'vault', roas: 'towers', network: 'customer', ai: 'ask' };
+  const demo = { tab: 'mindmap', floor: 3, ask: 0, adCost: 0, node: 0 };
+  const tabName = (t) => ({
+    mindmap: p3('Zihin haritası', 'Mind map', 'Mindmap'), stage3d: p3('İşletme binası', 'Business building', 'Geschäftsgebäude'), vault: p3('Vergi kasası', 'Tax vault', 'Steuertresor'),
+    roas: p3('Reklam kuleleri', 'Ad towers', 'Werbetürme'), network: p3('Müşteri ağı', 'Customer network', 'Kundennetz'), ai: p3('OPS Asistanı', 'OPS Assistant', 'OPS-Assistent'),
+  })[t];
+  const figures = (rows) => `<dl class="figures">${rows.map(([a, b, was]) => `<div><dt>${a}</dt><dd>${was && was !== b ? `<s>${was}</s>` : ''}${b}</dd></div>`).join('')}</dl>`;
+  const say = (h, p, rest = '') => `<div class="demo-say"><h3>${h}</h3><p>${p}</p>${rest}</div>`;
+
+  function floorsData(m) {
+    const L = H.lights(m);
+    return [
+      ['products', p3('Satış', 'Sales', 'Umsatz'), money(m.sales), p3('Bağlı mağazalardan gelen toplam sipariş tutarı. Pencereler bu ayı en iyi ayla karşılaştırır.', 'Total orders from connected stores. Windows compare this month with the best one.', 'Alle Bestellungen verbundener Shops, verglichen mit dem besten Monat.')],
+      ['marketing', p3('Reklam', 'Advertising', 'Werbung'), times(m.roas) + ' ROAS', p3('Meta, Google ve TikTok harcaması başabaş noktasıyla karşılaştırılır. Bütün ışıklar 4× demek.', 'Meta, Google and TikTok spend against break-even. All lights on means 4×.', 'Meta, Google und TikTok gegen Break-even. Volle Beleuchtung heißt 4×.')],
+      ['tax', p3('Vergi kasası', 'Tax vault', 'Steuertresor'), pct(m.taxPct) + ' ' + p3('dolu', 'full', 'voll'), p3('Tahmini vergi için kenara ayrılan para.', 'Money set aside for the tax you are expected to owe.', 'Rücklage für die geschätzte Steuer.')],
+      ['finance', p3('Net kâr', 'Net profit', 'Nettogewinn'), money(m.profit), p3(`Bütün giderlerden sonra kalan. Marj ${pct(m.margin, 1)}; bütün ışıklar %40 demek.`, `What remains after every cost. Margin ${pct(m.margin, 1)}; all lights on means 40%.`, `Was nach allen Kosten bleibt. Marge ${pct(m.margin, 1)}; volle Beleuchtung heißt 40 %.`)],
+      ['future', p3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), pct(m.goalPct), p3(`Aylık ${money(m.goal)} hedefinin neresinde olduğunuz.`, `How close you are to ${money(m.goal)} a month.`, `Ihr Stand zum Ziel von ${money(m.goal)} im Monat.`)],
+    ].map((f, i) => ({ fam: f[0], name: f[1], value: f[2], note: f[3], lit: Math.round(L[i] / 100 * 12) }));
+  }
+  const NODES = [['finance', 'finance', 'financial'], ['products', 'products', 'product'], ['customers', 'customers', 'customer'], ['marketing', 'marketing', 'marketing'], ['operations', 'inventory', 'inventory'], ['future', 'future', 'forecasting'], ['economy', 'market', 'market']];
+  const LINKS = [['marketing', 'customers'], ['marketing', 'finance'], ['customers', 'finance'], ['products', 'finance'], ['operations', 'products'], ['economy', 'products'], ['finance', 'future']];
+  const nodeInfo = () => ({
+    finance: [p3('Finans', 'Finance', 'Finanzen'), p3('Satıştan geriye ne kaldığı. Diğer bütün parçalar sonunda buraya bağlanır.', 'What is left from sales. Every other part ends up here.', 'Was vom Umsatz bleibt. Alles andere mündet hier.')],
+    products: [p3('Ürünler', 'Products', 'Produkte'), p3('Hangi ürünün gerçekten kazandırdığı, maliyet ve iade düştükten sonra.', 'Which products truly earn once cost and returns are out.', 'Welche Produkte nach Kosten und Retouren wirklich verdienen.')],
+    customers: [p3('Müşteriler', 'Customers', 'Kunden'), p3('Kimin geri döndüğü ve yeni bir müşterinin kaça mal olduğu.', 'Who comes back, and what a new customer costs.', 'Wer wiederkommt und was ein neuer Kunde kostet.')],
+    marketing: [p3('Pazarlama', 'Marketing', 'Marketing'), p3('Reklam parasının ne getirdiği. Kaydırıcıyla maliyeti artırıp etkisini izleyin.', 'What ad money brings back. Raise its cost with the slider and watch the effect.', 'Was Werbung einbringt. Erhöhen Sie die Kosten mit dem Regler.')],
+    operations: [p3('Operasyon', 'Operations', 'Betrieb'), p3('Stok ve tedarik. Biten bir ürün, satışı ve reklamı birlikte durdurur.', 'Stock and supply. A product that runs out stops its sales and its ads.', 'Bestand und Lieferung. Fehlt ein Produkt, stehen Verkauf und Werbung still.')],
+    future: [p3('Gelecek', 'Future', 'Zukunft'), p3('Bugünkü gidişle hedefe ne kadar yaklaştığınız.', 'How close today’s pace brings you to the goal.', 'Wie nah Sie Ihrem Ziel beim heutigen Tempo kommen.')],
+    economy: [p3('Ekonomi', 'Economy', 'Wirtschaft'), p3('Kur ve maliyet değişimlerinin ürün fiyatlarına etkisi.', 'How currency and cost changes reach your prices.', 'Wie Kurse und Kosten Ihre Preise beeinflussen.')],
+  });
+  // Phones get a narrower, taller map so its labels stay readable.
+  const slim = matchMedia('(max-width: 560px)');
+  slim.addEventListener('change', () => { if (demo.tab === 'mindmap') $('#mind-stage').innerHTML = mindSvg(); });
+  function mindSvg() {
+    const [W, CY, RX, RY] = slim.matches ? [410, 232, 150, 184] : [620, 206, 232, 158], CX = W / 2;
+    const info = nodeInfo(), m = H.compute({ adCost: demo.adCost / 100 }), hit = demo.adCost > 0;
+    const metric = { finance: money(m.profit), products: money(m.profit / m.orders), customers: money(m.adSpend / m.orders), marketing: times(m.roas), future: pct(m.goalPct), operations: '', economy: '' };
+    const at = Object.fromEntries(NODES.map((n, i) => { const a = (-90 + i * 360 / 7) * Math.PI / 180; return [n[0], [CX + Math.cos(a) * RX, CY + Math.sin(a) * RY]]; }));
+    const cur = NODES[demo.node][0], flow = ['marketing', 'customers', 'finance'];
+    const links = LINKS.map(([a, b]) => {
+      const [x1, y1] = at[a], [x2, y2] = at[b], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, on = hit ? flow.includes(a) : a === cur || b === cur;
+      return `<path class="mm-link${on ? ' on' : ''}" data-fam="${NODES.find((n) => n[0] === a)[1]}" d="M${x1.toFixed(0)} ${y1.toFixed(0)}Q${(mx + (CX - mx) * .45).toFixed(0)} ${(my + (CY - my) * .45).toFixed(0)} ${x2.toFixed(0)} ${y2.toFixed(0)}"/>`;
+    }).join('');
+    return `<svg class="mm" viewBox="0 -44 ${W} ${CY + RY + 122}" role="group" aria-label="${tabName('mindmap')}">${links}<circle class="mm-core" cx="${CX}" cy="${CY + 8}" r="38"/><text class="mm-brand" x="${CX}" y="${CY + 16}">OPS.</text>
+      ${NODES.map(([id, fam, ic], i) => { const [x, y] = at[id], changed = hit && metric[id], ly = i ? y + 52 : y - 64; return `<g class="mm-node${i === demo.node ? ' active' : ''}" data-fam="${fam}" data-mm="${i}" role="button" tabindex="0" aria-pressed="${i === demo.node}" aria-label="${info[id][0]}${metric[id] ? ': ' + metric[id] : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="33"/><g transform="translate(${(x - 13).toFixed(1)} ${(y - 13).toFixed(1)})">${icon(ic).replace('<svg ', '<svg width="26" height="26" ')}</g><text x="${x.toFixed(1)}" y="${ly.toFixed(1)}">${info[id][0]}</text><text class="v${changed ? ' down' : ''}" x="${x.toFixed(1)}" y="${(ly + 20).toFixed(1)}">${metric[id]}</text></g>`; }).join('')}</svg>`;
+  }
+  function mindSay() {
+    const [name, note] = nodeInfo()[NODES[demo.node][0]], a = before, b = H.compute({ adCost: demo.adCost / 100 });
+    return say(name, note, `<div class="lever" data-fam="marketing"><label for="ad-cost"><span>${p3('Reklam pahalanırsa ne olur?', 'What if ads cost more?', 'Was, wenn Werbung teurer wird?')}</span><b id="ad-cost-v">+${pct(demo.adCost)}</b></label><input id="ad-cost" type="range" min="0" max="50" step="5" value="${demo.adCost}" style="--fill:${demo.adCost * 2}%"></div>
+      <div id="mind-figures">${figures([['ROAS', times(b.roas), times(a.roas)], [p3('Sipariş başına reklam', 'Ad cost per order', 'Werbekosten je Bestellung'), money(b.adSpend / b.orders), money(a.adSpend / a.orders)], [p3('Net kâr', 'Net profit', 'Nettogewinn'), money(b.profit), money(a.profit)], [p3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), pct(b.goalPct), pct(a.goalPct)]])}</div>
+      <p class="fine">${p3('Satış aynı kalırsa. Tahmin değil, doğrudan hesap.', 'If sales stay the same. Direct arithmetic, not a forecast.', 'Bei gleichem Umsatz. Direkte Rechnung, keine Prognose.')}</p>`);
+  }
+  function cube(p) {
+    const w = 96, dy = 46, HH = 170, x = 120, y = 278, h = p / 100 * HH, pt = (a) => a.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ');
+    return `<svg class="cube" viewBox="0 0 240 300" role="img" aria-label="${pct(p)}"><ellipse class="od-shadow" cx="120" cy="240" rx="112" ry="46"/><path class="back" d="M${x} ${y - 2 * dy}V${y - 2 * dy - HH}M${x} ${y - 2 * dy}L${x - w} ${y - dy}M${x} ${y - 2 * dy}L${x + w} ${y - dy}"/>
+      <polygon class="fl" points="${pt([[x - w, y - dy], [x, y], [x, y - h], [x - w, y - dy - h]])}"/><polygon class="fr" points="${pt([[x, y], [x + w, y - dy], [x + w, y - dy - h], [x, y - h]])}"/><polygon class="ft" points="${pt([[x, y - h], [x + w, y - dy - h], [x, y - 2 * dy - h], [x - w, y - dy - h]])}"/>
+      ${[[[x - w, y - dy], [x, y], [x, y - HH], [x - w, y - dy - HH]], [[x, y], [x + w, y - dy], [x + w, y - dy - HH], [x, y - HH]], [[x, y - HH], [x + w, y - dy - HH], [x, y - 2 * dy - HH], [x - w, y - dy - HH]]].map((q) => `<polygon class="glass" points="${pt(q)}"/>`).join('')}</svg>`;
+  }
+  // One dot stands for five customers, so the picture keeps the real proportions.
+  const dots = (() => { const c = H.base.customers, out = [], put = (n, orders, min, span) => { for (let i = 0; i < n; i++) out.push({ orders, total_spent: min + ((i * 0.618) % 1) * span }); }; put(Math.round(c.one / 5), 1, 320, 700); put(Math.round(c.few / 5), 2, 1100, 1500); put(Math.round(c.many / 5), 5, 3200, 2600); return out; })();
+  const asks = () => {
+    const tt = before.channels[2], gain = H.compute({ tiktokSpend: 0 }).profit - before.profit;
+    return [
+      [p3('Kârım neden düşük?', 'Why is my profit low?', 'Warum ist mein Gewinn niedrig?'), p3(`Satış iyi gidiyor, sorun reklamda. TikTok’a ${money(tt.spend)} harcadınız, ${money(tt.sales)} satış geldi. Ürün ve kargo düşünce harcadığınız paranın bir kısmı geri dönmüyor. Bu bütçeyi durdurmanız ayda yaklaşık ${money(gain)} kâr bırakır.`, `Sales are fine; ads are the problem. You spent ${money(tt.spend)} on TikTok and it brought ${money(tt.sales)} in sales. After product and shipping costs, part of that money never comes back. Pausing it leaves about ${money(gain)} more profit a month.`, `Der Umsatz ist gut, das Problem ist die Werbung. ${money(tt.spend)} für TikTok brachten ${money(tt.sales)} Umsatz. Nach Produkt- und Versandkosten kommt ein Teil nicht zurück. Eine Pause lässt rund ${money(gain)} mehr Gewinn im Monat.`)],
+      [p3('Hangi ürünü yeniden sipariş etmeliyim?', 'What should I reorder?', 'Was soll ich nachbestellen?'), p3('İki ürününüz bugünkü satış hızıyla 14 günden önce bitecek. Tedarikçiniz 10 günde teslim ediyorsa siparişi bu hafta vermeniz gerekir. Uygun adedi Stok sayfasında hesapladım.', 'Two products will run out in under 14 days at today’s pace. If your supplier needs 10 days, order this week. The quantity is worked out on the Inventory page.', 'Zwei Produkte sind beim heutigen Tempo in unter 14 Tagen ausverkauft. Braucht Ihr Lieferant 10 Tage, bestellen Sie diese Woche. Die Menge steht auf der Bestandsseite.')],
+      [p3('Vergiye ne kadar ayırmalıyım?', 'How much should I set aside for tax?', 'Wie viel soll ich für Steuern zurücklegen?'), p3(`Bu dönem için tahmini vergi ${money(before.taxDue)}. ${money(before.taxSaved)} ayırdınız, ${money(before.taxDue - before.taxSaved)} daha gerekiyor. Kesin tutar için mali müşavirinize danışın.`, `The estimate for this period is ${money(before.taxDue)}. You have set aside ${money(before.taxSaved)} and need ${money(before.taxDue - before.taxSaved)} more. Ask your accountant for the final amount.`, `Die Schätzung liegt bei ${money(before.taxDue)}. ${money(before.taxSaved)} sind zurückgelegt, ${money(before.taxDue - before.taxSaved)} fehlen noch. Den genauen Betrag nennt Ihre Steuerberatung.`)],
+    ];
+  };
+  function demoBody() {
+    if (demo.tab === 'stage3d') {
+      const F = floorsData(before), f = F[demo.floor];
+      return `<div class="cutaway">${F.map((x, i) => `<button type="button" data-demo-floor="${i}" data-fam="${x.fam}" aria-pressed="${i === demo.floor}"><span>${i + 1}. ${p3('Kat', 'floor', 'Etage')} · ${x.name}</span><b>${x.value}</b><i aria-hidden="true">${Array.from({ length: 12 }, (_, k) => `<em class="${k < x.lit ? 'on' : ''}"></em>`).join('')}</i></button>`).reverse().join('')}</div>` + say(f.name, f.note, `<p class="big">${f.value}</p>`);
+    }
+    if (demo.tab === 'vault') return `<div class="demo-center">${cube(before.taxPct)}<b class="under">${pct(before.taxPct)}</b></div>` + say(p3('Vergi günü geldiğinde para hazır', 'The money is there when tax is due', 'Das Geld liegt bereit, wenn die Steuer fällig ist'), p3('OPS kazandıkça ne kadar ayırmanız gerektiğini hesaplar, ayırdığınızı kasada gösterir ve yaklaşan tarihleri hatırlatır.', 'As you earn, OPS works out how much to set aside, shows what you have saved and reminds you of upcoming dates.', 'OPS berechnet laufend die nötige Rücklage, zeigt den Stand und erinnert an Termine.'), figures([[p3('Tahmini vergi', 'Estimated tax', 'Geschätzte Steuer'), money(before.taxDue)], [p3('Kenarda', 'Set aside', 'Zurückgelegt'), money(before.taxSaved)], [p3('Eksik', 'Still needed', 'Fehlt noch'), money(before.taxDue - before.taxSaved)]]));
+    if (demo.tab === 'roas') {
+      const be = before.breakEven;
+      return `<div class="demo-center roas">${D.towers(before.channels.map((c) => ({ value: c.roas, text: times(c.roas), label: c.name, fam: c.roas < be ? 'products' : 'marketing' })), { height: 190, width: 54 })}<p class="fine">${p3(`Başabaş noktası ${times(be)}. Altındaki her kanal para kaybettirir.`, `Break-even is ${times(be)}. Any channel below it loses money.`, `Break-even liegt bei ${times(be)}. Jeder Kanal darunter verliert Geld.`)}</p></div>` + say(p3('Reklam panelinin söylemediği sınır', 'The line your ad dashboard leaves out', 'Die Grenze, die Ihr Werbekonto verschweigt'), p3('ROAS tek başına kâr demek değil. OPS ürün maliyetini, kargoyu ve kesintileri düşüp kanalın gerçekten kazandırıp kazandırmadığını gösterir.', 'ROAS alone is not profit. OPS takes out product cost, shipping and fees to show whether a channel really earns.', 'ROAS allein ist kein Gewinn. OPS zieht Produktkosten, Versand und Gebühren ab.'), figures(before.channels.map((c) => [c.name, (c.roas * before.contribution - 1 >= 0 ? '+' : '−') + money(Math.abs(c.spend * (c.roas * before.contribution - 1)))])) + `<p class="fine">${p3('Reklam gideri düştükten sonra kanaldan kalan.', 'What each channel leaves after paying for its ads.', 'Was je Kanal nach Abzug der Werbekosten bleibt.')}</p>`);
+    }
+    if (demo.tab === 'network') {
+      const g = D.constellation(dots), c = before.customers;
+      return `<div class="demo-center net">${g.svg}<div class="od-cl-legend">${[c.one, c.few, c.many].map((n, i) => `<div><b>${n}</b><span>${g.groups[i].label}</span></div>`).join('')}</div><p class="fine">${p3('Bir nokta yaklaşık 5 müşteri, büyüklüğü harcama.', 'One dot is about 5 customers; size is what they spent.', 'Ein Punkt steht für etwa 5 Kunden, die Größe für ihre Ausgaben.')}</p></div>` + say(p3('Müşteri Ağı: kim geri dönüyor, kim uzaklaşıyor', 'Customer network: who returns, who drifts away', 'Kundennetz: wer wiederkommt, wer geht'), p3(`${whole(before.customerTotal)} müşterinin ${returning} kadarı yeniden sipariş verdi. OPS sadık müşterileri, geri kazanılabilecekleri ve yeni gelenleri ayırır; işe yarayan kararlarınızı İşletme Hafızası’nda tutar.`, `${returning} of ${whole(before.customerTotal)} customers ordered again. OPS separates loyal, lapsing and new customers, and keeps what worked in Business Memory.`, `${returning} von ${whole(before.customerTotal)} Kunden haben erneut bestellt. OPS trennt treue, abwandernde und neue Kunden und merkt sich, was funktioniert hat.`));
+    }
+    if (demo.tab === 'ai') {
+      const A = asks();
+      return `<div class="chat"><p class="from-ops">${p3(`Günaydın. Bu ay satış ${money(before.sales)}, sizde kalan ${money(before.profit)}. Bugün bakmanız gereken tek şey TikTok bütçesi.`, `Good morning. Sales stand at ${money(before.sales)} this month and you keep ${money(before.profit)}. The one thing to look at today is the TikTok budget.`, `Guten Morgen. Der Umsatz liegt bei ${money(before.sales)}, Ihnen bleiben ${money(before.profit)}. Heute zählt nur eines: das TikTok-Budget.`)}</p><p class="from-you">${A[demo.ask][0]}</p><p class="from-ops" aria-live="polite">${A[demo.ask][1]}</p></div>` + say(p3('Sorun, düz cümlelerle yanıt alın', 'Ask, and get a plain answer', 'Fragen Sie, die Antwort ist klar'), p3('OPS Asistanı mağaza verinize bakarak konuşur ve her sabah günün özetini hazırlar. Bir soru seçin:', 'OPS Assistant answers from your store’s data and prepares a summary every morning. Pick a question:', 'Der OPS-Assistent antwortet anhand Ihrer Shopdaten und bereitet jeden Morgen eine Übersicht vor. Wählen Sie eine Frage:'), `<div class="asks">${A.map((a, i) => `<button type="button" data-demo-ai="${i}" aria-pressed="${i === demo.ask}">${a[0]}</button>`).join('')}</div>`);
+    }
+    return `<div class="demo-center" id="mind-stage">${mindSvg()}</div>` + mindSay();
+  }
+  function renderPanel() { const el = $('#demo-panel'); el.dataset.fam = TAB_FAM[demo.tab]; el.dataset.view = demo.tab; el.setAttribute('aria-labelledby', 'tab-' + demo.tab); el.innerHTML = demoBody(); }
+  function renderDemo() {
+    $('#demo-tabs').innerHTML = TABS.map((t) => `<button type="button" role="tab" id="tab-${t}" aria-controls="demo-panel" aria-selected="${t === demo.tab}" tabindex="${t === demo.tab ? 0 : -1}" data-demo-tab="${t}" data-fam="${TAB_FAM[t]}">${icon(TAB_ICON[t])}<span>${tabName(t)}</span></button>`).join('');
+    renderPanel();
+  }
+  const demoEl = $('#live-demo');
+  $('.strip').addEventListener('click', (e) => { const l = e.target.closest('[data-open-tab]'); if (l) { demo.tab = l.dataset.openTab; renderDemo(); } });
+  function refocus(sel) { $(sel, demoEl)?.focus({ preventScroll: true }); }
+  demoEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-demo-tab],[data-demo-floor],[data-demo-ai],[data-mm]');
+    if (!b) return;
+    played();
+    if (b.dataset.demoTab) { demo.tab = b.dataset.demoTab; renderDemo(); refocus('#tab-' + demo.tab); $('#tab-' + demo.tab).scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    else if (b.dataset.demoFloor) { demo.floor = +b.dataset.demoFloor; renderPanel(); refocus(`[data-demo-floor="${demo.floor}"]`); }
+    else if (b.dataset.demoAi) { demo.ask = +b.dataset.demoAi; renderPanel(); refocus(`[data-demo-ai="${demo.ask}"]`); }
+    else { demo.node = +b.dataset.mm; renderPanel(); refocus(`[data-mm="${demo.node}"]`); }
+  });
+  demoEl.addEventListener('keydown', (e) => {
+    const mm = e.target.closest('[data-mm]');
+    if (mm && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); mm.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+    if (e.target.closest('[role="tab"]') && ['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault(); const i = TABS.indexOf(demo.tab);
+      demo.tab = TABS[e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length];
+      renderDemo(); refocus('#tab-' + demo.tab);
+    }
+  });
+  demoEl.addEventListener('input', (e) => {
+    if (e.target.id !== 'ad-cost') return;
+    demo.adCost = +e.target.value; played();
+    e.target.style.setProperty('--fill', demo.adCost * 2 + '%'); $('#ad-cost-v').textContent = '+' + pct(demo.adCost);
+    const tmp = document.createElement('div'); tmp.innerHTML = mindSay();
+    $('#mind-figures').innerHTML = $('#mind-figures', tmp).innerHTML; $('#mind-stage').innerHTML = mindSvg();
+  });
+
+  /* ── Feature stories ── */
+  const feat = { discount: 15, segment: 0 };
+  const PRICE = 780, COST = 390;                 // the sample shop's average order and what it costs to fulfil
+  function renderFlow() {
+    $('#flow').innerHTML = D.flow(before.sales, [
+      { label: p3('Ürün maliyeti', 'Product cost', 'Produktkosten'), value: before.product }, { label: p3('Kargo, komisyon, iade', 'Shipping, fees, returns', 'Versand, Gebühren, Retouren'), value: before.service },
+      { label: p3('Reklam', 'Advertising', 'Werbung'), value: before.adSpend }, { label: p3('Sabit giderler', 'Fixed costs', 'Fixkosten'), value: before.fixed, tone: 'rest' }, { label: p3('Size kalan', 'What you keep', 'Was Ihnen bleibt'), value: before.profit, tone: 'keep' },
+    ], money);
+  }
+  function renderDiscount() {
+    const d = feat.discount / 100, m0 = PRICE - COST, m1 = PRICE * (1 - d) - COST, need = Math.ceil((m0 / m1) * 100 - 1e-9);
+    $('#discount').innerHTML = `<div class="lever"><label for="disc"><span>${p3('İndirim', 'Discount', 'Rabatt')}</span><b id="disc-v"></b></label><input id="disc" type="range" min="0" max="30" step="5" value="${feat.discount}"></div>
+      <div class="stacks" role="img"><div><i></i><b>100</b><span>${p3('sipariş, indirimsiz', 'orders, full price', 'Bestellungen, voller Preis')}</span></div><div><i></i><b id="need"></b><span>${p3('sipariş gerekir', 'orders needed', 'Bestellungen nötig')}</span></div></div><p class="fine" id="disc-note"></p>`;
+    paintDiscount(need, m1);
+  }
+  function paintDiscount(need, m1) {
+    $('#disc-v').textContent = pct(feat.discount); $('#disc').style.setProperty('--fill', (feat.discount / 30) * 100 + '%'); $('#need').textContent = need;
+    const s = $$('#discount .stacks i'), top = 260; s[0].style.height = 100 / top * 100 + '%'; s[1].style.height = need / top * 100 + '%';
+    $('#discount .stacks').setAttribute('aria-label', `100 / ${need}`);
+    $('#disc-note').textContent = p3(`${money(PRICE)} fiyatlı, ${money(COST)} maliyetli bir üründe sipariş başına ${money(m1)} kalır.`, `On a ${money(PRICE)} product that costs ${money(COST)}, each order leaves ${money(m1)}.`, `Bei ${money(PRICE)} Preis und ${money(COST)} Kosten bleiben ${money(m1)} je Bestellung.`);
+  }
+  $('#discount').addEventListener('input', (e) => { feat.discount = +e.target.value; played(); const m1 = PRICE * (1 - feat.discount / 100) - COST; paintDiscount(Math.ceil(((PRICE - COST) / m1) * 100 - 1e-9), m1); });
+  const segs = () => [
+    [p3('En iyi müşteriler', 'Best customers', 'Beste Kunden'), p3('Merhaba [ad], yeni koleksiyonu herkesten iki gün önce sizin için açtık. İlk bakan siz olun.', 'Hi [name], the new collection opens for you two days before everyone else. Take the first look.', 'Hallo [Name], die neue Kollektion öffnet für Sie zwei Tage früher. Schauen Sie zuerst hinein.')],
+    [p3('İkinci siparişe yakın', 'Ready for a second order', 'Vor der zweiten Bestellung'), p3('Merhaba [ad], aldığınız serumun yaklaşık yarısı bitmiş olmalı. Yanına en çok yakışan nemlendiriciyi ayırdık.', 'Hi [name], your serum should be about half finished. We set aside the moisturiser that suits it best.', 'Hallo [Name], Ihr Serum dürfte halb leer sein. Die passende Creme liegt für Sie bereit.')],
+    [p3('Uzaklaşanlar', 'Drifting away', 'Abwandernde'), p3('Merhaba [ad], bir süredir görüşemedik. Son siparişinizde takıldığınız bir şey olduysa bu mesajı yanıtlamanız yeterli.', 'Hi [name], it has been a while. If anything went wrong with your last order, just reply to this message.', 'Hallo [Name], lange nichts gehört. Falls bei der letzten Bestellung etwas nicht passte, antworten Sie einfach.')],
+  ];
+  function renderCampaign() {
+    const s = segs();
+    $('#campaign').innerHTML = `<div class="segs">${s.map((x, i) => `<button type="button" data-seg="${i}" aria-pressed="${i === feat.segment}">${x[0]}</button>`).join('')}</div><blockquote class="sms">${s[feat.segment][1]}</blockquote><p class="fine">${p3('Örnek metin. Göndermeden önce siz düzenlersiniz.', 'Sample text. You edit it before anything is sent.', 'Mustertext. Sie bearbeiten ihn vor dem Versand.')}</p>`;
+  }
+  $('#campaign').addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (b) { feat.segment = +b.dataset.seg; played(); renderCampaign(); $(`[data-seg="${feat.segment}"]`).focus(); } });
+
+  /* ── Content sections ── */
+  const values = { revenue: '10000', product: '3500', ads: '1500', other: '1000' };
+  function renderSections() {
     const c = pick();
-    compareLink.textContent = c.navCompare;
-    trustLink.textContent = c.navTrust;
-    blogLink.textContent = c.navBlog;
+    $('#pazaryerleri').innerHTML = `<div class="split-head"><h2>${c.mpHead}</h2><p>${c.mpSub}</p></div>
+      <ul class="platforms">${c.mpCards.map((m) => `<li><i style="background:${m[1]}"></i><h3>${m[0]}</h3><span>${m[2]}</span><p>${m[3]}</p></li>`).join('')}</ul>
+      <div class="channels"><span>${c.mpExtraLbl}</span><b>Meta Ads</b><b>Google Ads</b><b>TikTok Ads</b><b>${p3('E-posta', 'Email', 'E-Mail')}</b><b>Telegram</b><b>Slack</b><a class="btn line" href="app.html?auth=register">${c.mpCta}</a></div>`;
 
-    if (mpRoot && c.mpCards) {
-      mpRoot.innerHTML = `
-        <div class="mk-mp-head">
-          <div>
-            <div class="eyebrow">${c.mpEyebrow}</div>
-            <h2>${c.mpHead}</h2>
-            <p class="mk-sub" style="margin:0">${c.mpSub}</p>
-          </div>
-          <a class="btn black" href="app.html?auth=register">${c.mpCta}</a>
-        </div>
-        <div class="mk-mp-grid">
-          ${c.mpCards.map((m) => `
-            <article class="mk-mp-card">
-              <div class="mk-mp-top">
-                <span class="mk-mp-name"><i class="mk-mp-dot" style="background:${m[1]}"></i>${m[0]}</span>
-                <span class="mk-mp-badge">${m[2]}</span>
-              </div>
-              <p>${m[3]}</p>
-            </article>
-          `).join('')}
-        </div>
-        <div class="mk-mp-foot">
-          <span>${c.mpExtraLbl}</span>
-          <div class="mk-mp-pills"><span>Meta Ads</span><span>Google Ads</span><span>TikTok Ads</span><span>Email</span><span>Telegram</span><span>Slack</span></div>
-        </div>
-      `;
-    }
-
-    const isEn = (localStorage.getItem('ops-language') || 'tr') === 'en';
-    const isDe = (localStorage.getItem('ops-language') || 'tr') === 'de';
-    const p3 = (tr, en, de) => (isDe ? de : isEn ? en : tr);
-    const floors = [
-      { name: p3('1. Kat (Lobi) · Brüt Ciro Akışı', 'Floor 1 · Gross Revenue', 'Etage 1 · Bruttoumsatz'), val: '₺248.500', note: p3('Shopify ve bağlı pazaryerlerinden gelen toplam sipariş hacmi.', 'Synced orders across Shopify & marketplaces.', 'Synchronisierte Bestellungen aller Kanäle.') },
-      { name: p3('2. Kat · Reklam & ROAS Motoru', 'Floor 2 · Ad Spend & ROAS', 'Etage 2 · Werbung & ROAS'), val: '3.4× ROAS', note: p3('Meta, Google ve TikTok harcamalarının başabaş ROAS sınırı ile canlı kıyaslaması.', 'Compares channel ROAS directly against true break-even threshold.', 'Vergleicht Kanal-ROAS direkt mit dem Break-even-Wert.') },
-      { name: p3('3. Kat · Banka Tipi Vergi Kasası', 'Floor 3 · Tax Reserve Vault', 'Etage 3 · Steuer-Tresor'), val: '%72 Rezerv', note: p3('Dönemlik tahmini vergi yükü için kenara ayrılan güvenli nakit tamponu.', 'Protected cash buffer set aside for estimated tax declarations.', 'Geschützte Steuerrücklage für anstehende Fälligkeiten.') },
-      { name: p3('4. Kat (Çatı) · Gerçek Net Kâr', 'Floor 4 · Real Net Profit', 'Etage 4 · Echter Nettogewinn'), val: '₺105.700 (%42,5)', note: p3('COGS, kargo, komisyon, reklam ve kesintiler sonrası kasada kalan gerçek kâr.', 'True take-home margin after COGS, shipping, fees & ad spend.', 'Echter Gewinn nach COGS, Versand, Gebühren & Ads.') },
+    const helps = [
+      ['inventory', 'inventory', p3('Ne kadar sipariş vermeliyim?', 'How much should I order?', 'Wie viel soll ich bestellen?'), p3('Satış hızınız ve tedarik sürenize göre, nakdinizi stokta kilitlemeyen adedi hesaplar.', 'Works out a quantity from your sales pace and lead time, without locking cash in stock.', 'Berechnet die Menge aus Absatztempo und Lieferzeit, ohne Geld im Lager zu binden.')],
+      ['products', 'product', p3('Hangi ürün gerçekten kazandırıyor?', 'Which products really earn?', 'Welche Produkte verdienen wirklich?'), p3('Nakit üreten ürünleri, iade ve reklamla kârını eriten ürünlerden ayırır.', 'Separates products that make cash from those losing it to returns and ads.', 'Trennt Gewinnbringer von Produkten, deren Marge Retouren und Werbung auffressen.')],
+      ['finance', 'financial', p3('Bu indirimi kaldırabilir miyim?', 'Can I afford this discount?', 'Kann ich mir diesen Rabatt leisten?'), p3('Aynı kârı korumak için kaç satış daha gerektiğini kampanyadan önce gösterir.', 'Shows how many more sales you need to keep the same profit, before you launch.', 'Zeigt vor der Aktion, wie viele Verkäufe mehr Sie für denselben Gewinn brauchen.')],
+      ['future', 'clock', p3('Bugün neyle başlamalıyım?', 'Where do I start today?', 'Womit fange ich heute an?'), p3('Her sabah üç öncelik çıkarır, yaptığınız işlerin etkisini zamanla ölçer.', 'Gives you three priorities each morning and measures what your actions changed.', 'Nennt jeden Morgen drei Prioritäten und misst, was Ihre Schritte bewirkt haben.')],
     ];
-    const aiDemos = [
-      {
-        q: p3('Kârım bu hafta neden düştü?', 'Why did my net profit dip?', 'Warum sank mein Gewinn?'),
-        ans: p3('Örnek Analiz: Meta Ads bütçesi %28 artarken marjı düşük 2 SKU’nun satış payı yükseldi. OPS, yüksek marjlı 3 ürüne odaklanmanız için Aksiyon Merkezi görevi önerir.', 'Sample Brief: Meta spend rose 28% while 2 thin-margin SKUs grew in share. OPS queues a budget-shift task in Action Center.', 'Beispiel: Meta-Ausgaben +28% bei schwachen SKUs. OPS schlägt Budgetverschiebung vor.'),
-      },
-      {
-        q: p3('Hangi ürünleri yeniden stoklamalıyım?', 'Which SKUs need restocking?', 'Welche SKUs nachbestellen?'),
-        ans: p3('Akıllı Yeniden Stok: 2 ana üründe satış hızına göre güvenlik tamponu 14 günün altına indi. Stok bitmeden sipariş adedini otomatik hesaplar.', 'Smart Restock: 2 core SKUs dropped below 14-day safety coverage. OPS calculates ideal order quantity automatically.', 'Smart Restock: 2 SKUs unter 14 Tagen Reichweite — optimale Bestellmenge berechnet.'),
-      },
-      {
-        q: p3('Vergiye ne kadar ayırmalıyım?', 'How much tax reserve is needed?', 'Wie hoch ist die Steuerrücklage?'),
-        ans: p3('Vergi Kasası Özeti: Mevcut örnek dönem için tahmini rezerv %72 dolu; KDV dönemi öncesi kalan açığı kapatmak için tek tıkla hedef güncelleyebilirsiniz.', 'Tax Vault Brief: 72% of estimated reserve is covered; remaining gap is tracked against upcoming tax calendar dates.', 'Steuer-Tresor: 72% gedeckt; verbleibende Lücke im Steuerkalender verfolgt.'),
-      },
-    ];
-    const selFloor = floors[activeFloorIdx] || floors[3];
-    const selAi = aiDemos[activeAiPromptIdx] || aiDemos[0];
+    const fam = { ask: 'products', simulator: 'future', customer: 'customers', reports: 'reports', forecasting: 'future', marketing: 'marketing', community: 'inventory', product: 'finance' };
+    $('#more-features').innerHTML = `<div class="split-head"><h2>${c.featuresHead}</h2><p>${c.featuresSub}</p></div>
+      <div class="questions">${helps.map((h) => `<article class="mk-value-card" data-fam="${h[0]}">${icon(h[1])}<h3>${h[2]}</h3><p>${h[3]}</p></article>`).join('')}</div>
+      <ul class="modules">${c.features.map((f) => `<li class="mk-feature" data-fam="${fam[f[2]]}"><span class="od-badge">${icon(f[2])}</span><div><h3>${f[0]}</h3><p>${f[1]}</p></div></li>`).join('')}</ul>`;
 
-    const demoBody = activeDemoTab === 'vault' ? `
-      <div class="mk-demo-grid">
-        <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap">
-          <div class="mk-vault-mini">
-            <div class="mk-vault-fill" style="height:72%"></div>
-            <div style="position:relative;z-index:2;text-align:center">
-              <div style="font-size:10px;letter-spacing:.14em;color:#F5E9CF">VAULT</div>
-              <div style="font-size:26px;font-weight:700">%72</div>
-            </div>
-          </div>
-          <div>
-            <h3 style="margin:0 0 8px;font-size:18px">${p3('Banka Hazinesi Disipliniyle Vergi Rezervi', 'Bank-Grade Tax Reserve Vault', 'Steuer-Tresor mit Liquiditäts-Schutz')}</h3>
-            <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Gerçek vergi borcu sürprizini ortadan kaldırır: tahmini yükümlülüğü, ayrılan rezervi ve ödeme takvimini ayrı hukuk/bölge kurallarıyla gösterir (temsili örnek veri).', 'Tracks estimated obligation vs protected cash reserve cleanly by jurisdiction (representative sample).', 'Verfolgt geschätzte Steuern gegen geschützte Rücklagen (Musterdaten).')}</p>
-          </div>
-        </div>
-        <div class="mk-demo-card">
-          <div style="font-size:12px;color:#A9A295">${p3('Örnek Vergi Hedefi', 'Sample Tax Target', 'Muster-Ziel')}: <b>₺42.000</b></div>
-          <div style="font-size:12px;color:#C9963A;margin-top:6px">${p3('Kasada Ayrılan', 'Reserved', 'Reserviert')}: <b>₺30.240</b></div>
-          <div style="font-size:12px;color:#FAF7F2;margin-top:6px">${p3('Yaklaşan Tarih', 'Upcoming Due', 'Nächster Termin')}: KDV-1 · 5 gün</div>
-        </div>
-      </div>
-    ` : activeDemoTab === 'roas' ? `
-      <div class="mk-demo-grid">
-        <div class="mk-roas-mini">
-          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">Meta</span><div class="mk-roas-col" style="height:105px;background:linear-gradient(180deg,#F5E9CF,#C9963A)">3.6×</div></div>
-          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">Google</span><div class="mk-roas-col" style="height:82px;background:linear-gradient(180deg,#8CE0A8,#287A46)">3.1×</div></div>
-          <div class="mk-roas-bar"><span style="font-size:11px;color:#FAF7F2">TikTok</span><div class="mk-roas-col" style="height:48px;background:linear-gradient(180deg,#FCA5A5,#B83C36)">1.4×</div></div>
-        </div>
-        <div class="mk-demo-card">
-          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">ROAS TOWERS · BREAK-EVEN GUARDRAIL</div>
-          <h3 style="margin:6px 0 8px;font-size:18px">${p3('Zarar Ettiren Kanalı Anında Yakalayın', 'Spot Negative-Margin Channels Instantly', 'Verlust-Kanäle sofort erkennen')}</h3>
-          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Platformların gösterdiği şişirilmiş ROAS yerine ürün maliyeti ve kargo sonrası gerçek başabaş ROAS sınırını baz alır.', 'Compares channel ROAS against true post-COGS break-even instead of ad-platform vanity metrics.', 'Vergleicht ROAS mit echtem Break-even nach COGS.')}</p>
-        </div>
-      </div>
-    ` : activeDemoTab === 'network' ? `
-      <div class="mk-demo-grid">
-        <div class="mk-demo-card" style="padding:12px">
-          <svg viewBox="0 0 460 180" style="width:100%;max-height:175px;display:block" role="img" aria-label="Homepage Customer Network Demo">
-            <line x1="230" y1="90" x2="85" y2="42" stroke="#4BA96B" stroke-width="2"/><line x1="230" y1="90" x2="375" y2="42" stroke="#60A5FA" stroke-width="2"/>
-            <line x1="230" y1="90" x2="95" y2="142" stroke="#D4A248" stroke-width="2"/><line x1="230" y1="90" x2="365" y2="142" stroke="#E06B64" stroke-width="2"/>
-            <circle cx="85" cy="42" r="20" fill="#287A46"/><text x="85" y="46" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Sadık', 'Loyal', 'Loyal')}</text>
-            <circle cx="375" cy="42" r="19" fill="#2563EB"/><text x="375" y="46" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Aktif', 'Active', 'Aktiv')}</text>
-            <circle cx="95" cy="142" r="19" fill="#B7791F"/><text x="95" y="146" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Yeni', 'New', 'Neu')}</text>
-            <circle cx="365" cy="142" r="18" fill="#B83C36"/><text x="365" y="146" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${p3('Risk', 'Risk', 'Risiko')}</text>
-            <circle cx="230" cy="90" r="30" fill="#141310" stroke="#C9963A" stroke-width="2.5"/><text x="230" y="94" text-anchor="middle" fill="#FAF7F2" font-size="12" font-weight="700">OPS HUB</text>
-          </svg>
-        </div>
-        <div class="mk-demo-card">
-          <h3 style="margin:0 0 8px;font-size:18px">${p3('Müşteri Ağı & İşletme Hafızası', 'Customer Network & Business Memory', 'Kundennetzwerk & Business Memory')}</h3>
-          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Tekrar satın alma olasılığı yüksek müşterileri ve marka kararlarınızı hafızada tutarak her kampanyayı daha akıllı hale getirir.', 'Maps buyer loyalty tiers while Business Memory remembers your margin guardrails and past wins.', 'Segmentiert Wiederkäufer und speichert Ihre Geschäftsregeln im Business Memory.')}</p>
-        </div>
-      </div>
-    ` : activeDemoTab === 'mindmap' ? `
-      <div class="mk-demo-grid">
-        <div class="mk-demo-card" style="padding:14px">
-          <svg viewBox="0 0 420 230" style="width:100%;max-height:220px;display:block" role="img" aria-label="OPS Business Mind Map">
-            <line x1="210" y1="115" x2="210" y2="34" stroke="#4BA96B" stroke-width="2" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="322" y2="62" stroke="#C9963A" stroke-width="2" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="342" y2="145" stroke="#60A5FA" stroke-width="2.5" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="262" y2="196" stroke="#C084FC" stroke-width="2" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="158" y2="196" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="78" y2="145" stroke="#FB923C" stroke-width="2" stroke-dasharray="4 4"/>
-            <line x1="210" y1="115" x2="98" y2="62" stroke="#FBBF24" stroke-width="2" stroke-dasharray="4 4"/>
-            <circle cx="210" cy="34" r="24" fill="#18231C" stroke="#4BA96B" stroke-width="1.8"/><text x="210" y="38" text-anchor="middle" fill="#8CE0A8" font-size="10.5" font-weight="700">${p3('Finans','Finance','Finanzen')}</text>
-            <circle cx="322" cy="62" r="24" fill="#231D12" stroke="#C9963A" stroke-width="1.8"/><text x="322" y="66" text-anchor="middle" fill="#F5E9CF" font-size="10.5" font-weight="700">${p3('Ürünler','Products','Produkte')}</text>
-            <circle cx="342" cy="145" r="26" fill="#162133" stroke="#60A5FA" stroke-width="2"/><text x="342" y="149" text-anchor="middle" fill="#DBEAFE" font-size="10" font-weight="700">${p3('Müşteriler','Customers','Kunden')}</text>
-            <circle cx="262" cy="196" r="24" fill="#261B2E" stroke="#C084FC" stroke-width="1.8"/><text x="262" y="200" text-anchor="middle" fill="#F3E8FF" font-size="9.5" font-weight="700">${p3('Pazarlama','Ads','Marketing')}</text>
-            <circle cx="158" cy="196" r="24" fill="#142329" stroke="#38BDF8" stroke-width="1.8"/><text x="158" y="200" text-anchor="middle" fill="#E0F2FE" font-size="9.5" font-weight="700">${p3('Operasyon','Ops','Betrieb')}</text>
-            <circle cx="78" cy="145" r="24" fill="#2B1C14" stroke="#FB923C" stroke-width="1.8"/><text x="78" y="149" text-anchor="middle" fill="#FFEDD5" font-size="10" font-weight="700">${p3('Gelecek','Future','Zukunft')}</text>
-            <circle cx="98" cy="62" r="24" fill="#292214" stroke="#FBBF24" stroke-width="1.8"/><text x="98" y="66" text-anchor="middle" fill="#FEF3C7" font-size="10" font-weight="700">${p3('Ekonomi','Macro','Makro')}</text>
-            <circle cx="210" cy="115" r="36" fill="#141310" stroke="#C9963A" stroke-width="2.5"/><text x="210" y="112" text-anchor="middle" fill="#FAF7F2" font-size="14" font-weight="700">OPS.</text><text x="210" y="128" text-anchor="middle" fill="#C9963A" font-size="9">${p3('İşletmem','Business','Firma')}</text>
-          </svg>
-        </div>
-        <div class="mk-demo-card">
-          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">OPS BUSINESS MIND MAP · ALL IN SIGHT</div>
-          <h3 style="margin:6px 0 8px;font-size:18px">${p3('Tüm İşletme Zihni Tek Haritada', 'Your Business. Your Future. All in Sight.', 'Das ganze Unternehmen auf einer Karte')}</h3>
-          <p style="margin:0 0 12px;color:#CFC7B5;font-size:13.5px;line-height:1.6">${p3('Finans, Ürünler, Müşteriler, Pazarlama, Operasyon, Gelecek ve Ekonomi birbirinden kopuk değildir; OPS tümünü canlı işletme hafızasıyla birbirine bağlar.', 'Connects finance, SKUs, customers, ads, operations, projections & macro risk inside one living business memory.', 'Verbindet Finanzen, Produkte, Kunden, Ads, Betrieb & Makro in einem lernenden System.')}</p>
-          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-mindmap" style="padding:8px 16px;min-height:38px;font-size:13px">${p3('Haritanı Canlı Gör →', 'Open Your Mind Map →', 'Karte öffnen →')}</a>
-        </div>
-      </div>
-    ` : activeDemoTab === 'ai' ? `
-      <div class="mk-demo-grid">
-        <div style="display:grid;gap:8px">
-          ${aiDemos.map((a, idx) => `<button type="button" class="mk-ai-chip ${activeAiPromptIdx === idx ? 'active' : ''}" data-demo-ai="${idx}">✨ ${a.q}</button>`).join('')}
-        </div>
-        <div class="mk-demo-card">
-          <div style="font-size:11px;color:#C9963A;font-weight:700">OPS AI ASSISTANT · SAMPLE RESPONSE</div>
-          <p style="margin:8px 0 12px;color:#FAF7F2;font-size:13.5px;line-height:1.6">${selAi.ans}</p>
-          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-ai" style="padding:8px 16px;min-height:38px;font-size:13px">${p3('Kendi Verinle Dene →', 'Try With Your Store →', 'Mit Shop testen →')}</a>
-        </div>
-      </div>
-    ` : `
-      <div class="mk-demo-grid">
-        <div class="mk-floors">
-          ${floors.map((fl, idx) => `<button type="button" class="mk-floor ${activeFloorIdx === idx ? 'active' : ''}" data-demo-floor="${idx}"><span>${fl.name}</span><b>${fl.val}</b></button>`).join('')}
-        </div>
-        <div class="mk-demo-card">
-          <div style="font-size:11px;color:#C9963A;font-weight:700;letter-spacing:.08em">3D BUSINESS STAGE · INTERACTIVE PREVIEW</div>
-          <h3 style="margin:6px 0 8px;font-size:19px">${selFloor.name}</h3>
-          <div style="font-size:26px;font-weight:700;color:#C9963A;margin-bottom:8px">${selFloor.val}</div>
-          <p style="margin:0;color:#CFC7B5;font-size:13.5px;line-height:1.6">${selFloor.note}</p>
-        </div>
-      </div>
-    `;
+    $('#calc').innerHTML = `<div class="calc-say"><h2>${c.calcHead}</h2><p>${c.calcSub}</p><a class="btn line" href="calculators.html">${c.calcFullBtn}</a></div>
+      <div class="calc-box"><div class="calc-form">${['revenue', 'product', 'ads', 'other'].map((k) => `<label>${c[k]} <span class="mk-currency"></span><input type="number" min="0" step="any" inputmode="decimal" data-calc="${k}" value="${values[k]}"></label>`).join('')}</div>
+      <div class="calc-bar" aria-hidden="true"><i data-part="product"></i><i data-part="ads"></i><i data-part="other"></i><i data-part="profit"></i></div>
+      <div class="calc-out"><div><span>${c.profit}</span><strong id="mk-profit">—</strong></div><div><span>${c.margin}</span><strong id="mk-margin">—</strong></div></div><p class="fine">${c.calcNote}</p></div>`;
 
-    const ieValueCards = [
-      { tag: p3('Akıllı Sipariş', 'Smart Order Qty', 'Bestellmenge'), title: p3('Ne Fazla Stok Ne Yok Satma', 'Right Stock Quantity Every Time', 'Optimale Bestellmenge'), desc: p3('Satış hızınız ve tedarik sürenize göre nakdinizi stokta kilitlemeyecek ideal sipariş adedini hesaplar.', 'Avoids tying up cash in overstock while preventing costly stockouts.', 'Vermeidet Überbestände und teure Fehlbestände.') },
-      { tag: p3('Öncelikli Ürünler', 'Product Priorities', 'Produktfokus'), title: p3('Kârın %80’ini Getiren Yıldızlar', 'Focus on High-Margin Winners', 'Gewinnbringer priorisieren'), desc: p3('Hangi ürünlerin gerçekten nakit ürettiğini, hangilerinin iade ve reklamla kârı erittiğini ayırır.', 'Separates true cash-generating SKUs from hidden margin-draining products.', 'Trennt Top-Margen-SKUs von versteckten Verlustbringern.') },
-      { tag: p3('Güvenli İndirim Sınırı', 'Profit Threshold', 'Rabattschutz'), title: p3('İndirimde Zarar Etmeden Büyüyün', 'Test Discounts Before Launching', 'Rabatte vorab testen'), desc: p3('%15–%20 kampanya indiriminde aynı net kârı korumak için gereken ekstra satış adedini anında görürsünüz.', 'Know the exact sales lift needed before running any seasonal discount.', 'Zeigt die nötige Mengensteigerung für jede Rabattaktion.') },
-      { tag: p3('Daily Brief & Momentum', 'Daily Brief & Momentum', 'Daily Brief & Momentum'), title: p3('Her Sabah Hazır Operasyon Planı', 'Daily Priorities & Measured Wins', 'Tägliche Prioritäten & Erfolge'), desc: p3('Sabah brifingiyle bugünün 3 önceliğini özetler, alınan aksiyonların gerçek etkisini zamanla doğrular.', 'Delivers your morning top-3 priorities and tracks verified business improvement.', 'Liefert morgendliche Prioritäten und misst echte Ergebnisse.') },
-    ];
+    $('#compare').innerHTML = `<div class="split-head"><h2>${c.compareHead}</h2><p>${c.compareSub}</p></div>
+      <table class="mk-table"><thead><tr>${c.compareCols.map((v) => `<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${c.compare.map((r, i) => `<tr class="${i ? '' : 'is-ops'}"><th scope="row">${r[0]}${i ? '' : `<small>${c.compareBadge}</small>`}</th><td data-h="${c.compareCols[1]}">${r[1]}</td><td data-h="${c.compareCols[2]}">${r[2]}</td></tr>`).join('')}</tbody></table>
+      <p class="fine">${c.sources}: <a href="https://help.shopify.com/en/manual/reports-and-analytics/shopify-reports" target="_blank" rel="noopener">Shopify</a>, <a href="https://www.triplewhale.com/blog/ecommerce-dashboard" target="_blank" rel="noopener">Triple Whale</a>, <a href="https://www.polaranalytics.com/post/advanced-flexible-bi-for-ecommerce-brands" target="_blank" rel="noopener">Polar Analytics</a></p>`;
 
-    root.innerHTML = `
-      <section class="mk-wrap" id="live-demo">
-        <div class="exp2-row" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
-          <div>
-            <div class="eyebrow">${p3('ETKİLEŞİMLİ ÜRÜN DEMOSU · TEMSİLİ VERİ', 'INTERACTIVE PRODUCT DEMO · SAMPLE DATA', 'INTERAKTIVE DEMO · BEISPIELDATEN')}</div>
-            <h2>${p3('Sadece rapor değil,', 'Not just charts —')} <em>${p3('yaşayan işletme kokpiti.', 'a living COO experience.')}</em></h2>
-            <p class="mk-sub" style="margin:0">${p3('3D İşletme Sahnesi, Vergi Kasası, ROAS Kuleleri, Müşteri Ağı ve OPS AI Asistanı sekmelerine tıklayarak deneyimi şimdi test edin.', 'Click through the 3D Stage, Tax Vault, ROAS Towers, Customer Network & AI Assistant preview right here.', 'Testen Sie 3D-Bühne, Steuer-Tresor, ROAS-Türme & KI-Assistent direkt hier.')}</p>
-          </div>
-          <a class="btn gold-cta" href="app.html?auth=register" data-funnel-reg="demo-header">${p3('Ücretsiz Workspace Aç →', 'Open Free Workspace →', 'Kostenlos starten →')}</a>
-        </div>
-        <div class="mk-demo-shell">
-          <div class="mk-demo-tabs" role="tablist">
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'stage3d' ? 'active' : ''}" data-demo-tab="stage3d">🏢 ${p3('3D İşletme Sahnesi', '3D Business Stage', '3D-Bühne')}</button>
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'mindmap' ? 'active' : ''}" data-demo-tab="mindmap">🧠 ${p3('Zihin Haritası', 'Business Mind Map', 'Mindmap')}</button>
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'vault' ? 'active' : ''}" data-demo-tab="vault">🏦 ${p3('Vergi Kasası', 'Tax Vault', 'Steuer-Tresor')}</button>
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'roas' ? 'active' : ''}" data-demo-tab="roas">📡 ${p3('3D ROAS Kuleleri', 'ROAS Towers', 'ROAS-Türme')}</button>
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'network' ? 'active' : ''}" data-demo-tab="network">🕸 ${p3('Müşteri Ağı & Hafıza', 'Customer Network', 'Kundennetzwerk')}</button>
-            <button type="button" class="mk-demo-tab ${activeDemoTab === 'ai' ? 'active' : ''}" data-demo-tab="ai">✨ ${p3('OPS AI COO · Daily Brief', 'OPS AI COO', 'OPS KI-COO')}</button>
-          </div>
-          ${demoBody}
-        </div>
-        <div class="mk-value-grid">
-          ${ieValueCards.map((vc) => `
-            <article class="mk-value-card">
-              <span class="mk-value-tag">${vc.tag}</span>
-              <h3 style="margin:0;font-size:16.5px;color:#171510">${vc.title}</h3>
-              <p style="margin:0;font-size:13.5px;line-height:1.58;color:#756d61">${vc.desc}</p>
-            </article>
-          `).join('')}
-        </div>
-      </section>
+    const guard = { shield: '<path d="M12 20.500s7-3.400 7-9V5.700L12 3.200 5 5.700v5.800c0 5.600 7 9 7 9z"/><path d="m9 11.800 2.100 2.100 4-4.200"/>', lock: '<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V7.700a4 4 0 0 1 8 0v2.800"/><circle cx="12" cy="15.200" r="1.200" class="od-fill"/>', check: '<path d="M10 4.500H6.500a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10"/><path d="M14 8l4 4-4 4M18 12H9.500"/>' };
+    $('#trust').innerHTML = `<div class="trust-in"><div class="split-head"><h2>${c.trustHead}</h2><p>${c.trustSub}</p></div>
+      <div class="pillars">${c.trustPillars.map((p) => `<article><svg class="od-ico" viewBox="0 0 24 24" aria-hidden="true">${guard[p[0]]}</svg><h3>${p[1]}</h3><p>${p[2]}</p></article>`).join('')}</div></div>
+      <div class="scenes"><h3>${c.scenariosHead}</h3><p class="fine">${p3('Bunlar örnek akışlardır, müşteri yorumu değildir. Gerçek yorumları yalnızca mağaza sahibinin izniyle yayımlarız.', 'These are sample workflows, not customer reviews. We publish real reviews only with the owner’s permission.', 'Das sind Musterabläufe, keine Kundenstimmen. Echte Stimmen veröffentlichen wir nur mit Zustimmung.')}</p>
+      ${c.scenarios.map((s) => `<article class="mk-scenario"><span>${c.scenarioLabel}: ${s[0].replace(' · ', ', ')}</span><h4>${s[1]}</h4><p>${s[2]}</p></article>`).join('')}</div>`;
 
-      <section class="mk-wrap" id="more-features" style="padding-top:20px">
-        <div class="eyebrow">${c.featuresTag}</div>
-        <h2>${c.featuresHead}</h2>
-        <p class="mk-sub">${c.featuresSub}</p>
-        <div class="mk-features">
-          ${c.features.map((f) => `
-            <article class="mk-feature">
-              <div class="mk-feature-top">
-                <span class="mk-ico">${ICONS[f[3]] || ICONS.coach}</span>
-                <span class="mk-status">${f[2] ? c.now : c.planned}</span>
-              </div>
-              <h3>${f[0]}</h3>
-              <p>${f[1]}</p>
-            </article>
-          `).join('')}
-        </div>
-        <div class="mk-calc">
-          <div>
-            <div class="eyebrow">${c.calcTag}</div>
-            <h2>${c.calcHead}</h2>
-            <p class="mk-sub">${c.calcSub}</p>
-            <a class="mk-calc-cta" href="calculators.html">${c.calcFullBtn}</a>
-          </div>
-          <div class="mk-form">
-            ${['revenue', 'product', 'ads', 'other'].map((key) => `
-              <label>${c[key]} <span class="mk-currency"></span>
-                <input type="number" min="0" step="any" inputmode="decimal" data-calc="${key}" value="${values[key]}">
-              </label>
-            `).join('')}
-            <div class="mk-result">
-              <div>${c.profit}<strong id="mk-profit">—</strong></div>
-              <div>${c.margin}<strong id="mk-margin">—</strong></div>
-            </div>
-            <p class="mk-disclaimer">${c.calcNote}</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="mk-wrap" id="compare">
-        <div class="eyebrow">${c.compareTag}</div>
-        <h2>${c.compareHead}</h2>
-        <p class="mk-sub">${c.compareSub}</p>
-        <div class="mk-compare-wrap">
-          <table class="mk-table">
-            <thead>
-              <tr>${c.compareCols.map((v) => `<th scope="col">${v}</th>`).join('')}</tr>
-            </thead>
-            <tbody>
-              ${c.compare.map((r, idx) => `
-                <tr class="${idx === 0 ? 'is-ops' : ''}">
-                  <td>${r[0]}${idx === 0 ? `<br><span class="mk-ops-pill">${c.compareBadge}</span>` : ''}</td>
-                  <td>${r[1]}</td>
-                  <td>${r[2]}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-        <div class="mk-sources">${c.sources}:
-          <a href="https://help.shopify.com/en/manual/reports-and-analytics/shopify-reports" target="_blank" rel="noopener">Shopify</a>
-          <a href="https://www.triplewhale.com/blog/ecommerce-dashboard" target="_blank" rel="noopener">Triple Whale</a>
-          <a href="https://www.polaranalytics.com/post/advanced-flexible-bi-for-ecommerce-brands" target="_blank" rel="noopener">Polar Analytics</a>
-        </div>
-      </section>
-
-      <section class="mk-wrap" id="trust">
-        <div class="eyebrow">${c.trustTag}</div>
-        <h2>${c.trustHead}</h2>
-        <p class="mk-sub">${c.trustSub}</p>
-        <div class="mk-trust-grid">
-          ${c.trustPillars.map((p) => `
-            <article class="mk-trust-card">
-              <div class="trust-ico">${ICONS[p[0]] || ICONS.shield}</div>
-              <h3>${p[1]}</h3>
-              <p>${p[2]}</p>
-            </article>
-          `).join('')}
-        </div>
-        <div class="mk-scenarios-title" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
-          <span>${c.scenariosHead}</span>
-          <span style="font-size:12px;font-weight:500;color:#756d61">${p3('Doğrulanmış mağaza yorumları yalnızca kurucu izni (opt-in) ile eklenir; aşağıdaki akışlar temsili örneklerdir.', 'Verified merchant testimonials are published only with explicit founder opt-in; below are sample workflows.', 'Verifizierte Händlerstimmen erscheinen nur mit ausdrücklicher Freigabe; unten sehen Sie Musterabläufe.')}</span>
-        </div>
-        <div class="mk-scenarios">
-          ${c.scenarios.map((s) => `
-            <article class="mk-scenario">
-              <span class="mk-scenario-tag">${c.scenarioLabel}</span>
-              <h3>${s[0]}</h3>
-              <span class="mk-delta">${s[1]}</span>
-              <p>${s[2]}</p>
-            </article>
-          `).join('')}
-        </div>
-      </section>
-
-      <section class="mk-wrap" id="blog">
-        <div class="mk-blog-head">
-          <div>
-            <div class="eyebrow">${c.blogTag}</div>
-            <h2>${c.blogHead}</h2>
-            <p class="mk-sub" style="margin:0">${c.blogSub}</p>
-          </div>
-          <a class="btn outline" href="blog.html">${c.blogAllBtn}</a>
-        </div>
-        <div class="mk-blog-grid">
-          ${c.blogPosts.map((b) => `
-            <a class="mk-blog-card" href="${b[4]}">
-              <div class="mk-blog-meta">
-                <span>${b[0]}</span>
-                <span class="time">${b[1]}</span>
-              </div>
-              <h3>${b[2]}</h3>
-              <p>${b[3]}</p>
-              <span class="mk-blog-more">${c.blogReadMore}</span>
-            </a>
-          `).join('')}
-        </div>
-      </section>
-    `;
-
-    root.querySelectorAll('[data-calc]').forEach((el) => {
-      el.addEventListener('input', () => {
-        values[el.dataset.calc] = el.value;
-        trackFunnel('demo_interaction', true);
-        calculate();
-      });
-    });
-    root.querySelectorAll('[data-demo-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeDemoTab = btn.dataset.demoTab;
-        trackFunnel('demo_interaction', true);
-        render();
-      });
-    });
-    root.querySelectorAll('[data-demo-floor]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeFloorIdx = Number(btn.dataset.demoFloor || 3);
-        trackFunnel('demo_interaction', true);
-        render();
-      });
-    });
-    root.querySelectorAll('[data-demo-ai]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeAiPromptIdx = Number(btn.dataset.demoAi || 0);
-        trackFunnel('demo_interaction', true);
-        render();
-      });
-    });
-    document.querySelectorAll('a[href*="auth=register"]').forEach((a) => {
-      if (!a._fnBound) {
-        a._fnBound = true;
-        a.addEventListener('click', () => trackFunnel('homepage_to_register_click', true));
-      }
-    });
-    const pricingEl = document.getElementById('pricing');
-    if (pricingEl && !pricingEl._fnObs && 'IntersectionObserver' in window) {
-      pricingEl._fnObs = true;
-      const po = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          trackFunnel('pricing_view', true);
-          po.disconnect();
-        }
-      }, { threshold: 0.25 });
-      po.observe(pricingEl);
-    }
+    $('#blog').innerHTML = `<div class="split-head"><h2>${c.blogHead}</h2><p>${c.blogSub}</p></div>
+      <div class="posts">${c.blogPosts.map((b) => `<a href="${b[4]}"><span>${b[0]}, ${b[1]}</span><h3>${b[2]}</h3><p>${b[3]}</p><em>${c.blogReadMore}</em></a>`).join('')}</div><a class="btn line" href="blog.html">${c.blogAllBtn}</a>`;
     calculate();
   }
-
+  $('#calc').addEventListener('input', (e) => { if (e.target.dataset.calc) { values[e.target.dataset.calc] = e.target.value; played(); calculate(); } });
   function calculate() {
-    const currency = window.opsFx?.currency() || 'TRY';
-    root.querySelectorAll('.mk-currency').forEach((x) => { x.textContent = `(${currency})`; });
-    const invalid = Object.values(values).some((v) => v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0));
-    if (invalid) {
-      root.querySelector('#mk-profit').textContent = '—';
-      root.querySelector('#mk-margin').textContent = '—';
-      return;
-    }
-    const n = (k) => Number(values[k]) || 0;
-    const revenue = n('revenue');
-    const profit = revenue - n('product') - n('ads') - n('other');
-    const lang = localStorage.getItem('ops-language') || 'tr';
-    const locale = ({ tr: 'tr-TR', en: 'en-US', de: 'de-DE' })[lang] || 'tr-TR';
-    root.querySelector('#mk-profit').textContent = new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(profit);
-    root.querySelector('#mk-margin').textContent = revenue > 0
-      ? new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(profit / revenue)
-      : '—';
+    const currency = window.opsFx?.currency() || 'TRY', put = (id, v) => { $(id).textContent = v; };
+    $$('.mk-currency').forEach((x) => { x.textContent = `(${currency})`; });
+    const bad = Object.values(values).some((v) => v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0));
+    const n = (k) => Number(values[k]) || 0, revenue = n('revenue'), profit = revenue - n('product') - n('ads') - n('other');
+    put('#mk-profit', bad ? '—' : new Intl.NumberFormat(locale(), { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(profit));
+    put('#mk-margin', bad || !(revenue > 0) ? '—' : new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 }).format(profit / revenue));
+    $('#mk-profit').classList.toggle('neg', !bad && profit < 0);
+    $$('.calc-bar i').forEach((i) => { i.style.flexGrow = bad ? 0 : Math.max(0, i.dataset.part === 'profit' ? profit : n(i.dataset.part)); });
   }
 
-  render();
-  document.addEventListener('ops-language-change', render);
-  document.addEventListener('ops-fx-change', calculate);
+  /* ── Start ── */
+  function renderAll() { translatePage(); renderDock(); renderStory(); renderDemo(); renderFlow(); renderDiscount(); renderCampaign(); renderSections(); pushScene(); measure(); }
+  renderAll(); onScroll();
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', () => { measure(); onScroll(); });
+  document.addEventListener('ops-language-change', () => { renderAll(); scene?.redrawText(); });
+  let fxCur = window.opsFx?.currency();
+  document.addEventListener('ops-fx-change', () => { const c = window.opsFx.currency() + window.opsFx.ready(); if (c !== fxCur) { fxCur = c; renderDock(); renderStory(); renderPanel(); renderFlow(); renderDiscount(); calculate(); pushScene(); } });
+  const pricing = $('#pricing');
+  if (pricing) { const po = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { trackFunnel('pricing_view'); po.disconnect(); } }, { threshold: 0.25 }); po.observe(pricing); }
+  if (document.readyState === 'complete') startScene(); else addEventListener('load', startScene);
 })();

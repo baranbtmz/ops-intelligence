@@ -7,7 +7,7 @@
       eyebrow: 'Birim Ekonomisi & Gerçek Net Kâr',
       title: 'COGS, kargo ve reklam sonrası gerçek net kârınız.',
       sub: 'Her SKU için ürün maliyetini, ortalama kargoyu ve ödeme komisyonunu tanımlayın; Shopify, Trendyol, Amazon, Etsy, Hepsiburada siparişleri ve reklamlarla gerçek net kârı canlı görün.',
-      refreshBtn: '↻ Canlı Verileri Şimdi Çek',
+      refreshBtn: 'Canlı Verileri Şimdi Çek',
       noShopMsg: 'Canlı SKU kârlılığı ve Cohort analizi için Bağlantılar sekmesinden Shopify, Trendyol, Amazon, Etsy veya Hepsiburada mağazanızı bağlayın.',
       connectBtn: 'Mağaza / Pazaryeri Bağla →',
       kpiNetSales: 'Net Satışlar',
@@ -48,9 +48,9 @@
       noConnTitle: 'Mağaza veya Pazaryeri Bağlı Değil',
       allChannelsLbl: 'Tüm Bağlı Kanallar',
       tabSkus: 'Ürünler & Maliyetler',
-      tabArbitrage: '⚖️ Kanal Kârlılık Kıyaslama',
-      tabForecast: '📈 Talep & Satış Tahmini',
-      tabSim: '🎯 İndirim & Başabaş Simülatörü',
+      tabArbitrage: 'Kanal Kârlılık Kıyaslama',
+      tabForecast: 'Talep & Satış Tahmini',
+      tabSim: 'İndirim & Başabaş Simülatörü',
       tabSettings: 'Kargo & Komisyon Ayarları',
       tabDigest: 'Sabah Özeti (Mail / Telegram / Slack)',
       working: 'İşleniyor…',
@@ -60,7 +60,7 @@
       eyebrow: 'Unit Economics & True Net Profit',
       title: 'True net profit after COGS, shipping, fees, and ads.',
       sub: 'Configure per-SKU cost of goods, shipping, and fees to calculate true net profit across Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
-      refreshBtn: '↻ Sync Live Data Now',
+      refreshBtn: 'Sync Live Data Now',
       noShopMsg: 'Connect Shopify, Amazon, Etsy, Trendyol, Hepsiburada, or WooCommerce from Connections to unlock live SKU profitability & Cohort LTV.',
       connectBtn: 'Connect Store / Marketplace →',
       kpiNetSales: 'Net Sales',
@@ -101,9 +101,9 @@
       noConnTitle: 'No Store or Marketplace Connected',
       allChannelsLbl: 'All Connected Channels',
       tabSkus: 'Products & Costs',
-      tabArbitrage: '⚖️ Channel Arbitrage',
-      tabForecast: '📈 Demand & Sales Forecast',
-      tabSim: '🎯 Discount Break-Even',
+      tabArbitrage: 'Channel Arbitrage',
+      tabForecast: 'Demand & Sales Forecast',
+      tabSim: 'Discount Break-Even',
       tabSettings: 'Shipping & Fee Settings',
       tabDigest: 'Morning Digest (Email / Telegram / Slack)',
       working: 'Working…',
@@ -113,7 +113,7 @@
       eyebrow: 'Deckungsbeitrag & Echter Nettogewinn',
       title: 'Echter Nettogewinn nach COGS, Versand & Werbung.',
       sub: 'Definieren Sie Produktkosten (COGS), Versand und Gebühren für echte Nettogewinne über Shopify, Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce.',
-      refreshBtn: '↻ Live-Daten laden',
+      refreshBtn: 'Live-Daten laden',
       noShopMsg: 'Verbinden Sie Shopify, Amazon, Etsy, Trendyol, Hepsiburada oder WooCommerce unter Verbindungen für Live-SKU-Gewinne.',
       connectBtn: 'Shop / Marktplatz verbinden →',
       kpiNetSales: 'Nettoumsatz',
@@ -154,9 +154,9 @@
       noConnTitle: 'Kein Shop oder Marktplatz verbunden',
       allChannelsLbl: 'Alle verbundenen Kanäle',
       tabSkus: 'Produkte & Kosten',
-      tabArbitrage: '⚖️ Kanal-Arbitrage',
-      tabForecast: '📈 Nachfrageprognose',
-      tabSim: '🎯 Rabatt-Simulator',
+      tabArbitrage: 'Kanal-Arbitrage',
+      tabForecast: 'Nachfrageprognose',
+      tabSim: 'Rabatt-Simulator',
       tabSettings: 'Versand & Gebühren',
       tabDigest: 'Morgenbericht (E-Mail / Telegram / Slack)',
       working: 'Wird verarbeitet…',
@@ -202,6 +202,7 @@
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const d = await r.json().catch(() => ({}));
+    if (window.opsSameAccount && !window.opsSameAccount(tok, getToken())) throw new Error('account_changed');
     if (!r.ok) throw new Error(d.detail || tr3('İşlem başarısız.', 'The request failed.', 'Aktion fehlgeschlagen.'));
     return d;
   }
@@ -266,26 +267,26 @@
     wiz.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9a702a">${esc(tr3(`Kurulum Sihirbazı · ${doneCount}/4 Tamamlandı (%${pct})`, `Setup Wizard · ${doneCount}/4 Complete (${pct}%)`, `Einrichtungsassistent · ${doneCount}/4 (${pct}%)`))}</div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--od-accent-text,#9a702a)">${esc(tr3(`Kurulum Sihirbazı · ${doneCount}/4 Tamamlandı (%${pct})`, `Setup Wizard · ${doneCount}/4 Complete (${pct}%)`, `Einrichtungsassistent · ${doneCount}/4 (${pct}%)`))}</div>
           <h3 style="margin:3px 0 0;font-size:16.5px">${doneCount === 4 ? esc(tr3('✓ Tüm kurulum adımları hazır!', '✓ All setup steps ready!', '✓ Alle Schritte abgeschlossen!')) : esc(tr3('Paneli tam canlı kullanmak için 4 hızlı adım', '4 quick steps to activate your live workspace', '4 schnelle Schritte für Ihren Live-Bereich'))}</h3>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           ${!isStandalone ? `<button type="button" class="secondary" id="ops-pwa-install-btn" style="padding:7px 12px;font-size:12px">📱 ${esc(tr3('Uygulamayı Telefona / PC’ye Kur', 'Install App (Mobile / Desktop)', 'App installieren'))}</button>` : ''}
-          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:#786f60;font-size:12px;cursor:pointer;text-decoration:underline">${dismissed ? esc(tr3('Adımları göster', 'Show steps', 'Schritte anzeigen')) : esc(tr3('Gizle', 'Hide', 'Ausblenden'))}</button>
+          <button type="button" id="ops-onb-hide" style="background:none;border:0;color:var(--ops-muted,#786f60);font-size:12px;cursor:pointer;text-decoration:underline">${dismissed ? esc(tr3('Adımları göster', 'Show steps', 'Schritte anzeigen')) : esc(tr3('Gizle', 'Hide', 'Ausblenden'))}</button>
         </div>
       </div>
       ${doneCount < 4 && !dismissed ? `
-        <div style="height:6px;background:#efe9dd;border-radius:99px;overflow:hidden;margin:10px 0 14px">
+        <div style="height:6px;background:var(--od-well,#efe9dd);border-radius:99px;overflow:hidden;margin:10px 0 14px">
           <div style="height:100%;width:${pct}%;background:#c9963a;transition:width .3s"></div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
           ${steps.map((x) => `
-            <div style="border:1px solid ${x.done ? '#b7dfba' : '#e4ddd2'};background:${x.done ? '#f3fbf3' : '#fcfbf8'};border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+            <div style="border:1px solid ${x.done ? '#b7dfba' : '#e4ddd2'};background:${x.done ? 'var(--od-wash-positive,#f3fbf3)' : 'var(--od-well,#fcfbf8)'};border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
               <div>
-                <div style="font-size:12.5px;font-weight:700;color:${x.done ? '#1b5e20' : '#171510'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
-                <div style="font-size:11.5px;color:#6f685d;margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
+                <div style="font-size:12.5px;font-weight:700;color:${x.done ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-ink,#171510)'}">${x.done ? '✓ ' : ''}${esc(x.title)}</div>
+                <div style="font-size:11.5px;color:var(--ops-muted,#6f685d);margin-top:4px;line-height:1.45">${esc(x.desc)}</div>
               </div>
-              ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" data-onb-sub="${esc(x.sub || '')}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : `<span style="font-size:11px;font-weight:700;color:#1b5e20">${esc(tr3('Tamamlandı', 'Done', 'Erledigt'))}</span>`}
+              ${!x.done ? `<button type="button" class="secondary" data-onb-go="${esc(x.page)}" data-onb-sub="${esc(x.sub || '')}" style="align-self:flex-start;padding:6px 10px;font-size:11.5px">${esc(x.cta)}</button>` : `<span style="font-size:11px;font-weight:700;color:var(--ops-positive,#1b5e20)">${esc(tr3('Tamamlandı', 'Done', 'Erledigt'))}</span>`}
             </div>
           `).join('')}
         </div>
@@ -328,9 +329,9 @@
     const clean = String(url || '').trim();
     const fallbackLbl = esc(tr3('Ürün', 'SKU', 'Art.'));
     if (clean && /^https?:\/\//i.test(clean)) {
-      return `<img src="${esc(clean)}" alt="${esc(title)}" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;flex:0 0 ${px}px" onerror="this.outerHTML='<div style=\\'width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px\\'>${fallbackLbl}</div>'">`;
+      return `<img src="${esc(clean)}" alt="${esc(title)}" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:10px;border:1px solid var(--od-line,#e4ddd2);background:var(--od-well,#f7f4ed);flex:0 0 ${px}px" onerror="this.outerHTML='<div style=\\'width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px\\'>${fallbackLbl}</div>'">`;
     }
-    return `<div style="width:${px}px;height:${px}px;border-radius:10px;border:1px solid #e4ddd2;background:#f7f4ed;display:grid;place-items:center;color:#9c8f7a;font-size:11px;flex:0 0 ${px}px">${fallbackLbl}</div>`;
+    return `<div style="width:${px}px;height:${px}px;border-radius:10px;border:1px solid var(--od-line,#e4ddd2);background:var(--od-well,#f7f4ed);display:grid;place-items:center;color:var(--ops-muted,#9c8f7a);font-size:11px;flex:0 0 ${px}px">${fallbackLbl}</div>`;
   }
 
   function ensureProfitNavAndSection() {
@@ -382,7 +383,7 @@
     btn.disabled = Boolean(st.loading);
     btn.textContent = st.loading
       ? tr3('Yenileniyor…', 'Syncing…', 'Synchronisiere…')
-      : tr3('↻ Müşterileri Yenile', '↻ Sync Customers', '↻ Kunden synchronisieren');
+      : tr3('Müşterileri Yenile', 'Sync Customers', 'Kunden synchronisieren');
     btn.onclick = () => refreshProfit(true);
   }
 
@@ -408,14 +409,14 @@
         if (getToken() && st.loading && !p) {
           if (headH2) headH2.textContent = tr3('Müşteriler Senkronize Ediliyor…', 'Syncing Store Customers…', 'Shop-Kunden werden synchronisiert…');
           if (headP) headP.textContent = tr3('Bağlı mağaza ve müşteri kayıtları alınıyor.', 'Fetching live store and customer records.', 'Live-Shop- und Kundendaten werden abgerufen.');
-          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#786f60">${esc(tr3('Canlı mağaza verileri yenileniyor…', 'Refreshing live store customers…', 'Live-Kundendaten werden geladen…'))}</td></tr>`;
+          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:var(--ops-muted,#786f60)">${esc(tr3('Canlı mağaza verileri yenileniyor…', 'Refreshing live store customers…', 'Live-Kundendaten werden geladen…'))}</td></tr>`;
           document.dispatchEvent(new CustomEvent('ops-customers-updated'));
           return;
         }
         if (getToken() && st.loadError && !p) {
           if (headH2) headH2.textContent = tr3('Müşteri Senkronizasyonu Bekleniyor', 'Customer Sync Retry Required', 'Kundensynchronisierung erforderlich');
           if (headP) headP.textContent = st.loadError;
-          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#8c2d2d">${esc(st.loadError)}</td></tr>`;
+          if (tb) tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:var(--ops-negative,#8c2d2d)">${esc(st.loadError)}</td></tr>`;
           document.getElementById('ops-cohort-card')?.remove();
           document.dispatchEvent(new CustomEvent('ops-customers-updated'));
           return;
@@ -448,7 +449,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:#27582a;font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Net Kâr:', 'Net Profit:', 'Nettogewinn:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -511,7 +512,7 @@
           </tr>
         `).join('');
       } else {
-        txTbody.innerHTML = `<tr class="ops-empty-row"><td colspan="4" style="text-align:center;padding:20px;color:#786f60"><strong>0 ${esc(tr3('canlı işlem', 'live transactions', 'Live-Transaktionen'))}</strong> · ${esc(tr3(`${shopLabel} mağazasından henüz sipariş veya reklam hareketi gelmedi.`, `No orders or ledger entries synced from ${shopLabel} yet.`, `Noch keine Bestellungen oder Buchungen aus ${shopLabel} synchronisiert.`))}</td></tr>`;
+        txTbody.innerHTML = `<tr class="ops-empty-row"><td colspan="4" style="text-align:center;padding:20px;color:var(--ops-muted,#786f60)"><strong>0 ${esc(tr3('canlı işlem', 'live transactions', 'Live-Transaktionen'))}</strong> · ${esc(tr3(`${shopLabel} mağazasından henüz sipariş veya reklam hareketi gelmedi.`, `No orders or ledger entries synced from ${shopLabel} yet.`, `Noch keine Bestellungen oder Buchungen aus ${shopLabel} synchronisiert.`))}</td></tr>`;
       }
       const finHeadNote = document.querySelector('#finance .panelhead p');
       if (finHeadNote) {
@@ -543,17 +544,18 @@
           if (custs.length) {
             tb.innerHTML = custs.map((c) => {
               const initials = String(c.email || 'M').slice(0, 2).toUpperCase();
-              const cls = c.orders >= 3 ? 'loyal' : (c.orders === 2 ? 'active' : 'new');
+              const orderCount = Number(c.orders ?? c.orders_count ?? 0);
+              const cls = orderCount >= 3 ? 'loyal' : (orderCount === 2 ? 'active' : 'new');
               const segTxt = cls === 'loyal'
                 ? tr3('Sadık müşteri', 'Loyal customer', 'Stammkunde')
                 : (cls === 'active' ? tr3('Aktif', 'Active', 'Aktiv') : tr3('Yeni müşteri', 'New customer', 'Neukunde'));
               return `
                 <tr>
                   <td><div class="ops-cust-person"><span class="ops-cust-avatar">${esc(initials)}</span><strong>${esc(c.email)}</strong></div></td>
-                  <td>${Number(c.orders || 1)}</td>
+                  <td>${orderCount}</td>
                   <td>${fmt(c.total_spent)}</td>
                   <td data-seg-key="${cls}"><span class="ops-status-pill ${cls}">${esc(segTxt)}</span></td>
-                  ${hasAiCol ? `<td><button type="button" class="secondary ops-cust-ai-trigger" style="padding:7px 11px;font-size:12px;white-space:nowrap" data-live-cust="${esc(c.email)}">${esc(tr3('✦ AI Teklif', '✦ AI Offer', '✦ KI-Angebot'))}</button></td>` : ''}
+                  ${hasAiCol ? `<td><button type="button" class="secondary ops-cust-ai-trigger" style="padding:7px 11px;font-size:12px;white-space:nowrap" data-live-cust="${esc(c.email)}">${esc(tr3('AI Teklif', 'AI Offer', 'KI-Angebot'))}</button></td>` : ''}
                 </tr>
               `;
             }).join('');
@@ -572,7 +574,7 @@
               };
             });
           } else {
-            tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:#786f60"><strong>0 ${esc(tr3('canlı müşteri', 'live customers', 'Live-Kunden'))}</strong> · ${esc(tr3(`${shopLabel} mağazasında henüz kayıtlı müşteri siparişi bulunmuyor.`, `No synced customer orders found in ${shopLabel} yet.`, `Noch keine Kundenbestellungen in ${shopLabel} synchronisiert.`))}</td></tr>`;
+            tb.innerHTML = `<tr class="ops-empty-row"><td colspan="${colCount}" style="text-align:center;padding:24px;color:var(--ops-muted,#786f60)"><strong>0 ${esc(tr3('canlı müşteri', 'live customers', 'Live-Kunden'))}</strong> · ${esc(tr3(`${shopLabel} mağazasında henüz kayıtlı müşteri siparişi bulunmuyor.`, `No synced customer orders found in ${shopLabel} yet.`, `Noch keine Kundenbestellungen in ${shopLabel} synchronisiert.`))}</td></tr>`;
           }
           document.dispatchEvent(new CustomEvent('ops-customers-updated'));
         }
@@ -635,7 +637,7 @@
       <div class="ops-cb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0">⚖️ ${esc(tr3('Kanal Bazlı Gerçek Net Kâr & Marj Kıyaslaması', 'Channel Net Profit & Margin Comparison', 'Kanal-Nettogewinn & Margenvergleich'))}</h3>
+            <h3 style="margin:0">${esc(tr3('Kanal Bazlı Gerçek Net Kâr & Marj Kıyaslaması', 'Channel Net Profit & Margin Comparison', 'Kanal-Nettogewinn & Margenvergleich'))}</h3>
             <p class="ops-cb-muted" style="margin:4px 0 0">${esc(tr3('Hangi pazaryerinde komisyon, stopaj, kargo ve COGS düştükten sonra gerçekten ne kadar net kâr kaldığını kıyaslayın.', 'Compare true net profit per marketplace after fees, withholding tax, shipping, and COGS.', 'Vergleichen Sie den echten Nettogewinn pro Marktplatz nach Gebühren, Steuern, Versand & COGS.'))}</p>
           </div>
           <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-pr-tab="settings">${esc(tr3('Komisyon & Kargo Profillerini Düzenle →', 'Edit Fee & Shipping Profiles →', 'Gebühren- & Versandprofile →'))}</button>
@@ -643,17 +645,17 @@
         ${chBreak.length ? `
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
             ${chBreak.map((c, idx) => `
-              <div style="border:1px solid ${idx === 0 ? '#b7dfba' : '#e4ddd2'};background:${idx === 0 ? '#f6fbf6' : '#fcfbf8'};border-radius:14px;padding:14px;display:grid;gap:8px">
+              <div style="border:1px solid ${idx === 0 ? '#b7dfba' : '#e4ddd2'};background:${idx === 0 ? 'var(--od-wash-positive,#f6fbf6)' : 'var(--od-well,#fcfbf8)'};border-radius:14px;padding:14px;display:grid;gap:8px">
                 <div style="display:flex;justify-content:space-between;align-items:center">
                   <strong style="font-size:15px">${esc(chLabel(c.channel))}</strong>
                   <span class="ops-at-badge ${Number(c.net_margin_pct) >= 15 ? 'live' : 'manual'}">${Number(c.net_margin_pct || 0).toFixed(1)}% ${esc(tr3('Net Marj', 'Net Margin', 'Nettomarge'))}</span>
                 </div>
-                <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(c.net_profit)}</div>
-                <div style="font-size:12px;color:#6f685d;display:grid;gap:3px;border-top:1px dashed #e2dac9;padding-top:8px">
+                <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(c.net_profit)}</div>
+                <div style="font-size:12px;color:var(--ops-muted,#6f685d);display:grid;gap:3px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:8px">
                   <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Best.'))})</div>
                   <div>COGS + ${esc(tr3('Kargo:', 'Shipping:', 'Versand:'))} <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
                   <div>${esc(tr3('Komisyon + Stopaj:', 'Fees + Tax:', 'Gebühren + Steuer:'))} <b>${fmt(c.total_fees)}</b></div>
-                  <div>${esc(tr3('İade Oranı:', 'Return Rate:', 'Retourenquote:'))} <b style="color:${Number(c.return_rate_pct) >= 10 ? '#9e2a2b' : 'inherit'}">${Number(c.return_rate_pct || 0).toFixed(1)}%</b></div>
+                  <div>${esc(tr3('İade Oranı:', 'Return Rate:', 'Retourenquote:'))} <b style="color:${Number(c.return_rate_pct) >= 10 ? 'var(--ops-negative,#9e2a2b)' : 'inherit'}">${Number(c.return_rate_pct || 0).toFixed(1)}%</b></div>
                 </div>
               </div>
             `).join('')}
@@ -667,39 +669,39 @@
         ${arb.length ? `
           <div style="display:grid;gap:12px;margin-top:14px">
             ${arb.map((a) => `
-              <div style="border:1px solid #e4ddd2;border-radius:14px;padding:14px;background:#fff;display:grid;gap:10px">
+              <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:14px;background:var(--ops-surface,#fff);display:grid;gap:10px">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                   <div style="display:flex;align-items:center;gap:10px">
                     ${thumbHtml(a.image_url, a.title, 48)}
                     <div>
                       <strong style="font-size:14px">${esc(a.title)}</strong>
-                      <div style="font-size:11.5px;color:#786f60">SKU: ${esc(a.sku)} · ${tr3('En kârlı kanal:', 'Most profitable channel:', 'Profitabelster Kanal:')} <b style="color:#1b5e20">${esc(chLabel(a.best_channel))}</b></div>
+                      <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(a.sku)} · ${tr3('En kârlı kanal:', 'Most profitable channel:', 'Profitabelster Kanal:')} <b style="color:var(--ops-positive,#1b5e20)">${esc(chLabel(a.best_channel))}</b></div>
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <span class="ops-at-badge ${a.mode === 'live_multi' ? 'live' : 'manual'}">${a.mode === 'live_multi' ? tr3('Canlı Çoklu Kanal', 'Live multi-channel', 'Live Multichannel') : tr3('Çapraz Kanal Simülasyonu', 'Cross-channel simulation', 'Kanalübergreifende Simulation')}</span>
-                    <span class="ops-at-badge" style="background:#fef7e2;color:#9c7417">+${Number(a.margin_gap_pct || 0).toFixed(1)} ${tr3('puan fark</span', 'pp gap</span', 'Pp. Abstand</span')}>
+                    <span class="ops-at-badge" style="background:var(--ops-gold-soft,#fef7e2);color:var(--od-accent-text,#9c7417)">+${Number(a.margin_gap_pct || 0).toFixed(1)} ${tr3('puan fark</span', 'pp gap</span', 'Pp. Abstand</span')}>
                   </div>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">
                   ${(a.channels || []).map((ch) => `
-                    <div style="border:1px solid ${ch.channel === a.best_channel ? '#b7dfba' : '#eee7da'};background:${ch.channel === a.best_channel ? '#f6fbf6' : '#fcfbf8'};border-radius:10px;padding:9px 11px">
+                    <div style="border:1px solid ${ch.channel === a.best_channel ? '#b7dfba' : '#eee7da'};background:${ch.channel === a.best_channel ? 'var(--od-wash-positive,#f6fbf6)' : 'var(--od-well,#fcfbf8)'};border-radius:10px;padding:9px 11px">
                       <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700">
                         <span>${esc(chLabel(ch.channel))}</span>
                         <span>${ch.simulated ? '(Tahmini)' : `${ch.units_sold} ad.`}</span>
                       </div>
-                      <div style="font-size:16px;font-weight:800;margin:3px 0;color:${Number(ch.net_margin_pct) >= 15 ? '#1b5e20' : '#9e2a2b'}">%${Number(ch.net_margin_pct || 0).toFixed(1)}</div>
-                      <div style="font-size:11px;color:#6f685d">Birim Kâr: <b>${fmt(ch.unit_profit)}</b></div>
+                      <div style="font-size:16px;font-weight:800;margin:3px 0;color:${Number(ch.net_margin_pct) >= 15 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">%${Number(ch.net_margin_pct || 0).toFixed(1)}</div>
+                      <div style="font-size:11px;color:var(--ops-muted,#6f685d)">Birim Kâr: <b>${fmt(ch.unit_profit)}</b></div>
                     </div>
                   `).join('')}
                 </div>
-                <div style="font-size:12.5px;background:#fbf6e9;border:1px solid #eadbc0;border-radius:9px;padding:8px 11px;color:#5a4623">
+                <div style="font-size:12.5px;background:var(--od-well,#fbf6e9);border:1px solid var(--od-line,#eadbc0);border-radius:9px;padding:8px 11px;color:#5a4623">
                   <b>AI Fiyat &amp; Kanal Önerisi:</b> ${esc(a.advice)}
                 </div>
               </div>
             `).join('')}
           </div>
-          <div style="margin-top:18px;border-top:1px dashed #e2dac9;padding-top:14px">
+          <div style="margin-top:18px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:14px">
             <h4 style="margin:0 0 6px;font-size:14.5px">🏷️ ${esc(tr3('Kanal Bazlı Eşit Net Kâr Fiyat Tablosu', 'Equal-Net-Profit Channel Price Parity', 'Kanal-Preisparität für gleichen Nettogewinn'))}</h4>
             <p class="ops-cb-muted" style="margin:0 0 10px">${esc(tr3('Aynı birim net kârı korumak için her pazaryerinde ürünün hangi fiyattan listelenmesi gerektiğini gösterir.', 'Target selling price per marketplace required to keep identical net profit per unit.', 'Zielverkaufspreis pro Marktplatz für identischen Stückgewinn.'))}</p>
             <div style="overflow-x:auto">
@@ -757,7 +759,7 @@
           ${channels.map(([ch, label]) => {
             const c = profs[ch] || { commission_pct: 15, withholding_pct: 0, fixed_fee: 0, shipping_per_order: 0 };
             return `
-              <div style="border:1px solid #e4ddd2;border-radius:12px;padding:13px;background:#fcfbf8">
+              <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:12px;padding:13px;background:var(--od-well,#fcfbf8)">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                   <strong>${esc(label)}</strong>
                   ${c.customized ? `<span class="ops-at-badge live">${tr3('Özel Profil', 'Custom', 'Eigenes Profil')}</span>` : `<span class="ops-at-badge manual">${tr3('Standart', 'Standard', 'Standard')}</span>`}
@@ -787,7 +789,7 @@
       <div class="ops-cb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0">${tr3('📈 Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', '📈 Sales &amp; Stock Needs Forecast', '📈 Absatz- &amp; Bestandsprognose')}</h3>
+            <h3 style="margin:0">${tr3('Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', 'Sales &amp; Stock Needs Forecast', 'Absatz- &amp; Bestandsprognose')}</h3>
             <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, net kâr ve ürün stok ihtiyacınız.', 'Expected revenue, net profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Nettogewinn und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -798,18 +800,18 @@
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px">
           ${horizons.map((h) => `
-            <div style="border:1px solid #e4ddd2;border-radius:14px;padding:15px;background:#fcfbf8">
-              <div style="font-size:11.5px;font-weight:700;color:#9a702a;text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
-              <div style="font-size:24px;font-weight:800;margin:6px 0;color:#171510">${fmt(h.projected_revenue)}</div>
-              <div style="font-size:12.5px;color:#5a5245">${tr3('Tahmini Net Kâr:', 'Est. net profit:', 'Erw. Nettogewinn:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(h.projected_net_profit)}</b></div>
-              <div style="font-size:12px;color:#786f60;margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
+            <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:15px;background:var(--od-well,#fcfbf8)">
+              <div style="font-size:11.5px;font-weight:700;color:var(--od-accent-text,#9a702a);text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
+              <div style="font-size:24px;font-weight:800;margin:6px 0;color:var(--ops-ink,#171510)">${fmt(h.projected_revenue)}</div>
+              <div style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Tahmini Net Kâr:', 'Est. net profit:', 'Erw. Nettogewinn:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(h.projected_net_profit)}</b></div>
+              <div style="font-size:12px;color:var(--ops-muted,#786f60);margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
             </div>
           `).join('')}
         </div>
       </div>
 
       <div class="ops-cb-card">
-        <h3 style="margin:0">${tr3('📦 SKU Bazlı 30 Günlük Talep &amp; Tedarik Planı', '📦 30-Day Demand &amp; Supply Plan by SKU', '📦 30-Tage-Bedarfs- &amp; Beschaffungsplan je SKU')}</h3>
+        <h3 style="margin:0">${tr3('SKU Bazlı 30 Günlük Talep &amp; Tedarik Planı', '30-Day Demand &amp; Supply Plan by SKU', '30-Tage-Bedarfs- &amp; Beschaffungsplan je SKU')}</h3>
         <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Hangi ürünün gelecek 30 günde kaç adet satacağını ve stok açığını önceden görün.', 'See expected units per product for the next 30 days and any stock gap ahead of time.', 'Sehen Sie erwartete Stückzahlen je Produkt für 30 Tage und Bestandslücken im Voraus.')}</p>
         ${skusD.length ? `
           <div style="overflow-x:auto;margin-top:12px">
@@ -821,7 +823,7 @@
                     <td>
                       <div style="display:flex;align-items:center;gap:10px;min-width:190px">
                         ${thumbHtml(s.image_url, s.title, 40)}
-                        <div><strong>${esc(s.title)}</strong><div style="font-size:11px;color:#786f60">SKU: ${esc(s.sku)}</div></div>
+                        <div><strong>${esc(s.title)}</strong><div style="font-size:11px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)}</div></div>
                       </div>
                     </td>
                     <td><b>${Number(s.inventory || 0)}</b></td>
@@ -829,7 +831,7 @@
                     <td><b>${Number(s.forecast_30d_units || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}td>
                     <td>${fmt(s.forecast_30d_revenue || 0)}</td>
                     <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} ${tr3('gün', 'days', 'Tage')}` : '—'}</td>
-                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
+                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -845,7 +847,7 @@
     const profs = p.channel_profiles || {};
     return `
       <div class="ops-cb-card">
-        <h3 style="margin:0">${tr3('🎯 Kampanya, İndirim &amp; Komisyon Başabaş Simülatörü', '🎯 Discount &amp; Commission Break-Even Simulator', '🎯 Break-even-Simulator für Rabatt &amp; Provision')}</h3>
+        <h3 style="margin:0">${tr3('Kampanya, İndirim &amp; Komisyon Başabaş Simülatörü', 'Discount &amp; Commission Break-Even Simulator', 'Break-even-Simulator für Rabatt &amp; Provision')}</h3>
         <p class="ops-cb-muted" style="margin:4px 0 14px">${tr3('"Pazaryeri mega indirimine girersem, %15-%25 indirim yaparsam elimde kaç kâr kalır ve başabaş ROAS kaç olur?" sorusunu anında simüle edin.', 'Simulate how much profit is left after a 15–25% campaign discount, and the ROAS you need to break even.', 'Simulieren Sie, wie viel Gewinn nach 15–25 % Rabatt bleibt und welcher ROAS den Break-even erreicht.')}</p>
         <div class="ops-cb-grid2">
           <div class="ops-cb-field">
@@ -917,11 +919,11 @@
         ${st.msg ? `<div class="ops-cb-msg ${st.msg.ok ? 'ok' : 'err'}" style="margin-top:0">${esc(st.msg.text)}</div>` : ''}
 
         ${!p.connected ? `
-          <div class="ops-cb-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fbf9f3">
+          <div class="ops-cb-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--od-well,#fbf9f3)">
             <div>
               <strong>${esc(l.noConnTitle)}</strong>
               <p class="ops-cb-muted" style="margin:4px 0 0">${esc(l.noShopMsg)}</p>
-              ${p.sync_error ? `<p style="color:#9e2a2b;font-size:12px;margin:6px 0 0">${esc(p.sync_error)}</p>` : ''}
+              ${p.sync_error ? `<p style="color:var(--ops-negative,#9e2a2b);font-size:12px;margin:6px 0 0">${esc(p.sync_error)}</p>` : ''}
             </div>
             <button type="button" class="ops-cb-btn" id="ops-pr-go-conn">${esc(l.connectBtn)}</button>
           </div>
@@ -930,7 +932,7 @@
             <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${yesterdayText})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
-                <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid #dcd3c4;border-radius:8px;font-size:12.5px;background:#fff">
+                <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid var(--od-line,#dcd3c4);border-radius:8px;font-size:12.5px;background:var(--ops-surface,#fff)">
                   <option value=""${!st.shopFilter ? ' selected' : ''}>${esc(l.allChannelsLbl)} (${p.connected_channels.length})</option>
                   ${p.connected_channels.map((ch) => `<option value="${esc(ch.key)}"${st.shopFilter === ch.key ? ' selected' : ''}>${esc(ch.label)}</option>`).join('')}
                 </select>
@@ -940,12 +942,12 @@
           </div>
         `}
 
-        ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:#fbf6e9;border:1px solid #e5d3ad;color:#6d572e;margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
+        ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:var(--od-well,#fbf6e9);border:1px solid var(--od-line,#e5d3ad);color:var(--od-accent-text,#6d572e);margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
         ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">⚠ ${Number(p.critical_stock_skus)} ${tr3('SKU\'nun stoğu 14 günden az', 'SKUs have under 14 days of stock', 'SKUs mit weniger als 14 Tagen Bestand')}</div>` : ''}
         ${Number(p.total_return_bleed || 0) > 0 || (Array.isArray(p.return_bleed_skus) && p.return_bleed_skus.length > 0) ? `
           <div class="ops-cb-msg err" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span>🚨 <b>${tr3('İade &amp; Kargo Zararı Radarı:', 'Return &amp; Shipping Loss Radar:', 'Retouren- &amp; Versandverlust-Radar:')}</b> ${(p.return_bleed_skus || []).length} ${tr3('üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: ', 'products lose margin to returns and round-trip shipping (wasted shipping: ', 'Produkte verlieren Marge durch Retouren und doppelten Versand (vergeblicher Versand: ')}<b>${fmt(p.total_return_bleed || 0)}</b>).</span>
-            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-sku-flt="bleed" style="background:#fff">${tr3('Zararlı SKU\'ları Gör →', 'View affected SKUs →', 'Betroffene SKUs ansehen →')}</button>
+            <span><b>${tr3('İade &amp; Kargo Zararı Radarı:', 'Return &amp; Shipping Loss Radar:', 'Retouren- &amp; Versandverlust-Radar:')}</b> ${(p.return_bleed_skus || []).length} ${tr3('üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: ', 'products lose margin to returns and round-trip shipping (wasted shipping: ', 'Produkte verlieren Marge durch Retouren und doppelten Versand (vergeblicher Versand: ')}<b>${fmt(p.total_return_bleed || 0)}</b>).</span>
+            <button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-sku-flt="bleed" style="background:var(--ops-surface,#fff)">${tr3('Zararlı SKU\'ları Gör →', 'View affected SKUs →', 'Betroffene SKUs ansehen →')}</button>
           </div>
         ` : ''}
 
@@ -953,7 +955,7 @@
           <div class="ops-at-kpi"><span>${esc(l.kpiNetSales)}</span><strong>${p.connected ? fmt(pnl.net_sales || 0) : esc(tr3('Veri Yok', 'Unavailable', 'Nicht verfügbar'))}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiCogsFees)}</span><strong>${p.connected ? fmt(cogsPlusFees) : esc(tr3('Mağaza Gerekli', 'Store Required', 'Shop nötig'))}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiAds)}</span><strong>${fmt(pnl.ad_spend || 0)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${!p.connected ? '#6f675a' : (Number(pnl.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b')}">${p.connected ? `${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}` : esc(tr3('Bağlantı Bekleniyor', 'Awaiting Sync', 'Warte auf Sync'))}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiNetProfit)}</span><strong style="color:${!p.connected ? 'var(--ops-muted,#6f675a)' : (Number(pnl.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)')}">${p.connected ? `${fmt(pnl.net_profit || 0)} · %${Number(pnl.net_margin_pct || 0).toFixed(1)}` : esc(tr3('Bağlantı Bekleniyor', 'Awaiting Sync', 'Warte auf Sync'))}</strong></div>
         </div>
 
         <div class="ops-cb-subtabs" style="margin:4px 0 0">
@@ -1001,7 +1003,7 @@
                 </select>
               </div>
             </div>
-            <div style="border-top:1px dashed #e2dac9;padding-top:10px;margin-top:6px">
+            <div style="border-top:1px dashed var(--od-line,#e2dac9);padding-top:10px;margin-top:6px">
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;margin-bottom:8px">
                 <input type="checkbox" id="ops-dg-ch-tg"${dg.channel_telegram ? ' checked' : ''} style="width:auto"> ${tr3('Telegram Bot Sabah Özeti', 'Telegram bot morning brief', 'Telegram-Bot-Morgenbericht')} ${dg.telegram_configured ? `<span class="ops-at-badge live">✓ Bağlı (${esc(dg.telegram_token_masked || 'aktif')})</span>` : ''}
               </label>
@@ -1020,7 +1022,7 @@
             </div>
             ${st.digestMsg ? `<div class="ops-cb-msg ${st.digestMsg.ok ? 'ok' : 'err'}" style="margin-top:10px">${esc(st.digestMsg.text)}</div>` : ''}
             ${dg.last_sent_date ? `<p class="ops-cb-muted" style="margin:8px 0 0;font-size:12px">Son gönderim: ${esc(dg.last_sent_date)}</p>` : ''}
-            ${st.digestPreview ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">E-posta &amp; Mesaj Önizlemesini Aç</summary><div style="margin-top:10px;border:1px solid #e4ddd2;border-radius:10px;overflow:auto">${st.digestPreview}</div></details>` : ''}
+            ${st.digestPreview ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">E-posta &amp; Mesaj Önizlemesini Aç</summary><div style="margin-top:10px;border:1px solid var(--od-line,#e4ddd2);border-radius:10px;overflow:auto">${st.digestPreview}</div></details>` : ''}
           </div>
         ` : `
           <div class="ops-cb-card">
@@ -1041,10 +1043,10 @@
                 <button type="button" class="${st.skuFilter === 'all' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="all">${tr3('Tümü ', 'All ', 'Alle ')}(${skus.length})</button>
                 <button type="button" class="${st.skuFilter === 'estimated' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="estimated">${tr3('Maliyeti Tahmini ', 'Estimated cost ', 'Geschätzte Kosten ')}(${skus.filter((x) => x.cost_source === 'estimated').length})</button>
                 <button type="button" class="${st.skuFilter === 'risk' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="risk">${tr3('Düşük Marj / Zarar ', 'Low margin / loss ', 'Geringe Marge / Verlust ')}(${skus.filter((x) => x.status !== 'profitable').length})</button>
-                <button type="button" class="${st.skuFilter === 'bleed' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="bleed">🚨 ${tr3('İade &amp; Zarar ', 'Returns &amp; losses ', 'Retouren &amp; Verluste ')}(${skus.filter((x) => Number(x.refunded_units || 0) > 0 || x.status === 'losing').length})</button>
+                <button type="button" class="${st.skuFilter === 'bleed' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="bleed">${tr3('İade &amp; Zarar ', 'Returns &amp; losses ', 'Retouren &amp; Verluste ')}(${skus.filter((x) => Number(x.refunded_units || 0) > 0 || x.status === 'losing').length})</button>
                 <button type="button" class="${st.skuFilter === 'reorder' ? 'ops-cb-btn ops-cb-btn-sm' : 'ops-cb-btn-ghost ops-cb-btn-sm'}" data-sku-flt="reorder">${tr3('Stok Kritik ', 'Critical stock ', 'Kritischer Bestand ')}(${skus.filter((x) => x.reorder_status === 'critical' || x.reorder_status === 'out_of_stock').length})</button>
               </div>
-              <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" ${tr3('placeholder="Ürün adı veya SKU ara…"', 'placeholder="Search product or SKU…"', 'placeholder="Produkt oder SKU suchen…"')} style="min-width:210px;padding:7px 12px;border:1px solid #dcd3c4;border-radius:99px;font-size:12.5px">
+              <input id="ops-sku-search" type="search" value="${esc(st.skuQuery)}" ${tr3('placeholder="Ürün adı veya SKU ara…"', 'placeholder="Search product or SKU…"', 'placeholder="Produkt oder SKU suchen…"')} style="min-width:210px;padding:7px 12px;border:1px solid var(--od-line,#dcd3c4);border-radius:99px;font-size:12.5px">
             </div>
             ${(() => {
               const q = (st.skuQuery || '').trim().toLowerCase();
@@ -1057,8 +1059,8 @@
                 return true;
               });
               const stockBadge = (s) => {
-                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${tr3('Tükendi · +', 'Sold out · +', 'Ausverkauft · +')}${Number(s.suggested_reorder_qty || 15)} ${tr3('sipariş</span', 'to order</span', 'bestellen</span')}>`;
-                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')} · +${s.suggested_reorder_qty} ${tr3('öneri</span', 'suggested</span', 'empfohlen</span')}>`;
+                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('Tükendi · +', 'Sold out · +', 'Ausverkauft · +')}${Number(s.suggested_reorder_qty || 15)} ${tr3('sipariş</span', 'to order</span', 'bestellen</span')}>`;
+                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')} · +${s.suggested_reorder_qty} ${tr3('öneri</span', 'suggested</span', 'empfohlen</span')}>`;
                 if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}</span>`;
                 return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} ${tr3('gün stok', 'days of stock', 'Tage Bestand')}` : tr3('Yeterli stok', 'Enough stock', 'Genug Bestand')}</span>`;
               };
@@ -1067,25 +1069,25 @@
                 return `
                   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px">
                     ${filteredSkus.map((s) => `
-                      <div style="border:1px solid #e4ddd2;border-radius:14px;padding:14px;background:#fcfbf8;display:grid;gap:10px">
+                      <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:14px;background:var(--od-well,#fcfbf8);display:grid;gap:10px">
                         <div style="display:flex;gap:12px;align-items:center">
                           ${thumbHtml(s.image_url, s.title, 64)}
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
-                            <div style="font-size:11.5px;color:#786f60;margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}</div>
-                            <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:#fdecec;color:#9e2a2b">${tr3('İade %', 'Returns %', 'Retouren %')}${Number(s.return_rate_pct || 0)} · ${tr3('Kargo Kayıp ', 'Shipping loss ', 'Versandverlust ')}${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
+                            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}</div>
+                            <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('İade %', 'Returns %', 'Retouren %')}${Number(s.return_rate_pct || 0)} · ${tr3('Kargo Kayıp ', 'Shipping loss ', 'Versandverlust ')}${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
                           </div>
                         </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:#fff;border:1px solid #eee7da;border-radius:10px;padding:10px">
-                          <div><span style="color:#786f60;display:block">${tr3('Satış Fiyatı', 'Price', 'Preis')}</span><strong>${fmt(s.price || 0)}</strong></div>
-                          <div><span style="color:#786f60;display:block">${tr3('Birim Kâr', 'Unit profit', 'Gewinn/Stück')}</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
-                          <div><span style="color:#786f60;display:block">${tr3('Satılan Adet', 'Units sold', 'Verkauft')}</span><strong>${Number(s.units_sold || 0)}</strong></div>
-                          <div><span style="color:#786f60;display:block">${tr3('Top. Net Kâr', 'Total net profit', 'Nettogewinn ges.')}</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;background:var(--ops-surface,#fff);border:1px solid var(--od-line,#eee7da);border-radius:10px;padding:10px">
+                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Satış Fiyatı', 'Price', 'Preis')}</span><strong>${fmt(s.price || 0)}</strong></div>
+                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Birim Kâr', 'Unit profit', 'Gewinn/Stück')}</span><strong style="color:${Number(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0))) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.unit_profit ?? ((s.price || 0) - (s.unit_cost || 0)))}</strong></div>
+                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Satılan Adet', 'Units sold', 'Verkauft')}</span><strong>${Number(s.units_sold || 0)}</strong></div>
+                          <div><span style="color:var(--ops-muted,#786f60);display:block">${tr3('Top. Net Kâr', 'Total net profit', 'Nettogewinn ges.')}</span><strong style="color:${Number(s.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.net_profit || 0)} (%${Number(s.net_margin_pct || 0).toFixed(1)})</strong></div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center">
                           <div style="flex:1">
-                            <div style="font-size:11px;color:#786f60;margin-bottom:3px">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini % COGS', 'Estimated % COGS', 'Geschätzte % COGS'))}</div>
-                            <input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:100%;padding:7px 9px;border:1px solid #dcd3c4;border-radius:8px">
+                            <div style="font-size:11px;color:var(--ops-muted,#786f60);margin-bottom:3px">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini % COGS', 'Estimated % COGS', 'Geschätzte % COGS'))}</div>
+                            <input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:100%;padding:7px 9px;border:1px solid var(--od-line,#dcd3c4);border-radius:8px">
                           </div>
                           <button type="button" class="ops-cb-btn ops-cb-btn-sm" style="margin-top:16px" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button>
                         </div>
@@ -1106,7 +1108,7 @@
                               ${thumbHtml(s.image_url, s.title, 46)}
                               <div>
                                 <strong>${esc(s.title)}</strong>
-                                <div style="font-size:11.5px;color:#786f60">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:#9e2a2b;font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
+                                <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:var(--ops-negative,#9e2a2b);font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
                               </div>
                             </div>
                           </td>
@@ -1114,9 +1116,9 @@
                           <td>${fmt(s.price || 0)}</td>
                           <td>${Number(s.units_sold || 0)}</td>
                           <td>${fmt(s.gross_revenue || 0)}</td>
-                          <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:92px;padding:6px 8px;border:1px solid #dcd3c4;border-radius:7px"><div style="font-size:10.5px;color:#8a8071">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini %', 'Estimated %', 'Geschätzt %'))}</div></td>
+                          <td><input type="number" min="0" step="0.1" value="${Number(s.unit_cost || 0)}" data-sku-input="${esc(s.sku_key)}" style="width:92px;padding:6px 8px;border:1px solid var(--od-line,#dcd3c4);border-radius:7px"><div style="font-size:10.5px;color:var(--ops-muted,#8a8071)">${s.cost_source === 'manual' ? tr3('Kayıtlı COGS', 'Saved COGS', 'Gespeicherte COGS') : (s.cost_source === 'shopify' ? tr3('Shopify Maliyeti', 'Shopify cost', 'Shopify-Kosten') : tr3('Tahmini %', 'Estimated %', 'Geschätzt %'))}</div></td>
                           <td>${fmt(Number(s.shipping_alloc || 0) + Number(s.gateway_alloc || 0))}</td>
-                          <td style="color:${Number(s.net_profit || 0) >= 0 ? '#1b5e20' : '#9e2a2b'};font-weight:700">${fmt(s.net_profit || 0)}</td>
+                          <td style="color:${Number(s.net_profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'};font-weight:700">${fmt(s.net_profit || 0)}</td>
                           <td><span class="ops-at-badge ${s.status === 'profitable' ? 'live' : 'manual'}">%${Number(s.net_margin_pct || 0).toFixed(1)}</span></td>
                           <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-save-sku="${esc(s.sku_key)}" data-sku-title="${esc(s.title)}">${esc(l.saveSku)}</button></td>
                         </tr>
@@ -1244,8 +1246,8 @@
 
         simOut.innerHTML = `
           <div class="ops-at-kpi"><span>${tr3('İndirimli Satış Fiyatı', 'Discounted price', 'Rabattpreis')}</span><strong>${fmt(effPrice)}</strong></div>
-          <div class="ops-at-kpi"><span>${tr3('Birim Net Kâr &amp; Marj', 'Unit net profit &amp; margin', 'Nettogewinn/Stück &amp; Marge')}</span><strong style="color:${netUnit >= 0 ? '#1b5e20' : '#9e2a2b'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
-          <div class="ops-at-kpi"><span>${tr3('Başabaş Maks. İndirim', 'Max. discount at break-even', 'Max. Rabatt bis Break-even')}</span><strong style="color:#9a702a">%${maxDiscPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Birim Net Kâr &amp; Marj', 'Unit net profit &amp; margin', 'Nettogewinn/Stück &amp; Marge')}</span><strong style="color:${netUnit >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(netUnit)} · %${marginPct.toFixed(1)}</strong></div>
+          <div class="ops-at-kpi"><span>${tr3('Başabaş Maks. İndirim', 'Max. discount at break-even', 'Max. Rabatt bis Break-even')}</span><strong style="color:var(--od-accent-text,#9a702a)">%${maxDiscPct.toFixed(1)}</strong></div>
           <div class="ops-at-kpi"><span>${tr3('Min. Başabaş ROAS', 'Min. break-even ROAS', 'Min. Break-even-ROAS')}</span><strong>${netUnit > 0 ? `${minBeRoas.toFixed(2)}×` : tr3('Zarar Ediyor', 'Losing money', 'Verlust')}</strong></div>
         `;
       };
@@ -1424,6 +1426,8 @@
       return renderProfit();
     }
     if (st.refreshPromise && !forceRefresh) return st.refreshPromise;
+    const askedBy = getToken();
+    const mine = () => !window.opsSameAccount || window.opsSameAccount(askedBy, getToken());
     st.loading = true;
     st.loadError = '';
     const custSecNow = document.getElementById('customers');
@@ -1432,13 +1436,14 @@
     const job = (async () => {
       try {
         await Promise.all([
-          apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch((err) => { st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
+          apiCall(`/profit/overview?${qs}`).then((d) => { st.profit = d; }).catch((err) => { if (mine()) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
           apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
         ]);
       } finally {
-        st.loading = false;
-        st.refreshPromise = null;
+        // A newer refresh (another account, or a forced one) owns these flags now.
+        if (st.refreshPromise === job) { st.loading = false; st.refreshPromise = null; }
       }
+      if (!mine()) return;
       hydrateOverviewAndLedgerAndCustomers();
       renderOnboardingAndPwa();
       renderProfit();
@@ -1462,6 +1467,8 @@
 
   document.addEventListener('ops-auth-changed', (e) => {
     st.profit = null;
+    st.refreshPromise = null; // still belongs to the previous account; the next one must ask for itself
+    st.loadError = '';
     st.shopFilter = '';
     if (e && e.detail && e.detail.token && getToken()) setTimeout(() => refreshProfit(false), 120);
     else renderProfit();
