@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 const PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const FOUNDER = 'qa-founder@ops-verify.local';
 const REVIEWER = process.env.OPS_REVIEWER_EMAIL || 'qa-reviewer@ops-verify.local';
-const PAGES = ['overview', 'growth', 'revenue', 'ideal', 'market', 'scenarios', 'risks', 'ai', 'opshq', 'customers', 'stores', 'notify', 'feedback', 'system'];
+const PAGES = ['overview', 'growth', 'retention', 'revenue', 'ideal', 'market', 'scenarios', 'risks', 'ai', 'opshq', 'customers', 'stores', 'notify', 'feedback', 'system'];
 
 test.skip(!/127\.0\.0\.1|localhost/.test(process.env.OPS_BASE_URL || '127.0.0.1'), 'needs the local harness: it signs in as founder');
 
@@ -191,4 +191,61 @@ test('an unreadable Circle queue is said, not shown as empty', async ({ page }) 
   await expect(page.locator('#modBox')).toContainText('okunamadı');
   await expect(page.locator('#modBox')).not.toContainText('Bekleyen şikâyet yok');
   await expect(page.locator('#navModCount')).toBeHidden();
+});
+
+test('who stays, what a customer is worth and the filters follow the recorded data', async ({ page }) => {
+  await signIn(page);
+  await open(page, 'retention');
+  const box = page.locator('#tab-retention');
+  await expect(box.locator('.hq-cohort tbody tr')).toHaveCount(6);
+  await expect(box).toContainText('Son 30 günde 1 ödeyen müşteri ayrıldı');
+  await expect(box).toContainText('7 gün sonra dönen');
+  await box.locator('.hq-source summary').click();
+  await expect(box.locator('.hq-source')).toContainText('Stripe abonelikleri');
+  const mails = await capture(page, '/admin/customers/notify', { success: true, targeted: 13, sent: 13 });
+  await box.getByRole('button', { name: 'E-postayı hazırla' }).click();
+  await expect(page.locator('#notifySegment')).toHaveValue('inactive');
+  await page.click('#notifySubmitBtn');
+  await expect(page.locator('#confirmText')).toContainText('Yaklaşık 13 alıcı var.');
+  await page.click('#confirmYes');
+  await expect(page.locator('#notifyResult')).toContainText('13');
+  expect(mails[0].segment).toBe('inactive');
+
+  await open(page, 'growth');
+  const steps = page.locator('.hq-steps b').first();
+  await expect(steps).toHaveText('34');
+  await page.getByRole('button', { name: 'Son 30 gün', exact: true }).click();
+  await expect(steps).toHaveText('8');
+  await page.getByRole('button', { name: 'Davetle gelenler' }).click();
+  await expect(steps).not.toHaveText('8');
+  await expect(page.getByRole('button', { name: 'Davetle gelenler' })).toHaveAttribute('aria-pressed', 'true');
+  const visits = page.locator('.hq-panel', { hasText: 'Siteden kayda' }).locator('.hq-bar b').first(), month = Number(await visits.innerText());
+  await Promise.all([page.waitForResponse('**/ops-hq/funnel?days=90'), page.getByRole('button', { name: '90 gün', exact: true }).click()]);
+  await expect.poll(async () => Number(await visits.innerText())).toBeGreaterThan(month);
+});
+
+test('a reward pattern leads to the rewards behind it and takes nothing back by itself', async ({ page }) => {
+  await signIn(page);
+  await expect(page.locator('#tab-overview')).toContainText('ödül örüntüsüne bakılmalı');
+  const reverse = await capture(page, '/ops-hq/circle/rewards/*/reverse', { success: true, status: 'reversed' });
+  await open(page, 'feedback');
+  const box = page.locator('#modBox'), pair = box.locator('.hq-case', { hasText: 'İki üye birbirine' });
+  await expect(pair).toHaveCount(1);
+  await expect(box).toContainText('kanıt değildir');
+  const button = pair.getByRole('button').first(), member = (await button.innerText()).replace(' ödülleri', '');
+  await button.click();
+  const rows = box.locator('table').first().locator('tbody tr');
+  for (const text of await rows.allInnerTexts()) expect(text).toContain(member);
+  await rows.getByRole('button', { name: 'Geri al' }).first().click();
+  await page.locator('#confirmDialog').getByRole('button', { name: 'Vazgeç' }).click();
+  expect(reverse).toEqual([]);
+  await box.getByRole('button', { name: 'Tüm üyeleri göster' }).click();
+  await expect(box.getByRole('button', { name: 'Tüm üyeleri göster' })).toHaveCount(0);
+});
+
+test('without the visitor table the panel says its counter resets', async ({ page }) => {
+  await page.route('**/ops-hq/funnel?**', async (r) => { const res = await r.fetch(), body = await res.json(); body.conversion_funnel.durable = false; await r.fulfill({ response: res, json: body }); });
+  await signIn(page);
+  await open(page, 'growth');
+  await expect(page.locator('#tab-growth')).toContainText('Kalıcı sayaç tablosu veritabanına henüz eklenmedi');
 });

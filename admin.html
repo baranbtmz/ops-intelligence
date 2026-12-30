@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="design-system.css?v=20261230-20" /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="ops-design.css?v=20261230-20" />
-  <link rel="stylesheet" href="ops-hq.css?v=20261230-2" />
+  <link rel="stylesheet" href="ops-hq.css?v=20261230-3" />
 </head>
 <body class="exp2-active hq hq-locked">
 
@@ -42,6 +42,7 @@
       <button type="button" class="exp2-nav-btn od-mod" data-tab="overview" data-fam="finance" data-ico="overview">Genel bakış</button>
       <div class="exp2-pin-section-label">Şirket</div>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="growth" data-fam="marketing" data-ico="marketing">Müşteri kazanımı</button>
+      <button type="button" class="exp2-nav-btn od-mod" data-tab="retention" data-fam="customers" data-ico="heart">Elde tutma</button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="revenue" data-fam="finance" data-ico="financial">Gelir ve abonelik<b class="exp2-nav-badge" id="navRefundCount" hidden></b></button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="ideal" data-fam="customers" data-ico="customer">İdeal müşteri</button>
       <button type="button" class="exp2-nav-btn od-mod" data-tab="market" data-fam="market" data-ico="market">Pazar ve rakipler</button>
@@ -79,6 +80,7 @@
 
     <section id="tab-overview" class="hq-tab"></section>
     <section id="tab-growth" class="hq-tab" data-fam="marketing" hidden></section>
+    <section id="tab-retention" class="hq-tab" data-fam="customers" hidden></section>
     <section id="tab-revenue" class="hq-tab" data-fam="finance" hidden></section>
     <section id="tab-ideal" class="hq-tab" data-fam="customers" hidden></section>
     <section id="tab-market" class="hq-tab" data-fam="market" hidden></section>
@@ -112,7 +114,7 @@
         <form id="notifyForm" class="hq-panel">
           <div id="notifyResult" class="hq-notice" role="status" hidden></div>
           <label class="od-field"><span>Kime</span>
-            <select id="notifySegment" class="exp2-select"><option value="single">Tek müşteri</option><option value="paid">Ücretli paketteki herkes</option><option value="all">Tüm açık hesaplar (ilk 100)</option><option value="scale">Scale paketi</option><option value="growth">Growth paketi</option><option value="starter">Starter paketi</option><option value="free">Ücretsiz hesaplar</option></select></label>
+            <select id="notifySegment" class="exp2-select"><option value="single">Tek müşteri</option><option value="paid">Ücretli paketteki herkes</option><option value="inactive">30 gündür kullanmayanlar</option><option value="all">Tüm açık hesaplar (ilk 100)</option><option value="scale">Scale paketi</option><option value="growth">Growth paketi</option><option value="starter">Starter paketi</option><option value="free">Ücretsiz hesaplar</option></select></label>
           <label class="od-field" id="notifySingleEmailWrap"><span>Alıcının e-postası</span><input id="notifyEmail" class="exp2-input" type="email" /></label>
           <label class="od-field"><span>Konu</span><input id="notifySubject" class="exp2-input" required /></label>
           <label class="od-field"><span>Mesaj</span><textarea id="notifyMessage" class="exp2-textarea" rows="9" required></textarea></label>
@@ -165,6 +167,6 @@
   </dialog>
 
   <script src="ops-design.js?v=20261230-2"></script>
-  <script src="ops-hq.js?v=20261230-2"></script>
+  <script src="ops-hq.js?v=20261230-3"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@
   var all = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
   var token = localStorage.getItem('ops_token') || sessionStorage.getItem('ops_account_session') || '';
-  var S = null, HQ = null, QA = null, CQ = null, REL = null, tab = 'overview', selected = null, brief = '', riskOn = null, taskFilter = 'open', shown = 50, storeCh = 'all';
+  var S = null, HQ = null, QA = null, CQ = null, SG = null, FN = null, view = { days: 0, group: 'all', site: 30, member: '' }, REL = null, tab = 'overview', selected = null, brief = '', riskOn = null, taskFilter = 'open', shown = 50, storeCh = 'all';
   var sim = null, simDirty = {};
 
   /* ── Text and numbers ── */
@@ -92,7 +92,7 @@
   }
   function gate(msg) {
     document.body.classList.add('hq-locked');
-    S = HQ = QA = CQ = null; brief = '';
+    S = HQ = QA = CQ = SG = FN = null; view.member = ''; brief = '';
     all('.hq-tab').forEach(function (s) { if (!s.querySelector('form, select, #circleBox, #systemGrid, #storesBody')) s.innerHTML = ''; });
     ['customersBody', 'storesBody', 'feedbackBody', 'modBox', 'circleBox', 'releaseNotesBox'].forEach(function (id) { $(id).innerHTML = ''; });
     $('hqAside').hidden = $('hqMain').hidden = true; $('loginGate').hidden = false;
@@ -101,19 +101,21 @@
   function load() {
     if (!token) { gate(); return Promise.resolve(false); }
     $('refreshBtn').disabled = true;
-    return api('/admin/customers').then(function (data) {
+    // Asked together, customers first: they decide when the page can open, the rest fills in behind them.
+    var customers = api('/admin/customers'), rest = Promise.all([
+      api('/ops-hq/overview').then(function (r) { HQ = r.ops_hq; }, function (e) { HQ = { error: e.message }; }),
+      api('/ops-hq/qa').then(function (r) { QA = r.qa; }, function (e) { QA = { error: e.message }; }),
+      circleQueue(), signalList(), siteFunnel(),
+      Promise.all([api('/version').catch(function () { return null; }), fetch('/release-manifest.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]).then(function (r) { REL = r; }),
+    ]);
+    return customers.then(function (data) {
       S = data;
       document.body.classList.remove('hq-locked');
       $('loginGate').hidden = true; $('hqAside').hidden = $('hqMain').hidden = false;
       $('stamp').textContent = 'Son güncelleme ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
       if (!S.founder_pulse) notice('globalNotice', 'Sunucu henüz bu panelin beklediği sürümde değil. Şirket göstergeleri sunucu güncellenince dolacak; yönetim işlemleri çalışır.', 'error');
       render();
-      return Promise.all([
-        api('/ops-hq/overview').then(function (r) { HQ = r.ops_hq; }, function (e) { HQ = { error: e.message }; }),
-        api('/ops-hq/qa').then(function (r) { QA = r.qa; }, function (e) { QA = { error: e.message }; }),
-        circleQueue(),
-        Promise.all([api('/version').catch(function () { return null; }), fetch('/release-manifest.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })]).then(function (r) { REL = r; }),
-      ]).then(function () { if (S) render(); return true; });
+      return rest.then(function () { if (S) render(); return true; });
     }, function (e) {
       if (e.status === 401) { token = ''; localStorage.removeItem('ops_token'); sessionStorage.removeItem('ops_account_session'); gate('Oturumunuzun süresi doldu. Yeniden giriş yapın.'); }
       // A customer who lands here keeps the session of their own panel.
@@ -127,6 +129,11 @@
   function circleQueue() {
     return api('/ops-hq/circle/queue').then(function (r) { CQ = r; }, function (e) { CQ = { error: e.status === 404 ? 'Sunucu henüz Circle yönetimini içeren sürümde değil.' : 'Şikâyetler ve itirazlar okunamadı. Birkaç dakika sonra yenileyin.', down: e.status !== 404 }; });
   }
+  function signalList() { return api('/ops-hq/circle/signals').then(function (r) { SG = r; }, function () { SG = { error: 'Ödül kayıtları incelenemedi. Birkaç dakika sonra yenileyin.' }; }); }
+  function siteFunnel() {
+    var days = view.site;
+    return api('/ops-hq/funnel?days=' + days).then(function (r) { if (days === view.site) FN = r.conversion_funnel; }, function (e) { if (days === view.site) FN = { error: e.status === 404 ? 'Sunucu henüz bu sayacı içeren sürümde değil.' : e.message }; });
+  }
   function circleWaiting() { return CQ && !CQ.error ? CQ.reports.length + CQ.appeals.length : 0; }
 
   /* ── What needs the founder today: one list, used by the overview and the risk page ── */
@@ -138,6 +145,7 @@
     if (refunds.length) add('critical', 'financial', 'finance', refunds.length + ' iade talebi yanıt bekliyor', refunds.map(function (r) { return r.user_email; }).slice(0, 2).join(', '), 'revenue');
     if (CQ && CQ.down) add('warning', 'ask', 'customers', 'Circle şikâyetleri okunamadı', 'Bekleyen bir şikâyet olup olmadığı şu an bilinmiyor.', 'feedback');
     if (circleWaiting()) add('warning', 'ask', 'customers', circleWaiting() + ' Circle kararı sizi bekliyor', [CQ.reports.length ? CQ.reports.length + ' şikâyet edilen içerik' : '', CQ.appeals.length ? CQ.appeals.length + ' görev itirazı' : ''].filter(Boolean).join(', '), 'feedback');
+    if (SG && !SG.error && SG.signals.length) add('warning', 'gift', 'customers', SG.signals.length + ' ödül örüntüsüne bakılmalı', 'Kötüye kullanım olabilir, kanıt değildir.', 'feedback');
     if (P && P.revenue.canceling.length) add('warning', 'down', 'tax', P.revenue.canceling.length + ' abonelik dönem sonunda bitiyor', P.revenue.canceling.map(who).slice(0, 3).join(', '), 'revenue');
     var broken = stores().filter(function (s) { return s.problem && s.kind === 'real'; });
     if (broken.length) add('warning', 'building', 'products', broken.length + ' mağaza bağlantısı sorunlu', broken.map(function (s) { return s.name; }).slice(0, 2).join(', '), 'stores');
@@ -166,6 +174,20 @@
   function attentionList(rows) {
     if (!rows.length) return empty('Bugün sizi bekleyen acil bir konu yok.');
     return '<ul class="od-next">' + rows.map(function (a) { return '<li><button type="button" data-go="' + a.go + '">' + badge(a.icon, a.fam) + '<span class="od-grow"><b>' + esc(a.title) + '</b><small>' + esc(a.sub) + '</small></span>' + ico('chevron') + '</button></li>'; }).join('') + '</ul>';
+  }
+
+  function chips(act, list, on) { return '<div class="exp2-subtabs" role="group">' + list.map(function (c) { return '<button type="button" class="exp2-subtab' + (String(c[0]) === String(on) ? ' active' : '') + '" aria-pressed="' + (String(c[0]) === String(on)) + '" data-act="' + act + '" data-v="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>'; }
+  // Where the figures of a page come from. Shown closed at the end of the page.
+  var STRIPE = ['Abonelik ve gelir', 'Stripe abonelikleri ve Shopify faturalama kaydı', 'Sayfa her açıldığında okunur'], USERS = ['Hesaplar', 'OPS kullanıcı kaydı, test ve demo hesapları ayrı', 'Sayfa her açıldığında okunur'], INPUT = ['Reklam, sabit gider ve kasa', 'Finansal senaryolar sayfasına sizin yazdığınız tutarlar', 'Siz değiştirince'], AI = ['Yapay zekâ maliyeti', 'Sağlayıcının bildirdiği kullanım ve yayınlanan fiyat', 'Son 30 gün'];
+  var SOURCES = {
+    overview: [STRIPE, USERS, INPUT], growth: [USERS, ['Site ziyareti', 'Ana sayfa ve kayıt ekranının sayacı, kişi bilgisi tutulmaz', 'Seçtiğiniz dönem']], revenue: [STRIPE, ['İade talepleri', 'Müşterinin panelden gönderdiği talep', 'Son 100 talep']],
+    retention: [USERS, STRIPE, ['Kullanım günleri', 'Hesabın OPS’u açtığı günler', 'Günde bir kayıt'], INPUT, AI], ideal: [USERS, STRIPE], scenarios: [STRIPE, USERS, INPUT, AI], ai: [AI, STRIPE],
+    risks: [['Bugünkü uyarılar', 'Ödeme, mağaza, Circle ve test kayıtları', 'Sayfa her açıldığında okunur'], ['Kayıtlı riskler', 'Ekibin 1 ile 5 arası değerlendirmesi, ölçüm değil', 'Elle güncellenir']],
+    opshq: [['Test koşumları ve hatalar', 'Otomatik testlerin gönderdiği sonuçlar', 'Her test koşumunda'], ['İşler ve onaylar', 'Geliştirme planı ve sizin onaylarınız', 'Siz onaylayınca']],
+  };
+  function sources() {
+    var list = SOURCES[tab], at = S.founder_pulse && S.founder_pulse.generated_at;
+    return !list ? '' : '<details class="hq-gap hq-source"><summary>Bu sayılar nereden geliyor</summary><div class="hq-rows">' + list.map(function (s) { return '<div><span class="od-grow"><b>' + esc(s[0]) + '</b><small>' + esc(s[1]) + '</small></span><small>' + esc(s[2]) + '</small></div>'; }).join('') + '</div>' + (at ? '<p class="od-note">Son okuma ' + date(at, 1) + '. Para tutarları ABD dolarıdır.</p>' : '') + '</details>';
   }
 
   /* ── Pages ── */
@@ -215,8 +237,17 @@
   function others(P) { var a = P.accounts; return n(a.test) + ' test, ' + n(a.demo) + ' demo ve ' + n(a.internal) + ' kurucu hesabı'; }
   function strongest(P) { return P.ideal_customer.groups.filter(function (g) { return g.key === P.ideal_customer.strongest; })[0] || { label: '' }; }
 
+  function activation(P) {
+    var V = P.activation;
+    if (!V) return '';
+    var v = V.views.filter(function (x) { return x.days === view.days && x.group === view.group; })[0], s = v.steps;
+    var row = function (label, k, key) { var r = v.rates_pct[k]; return '<div class="hq-bar" style="--w:' + (s.accounts ? s[k] / s.accounts * 100 : 0) + '%"><span>' + label + '</span><b>' + n(s[k]) + '</b><i></i><small>' + (k === 'accounts' ? 'Başlangıç' : num(r) === null ? 'Oran için en az ' + V.min_sample + ' hesap gerekiyor' : 'Hesapların ' + pct(r)) + '</small></div>'; };
+    return panel('Kayıttan ödemeye', '<div class="hq-pick">' + chips('v-days', [[0, 'Tüm zamanlar'], [30, 'Son 30 gün'], [90, 'Son 90 gün'], [365, 'Son 1 yıl']], view.days) + chips('v-group', V.views.filter(function (x) { return x.days === 0; }).map(function (x) { return [x.group, x.label]; }), view.group) + '</div>' +
+      (s.accounts ? '<div class="hq-bars hq-steps">' + row('Kayıt oldu', 'accounts') + row('Mağaza bağladı', 'connected') + row('Analiz çalıştırdı', 'analysed') + row('Ödüyor', 'paying') + '</div>' : empty('Bu seçime uyan gerçek hesap yok.')) + '<p class="od-note">Dönem, kayıt tarihine göredir. Adımlar bugünkü durumu gösterir.</p>', 'hq-gap');
+  }
+
   PAGES.growth = function (P) {
-    var A = P.acquisition, st = A.steps, f = HQ && HQ.conversion_funnel, c = (f && f.counts) || {}, r = (f && f.rates_pct) || {};
+    var A = P.acquisition, st = A.steps, f = FN, c = (f && f.counts) || {}, r = (f && f.rates_pct) || {};
     var max = Math.max.apply(null, A.months.map(function (m) { return m.signups; }).concat([1])), total = A.months.reduce(function (a, m) { return a + m.signups; }, 0);
     var cols = '<div class="hq-cols" style="--n:12">' + A.months.map(function (m) {
       return '<div class="hq-col" title="' + esc(O.monthLabel(m.month) + ': ' + m.signups + ' kayıt, ' + m.paying + ' ödüyor') + '">' + (m.signups ? '<b>' + m.signups + '</b>' : '') + '<i style="height:' + (m.signups / max * 72) + '%;--p:' + (m.signups ? m.paying / m.signups * 100 : 0) + '%"></i><span>' + esc(O.monthLabel(m.month)) + '</span></div>';
@@ -230,9 +261,27 @@
         answers(A.new_last_30d ? 'Son 30 günde ' + A.new_last_30d + ' gerçek kayıt geldi.' : 'Son 30 günde gerçek kayıt gelmedi.',
           st.accounts ? 'En büyük kayıp ' + losses[0].toLocaleLowerCase('tr') + ' adımında: ' + n(Math.max(0, losses[1])) + ' hesap ' + losses[2] + '.' : 'Kayıt olmadan kaybın nerede olduğu ölçülemez.',
           st.accounts ? step.text : 'Siteye ziyaretçi getiren ilk kampanyayı başlatın.', st.accounts ? step.act : '<button type="button" class="exp2-btn exp2-btn-primary" data-go="notify">Kampanya planını aç</button>')) +
-      '<div class="hq-two even hq-gap">' +
-      panel('Siteden kayda', !HQ ? empty('Yükleniyor') : HQ.error ? empty(HQ.error) : !(c.homepage_visit || c.demo_interaction || c.pricing_view || c.homepage_to_register_click || c.register_completed) ? empty('Sunucu son yeniden başladığından beri site ziyareti kaydedilmedi.') : '<div class="hq-bars">' + siteRow('Ana sayfayı açan', c.homepage_visit, 'Başlangıç', c.homepage_visit ? 100 : null) + siteRow('Demoyu deneyen', c.demo_interaction, 'Ziyaretlerin', r.demo_interaction) + siteRow('Fiyatlara bakan', c.pricing_view, 'Ziyaretlerin', r.pricing_view) + siteRow('Kayda tıklayan', c.homepage_to_register_click, 'Ziyaretlerin', r.homepage_to_register) + siteRow('Kaydını tamamlayan', c.register_completed, 'Kayıt sayfasını açanların', r.register_completion) + '</div><p class="od-note">Bu sayaç sunucu her yeniden başladığında sıfırlanır, bu yüzden toplam ziyaret değil yalnızca son dönemdir.</p>') +
+      activation(P) + '<div class="hq-two even hq-gap">' +
+      panel('Siteden kayda', chips('v-site', [[7, '7 gün'], [30, '30 gün'], [90, '90 gün'], [365, '1 yıl']], view.site) + (!f ? empty('Yükleniyor') : f.error ? empty(f.error) : !(c.homepage_visit || c.demo_interaction || c.pricing_view || c.homepage_to_register_click || c.register_completed) ? empty(f.durable ? 'Bu dönemde site ziyareti kaydedilmedi.' : 'Sunucu son yeniden başladığından beri site ziyareti kaydedilmedi.') : '<div class="hq-bars">' + siteRow('Ana sayfayı açan', c.homepage_visit, 'Başlangıç', c.homepage_visit ? 100 : null) + siteRow('Demoyu deneyen', c.demo_interaction, 'Ziyaretlerin', r.demo_interaction) + siteRow('Fiyatlara bakan', c.pricing_view, 'Ziyaretlerin', r.pricing_view) + siteRow('Kayda tıklayan', c.homepage_to_register_click, 'Ziyaretlerin', r.homepage_to_register) + siteRow('Kaydını tamamlayan', c.register_completed, 'Kayıt sayfasını açanların', r.register_completion) + '</div><p class="od-note">' + (f.durable ? 'Her tarayıcı oturumu her adımda bir kez sayılır.' + (f.since ? ' Kayıt ' + date(f.since) + ' tarihinde başladı.' : '') : 'Kalıcı sayaç tablosu veritabanına henüz eklenmedi. Bu sayılar sunucu yeniden başlayınca sıfırlanır ve seçilen dönemi göstermez.') + '</p>')) +
       panel('Büyüme adımları', '<div class="hq-rows">' + P.levers.map(function (l) { return '<div><span class="od-grow"><b>' + esc(l.title) + '</b><small>' + esc(l.metric) + '</small></span>' + btn('E-postayı hazırla', 'lever', 'data-key="' + l.key + '"') + '</div>'; }).join('') + '</div>') + '</div>';
+  };
+
+  PAGES.retention = function (P) {
+    var T = P.retention, L = P.lifetime, U = P.unit_economics;
+    if (!T) return head('Elde tutma', 'Müşteriler kalıyor mu ve bir müşteri ne kadar değer getiriyor.') + empty(NOPULSE);
+    var cell = function (v, p, of) { return !of ? '<td class="none">Kayıt yok</td>' : '<td style="--heat:' + (v / of * 62).toFixed(0) + '%"><b>' + (num(p) === null ? n(v) + ' / ' + n(of) : pct(p)) + '</b></td>'; };
+    var any = T.cohorts.some(function (c) { return c.accounts; });
+    var map = '<table class="hq-cohort"><thead><tr><th>Kayıt ayı</th><th>Hesap</th><th>Son 30 günde kullandı</th><th>Ödüyor</th></tr></thead><tbody>' + T.cohorts.map(function (c) { return '<tr><th scope="row">' + esc(O.monthLabel(c.month)) + '</th><td>' + n(c.accounts) + '</td>' + cell(c.active, c.active_pct, c.accounts) + cell(c.paying, c.paying_pct, c.accounts) + '</tr>'; }).join('') + '</tbody></table><p class="od-note">Kullanım, son analiz tarihine göredir. ' + T.min_sample + ' hesaptan küçük aylarda oran yerine sayı yazılır.</p>';
+    var back = function (d, label) { return [label, num(d.rate_pct) !== null ? pct(d.rate_pct) + ' (' + n(d.returned) + ' / ' + n(d.eligible) + ')' : none(d.eligible ? 'Şu an ' + n(d.eligible) + ' hesap ölçülebiliyor, en az ' + T.min_sample + ' gerekiyor' : d.first_possible ? 'İlk ölçüm en erken ' + date(d.first_possible) : 'Kullanım günleri yeni kaydedilmeye başlandı')]; };
+    var quiet = T.older_accounts - T.still_active;
+    return head('Elde tutma', 'Müşteriler kalıyor mu ve bir müşteri ne kadar değer getiriyor.') +
+      insight(panel('Kayıt aylarına göre kalanlar', any ? map : empty('Son 6 ayda gerçek kayıt yok.')),
+        answers(T.older_accounts ? '30 günden eski ' + n(T.older_accounts) + ' hesabın ' + n(T.still_active) + ' tanesi OPS’u hâlâ kullanıyor.' : 'Henüz 30 günü dolduran gerçek hesap yok.',
+          num(T.churn_pct) !== null ? 'Son 30 günde ' + n(T.canceled_last_30d) + ' ödeyen müşteri ayrıldı, aylık kayıp ' + pct(T.churn_pct) + '.' : T.canceled_last_30d === null ? 'Ödeme kayıtları okunamadığı için ayrılan müşteri sayısı bilinmiyor.' : 'Son 30 günde ' + n(T.canceled_last_30d) + ' ödeyen müşteri ayrıldı. Oran için en az ' + T.min_sample + ' ödeyen müşteri gerekiyor.',
+          quiet > 0 ? 'Son 30 günde analiz çalıştırmayan ' + n(quiet) + ' hesaba neyin eksik kaldığını sorun.' : 'Kalan müşterilerin en çok kullandığı özelliği öğrenin.', quiet > 0 ? '<button type="button" class="exp2-btn exp2-btn-primary" data-act="winback">E-postayı hazırla</button>' : '')) +
+      '<div class="hq-two even hq-gap">' +
+      panel('Bir müşterinin değeri', '<div class="hq-big">' + val(L.ltv_usd, usd, L.reason) + '</div><p class="hq-muted">Bir müşterinin ayrılana kadar bırakacağı tahmini katkı.</p>' + ledger([['Müşteri başına aylık katkı', val(L.contribution_usd, usd)], ['Müşteri kazanma maliyeti', val(U.cac_usd, usd, U.cac_usd === null ? (U.new_paying_30d === 0 ? 'Son 30 günde yeni ödeyen müşteri yok' : 'Aylık reklam tutarını Finansal senaryolar sayfasına yazın') : '')], ['Değerin maliyete oranı', num(L.ltv_cac) === null ? none() : n(L.ltv_cac) + ' kat'], ['Maliyetin geri dönüş süresi', num(L.payback_months) === null ? none() : n(L.payback_months) + ' ay']]) + '<p class="od-note">Katkı, müşteri başına gelirden ' + (U.ai_cost_included ? 'yapay zekâ maliyeti düşülerek' : 'hiçbir gider düşülmeden') + ' bulunur. Ödeme komisyonu ve destek gideri ölçülmediği için dahil değildir. Değer, son 30 günün kaybı aynen sürerse geçerlidir.</p>') +
+      panel('Geri dönenler', ledger([['Son 7 günde OPS’u açan', val(T.used_last_7d)], back(T.d7, '7 gün sonra dönen'), back(T.d30, '30 gün sonra dönen'), ['Son 30 günde ayrılan ödeyen', val(T.canceled_last_30d)], ['Aylık müşteri kaybı', val(T.churn_pct, pct)]]) + '<p class="od-note">Dönen sayılmak için o günle başlayan haftada en az bir gün OPS’u açmak gerekir.' + (T.measured_since ? ' Kullanım günleri ' + date(T.measured_since) + ' tarihinden beri kaydediliyor, öncesi için veri yok.' : '') + '</p>') + '</div>';
   };
 
   PAGES.revenue = function (P) {
@@ -307,7 +356,7 @@
       '<div class="hq-two">' + panel('12 ayı deneyin', '<div id="simOut">' + simHtml() + '</div><p class="od-note">Bu bir hesaplama, tahmin değil. ' + (sim.base === null ? 'Ödeyen müşteri sayısı okunamadığı için sıfırdan başlar.' : 'Bugünkü ' + n(sim.base) + ' ödeyen müşteriden başlar.') + '</p>') +
       panel('Varsayımlar', slider('fresh', 'Aylık yeni kayıt', 200, 1, n) + slider('conv', 'Ödemeye geçen', 50, 0.5, pct) + slider('churn', 'Aylık müşteri kaybı', 30, 0.5, pct) + slider('arpa', 'Müşteri başına aylık gelir', 150, 1, usd) + slider('cost', 'Aylık gider', 5000, 10, usd) + btn('Ölçülen değerlere dön', 'sim-reset'), 'hq-tint') + '</div>' +
       '<div class="hq-two even">' + panel('Hedef gelir için kaç müşteri', '<label class="od-field"><span>Hedef aylık gelir, $</span><input id="targetMrr" class="exp2-input" type="number" min="1" step="100" value="5000" /></label><div id="targetOut" style="margin-top:14px"></div>' + (mx.length ? '<details><summary>Tüm müşteri ve fiyat kombinasyonları</summary>' + table([['Müşteri']].concat(Object.keys(mx[0].mrr).map(function (k) { return [k.replace('plan_', '') + ' $', 'num']; })), mx.map(function (m) { return [n(m.customers)].concat(Object.keys(m.mrr).map(function (k) { return usd(m.mrr[k]); })); }), '') + '</details>' : '')) +
-      panel('Şirketin kasası', ledger([['Aylık gelir', val(R.mrr_usd, usd)], ['Aylık gider', val(U.monthly_costs_usd, usd)], ['Aylık net sonuç', val(net, usd)], ['Kasanın yeteceği süre', num(U.runway_months) !== null ? n(U.runway_months) + ' ay' : net !== null && net >= 0 ? 'Gelir gideri karşılıyor' : none()], ['Bir müşteri kazanmanın maliyeti', val(U.cac_usd, usd)]]) +
+      panel('Şirketin kasası', ledger([['Aylık gelir', val(R.mrr_usd, usd)], ['Aylık gider', val(U.monthly_costs_usd, usd)], ['Aylık net sonuç', val(net, usd)], ['Kasanın yeteceği süre', num(U.runway_months) !== null ? n(U.runway_months) + ' ay' : net !== null && net >= 0 ? 'Gelir gideri karşılıyor' : none()], ['Bir müşteri kazanmanın maliyeti', val(U.cac_usd, usd)], ['Bir müşterinin değeri', P.lifetime ? val(P.lifetime.ltv_usd, usd) : none()]]) +
         '<form id="inputsForm"><h3>Yalnızca sizin bildiğiniz tutarlar</h3><div class="hq-inputs">' + field('inMarketing', 'Aylık reklam, $', i.monthly_marketing_usd) + field('inFixed', 'Aylık sabit gider, $', i.monthly_fixed_cost_usd) + field('inCash', 'Kasadaki para, $', i.cash_usd) + '</div><div class="od-btns"><button class="exp2-btn exp2-btn-primary" type="submit">Tutarları kaydet</button></div><p class="od-note" id="inputsNote" role="status">' + (i.updated_at ? 'Son kayıt ' + date(i.updated_at) + '.' : 'Boş bırakılan alan bilinmiyor sayılır.') + (U.ai_cost_included ? ' Yapay zekâ maliyeti gidere eklenir.' : ' Yapay zekâ maliyeti ölçülmediği için gidere eklenmedi.') + '</p></form>') + '</div>';
   };
   function target() {
@@ -414,9 +463,29 @@
     if (a.action === 'reward_reversed') { var row = CQ.ledger.filter(function (l) { return l.id === a.target; })[0]; return row ? row.member + ', ' + n(row.amount) + ' analiz hakkı' : 'Daha eski bir ödül'; }
     return /^appeal/.test(a.action) ? '@uye-' + parts[0] : word(CTYPE, parts[0]);
   }
+  var SIGNAL = {
+    same_answer: ['Aynı görev yanıtı', function (f) { return n(f.count) + ' üye aynı metni gönderdi: ' + f.text; }], mutual: ['Karşılıklı ödül', function (f) { return 'İki üye birbirine toplam ' + n(f.count) + ' ödül kazandırdı.'; }],
+    one_source: ['Ödüller hep aynı üyeden', function (f) { return 'Başka üyeden gelen ' + n(f.of) + ' ödülün ' + n(f.count) + ' tanesi aynı kişiden.'; }], new_account: ['Yeni hesapta hızlı kazanç', function (f) { return 'İlk 7 günde ' + n(f.amount) + ' analiz hakkı kazandı.'; }],
+    daily_limit: ['Günlük sınıra sık ulaşıyor', function (f) { return n(f.days) + ' ayrı günde ' + n(f.limit) + ' hak sınırına ulaştı.'; }], reversed_before: ['Daha önce geri alınan ödüller', function (f) { return n(f.count) + ' ödülü geri alınmış.'; }],
+  };
+  function signals() {
+    if (!SG || SG.error) return empty(SG ? SG.error : 'Yükleniyor');
+    var note = '<p class="od-note">Son ' + n(SG.days) + ' günün ' + n(SG.checked_rewards) + ' ödülü ve ' + n(SG.checked_answers) + ' görev yanıtı incelendi. Bunlar bakılması gereken örüntülerdir, kanıt değildir. Hiçbir ödül kendiliğinden geri alınmaz.</p>';
+    return (SG.signals.length ? '<div class="hq-cases">' + SG.signals.map(function (s) {
+      var k = SIGNAL[s.kind];
+      return '<article class="hq-case"><header><h3>' + k[0] + '</h3></header><p>' + esc(k[1](s.facts)) + '</p><div class="od-btns">' + s.members.slice(0, 4).map(function (m) { return btn(m + ' ödülleri', 'member', 'data-v="' + esc(m) + '"'); }).join('') + '</div></article>';
+    }).join('') + '</div>' : empty('Kötüye kullanım belirtisi bulunmadı.')) + note;
+  }
+  // The queue holds the latest 100 rewards; a signal can point at older ones.
+  function rewardRows() {
+    var seen = {}, all_ = CQ.ledger.slice();
+    all_.forEach(function (l) { seen[l.id] = 1; });
+    (SG && SG.signals || []).forEach(function (s) { s.rewards.forEach(function (l) { if (!seen[l.id]) { seen[l.id] = 1; all_.push(l); } }); });
+    return view.member ? all_.filter(function (l) { return l.member === view.member; }) : CQ.ledger;
+  }
   function moderation() {
     if (!CQ || CQ.error) return empty(CQ ? CQ.error : 'Yükleniyor');
-    var R = CQ.reports, A = CQ.appeals, L = CQ.ledger, b = CQ.budget, hidden = R.filter(function (r) { return r.status === 'hidden'; }).length, seen = {};
+    var R = CQ.reports, A = CQ.appeals, L = rewardRows(), b = CQ.budget, hidden = R.filter(function (r) { return r.status === 'hidden'; }).length, seen = {};
     var used = b.month_limit ? Math.min(100, b.month_spent / b.month_limit * 100) : 100;
     var what = R.length || A.length ? [R.length ? n(R.length) + ' içerik şikâyet edildi' : '', A.length ? n(A.length) + ' üye görev sonucuna itiraz etti' : ''].filter(Boolean).join(', ') + '.' : 'Karar bekleyen şikâyet veya itiraz yok.';
     var next = R.length ? 'Önce gizli duran içeriklere bakın, sahipleri kararınızı bekliyor.' : A.length ? 'Yanıtı ve itiraz nedenini okuyup karar verin.' : b.month_spent >= b.month_limit ? 'Aylık ödül sınırı doldu. Yeni ödüller sırada bekliyor.' : 'Şimdilik yapmanız gereken bir şey yok.';
@@ -425,7 +494,8 @@
       answers(what, hidden ? 'Üç farklı üyenin şikâyet ettiği içerik kendiliğinden gizlenir. Şu an ' + n(hidden) + ' içerik bu durumda.' : 'Bir içerik üç farklı üye şikâyet edince kendiliğinden gizlenir. Şu an gizlenen içerik yok.', next)) +
       '<h2 class="hq-gap">Şikâyet edilen içerikler</h2>' + (R.length ? '<div class="hq-cases">' + R.map(reportCase).join('') + '</div>' : empty('Bekleyen şikâyet yok.')) +
       '<h2 class="hq-gap">Görev itirazları</h2>' + (A.length ? '<div class="hq-cases">' + A.map(appealCase).join('') + '</div>' : empty('Bekleyen itiraz yok.')) +
-      '<h2 class="hq-gap">Ödül kayıtları</h2>' + table([['Üye'], ['Ne için'], ['Analiz hakkı', 'num'], ['Durum'], ['', 'act']], (allRewards ? L : L.slice(0, 8)).map(function (l) {
+      '<h2 class="hq-gap">Kötüye kullanım belirtileri</h2>' + signals() +
+      '<h2 class="hq-gap" id="rewardList">Ödül kayıtları</h2>' + (view.member ? '<div class="hq-filters"><span class="exp2-pill">Yalnızca ' + esc(view.member) + '</span>' + btn('Tüm üyeleri göster', 'member', 'data-v=""') + '</div>' : '') + table([['Üye'], ['Ne için'], ['Analiz hakkı', 'num'], ['Durum'], ['', 'act']], (allRewards ? L : L.slice(0, 8)).map(function (l) {
         var st = RSTATE[l.status] || [l.status, ''];
         return [esc(l.member) + '<small>' + date(l.at, 1) + '</small>', esc(REWARD[l.kind] || l.reason) + (l.note ? '<small>' + esc(l.note) + '</small>' : ''), n(l.amount), pill(st[0], st[1]), l.status === 'reversed' ? '' : btn('Geri al', 'reverse', 'data-id="' + esc(l.id) + '"', 'hq-danger')];
       }), 'Henüz ödül verilmedi.') + (L.length > 8 ? '<div class="od-btns">' + btn(allRewards ? 'Daha az göster' : 'Son ' + n(L.length) + ' kaydı göster', 'rewards') + '</div>' : '') +
@@ -439,15 +509,15 @@
   function decide(el, path, body, done) {
     var fail = '';
     return busy(el, api('/ops-hq/circle/' + path, body).catch(function (e) { fail = e.message; }).then(function (r) {
-      return circleQueue().then(function () { if (!S) return; render(); notice('globalNotice', fail || done(r), fail ? 'error' : 'ok'); });
+      return Promise.all([circleQueue(), signalList()]).then(function () { if (!S) return; render(); notice('globalNotice', fail || done(r), fail ? 'error' : 'ok'); });
     }));
   }
 
   PAGES.feedback = function () {
-    var c = HQ && HQ.circle_telemetry, past = $('modBox').querySelector('details'), wasOpen = past && past.open;
+    var T = S.founder_pulse && S.founder_pulse.retention, c = HQ && HQ.circle_telemetry, past = $('modBox').querySelector('details'), wasOpen = past && past.open;
     $('modBox').innerHTML = moderation();
     if (wasOpen && (past = $('modBox').querySelector('details'))) past.open = true;
-    $('circleBox').innerHTML = !c ? empty(HQ && HQ.error || 'Yükleniyor') : '<div class="hq-two even">' + panel('Topluluk', ledger([['Katkı veren kişi', val(c.active_contributors)], ['Faydalı bulunan yanıt', val(c.helpful_answer_rate_pct, pct)], ['Karşılaştırmaya katılan', val(c.cohort_opt_in_count)], ['7 ve 30 gün sonra dönen', val(c.d7_retention_pct, pct) + ' / ' + val(c.d30_retention_pct, pct)]])) +
+    $('circleBox').innerHTML = !c ? empty(HQ && HQ.error || 'Yükleniyor') : '<div class="hq-two even">' + panel('Topluluk', ledger([['Katkı veren kişi', val(c.active_contributors)], ['Faydalı bulunan yanıt', val(c.helpful_answer_rate_pct, pct)], ['Karşılaştırmaya katılan', val(c.cohort_opt_in_count)], ['7 ve 30 gün sonra dönen', T ? val(T.d7.rate_pct, pct) + ' / ' + val(T.d30.rate_pct, pct) : none()]])) +
       panel('Görevler ve ödüller', ledger([['Alınan, biten, onaylanan', n(c.missions_claimed) + ' / ' + n(c.missions_submitted) + ' / ' + n(c.missions_approved)], ['Bekleyen itiraz', CQ && !CQ.error ? n(CQ.appeals.length) : none()], ['Açık şikâyet', n(c.open_moderation_reports)], ['Verilen ek analiz', n(c.reward_credits_granted)], ['Ödüllerin yaklaşık maliyeti', val(c.estimated_reward_cost_usd, usd)]]) + '<p class="od-note">Maliyet, analiz başına 0,02 $ varsayımıyla hesaplanır.</p>') + '</div>';
     $('feedbackBody').innerHTML = table([['Yazan'], ['Mesaj'], ['Puan', 'num'], ['Verilen hak', 'num'], ['', 'act']], feedback().map(function (f) {
       var id = 'data-id="' + esc(f.id) + '" data-email="' + esc(f.user_email) + '"';
@@ -469,7 +539,7 @@
     $('navFbCount').textContent = wait ? '' : feedback().length || ''; $('navModCount').hidden = !wait; $('navModCount').textContent = wait; $('navModCount').setAttribute('aria-label', wait + ' Circle kararı bekliyor');
     $('navRefundCount').hidden = !pend; $('navRefundCount').textContent = pend; $('navRefundCount').setAttribute('aria-label', pend + ' iade talebi bekliyor');
     var html = { customers: 1, stores: 1, notify: 1, feedback: 1, system: 1 }[tab] ? PAGES[tab]() : (P || tab === 'opshq' || tab === 'risks') ? PAGES[tab](P) : head('OPS HQ', 'Kurucu yönetim merkezi') + empty(NOPULSE);
-    if (html !== undefined) $('tab-' + tab).innerHTML = html;
+    if (html !== undefined) $('tab-' + tab).innerHTML = html + sources();
     if (tab === 'scenarios' && P) target();
   }
   function go(next, keep) {
@@ -504,6 +574,7 @@
   }
   function busy(el, p) { el.disabled = true; return p.catch(function (e) { notice('globalNotice', e.message, 'error'); }).then(function () { el.disabled = false; }); }
   function save(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000); }
+  function ago(v) { return v ? Math.floor((Date.now() - new Date(v)) / 864e5) : null; }
   function compose(seg, subject, message) { go('notify'); $('notifySegment').value = seg; $('notifySegment').dispatchEvent(new Event('change')); $('notifySubject').value = subject; $('notifyMessage').value = message; $('notifySubject').focus(); }
   function digest(el) {
     return ask('Sabah özetleri şimdi gönderilsin mi?', n((S.system || {}).active_digests || 0) + ' kullanıcının özeti açık. Bugünkü özeti almış olanlar ikinci kez alabilir.', 'Özetleri gönder').then(function (yes) {
@@ -533,6 +604,11 @@
         }));
       });
     },
+    'v-days': function (el) { view.days = Number(el.dataset.v); render(); },
+    'v-group': function (el) { view.group = el.dataset.v; render(); },
+    'v-site': function (el) { view.site = Number(el.dataset.v); FN = null; render(); siteFunnel().then(function () { if (S) render(); }); },
+    member: function (el) { view.member = el.dataset.v; render(); if (view.member) $('rewardList').scrollIntoView({ block: 'start' }); },
+    winback: function () { compose('inactive', 'OPS’ta neyi bulamadınız?', 'Merhaba,\n\nBir süredir OPS’u açmadığınızı gördük. Aradığınız ama bulamadığınız bir şey varsa bu e-postayı yanıtlayarak yazabilir misiniz?\n\nMağazanızı bağladıysanız son satışlarınız ve net kârınız panelde sizi bekliyor.'); },
     rewards: function () { allRewards = !allRewards; render(); },
     moderate: function (el) {
       var r = CQ.reports[el.dataset.i], act = el.dataset.do, what = word(CTYPE, r.type).toLocaleLowerCase('tr'), hidden = r.status === 'hidden';
@@ -556,7 +632,7 @@
       });
     },
     reverse: function (el) {
-      var l = CQ.ledger.filter(function (x) { return x.id === el.dataset.id; })[0], paid = l.status === 'applied';
+      var l = rewardRows().filter(function (x) { return x.id === el.dataset.id; })[0], paid = l.status === 'applied';
       ask('Ödül geri alınsın mı?', l.member + ', ' + n(l.amount) + ' analiz hakkı\n\n' + (paid ? 'Bu miktar üyenin ek hakkından düşülür. Üye hakkını kullandıysa bakiyesi sıfırın altına inmez.' : 'Ödül henüz hesaba eklenmedi ve artık eklenmeyecek.') + ' Geri alınan ödül yeniden verilemez.', 'Ödülü geri al', { label: 'Neden (zorunlu, yalnızca bu panelde görünür)', min: 5 }).then(function (ok) {
         if (ok) decide(el, 'rewards/' + encodeURIComponent(l.id) + '/reverse', { note: ok.note }, function () { return paid ? 'Ödül geri alındı ve üyenin ek hakkından düşüldü.' : 'Sıradaki ödül iptal edildi.'; });
       });
@@ -624,7 +700,7 @@
     e.preventDefault();
     var seg = $('notifySegment').value, email = $('notifyEmail').value.trim(), b = $('notifySubmitBtn'), subject = $('notifySubject').value.trim(), message = $('notifyMessage').value.trim();
     if (seg === 'single' && !email) { notice('notifyResult', 'Alıcının e-postasını yazın.', 'error'); return; }
-    var hit = (S.customers || []).filter(function (c) { return c.is_active && (seg === 'all' || (seg === 'paid' ? c.plan !== 'free' : c.plan === seg)); }), odd = hit.filter(function (c) { return c.account_segment !== 'real'; }).length;
+    var hit = (S.customers || []).filter(function (c) { return c.is_active && (seg === 'all' || (seg === 'inactive' ? c.account_segment === 'real' && ago(c.created_at) >= 30 && (!c.last_analysis || ago(c.last_analysis) >= 30) : seg === 'paid' ? c.plan !== 'free' : c.plan === seg)); }), odd = hit.filter(function (c) { return c.account_segment !== 'real'; }).length;
     (seg === 'single' ? Promise.resolve(true) : ask('Bu e-posta gruba gönderilsin mi?', 'Yaklaşık ' + n(Math.min(100, hit.length)) + ' alıcı var' + (odd ? ', bunların ' + n(odd) + ' tanesi test, demo veya kurucu hesabı' : '') + '. Tek seferde en fazla 100 kişiye gider ve gönderilen e-posta geri alınamaz.\n\nKonu: ' + subject, 'Gruba gönder')).then(function (yes) {
       if (!yes) return;
       b.disabled = true;

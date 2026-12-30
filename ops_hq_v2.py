@@ -1376,12 +1376,10 @@ def _safe_rate(num: Optional[int], den: Optional[int]) -> Optional[float]:
 
 
 def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, Any]:
-    hv = len(_MEM_FUNNEL_SESSIONS.get("homepage_visit", ()))
-    reg_clicks = len(_MEM_FUNNEL_SESSIONS.get("homepage_to_register_click", ()))
-    demo_int = len(_MEM_FUNNEL_SESSIONS.get("demo_interaction", ()))
-    pr_views = len(_MEM_FUNNEL_SESSIONS.get("pricing_view", ()))
-    auth_views = len(_MEM_FUNNEL_SESSIONS.get("auth_register_view", ()))
-    reg_done = len(_MEM_FUNNEL_SESSIONS.get("register_completed", ()))
+    site = real_metrics.get("site_funnel") or {}  # stored counts (ops_hq_founder.read_funnel); memory only stands in without a table
+    counts = site.get("counts") or {ev: len(_MEM_FUNNEL_SESSIONS.get(ev, ())) for ev in ALLOWED_FUNNEL_EVENTS}
+    hv, reg_clicks, demo_int = counts["homepage_visit"], counts["homepage_to_register_click"], counts["demo_interaction"]
+    pr_views, auth_views, reg_done = counts["pricing_view"], counts["auth_register_view"], counts["register_completed"]
 
     real_acct = real_metrics.get("real_accounts")
     conn_stores = real_metrics.get("connected_shopify_stores")
@@ -1389,6 +1387,9 @@ def build_conversion_funnel_metrics(real_metrics: Dict[str, Any]) -> Dict[str, A
     analysis_acct = real_metrics.get("accounts_with_analysis")
 
     return {
+        "durable": bool(site.get("durable")),
+        "days": site.get("days"),
+        "since": site.get("since"),
         "counts": {
             "homepage_visit": hv,
             "homepage_to_register_click": reg_clicks,
