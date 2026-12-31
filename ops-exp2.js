@@ -1614,7 +1614,7 @@
     // Where every decision stands, from suggestion to measured result. Counts are exact.
     var stages = [
       [t3('Karar bekliyor', 'To decide', 'Offen'), 'New'], [t3('Yapılıyor', 'In progress', 'In Arbeit'), 'In Progress'],
-      [t3('Ölçülecek', 'To measure', 'Zu messen'), 'Completed'], [t3('Sonucu kanıtlandı', 'Proven result', 'Belegt'), 'Verified'],
+      [t3('Ölçülecek', 'To measure', 'Zu messen'), 'Completed'], [t3('Kontrol edildi', 'Checked', 'Geprüft'), 'Verified'],
     ].map(function (x, i) { return { label: x[0], st: x[1], n: actions.filter(function (a) { return stageOf[a.status] === i; }).length }; });
     var track = function (st) {
       var at = stageOf[st];
@@ -1649,7 +1649,7 @@
       var verify = '<button type="button" class="exp2-btn' + (st === 'Completed' || st === 'Measuring' ? ' exp2-btn-primary' : '') + ' exp2-btn-sm" id="exp2-act-verify-btn" data-aid="' + esc(selected.id) + '">' + OD.icon('check') + esc(t3('Sonucu ölç ve doğrula', 'Measure and verify', 'Messen und verifizieren')) + '</button>';
       detail =
         '<div class="od-act-title" data-fam="' + cat.family + '"><span class="od-badge">' + OD.icon(famIcon(cat.family)) + '</span><h3>' + esc(humanText(selected.title)) + '</h3></div>' + track(st) +
-        (selected.verified_measurement ? '<div class="exp2-measured"><b>' + esc(t3('OPS ölçtü', 'Measured by OPS', 'Von OPS gemessen')) + '</b> ' + esc(selected.verified_measurement) + '</div>' : '') +
+        (selected.verified_measurement ? '<div class="exp2-measured"><b>' + esc(measuredAct(selected) ? t3('OPS ölçtü', 'Measured by OPS', 'Von OPS gemessen') : t3('Etkisi ölçülmedi', 'Effect not measured', 'Wirkung nicht gemessen')) + '</b> ' + esc(selected.verified_measurement) + '</div>' : '') +
         '<div class="od-act-story">' +
           block(t3('Ne oluyor?', 'What is happening?', 'Was passiert?'), what) + block(t3('Neden önemli?', 'Why it matters', 'Warum es zählt'), why) + block(t3('Ne yapacaksın?', 'What to do', 'Was zu tun ist'), step) +
           block(t3('Beklenen etki', 'Expected effect', 'Erwartete Wirkung'), impactOf(selected)) +
@@ -1665,7 +1665,7 @@
         '<div class="exp2-evidence-box">' +
           '<label for="exp2-act-outcome">' + esc(under ? t3('Ne gözlemledin?', 'What did you notice?', 'Was haben Sie beobachtet?') : t3('Notun veya itirazın', 'Your note or objection', 'Ihre Notiz oder Ihr Einwand')) + '</label>' +
           '<input id="exp2-act-outcome" class="exp2-input" value="' + esc(selected.actual_outcome || '') + '" placeholder="' + esc(t3('Örnek: Yeni ambalaj kargo maliyetini düşürdü', 'Example: New packaging lowered shipping cost', 'Beispiel: Neue Verpackung senkte Versandkosten')) + '" />' +
-          (under ? '<p class="od-foot-note">' + esc(t3('Rakamı sen yazmazsın. OPS, başladığın günkü değerlerle bugünküleri karşılaştırır.', 'You do not type the figures. OPS compares the day you started with today.', 'Sie tragen keine Zahlen ein. OPS vergleicht den Starttag mit heute.')) + '</p>' : '') +
+          (under ? '<p class="od-foot-note">' + esc(t3('Rakamı sen yazmazsın. OPS, bitirdiğin günün öncesindeki ve sonrasındaki haftaların satışını karşılaştırır.', 'You do not type the figures. OPS compares sales in the weeks before and after the day you finished.', 'Sie tragen keine Zahlen ein. OPS vergleicht den Umsatz der Wochen vor und nach dem Abschluss.') + (measureFrom(selected) ? ' ' + t3(longDate(measureFrom(selected)) + ' gününden itibaren ölçülebilir.', 'It can be measured from ' + longDate(measureFrom(selected)) + '.', 'Messbar ab ' + longDate(measureFrom(selected)) + '.') : '')) + '</p>' : '') +
           '<div class="exp2-step-actions">' + (under ? verify : '') + '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-act-save-btn" data-aid="' + esc(selected.id) + '">' + esc(t3('Notu kaydet', 'Save note', 'Notiz speichern')) + '</button></div>' +
         '</div>' +
         '<details class="od-act-more"><summary>' + esc(t3('Ölçüm kaynağı, durum ve tarih', 'Measurement source, status and date', 'Messquelle, Status und Datum')) + '</summary><div class="exp2-grid-3">' +
@@ -1724,10 +1724,21 @@
   }
 
   // ── UX-206 & UX-207: MY PROGRESS (OPS MOMENTUM + GROWTH TIMELINE) ──
+  // An action counts as measured only when sales around the day it was done were compared; growing period totals are no effect.
+  function measuredAct(a) { return a.status === 'Verified' && Boolean(a.measurement && a.measurement.effect); }
+  // From which day an unmeasured action can be measured: seven whole days after it was done. Empty once that day has come.
+  function measureFrom(a) {
+    var done = (Array.isArray(a.related_metrics) ? a.related_metrics : []).filter(function (m) { return m && m.key === 'done'; })[0], iso = done && localDay(done.at);
+    if (!iso || a.status === 'Verified') return '';
+    var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 8);
+    var ready = jrnFmtIso(d);
+    return ready > jrnFmtIso(new Date()) ? ready : '';
+  }
+
   // The week as a path: finished steps behind you, one step in front of you, the flag at the end.
   function weekPath(mom) {
     var goals = (mom.goals || []).slice().sort(function (x, y) { return (y.status === 'completed') - (x.status === 'completed'); });
-    var left = goals.filter(function (g) { return g.status !== 'completed'; }), all = goals.length > 0 && !left.length;
+    var past = mom.earlier_goals || [], left = goals.filter(function (g) { return g.status !== 'completed'; }), all = goals.length > 0 && !left.length;
     var title = !goals.length ? t3('Bu haftanın ilk adımını seç', 'Choose this week’s first step', 'Wählen Sie den ersten Schritt der Woche')
       : all ? t3('Bu haftanın bütün adımları tamam', 'Every step of this week is done', 'Alle Schritte dieser Woche sind erledigt')
       : t3('Bu hafta ' + left.length + ' adımın kaldı', left.length + (left.length === 1 ? ' step' : ' steps') + ' left this week', left.length === 1 ? 'Noch 1 Schritt diese Woche' : 'Noch ' + left.length + ' Schritte diese Woche');
@@ -1745,12 +1756,15 @@
           '<button type="button" class="exp2-btn exp2-btn-sm' + (next ? ' exp2-btn-primary' : '') + '" data-toggle-goal="' + esc(g.id) + '" data-next-st="' + (done ? 'active' : 'completed') + '">' + esc(done ? t3('Geri al', 'Undo', 'Zurücknehmen') : t3('Tamamladım', 'I did this', 'Erledigt')) + '</button>' +
         '</div></li>';
       }).join('') + '<li class="od-finish"><span class="od-step">' + OD.icon('flag') + '</span><div><b>' + esc(t3('Hafta tamam', 'Week complete', 'Woche geschafft')) + '</b></div></li></ol>' : '') +
+      (past.length ? '<details class="od-act-more" id="exp2-earlier-steps"><summary>' + esc(t3('Önceki haftalarda bitirdiklerin: ' + past.length, 'Finished in earlier weeks: ' + past.length, 'In früheren Wochen erledigt: ' + past.length)) + '</summary><ul class="od-goals">' + past.map(function (g) {
+        return '<li class="done"><i>' + OD.icon('check') + '</i><span>' + esc(humanText(String(g.title || '').replace(/\s*\(COGS\)/, ''))) + ' <small>' + esc(longDate(localDay(g.updated_at))) + '</small></span><button type="button" class="exp2-btn exp2-btn-tertiary exp2-btn-sm" data-toggle-goal="' + esc(g.id) + '" data-next-st="active">' + esc(t3('Geri al', 'Undo', 'Zurücknehmen')) + '</button></li>';
+      }).join('') + '</ul></details>' : '') +
     '</section>';
   }
 
   // What the work brought. Measured results and finished-but-unmeasured work never share a list.
   function impactBoard(b) {
-    var acts = b.actions || [], ver = acts.filter(function (a) { return a.status === 'Verified'; }), wait = acts.filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring'; });
+    var acts = b.actions || [], ver = acts.filter(measuredAct), wait = acts.filter(function (a) { return a.status === 'Completed' || a.status === 'Measuring' || (a.status === 'Verified' && !measuredAct(a)); });
     var list = function (rows, line, empty) {
       return rows.length ? '<ul>' + rows.slice(0, 4).map(function (a) {
         return '<li><button type="button" data-open-action="' + esc(a.id) + '"><span class="od-grow"><b>' + esc(humanText(a.title)) + '</b><small>' + esc(humanText(line(a))) + '</small></span>' + OD.icon('chevron') + '</button></li>';
@@ -1758,9 +1772,12 @@
     };
     var open = acts.filter(function (a) { return a.status === 'New' || a.status === 'Planned' || a.status === 'In Progress'; })[0];
     return '<section class="od-impact"><div class="od-impact-col proven"><h2><em>' + ver.length + '</em>' + esc(t3('Ölçülen sonuç', 'Measured results', 'Gemessene Ergebnisse')) + '</h2>' +
-        list(ver, function (a) { return a.actual_outcome || t3('Etkisi verinle doğrulandı', 'Effect confirmed by your data', 'Wirkung durch Daten bestätigt'); }, t3('Henüz ölçülen bir sonuç yok. Bir aksiyonu bitirip sonucunu ölçtüğünde burada görünür.', 'No measured result yet. It appears here once you finish an action and measure it.', 'Noch kein gemessenes Ergebnis. Es erscheint, sobald Sie eine Aktion abschließen und messen.')) + '</div>' +
+        list(ver, function (a) {
+          var m = a.measurement, pct = OD.pct(Math.abs(OD.num(m.effect.change_pct)));
+          return m.result === 'improved' ? t3('Satış ' + pct + ' arttı', 'Sales went up ' + pct, 'Umsatz stieg um ' + pct) : m.result === 'declined' ? t3('Satış ' + pct + ' azaldı', 'Sales went down ' + pct, 'Umsatz sank um ' + pct) : t3('Belirgin bir değişim yok', 'No clear change', 'Keine klare Veränderung');
+        }, t3('Henüz ölçülen bir sonuç yok. Bir aksiyonu bitirip sonucunu ölçtüğünde burada görünür.', 'No measured result yet. It appears here once you finish an action and measure it.', 'Noch kein gemessenes Ergebnis. Es erscheint, sobald Sie eine Aktion abschließen und messen.')) + '</div>' +
       '<div class="od-impact-col"><h2><em>' + wait.length + '</em>' + esc(t3('Bitti, ölçülmeyi bekliyor', 'Done, waiting to be measured', 'Erledigt, Messung offen')) + '</h2>' +
-        list(wait, function () { return t3('Etkisi henüz bilinmiyor', 'Effect not known yet', 'Wirkung noch unbekannt'); }, t3('Bekleyen iş yok. OPS ölçülmemiş bir etkiyi kazanç olarak yazmaz.', 'Nothing waiting. OPS never writes an unmeasured effect as a gain.', 'Nichts offen. OPS schreibt keine ungemessene Wirkung als Gewinn.')) + '</div>' +
+        list(wait, function (a) { var day = measureFrom(a); return a.status === 'Verified' ? t3('Etkisi ölçülmedi', 'Effect not measured', 'Wirkung nicht gemessen') : day ? t3(longDate(day) + ' gününden itibaren ölçülebilir', 'Can be measured from ' + longDate(day), 'Messbar ab ' + longDate(day)) : t3('Etkisi henüz bilinmiyor', 'Effect not known yet', 'Wirkung noch unbekannt'); }, t3('Bekleyen iş yok. OPS ölçülmemiş bir etkiyi kazanç olarak yazmaz.', 'Nothing waiting. OPS never writes an unmeasured effect as a gain.', 'Nichts offen. OPS schreibt keine ungemessene Wirkung als Gewinn.')) + '</div>' +
       '<div class="od-impact-col next"><h2>' + esc(t3('Senin için önerilen', 'Suggested for you', 'Für Sie empfohlen')) + '</h2><ul>' +
         (open ? '<li><button type="button" data-open-action="' + esc(open.id) + '"><span class="od-badge" data-fam="' + OD.category(open.category).family + '">' + OD.icon(famIcon(OD.category(open.category).family)) + '</span><span class="od-grow"><b>' + esc(humanText(open.title)) + '</b><small>' + esc(t3('En öncelikli açık aksiyonun', 'Your top open action', 'Ihre wichtigste offene Aktion')) + '</small></span>' + OD.icon('chevron') + '</button></li>' : '') +
         '<li><button type="button" data-nav="community"><span class="od-badge" data-fam="customers">' + OD.icon('gift') + '</span><span class="od-grow"><b>' + esc(t3('Ek analiz hakkı kazan', 'Earn extra analyses', 'Zusätzliche Analysen verdienen')) + '</b><small>' + esc(t3('OPS Circle görevlerine katıl', 'Join a mission in OPS Circle', 'Bei einer Mission im OPS Circle mitmachen')) + '</small></span>' + OD.icon('chevron') + '</button></li></ul></div></section>';
@@ -1959,7 +1976,7 @@
   function dayHistory(b) {
     var out = {}, add = function (day, icon, fam, title, kind) { if (day) (out[day] = out[day] || []).push({ icon: icon, fam: fam, title: title, kind: kind }); };
     (b.timeline || []).forEach(function (e) { add(localDay(String(e.event_date || '').slice(0, 10)), 'progress', 'future', e.id === 'tl-baseline-init' ? t3('OPS ile başladın', 'You started with OPS', 'Ihr Start mit OPS') : e.title, t3('Dönüm noktası', 'Milestone', 'Meilenstein')); });
-    (b.actions || []).forEach(function (a) { if (a.status === 'Completed' || a.status === 'Verified') add(localDay(a.updated_at), 'check', OD.category(a.category).family, a.title, a.status === 'Verified' ? t3('Sonucu ölçülen aksiyon', 'Action with a measured result', 'Aktion mit gemessenem Ergebnis') : t3('Tamamlanan aksiyon', 'Finished action', 'Erledigte Aktion')); });
+    (b.actions || []).forEach(function (a) { if (a.status === 'Completed' || a.status === 'Verified') add(localDay(a.updated_at), 'check', OD.category(a.category).family, a.title, measuredAct(a) ? t3('Sonucu ölçülen aksiyon', 'Action with a measured result', 'Aktion mit gemessenem Ergebnis') : t3('Tamamlanan aksiyon', 'Finished action', 'Erledigte Aktion')); });
     ((b.living_memory && b.living_memory.visible_records) || []).forEach(function (m) { if (m.approval_status !== 'pending_review') add(localDay(m.updated_at || m.created_at), 'memory', 'reports', m.title, t3('Hafızaya eklendi', 'Added to memory', 'Ins Gedächtnis')); });
     (b.upcoming_events || []).forEach(function (e) { if (!e.note_id) add(String(e.date || '').slice(0, 10), 'tax', 'tax', e.title, e.category); });
     return out;
