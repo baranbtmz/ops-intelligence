@@ -155,13 +155,18 @@
     .ops-ai-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
     .ops-ai-box{background:var(--od-well,#faf8f4);border:1px solid var(--od-line,#ece5d8);border-radius:10px;padding:12px}
     .ops-ai-msg-box{background:#171611;color:#f5efe4;border-radius:12px;padding:16px;margin-top:12px;white-space:pre-wrap;line-height:1.6}
-    .ops-plans-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
-    .ops-plan-card{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s,box-shadow .2s}
+    .ops-plans-wrap{container-type:inline-size;margin-top:18px}
+    .ops-plans-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+    @container (min-width:560px){.ops-plans-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @container (min-width:1020px){.ops-plans-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    .ops-plan-card{background:var(--ops-surface,#fff);color:var(--ops-ink,#171510);border:1px solid var(--od-line,#e4ddd2);border-radius:22px;padding:22px;display:flex;flex-direction:column;min-width:0;transition:transform .2s,box-shadow .2s}
     .ops-plan-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(68,53,27,.08)}
-    .ops-plan-card.active{background:#171611;color:#fff;border-color:#171611}
-    .ops-plan-card.active .muted{color:#c9bca4}
-    .ops-plan-price{font-size:28px;font-weight:700;margin:10px 0}
-    .ops-plan-list{padding-left:18px;line-height:1.75;font-size:13px;margin:10px 0 18px}
+    .ops-plan-card.active{background:var(--finance-tint,#f8efdc);border-color:var(--ops-gold,#c9963a);box-shadow:inset 0 0 0 1px var(--ops-gold,#c9963a)}
+    .ops-plan-card h3{margin:0;font-size:18px;font-weight:650}
+    .ops-plan-price{font-size:32px;line-height:1.1;font-weight:700;margin:10px 0 0;white-space:nowrap}.ops-plan-price small{font-size:14px;font-weight:400;color:var(--ops-muted,#6b6355)}
+    .ops-plan-list{list-style:none;padding:0;line-height:1.45;font-size:14.5px;margin:16px 0 20px;flex:1}.ops-plan-list li{padding:6px 0}
+    .ops-plan-card :is(button,a){min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center}
+    ${window.opsPlanTableCss||''}
     .ops-refund-box{background:var(--ops-surface,#fff);border:1px solid var(--od-line,#e4ddd2);border-radius:16px;padding:22px;margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
     .ops-status-msg{margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5}
     .ops-status-msg.ok{background:var(--od-wash-positive,#e8f5eb);color:var(--ops-positive,#245932);border:1px solid var(--od-edge-positive,#c5e3cc)}
@@ -186,8 +191,8 @@
     .ops-ins-tools-grid .ops-ai-bar{margin:0!important;display:flex;flex-direction:column;justify-content:space-between}
     .ops-ins-tools-grid .ops-ai-bar.is-open{grid-column:1 / -1}
     .ops-ins-tools-grid .ops-ai-bar-head{align-items:flex-start}
-    @media(max-width:1100px){.ops-plans-grid,.ops-cust-kpis{grid-template-columns:repeat(2,1fr)}.ops-ins-tools-grid{grid-template-columns:1fr}.ops-ai-sim-grid,.ops-ai-grid-3{grid-template-columns:1fr 1fr}}
-    @media(max-width:650px){.ops-ai-grid,.ops-ai-grid-3,.ops-ai-sim-grid,.ops-plans-grid,.ops-cust-kpis{grid-template-columns:1fr}}
+    @media(max-width:1100px){.ops-cust-kpis{grid-template-columns:repeat(2,1fr)}.ops-ins-tools-grid{grid-template-columns:1fr}.ops-ai-sim-grid,.ops-ai-grid-3{grid-template-columns:1fr 1fr}}
+    @media(max-width:650px){.ops-ai-grid,.ops-ai-grid-3,.ops-ai-sim-grid,.ops-cust-kpis{grid-template-columns:1fr}}
   `;
   document.head.append(style);
 
@@ -932,7 +937,7 @@
         ${needsShopifyConnect?`<div class="ops-status-msg" style="background:var(--od-well,#f6efe2);border:1px solid var(--od-line,#e6d6b8);color:#5d4b29">${esc(l.connectShopifyNote)}</div>`:''}
         ${billingState.scheduled_plan?`<div class="ops-status-msg" style="background:var(--od-wash-positive,#edf7ed);border:1px solid var(--od-edge-positive,#b9dec3);color:var(--ops-positive,#1b5e20)">Dönem sonu plan değişikliği planlandı: <b>${esc(cur.toUpperCase())}</b> → <b>${esc(String(billingState.scheduled_plan).toUpperCase())}</b> (${billingState.scheduled_effective_at?new Date(billingState.scheduled_effective_at).toLocaleDateString('tr-TR'):'sonraki fatura dönemi'}).</div>`:''}
         <div id="ops-plan-status" hidden></div>
-        <div class="ops-plans-grid">
+        <div class="ops-plans-wrap"><div class="ops-plans-grid">
           ${cards.map(c=>{
             const isCur=cur===c.key;
             let btnHtml='';
@@ -942,9 +947,9 @@
             else if(needsShopifyConnect)btnHtml=`<button type="button" class="primary" data-connect-shopify="${esc(c.key)}">${esc(l.connectShopifyPlan)}</button>`;
             else if(c.key==='free')btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
             else btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
-            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:var(--od-accent-text,#c9963a)">${esc(c.name)}</div><div class="ops-plan-price">$${esc(c.price)}${c.price?` ${esc(l.perMonth)}`:''}</div><ul class="ops-plan-list">${c.items.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
+            return `<article class="ops-plan-card ${isCur?'active':''}" data-plan="${esc(c.key)}"><h3>${esc(c.name)}</h3><div class="ops-plan-price">$${esc(c.price)} <small>${esc(l.perMonth)}</small></div><ul class="ops-plan-list">${c.items.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>${btnHtml}</article>`;
           }).join('')}
-        </div>
+        </div>${window.opsPlanTable(getLang())}</div>
         <div class="ops-refund-box" style="background:linear-gradient(135deg,#171611 0%,#282217 100%);color:#fff;border-color:#3a3122">
           <div style="max-width:660px">
             <h3 style="margin:0 0 6px;color:#fff">${esc(l.refTitle)}</h3>

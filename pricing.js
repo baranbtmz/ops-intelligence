@@ -7,6 +7,7 @@
       month: '/ ay',
       badge: 'Önerilen',
       button: 'Shopify ile Planı Başlat',
+      free: 'Ücretsiz başla',
       foot: 'Tüm Shopify planları ve ücret onayları Shopify App Pricing üzerinden aylık USD olarak yönetilir.',
     },
     en: {
@@ -16,6 +17,7 @@
       month: '/ month',
       badge: 'Recommended',
       button: 'Continue via Shopify App Pricing',
+      free: 'Start free',
       foot: 'All Shopify app charges, upgrades, downgrades, and reinstall approvals are managed natively through Shopify App Pricing in USD.',
     },
     de: {
@@ -25,6 +27,7 @@
       month: '/ Monat',
       badge: 'Empfohlen',
       button: 'Über Shopify App Pricing fortfahren',
+      free: 'Kostenlos starten',
       foot: 'Alle Shopify-App-Gebühren, Upgrades und erneuten Genehmigungen nach Neuinstallation erfolgen nativ über Shopify App Pricing in USD.',
     },
   };
@@ -44,23 +47,24 @@
   const style = document.createElement('style');
   style.textContent = `
     #pricing h2{max-width:16ch}
-    .pricing-grid{display:grid;grid-template-columns:1fr 1.12fr 1fr;margin-top:44px;align-items:center}
-    .price-card{background:var(--ops-surface);padding:32px 30px;display:flex;flex-direction:column;min-width:0;border:1px solid var(--od-line)}
-    .price-card:first-child{border-radius:26px 0 0 26px;border-right:0}
-    .price-card:last-child{border-radius:0 26px 26px 0;border-left:0}
-    .price-card.featured{background:var(--finance-tint);border-color:transparent;border-radius:28px;padding:44px 34px;box-shadow:var(--od-lift)}
+    .pricing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:44px;align-items:stretch}
+    .price-card{background:var(--ops-surface);padding:28px 24px;display:flex;flex-direction:column;min-width:0;border:1px solid var(--od-line);border-radius:26px}
+    .price-card.featured{background:var(--finance-tint);border-color:transparent;box-shadow:var(--od-lift)}
+    .price-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
     .price-card h3{font-size:19px;font-weight:600;margin:0}
-    .price-card .price{font:500 50px/1 var(--ops-font-serif);letter-spacing:-.03em;margin:20px 0 0}
+    .price-card .price{font:500 44px/1 var(--ops-font-serif);letter-spacing:-.03em;margin:20px 0 0;white-space:nowrap}
     .price-card .price small{font:400 15px/1 var(--ops-font-sans);letter-spacing:0;color:var(--ops-muted)}
     .price-card ul{list-style:none;padding:0;line-height:1.5;margin:26px 0 30px;flex:1;font-size:15px}
     .price-card li{padding:9px 0 9px 26px;position:relative}
     .price-card li::before{content:'';position:absolute;left:2px;top:15px;width:11px;height:6px;border:solid var(--finance-mid);border-width:0 0 2px 2px;transform:rotate(-45deg)}
     .price-hl,.price-strong{font-weight:600}
     .price-hl{color:var(--finance-ink)}
-    .price-card p{line-height:1.5;color:var(--ops-muted);margin:4px 0 0;font-size:15px}
+    .price-card p{line-height:1.5;color:var(--ops-muted);margin:4px 0 0;font-size:15px;min-height:3em}
     .price-note{max-width:70ch;margin-top:18px;line-height:1.6;color:var(--ops-muted)}
-    .price-badge{align-self:flex-start;background:var(--ops-surface);color:var(--finance-ink);font-size:13px;font-weight:600;border-radius:99px;padding:5px 12px;margin-bottom:16px}
-    @media(max-width:900px){.pricing-grid{grid-template-columns:1fr;gap:14px}.price-card,.price-card:first-child,.price-card:last-child{border:1px solid var(--od-line);border-radius:24px;padding:28px 24px}.price-card.featured{order:-1;border-color:transparent;padding:32px 24px}}
+    .price-badge{white-space:nowrap;background:var(--ops-surface);color:var(--finance-ink);font-size:13px;font-weight:600;border-radius:99px;padding:5px 12px}
+    ${window.opsPlanTableCss}
+    @media(max-width:1100px){.pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:640px){.pricing-grid{grid-template-columns:1fr}.price-card p{min-height:0}.price-card .btn{white-space:normal;height:auto;min-height:48px;padding:12px 18px;line-height:1.35}}
   `;
   document.head.append(style);
 
@@ -72,17 +76,19 @@
       <h2>${x.heading}</h2>
       <p class="price-note">${x.note}</p>
       <div class="pricing-grid">
-        ${window.opsPlanCards('site', lang).map((p, i) => `
-          <article class="price-card ${i === 1 ? 'featured' : ''}">
-            ${i === 1 ? `<div class="price-badge">${x.badge}</div>` : ''}
-            <h3>${p.name}</h3>
+        ${window.opsPlanCards('site', lang).map((p) => {
+          const best = p.key === 'growth'; // by name, never by position
+          return `
+          <article class="price-card ${best ? 'featured' : ''}" data-plan="${p.key}">
+            <div class="price-top"><h3>${p.name}</h3>${best ? `<div class="price-badge">${x.badge}</div>` : ''}</div>
             <p>${p.for}</p>
-            <div class="price">$${p.price} USD <small>${x.month}</small></div>
+            <div class="price">$${p.price} <small>USD ${x.month}</small></div>
             <ul>${p.items.map((f) => `<li>${f}</li>`).join('')}</ul>
-            <button class="btn ${i === 1 ? 'gold' : 'line'}" type="button" data-checkout-plan="${p.key}">${x.button}</button>
-          </article>
-        `).join('')}
+            ${p.key === 'free' ? `<a class="btn line" href="app.html?auth=register">${x.free}</a>` : `<button class="btn ${best ? 'gold' : 'line'}" type="button" data-checkout-plan="${p.key}">${x.button}</button>`}
+          </article>`;
+        }).join('')}
       </div>
+      ${window.opsPlanTable(lang)}
       <p class="price-note">${x.foot}</p>
     `;
   }
