@@ -20,6 +20,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Suppliers, purchase plan, order quantities | `test_supply_plan.py`, `test_product_plan.py`, `test_stock_and_shares.py` | `supply_plan`, `product_plan` |
 | Orders behind the statement, rates, tax reserve scenarios | `test_order_report.py`, `test_profit_statement.py`, `test_audit_003_tax.py` | `order_report`, `profit_statement`, `tax_answers` |
 | Customer value over time, cost of a new customer, source of the ad return | `test_customer_insights.py` | `customer_insights` |
+| Before and after a decision, order time in the daily brief, journal download | `test_memory_journal_08a.py` | `journal_effect` |
 | Demand forecast, range, same advice on every screen | `test_demand_forecast.py`, `test_stock_and_shares.py`, `test_product_plan.py` | `forecast`, `insights_modules` |
 | Stock advice, shares, variants, daily brief stock line | `test_stock_and_shares.py`, `test_ask_evidence.py` | `settings_brief_3d` |
 | What Shopify sends: tax, discounts, refunds, limits | `test_shopify_reconciliation.py`, `test_exp24_engine_contract.py` | none |

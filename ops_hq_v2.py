@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 import analytics_ie_engine
 import ask_ops_answers
+import decision_effect
 import read_pool
 from commerce_model import fmt_num
 
@@ -328,6 +329,22 @@ def _stock_brief(lp: Dict[str, Any], crit_stock: int, lang: str) -> Dict[str, An
     }
 
 
+def _order_time_brief(due: Dict[str, Any], lp: Dict[str, Any], lang: str) -> Dict[str, Any]:
+    """Products that look fine by the two-week line but not by their own supplier's delivery time."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    n, top = int(due["count"]), due["rows"][0]
+    left, lead, qty = fmt_num(top["days_of_stock_left"], lang, 0), fmt_num(top["delivery_days"], lang, 0), fmt_num(top["suggested_reorder_qty"], lang)
+    return {
+        "id": "brief-order-time", "category": pick("Stok Riski", "Inventory Risk", "Bestandsrisiko"), "source": "live_sync", "target_page": "inventory", "as_of": lp.get("freshness_at"), "confidence": "Medium",
+        "action_title": pick(f"{top['title']} için şimdi {qty} adet sipariş ver", f"Order {qty} of {top['title']} now", f"Jetzt {qty} Stück {top['title']} bestellen"),
+        "impact_text": pick(f"Teslimat {lead} gün sürüyor", f"Delivery takes {lead} days", f"Die Lieferung dauert {lead} Tage"),
+        "title": pick(f"{n} {'üründe' if n == 1 else 'ürün için'} sipariş zamanı geldi", f"{n} {'product needs' if n == 1 else 'products need'} ordering now", f"{n} {'Produkt muss' if n == 1 else 'Produkte müssen'} jetzt bestellt werden"),
+        "what_happened": pick(f"{top['title']} stokta yaklaşık {left} gün yeter, tedarikçin {lead} günde getiriyor.", f"{top['title']} lasts about {left} days and your supplier needs {lead} days.", f"{top['title']} reicht etwa {left} Tage, Ihr Lieferant braucht {lead} Tage."),
+        "why_it_matters": pick("Güvenlik payı da hesaba katıldığında daha fazla beklemek, mal gelmeden stokun bitmesi demek olabilir.", "With a safety reserve counted in, waiting longer may mean running out before the goods arrive.", "Mit Sicherheitsreserve gerechnet kann längeres Warten bedeuten, dass der Bestand vor der Lieferung ausgeht."),
+        "next_action": pick("Stok sayfasındaki sipariş planını aç.", "Open the purchase plan on the Stock page.", "Öffnen Sie den Bestellplan auf der Bestandsseite."),
+    }
+
+
 def build_daily_brief(
     email: str,
     live_profit: Optional[Dict[str, Any]] = None,
@@ -400,6 +417,8 @@ def build_daily_brief(
         })
         if crit_stock > 0:
             items.append(_stock_brief(lp, crit_stock, lang))
+        if int(((lp.get("stock_watch") or {}).get("order_now") or {}).get("count") or 0):
+            items.append(_order_time_brief(lp["stock_watch"]["order_now"], lp, lang))
     else:
         items.append({
             "id": "brief-unconnected",
@@ -446,7 +465,7 @@ def build_daily_brief(
             if connected
             else _lang_pick(lang, "Canlı mağaza bağlantısı bekleniyor (Manuel Mod).", "Awaiting live store connection (Manual Mode).", "Warte auf Live-Shop-Verbindung (Manueller Modus).")
         ),
-        "items": items[:4],
+        "items": items[:5],
     }
 
 
@@ -454,7 +473,7 @@ def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> Lis
     actions = []
     for idx, b in enumerate(brief.get("items") or []):
         impact = 90 if idx == 0 else 78
-        urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock") else 68
+        urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock", "brief-order-time") else 68
         conf = 90 if b["confidence"] == "High" else 70
         ease = 80
         actions.append({
@@ -2399,7 +2418,7 @@ def build_experience_2_bundle(
             "note_id": top_rem.get("id"),
             "source": "journal_reminder",
         })
-        brief_block["items"] = brief_items[:5]
+        brief_block["items"] = brief_items[:6]
 
     bm_bundle: Dict[str, Any] = {}
     try:
@@ -2669,7 +2688,7 @@ def list_journal_notes(
                 continue
         out.append(n)
     out.sort(key=lambda x: (1 if x.get("pinned") else 0, str(x.get("target_date") or ""), str(x.get("created_at") or "")), reverse=True)
-    return out[: max(1, min(int(limit or 250), 500))]
+    return out[: max(1, min(int(limit or 250), 5000))]
 
 
 def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -2842,8 +2861,11 @@ def compare_journal_decisions_with_outcomes(
     pnl = lp.get("pnl") or {}
     cur = str(lp.get("currency") or "TRY")
     out: List[Dict[str, Any]] = []
+    kinds = ("decision", "finance", "marketing", "product")
+    daily = (lp.get("demand_forecast") or {}).get("daily_actuals") or [] if lp.get("connected") else []
+    days = {n.get("id"): str(n.get("target_date") or "")[:10] for n in notes or [] if n.get("category") in kinds}
     for n in (notes or []):
-        if n.get("category") not in ("decision", "finance", "marketing", "product"):
+        if n.get("category") not in kinds:
             continue
         td = str(n.get("target_date") or "")[:10]
         if td and td <= today:
@@ -2853,6 +2875,7 @@ def compare_journal_decisions_with_outcomes(
                 "decision_date": td,
                 "category": n.get("category"),
                 "linked_entity": n.get("linked_entity_label") or "",
+                "effect": decision_effect.compare(td, daily, [d for i, d in days.items() if i != n.get("id")]) if daily else None,
                 "realized_snapshot": {
                     "connected": bool(lp.get("connected")),
                     "currency": cur,

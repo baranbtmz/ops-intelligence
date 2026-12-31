@@ -48,7 +48,7 @@ def _ask(q, lp, ads=None, tax=None, lang="en"):
 def test_daily_series_keeps_zero_days_and_feeds_the_forecast():
     lp = _engine([_node(1, 20), _node(2, 20), _node(3, 10), _node(4, 0)])
     daily = lp["demand_forecast"]["daily_actuals"]
-    assert len(daily) == 20 and daily[0] == {"date": _day(20), "revenue": 200.0, "orders": 2}
+    assert len(daily) == 20 and daily[0] == {"date": _day(20), "revenue": 200.0, "orders": 2, "kept": 120.0}
     assert sum(1 for d in daily if d["revenue"] == 0) == 18
     assert daily[-1]["date"] == _day(1)  # today is still running
     assert ie.build_domain_insight_interpretation("forecasting", live_profit=lp)["metrics"]["days_available"] == 20

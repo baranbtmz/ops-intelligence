@@ -24,7 +24,7 @@ OTHER_OWNER_COLUMNS = (("community_answers", "author_email"), ("community_questi
                        ("referrals", "referrer_email"), ("referrals", "referred_email"))
 # Tables that name the store itself, whichever account the row is in.
 STORE_COLUMNS = (("analyses", "shop_name"), ("profit_sku_configs", "shop_domain"), ("model_predictions", "shop_domain"))
-STORE_BRIEFS = ("act-brief-reauth", "act-brief-profit", "act-brief-stock")
+STORE_BRIEFS = ("act-brief-reauth", "act-brief-profit", "act-brief-stock", "act-brief-order-time")
 
 
 def generated_email(shop: str) -> str:

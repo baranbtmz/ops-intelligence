@@ -134,7 +134,7 @@ def _build_history(day_totals: Dict[Any, Dict[str, float]], first_day: Any, toda
     day = max(first_day, today - timedelta(days=90))
     while day <= yesterday:
         t = day_totals.get(day) or {}
-        out["daily_actuals"].append({"date": day.isoformat(), "revenue": round(t.get("revenue", 0.0), 2), "orders": int(t.get("orders", 0))})
+        out["daily_actuals"].append({"date": day.isoformat(), "revenue": round(t.get("revenue", 0.0), 2), "orders": int(t.get("orders", 0)), "kept": round(t.get("net", 0.0), 2)})  # kept: before ads
         day += timedelta(days=1)
 
     def _period(start: Any, end: Any) -> Dict[str, Any]:
@@ -303,7 +303,15 @@ def _stock_watch(skus: List[Dict[str, Any]]) -> Dict[str, Any]:
         "weak_history": sum(1 for s in urgent if s["pace_basis"] != "ok"),
         "revenue_share_pct": round(sum(s["gross_revenue"] for s in urgent) / total * 100, 1) if urgent and total > 0 else None,
         "rows": [{k: s[k] for k in keep} for s in urgent[:3]],
+        "order_now": _order_now(skus),
     }
+
+
+def _order_now(skus: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """More than two weeks of stock, but not enough to wait: the supplier needs longer than what is left above the reserve."""
+    due = [s for s in skus if s["reorder_status"] in ("warning", "healthy") and s["supply"] and s["supply"]["order_in_days"] == 0 and s["supply"]["order_qty"] > 0]
+    due.sort(key=lambda s: (s["days_of_stock_left"] - s["delivery_days"], -s["gross_revenue"]))
+    return {"count": len(due), "rows": [{k: s[k] for k in ("sku_key", "title", "days_of_stock_left", "delivery_days", "suggested_reorder_qty")} for s in due[:3]]}
 
 
 def compute_live_profit_and_cohorts(
