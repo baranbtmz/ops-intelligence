@@ -167,3 +167,40 @@ def test_no_route_lets_a_demo_token_reach_the_real_database_or_the_outside(env, 
     assert seen > 120
     assert leaks == []
     assert errors == []
+
+
+READS = ["/exp2/bundle", "/profit/overview?refresh=0", "/ads/overview", "/ledger/items", "/v2/coo/journal", "/v2/coo/memory", "/marketplaces/status", "/shopify/status", "/alerts/live", "/auth/me"]
+
+
+@pytest.mark.parametrize("lang,name,product", [("en", "Demo User", "Peptide Serum 30 ml"), ("de", "Demo-Nutzer", "Peptid-Serum 30 ml")])
+def test_the_sample_store_speaks_the_visitors_language(env, lang, name, product):
+    c, _ = env
+    d = c.post("/demo/session", headers={"Accept-Language": lang}).json()
+    h = {"Authorization": f"Bearer {d['token']}"}
+    assert d["user"]["name"] == name
+    seen = ""
+    for path in READS:  # none of them names the language, and the browser's own is another one
+        r = c.get(path, headers={**h, "Accept-Language": "tr"})
+        if r.status_code == 200:
+            seen += r.text
+            assert not [k for k in ops_demo.SAMPLE_TEXT if k in r.text], path
+            assert not [k for k in ops_demo._CATEGORY_TEXT if f'"{k}"' in r.text], path
+    assert product in seen and "Meta" in seen
+    # Only words differ: the figures are those of the Turkish reader, who is asked for next and remembered.
+    live = c.get("/profit/overview?refresh=0", headers=h).json()
+    turkish = c.get("/profit/overview?refresh=0&lang=tr", headers=h).json()
+    assert live["pnl"] == turkish["pnl"] and [s["sku"] for s in live["skus"]] == [s["sku"] for s in turkish["skus"]]
+    assert "Peptit Serum 30 ml" in c.get("/profit/overview?refresh=0", headers=h).text
+    c.get(f"/exp2/bundle?lang={lang}", headers=h)
+    c.post("/demo/reset", headers=h)
+    assert product in c.get("/profit/overview?refresh=0", headers=h).text
+
+
+def test_every_sample_text_has_both_languages_and_a_real_account_is_never_rewritten(env):
+    c, _ = env
+    assert all(len(v) == 2 and all(v) and v[0] != k for k, v in {**ops_demo.SAMPLE_TEXT, **ops_demo._CATEGORY_TEXT}.items())
+    assert {p[1] for p in ops_demo.PRODUCTS} <= set(ops_demo.SAMPLE_TEXT)
+    body = '{"a":"Güneş gözlüğü","b":"Güneş","c":"Mineral Güneş Kremi SPF 50"}'
+    assert ops_demo.in_reader_language(body, "en") == '{"a":"Güneş gözlüğü","b":"Sun Care","c":"Mineral Sunscreen SPF 50"}'
+    assert ops_demo.in_reader_language(body, "tr") == body
+    assert main._demo_email_from_scope({"headers": [(b"authorization", f"Bearer {main.create_token('merchant@example.test', 'growth')}".encode())]}) == ""

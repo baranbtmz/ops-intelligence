@@ -9,7 +9,7 @@ pip install openai --break-system-packages
 import os
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 from typing import Optional
 import numpy as np
@@ -43,35 +43,37 @@ Your job is to analyze the supplied operational metrics, identify root causes, a
 Return ONLY valid JSON. Do not include Markdown or extra text.
 Language: {language}
 
-JSON yapısı:
+Write 3 or 4 findings, the most important first. Write short: the merchant reads this on a phone. Every amount carries the currency code given in the data; never use another currency.
+
+JSON structure:
 {{
-  "executive_summary": "2-3 sentence executive summary",
+  "executive_summary": "2 sentences, at most 45 words",
   "overall_health_score": score between 0-100,
   "overall_health_label": "Critical | Poor | Average | Good | Excellent",
   "findings": [
     {{
       "area": "area name",
       "severity": "critical | warning | ok",
-      "title": "short title",
-      "root_cause": "root-cause analysis",
-      "impact": "business impact such as revenue/customer loss",
-      "recommendation": "concrete action step",
+      "title": "at most 8 words",
+      "root_cause": "one sentence, at most 25 words",
+      "impact": "one sentence, at most 18 words",
+      "recommendation": "one concrete step, at most 25 words",
       "priority": 1-5 (1=most urgent),
       "estimated_effort": "Low | Medium | High",
       "estimated_impact": "Low | Medium | High"
     }}
   ],
-  "quick_wins": ["3 quick actions doable this week"],
+  "quick_wins": ["3 actions for this week, at most 15 words each"],
   "kpi_targets": {{
     "fulfillment_target_hours": number,
     "inventory_reorder_point": number,
     "target_cancellation_rate_pct": number
   }},
   "swot": {{
-    "strengths": ["2-3 key strengths based on data"],
-    "weaknesses": ["2-3 key weaknesses based on data"],
-    "opportunities": ["2-3 market/operational opportunities"],
-    "threats": ["2-3 risks or threats to watch"]
+    "strengths": ["2 strengths, at most 10 words each"],
+    "weaknesses": ["2 weaknesses, at most 10 words each"],
+    "opportunities": ["2 opportunities, at most 10 words each"],
+    "threats": ["2 risks, at most 10 words each"]
   }}
 }}"""
 
@@ -91,17 +93,13 @@ ANALYSIS_PROMPT = """Analyze the following e-commerce operations data:
 - Total products: {total_products}
 
 === REVENUE METRICS ===
-- Total revenue: €{total_revenue}
+- Total revenue: {total_revenue} {currency}
 - Total orders: {total_orders}
 - Valid orders: {valid_orders}
-- Average order value: €{aov}
+- Average order value: {aov} {currency}
 - Cancellation rate: {cancellation_rate}%
 - Refund rate: {refund_rate}%
 - Average items per order: {avg_items}
-
-=== CONTEXT ===
-- Target market: EU
-- Channel: D2C e-commerce
 
 Base every statement on the data above. If data is missing, state the limitation explicitly in JSON."""
 
@@ -217,34 +215,50 @@ def _clean_number(value, default=0):
         return default
 
 
+def report_currency(report: dict) -> str:
+    """The code every amount of the report is in, or "" when nobody stated it."""
+    code = (report.get("shop") or {}).get("currency") or report.get("currency") or ""
+    orders = report.get("orders_df")
+    if not code and orders is not None and "currency" in getattr(orders, "columns", ()):
+        codes = {str(c).strip().upper() for c in orders["currency"].dropna().unique()} - {""}
+        code = codes.pop() if len(codes) == 1 else ""
+    return str(code).strip().upper()
+
+
+def _lang(language: str) -> str:
+    code = str(language or "en").lower()[:2]
+    return code if code in ("tr", "de") else "en"
+
+
 def build_data_driven_analysis(report: dict, language: str = "en") -> dict:
-    """Fast deterministic fallback that writes only from the supplied store data."""
-    ft = report.get("fulfillment_time", {}) or {}
-    inv = report.get("inventory", {}) or {}
-    rev = report.get("revenue", {}) or {}
-    products = inv.get("details")
-    critical = inv.get("critical_items")
-    source_platform = (report.get("source_platform") or "store").lower()
-    connector_name = "WooCommerce REST" if source_platform == "woocommerce" else "Shopify OAuth"
-    platform_label = "WooCommerce" if source_platform == "woocommerce" else "Shopify"
+    """The analysis OPS writes with its own rules, only from the store's data and in the merchant's language."""
+    lang = _lang(language)
+    pick = lambda tr, en, de: {"tr": tr, "en": en, "de": de}[lang]
+    ft, inv, rev = (report.get(k) or {} for k in ("fulfillment_time", "inventory", "revenue"))
+    products, critical = inv.get("details"), inv.get("critical_items")
+    platform = {"woocommerce": "WooCommerce", "shopify": "Shopify"}.get(str(report.get("source_platform") or "").lower(), pick("mağaza", "store", "Shop"))
+    currency = report_currency(report)
+
+    def number(value: float, digits: int = 1) -> str:
+        text = f"{value:,.{digits}f}"
+        return text if lang == "en" else text.replace(",", "_").replace(".", ",").replace("_", ".")
+
+    def percent(value: float) -> str:
+        return f"%{number(value)}" if lang == "tr" else f"{number(value)} %" if lang == "de" else f"{number(value)}%"
+
+    def money(value: float) -> str:
+        return f"{number(value, 2)} {currency}".strip()
 
     total_orders = int(_clean_number(rev.get("total_orders"), 0))
     valid_orders = int(_clean_number(rev.get("valid_orders"), total_orders))
-    revenue = _clean_number(rev.get("total_revenue"), 0)
-    aov = _clean_number(rev.get("aov"), 0)
-    cancel_rate = _clean_number(rev.get("cancellation_rate"), 0)
-    refund_rate = _clean_number(rev.get("refund_rate"), 0)
-    median_fulfillment = _clean_number(ft.get("median"), 0)
-    fulfilled_count = int(_clean_number(ft.get("total_fulfilled"), 0))
-    over72 = int(_clean_number(ft.get("orders_over_72h"), 0))
-    critical_count = int(len(critical)) if critical is not None else 0
-    product_count = int(len(products)) if products is not None else 0
-
-    critical_names = []
-    if critical is not None and len(critical) > 0:
-        for _, row in critical.head(5).iterrows():
-            critical_names.append(f"{row.get('title', 'Unknown product')} ({int(row.get('inventory', 0) or 0)} in stock)")
-    critical_text = ", ".join(critical_names) if critical_names else "No products below the critical stock threshold"
+    revenue, aov = _clean_number(rev.get("total_revenue"), 0), _clean_number(rev.get("aov"), 0)
+    cancel_rate, refund_rate = _clean_number(rev.get("cancellation_rate"), 0), _clean_number(rev.get("refund_rate"), 0)
+    median = _clean_number(ft.get("median"), 0)
+    fulfilled, over72 = int(_clean_number(ft.get("total_fulfilled"), 0)), int(_clean_number(ft.get("orders_over_72h"), 0))
+    critical_count = len(critical) if critical is not None else 0
+    product_count = len(products) if products is not None else 0
+    names = [str(row.get("title") or pick("Adsız ürün", "Unnamed product", "Unbenanntes Produkt")) for _, row in critical.head(3).iterrows()] if critical_count else []
+    listed = ", ".join(names)
 
     score = 100
     if critical_count:
@@ -253,145 +267,89 @@ def build_data_driven_analysis(report: dict, language: str = "en") -> dict:
         score -= min(20, (cancel_rate - 2.5) * 3)
     if refund_rate > 4:
         score -= min(15, (refund_rate - 4) * 2)
-    if fulfilled_count == 0:
+    if fulfilled == 0:
         score -= 10
-    elif median_fulfillment > 24:
-        score -= min(20, (median_fulfillment - 24) / 2)
+    elif median > 24:
+        score -= min(20, (median - 24) / 2)
     if total_orders < 30:
         score -= 8
     score = int(max(15, min(95, round(score))))
     label = "Excellent" if score >= 85 else "Good" if score >= 70 else "Average" if score >= 50 else "Critical"
 
+    def finding(area, severity, priority, effort, weight, title, cause, impact, step):
+        return {"area": pick(*area), "severity": severity, "title": pick(*title), "root_cause": pick(*cause), "impact": pick(*impact), "recommendation": pick(*step),
+                "priority": priority, "estimated_effort": effort, "estimated_impact": weight}
+
+    stock, delivery, quality = ("Stok", "Inventory", "Bestand"), ("Gönderim", "Fulfillment", "Versand"), ("Satış kalitesi", "Revenue Quality", "Umsatzqualität")
     findings = []
     if critical_count:
-        findings.append({
-            "area": "Inventory",
-            "severity": "critical",
-            "title": f"{critical_count} products are below critical stock",
-            "root_cause": f"{platform_label} inventory shows low or zero stock for: {critical_text}. This is calculated from the products and variants returned by {connector_name}.",
-            "impact": "Products with low stock can lose sales and waste paid traffic if campaigns continue sending customers to unavailable items.",
-            "recommendation": "Restock the listed SKUs, set reorder points, and pause campaigns for products with zero inventory until inventory is replenished.",
-            "priority": 1,
-            "estimated_effort": "Medium",
-            "estimated_impact": "High",
-        })
+        findings.append(finding(stock, "critical", 1, "Medium", "High",
+            (f"{critical_count} ürün kritik stok sınırının altında", f"{critical_count} products are below critical stock", f"{critical_count} Produkte liegen unter dem kritischen Bestand"),
+            (f"{platform} verisinde stoğu az veya bitmiş görünen ürünlerin başında şunlar var: {listed}.", f"{platform} data shows low or no stock, first of all for: {listed}.", f"Laut {platform} ist der Bestand niedrig oder leer, vor allem bei: {listed}."),
+            ("Stoğu biten ürün satılamaz, ona giden reklam parası da boşa harcanır.", "A product without stock cannot sell, and ads that lead to it are wasted.", "Ohne Bestand kein Verkauf, und Werbung dafür ist verloren."),
+            ("Bu ürünleri tedarik et ve yeniden sipariş sınırı belirle. Stok gelene kadar reklamlarını durdur.", "Restock these products and set a reorder point. Pause their ads until stock arrives.", "Diese Produkte nachbestellen und einen Meldebestand festlegen. Werbung bis dahin pausieren.")))
+    elif product_count:
+        findings.append(finding(stock, "ok", 4, "Low", "Medium",
+            ("Kritik stok görünmüyor", "No critical stockouts detected", "Kein kritischer Bestand"),
+            (f"OPS {product_count} ürün ve varyanta baktı, kritik sınırın altında olan yok.", f"OPS looked at {product_count} products and variants; none is below the critical limit.", f"OPS hat {product_count} Produkte und Varianten geprüft; keines liegt unter der kritischen Grenze."),
+            ("Stok yüzünden satış kaybı şu an beklenmiyor.", "No lost sales from stock are expected right now.", "Derzeit sind keine Ausfälle durch fehlenden Bestand zu erwarten."),
+            ("Yavaş dönen ürünleri haftada bir gözden geçir.", "Review slow-moving products once a week.", "Langsamdreher einmal pro Woche prüfen.")))
     else:
-        findings.append({
-            "area": "Inventory",
-            "severity": "ok",
-            "title": "No critical stockouts detected",
-            "root_cause": f"OPS reviewed {product_count} {platform_label} products/variants and did not find stock below the critical threshold.",
-            "impact": "Current inventory health supports continued selling without immediate stockout risk.",
-            "recommendation": "Keep reorder alerts active and review slow-moving products weekly.",
-            "priority": 4,
-            "estimated_effort": "Low",
-            "estimated_impact": "Medium",
-        })
+        findings.append(finding(stock, "warning", 2, "Low", "High",
+            ("Ürün verisi okunamadı", "No product data", "Keine Produktdaten"),
+            (f"{platform} hiç ürün döndürmedi, bu yüzden stok değerlendirilemedi.", f"{platform} returned no products, so stock could not be judged.", f"{platform} hat keine Produkte geliefert, der Bestand ist daher nicht bewertbar."),
+            ("Stok riski bilinmiyor.", "The stock risk is unknown.", "Das Bestandsrisiko ist unbekannt."),
+            ("Ürün iznini kontrol et ve analizi yeniden çalıştır.", "Check the product permission and run the analysis again.", "Produktberechtigung prüfen und die Analyse wiederholen.")))
 
-    if fulfilled_count == 0:
-        findings.append({
-            "area": "Fulfillment",
-            "severity": "warning",
-            "title": "Fulfillment timestamps are missing",
-            "root_cause": f"{platform_label} orders do not include enough fulfillment timestamps to calculate processing time reliably.",
-            "impact": "OPS cannot benchmark pick-pack-ship speed until fulfillments are recorded on orders.",
-            "recommendation": f"Confirm that fulfillments are recorded in {platform_label} when orders are shipped and rerun the analysis.",
-            "priority": 2,
-            "estimated_effort": "Low",
-            "estimated_impact": "High",
-        })
-    elif median_fulfillment > 24:
-        findings.append({
-            "area": "Fulfillment",
-            "severity": "warning",
-            "title": f"Median fulfillment is {median_fulfillment:.1f} hours",
-            "root_cause": f"{over72} fulfilled orders took longer than 72 hours.",
-            "impact": "Long fulfillment times can reduce customer satisfaction and increase cancellation/refund pressure.",
-            "recommendation": "Create a daily pick list, prioritize paid orders older than 24 hours, and review warehouse handoff delays.",
-            "priority": 2,
-            "estimated_effort": "Medium",
-            "estimated_impact": "High",
-        })
+    if fulfilled == 0:
+        findings.append(finding(delivery, "warning", 2, "Low", "High",
+            ("Gönderim zamanı kayıtlı değil", "Fulfillment timestamps are missing", "Versandzeiten fehlen"),
+            ("Siparişlerde gönderim kaydı yok, hazırlama süresi hesaplanamıyor.", "The orders carry no shipping records, so the handling time cannot be calculated.", "Die Bestellungen enthalten keine Versanddaten, die Bearbeitungszeit ist nicht berechenbar."),
+            ("Gönderim hızın bilinmiyor.", "Your shipping speed is unknown.", "Ihre Versandgeschwindigkeit ist unbekannt."),
+            (f"Ürünü gönderdiğinde siparişi {platform} içinde gönderildi olarak işaretle.", f"Mark orders as fulfilled in {platform} when you ship them.", f"Bestellungen beim Versand in {platform} als erfüllt markieren.")))
     else:
-        findings.append({
-            "area": "Fulfillment",
-            "severity": "ok",
-            "title": "Fulfillment speed is healthy",
-            "root_cause": f"Median fulfillment is {median_fulfillment:.1f} hours across {fulfilled_count} fulfilled orders.",
-            "impact": "Fast fulfillment is a conversion and retention advantage.",
-            "recommendation": "Use this as a trust signal on product pages and keep monitoring orders older than 24 hours.",
-            "priority": 4,
-            "estimated_effort": "Low",
-            "estimated_impact": "Medium",
-        })
+        slow = median > 24
+        hours = number(median)
+        findings.append(finding(delivery, "warning" if slow else "ok", 2 if slow else 4, "Medium" if slow else "Low", "High" if slow else "Medium",
+            (f"Gönderim ortanca {hours} saat sürüyor", f"Median fulfillment is {hours} hours", f"Versand dauert im Median {hours} Stunden"),
+            (f"Gönderilen {fulfilled} siparişin {over72} tanesi 72 saatten uzun sürdü.", f"{over72} of {fulfilled} fulfilled orders took longer than 72 hours.", f"{over72} von {fulfilled} versandten Bestellungen dauerten länger als 72 Stunden."),
+            (("Geciken gönderim iptal ve iade isteğini artırabilir.", "Late shipping can lead to more cancellations and refunds.", "Später Versand kann zu mehr Stornos und Erstattungen führen.") if slow else ("Hızlı gönderim müşterinin güvenini artırır.", "Fast shipping builds trust.", "Schneller Versand schafft Vertrauen.")),
+            (("Her gün önce 24 saatten eski ödenmiş siparişleri hazırla.", "Each day, prepare paid orders older than 24 hours first.", "Täglich zuerst bezahlte Bestellungen bearbeiten, die älter als 24 Stunden sind.") if slow else ("Gönderim süreni ürün sayfalarında göster.", "Show your shipping time on product pages.", "Versandzeit auf den Produktseiten zeigen."))))
 
-    if cancel_rate > 2.5 or refund_rate > 4:
-        findings.append({
-            "area": "Revenue Quality",
-            "severity": "warning",
-            "title": "Cancellation or refund rate needs attention",
-            "root_cause": f"Cancellation rate is {cancel_rate:.1f}% and refund rate is {refund_rate:.1f}% from {connector_name} order data.",
-            "impact": "Refunds and cancellations reduce net revenue and can signal product, stock, or fulfillment expectation gaps.",
-            "recommendation": "Audit the latest cancelled/refunded orders by reason, tighten product descriptions, and trigger proactive messages for delayed orders.",
-            "priority": 3,
-            "estimated_effort": "Medium",
-            "estimated_impact": "Medium",
-        })
-    else:
-        findings.append({
-            "area": "Revenue Quality",
-            "severity": "ok",
-            "title": "Cancellation and refund rates are controlled",
-            "root_cause": f"Cancellation rate is {cancel_rate:.1f}% and refund rate is {refund_rate:.1f}% across {total_orders} {platform_label} orders.",
-            "impact": "Low leakage means most gross revenue is retained.",
-            "recommendation": "Keep tracking refund reasons and compare this rate after each campaign push.",
-            "priority": 5,
-            "estimated_effort": "Low",
-            "estimated_impact": "Low",
-        })
+    if total_orders:
+        high = cancel_rate > 2.5 or refund_rate > 4
+        findings.append(finding(quality, "warning" if high else "ok", 3 if high else 5, "Medium" if high else "Low", "Medium" if high else "Low",
+            (("İptal veya iade oranına bakmak gerekiyor", "Cancellation or refund rate needs attention", "Storno- oder Erstattungsquote prüfen") if high else ("İptal ve iade oranı kontrol altında", "Cancellation and refund rates are controlled", "Storno- und Erstattungsquote unter Kontrolle")),
+            (f"{total_orders} siparişte iptal oranı {percent(cancel_rate)}, tam iade oranı {percent(refund_rate)}.", f"Across {total_orders} orders, {percent(cancel_rate)} were cancelled and {percent(refund_rate)} fully refunded.", f"Von {total_orders} Bestellungen wurden {percent(cancel_rate)} storniert und {percent(refund_rate)} vollständig erstattet."),
+            (("İade ve iptal net satışını düşürür.", "Refunds and cancellations lower net sales.", "Erstattungen und Stornos senken den Nettoumsatz.") if high else ("Satışının büyük kısmı sende kalıyor.", "Most of what you sell stays with you.", "Der größte Teil des Umsatzes bleibt bei Ihnen.")),
+            (("Son iptal ve iadelerin nedenlerini tek tek yaz, en sık nedeni düzelt.", "Write down why the latest orders were cancelled or refunded and fix the most common reason.", "Gründe der letzten Stornos und Erstattungen notieren und den häufigsten beheben.") if high else ("İade nedenlerini kaydetmeye devam et.", "Keep recording refund reasons.", "Erstattungsgründe weiter erfassen."))))
 
-    quick_wins = [
-        f"Review and restock the first critical SKU: {critical_names[0]}" if critical_names else "Export low-stock products weekly and keep reorder points updated.",
-        f"Check the oldest unfulfilled {platform_label} orders and resolve any orders older than 24 hours.",
-        f"Use the current AOV of €{aov:.2f} as the baseline for bundle and upsell tests.",
-    ]
-
+    few = total_orders < 30
+    summary = pick(
+        f"OPS {total_orders} siparişi ve {product_count} ürünü inceledi. Net satış {money(revenue)}, ortalama sepet {money(aov)}.",
+        f"OPS looked at {total_orders} orders and {product_count} products. Net sales are {money(revenue)}, the average order {money(aov)}.",
+        f"OPS hat {total_orders} Bestellungen und {product_count} Produkte geprüft. Nettoumsatz {money(revenue)}, durchschnittliche Bestellung {money(aov)}.",
+    ) if total_orders else pick(f"Henüz sipariş yok. OPS {product_count} ürünü inceledi.", f"There are no orders yet. OPS looked at {product_count} products.", f"Noch keine Bestellungen. OPS hat {product_count} Produkte geprüft.")
+    if few and total_orders:
+        summary += pick(" Sipariş sayısı az olduğu için sonuçları ön bilgi say.", " With so few orders, read this as a first impression.", " Bei so wenigen Bestellungen ist dies ein erster Eindruck.")
+    first = min(findings, key=lambda f: f["priority"])
     return {
-        "executive_summary": (
-            f"OPS analyzed {total_orders} {platform_label} orders, {valid_orders} valid orders, and {product_count} products/variants. "
-            f"The store generated €{revenue:,.2f} with an AOV of €{aov:.2f}. "
-            f"The main operational priority is {'critical inventory coverage' if critical_count else 'maintaining fulfillment and revenue quality'}."
-        ),
+        "executive_summary": summary,
         "overall_health_score": score,
         "overall_health_label": label,
         "findings": findings,
-        "quick_wins": quick_wins,
-        "kpi_targets": {
-            "fulfillment_target_hours": 24,
-            "inventory_reorder_point": 10,
-            "target_cancellation_rate_pct": 2.5,
-        },
+        "quick_wins": [
+            pick(f"Önce {names[0]} stoğunu yenile.", f"Restock {names[0]} first.", f"Zuerst {names[0]} nachbestellen.") if names else first["recommendation"],
+            pick("24 saatten eski, gönderilmemiş siparişleri kontrol et.", "Check unshipped orders older than 24 hours.", "Nicht versandte Bestellungen prüfen, die älter als 24 Stunden sind."),
+            pick(f"Paket teklifi denerken {money(aov)} ortalama sepeti başlangıç noktası al.", f"Use the {money(aov)} average order as the starting point for bundle tests.", f"Für Paketangebote die durchschnittliche Bestellung von {money(aov)} als Ausgangswert nehmen.")
+            if valid_orders else pick("İlk siparişten önce ürün maliyetlerini gir.", "Enter product costs before the first order.", "Produktkosten vor der ersten Bestellung eintragen."),
+        ],
+        "kpi_targets": {"fulfillment_target_hours": 24, "inventory_reorder_point": 10, "target_cancellation_rate_pct": 2.5},
         "swot": {
-            "strengths": [
-                f"€{revenue:,.0f} revenue captured in the analyzed period",
-                f"Average order value of €{aov:.2f}",
-                f"Connected {platform_label} data is available for operational monitoring",
-            ],
-            "weaknesses": [
-                f"{critical_count} products below critical stock" if critical_count else "No major inventory weakness detected",
-                "Fulfillment timestamp coverage is limited" if fulfilled_count == 0 else f"Median fulfillment is {median_fulfillment:.1f} hours",
-                f"{total_orders} orders may be a small sample" if total_orders < 30 else "Ongoing weekly monitoring is still required",
-            ],
-            "opportunities": [
-                "Build bundles around high-AOV products",
-                "Automate low-stock alerts before paid traffic is wasted",
-                "Use churn and forecast tabs to time retention campaigns",
-            ],
-            "threats": [
-                "Stockouts can push customers to competitors",
-                "Campaign spend can be wasted on unavailable products",
-                "Refund/cancellation spikes can reduce net margin",
-            ],
+            "strengths": [f["title"] for f in findings if f["severity"] == "ok"] or [pick(f"{platform} verisi bağlı", f"{platform} data is connected", f"{platform}-Daten sind verbunden")],
+            "weaknesses": [f["title"] for f in findings if f["severity"] != "ok"] + ([pick(f"{total_orders} sipariş küçük bir örnek", f"{total_orders} orders are a small sample", f"{total_orders} Bestellungen sind eine kleine Stichprobe")] if few else []) or ["—"],
+            "opportunities": [pick("Birlikte alınan ürünlerden paket yap", "Bundle products that are bought together", "Gemeinsam gekaufte Produkte bündeln")],
+            "threats": [f["impact"] for f in findings if f["severity"] != "ok"][:2] or ["—"],
         },
     }
 
@@ -429,9 +387,8 @@ class AIAnalysisEngine:
         else:
             critical_str = "None"
 
-        lang = "Turkish" if self.config.language.lower().startswith("tr") else "English"
-
         return ANALYSIS_PROMPT.format(
+            currency              = report_currency(report) or "(currency not stated)",
             fulfillment_mean      = ft["mean"],
             fulfillment_median    = ft["median"],
             fulfillment_p95       = ft["p95"],
@@ -471,7 +428,7 @@ class AIAnalysisEngine:
         # ── Gerçek OpenAI API çağrısı ──
         print(f"🤖 [OpenAI] {self.config.model} ile analiz başlıyor...")
 
-        lang = "Turkish" if self.config.language.lower().startswith("tr") else "English"
+        lang = {"tr": "Turkish", "de": "German"}.get(_lang(self.config.language), "English")
         system = SYSTEM_PROMPT.format(language=lang)
         user_prompt = self._build_prompt(report)
 
@@ -639,7 +596,7 @@ def run_churn_prediction(orders_df, openai_client=None) -> dict:
             "high_risk_count": int((rfm["churn_risk"] >= 60).sum()),
             "avg_customer_value": round(float(avg_clv), 2),
             "potential_revenue_at_risk": round(float(high_risk["monetary"].sum()), 2),
-            "top_at_risk": high_risk[["customer_email","recency_days","monetary","churn_risk"]].head(5).to_dict("records"),
+            "top_at_risk": high_risk[["recency_days","monetary","churn_risk"]].head(5).to_dict("records"),
             "recommendation": "Re-engage customers inactive for 30+ days with a personalized win-back email offering 15% discount.",
         }
     except Exception as e:
@@ -708,7 +665,7 @@ def run_price_elasticity(orders_df, products_df) -> dict:
             "total_revenue_potential": round(total_potential, 2),
             "increase_candidates": sum(1 for r in results if r["recommendation"] == "price_increase"),
             "bundle_candidates": sum(1 for r in results if r["recommendation"] == "bundle"),
-            "insight": f"Increasing prices on {sum(1 for r in results if r['recommendation'] == 'price_increase')} products by 15% could generate an additional €{round(total_potential, 0)} in revenue."
+            "insight": f"Increasing prices on {sum(1 for r in results if r['recommendation'] == 'price_increase')} products by 15% could bring {total_potential:,.0f} more in the store's currency, if demand stays the same."
         }
     except Exception as e:
         return {"error": str(e), "products": [], "total_revenue_potential": 0}
@@ -718,79 +675,53 @@ def run_price_elasticity(orders_df, products_df) -> dict:
 # 3. SEASONAL FORECASTING ENGINE
 # ─────────────────────────────────────────────
 
-def run_seasonal_forecast(orders_df) -> dict:
-    """
-    Önümüzdeki 30 günün gelir tahmini.
-    Geçmiş trend + mevsimsel etkileri kullanır.
-    """
+def run_seasonal_forecast(orders_df, daily_sales=None) -> dict:
+    """The next 30 days with the forecast every screen uses (`forecast_demand`). Too little history gives no figure.
+
+    `daily_sales` is the {day: net sales} series of the revenue metrics. The expected total is spread over the days
+    by how strong each weekday has been, once four of each are known."""
     try:
         import pandas as pd
+        from analytics_ie_engine import forecast_demand
 
-        orders_df = orders_df.copy()
-        orders_df["created_at"] = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce")
-        orders_df["date"] = orders_df["created_at"].dt.date
-        orders_df["total_price"] = pd.to_numeric(orders_df["total_price"], errors="coerce").fillna(0)
-
-        daily = orders_df.groupby("date").agg(
-            revenue=("total_price", "sum"),
-            orders=("order_id", "count")
-        ).reset_index()
-
-        if len(daily) < 7:
-            # Yeterli veri yok — mock tahmin, revenue'dan hesapla
-            total_rev = orders_df["total_price"].sum()
-            total_orders = len(orders_df)
-            avg_daily = total_rev / 30 if total_rev > 0 else 500
-            avg_order_val = total_rev / max(total_orders, 1)
-            forecast = []
-            for i in range(1, 31):
-                date = (datetime.now() + timedelta(days=i)).date()
-                weekday = date.weekday()
-                multiplier = 1.3 if weekday in [4, 5] else 0.85 if weekday == 6 else 1.0
-                pred_rev = round(avg_daily * multiplier, 2)
-                forecast.append({
-                    "date": str(date),
-                    "predicted_revenue": pred_rev,
-                    "predicted_orders": max(1, round(pred_rev / max(avg_order_val, 1))),
-                    "confidence": "medium"
-                })
-        else:
-            daily["date"] = pd.to_datetime(daily["date"])
-            daily["weekday"] = daily["date"].dt.weekday
-            avg_daily = daily["revenue"].mean()
-            trend = (daily["revenue"].iloc[-7:].mean() - daily["revenue"].iloc[:7].mean()) / max(daily["revenue"].iloc[:7].mean(), 1)
-
-            weekday_factors = daily.groupby("weekday")["revenue"].mean() / avg_daily
-            weekday_factors = weekday_factors.reindex(range(7), fill_value=1.0)
-
-            forecast = []
-            for i in range(1, 31):
-                date = (datetime.now() + timedelta(days=i)).date()
-                weekday = date.weekday()
-                factor = weekday_factors.get(weekday, 1.0)
-                predicted = avg_daily * float(factor) * (1 + trend * i / 30)
-                forecast.append({
-                    "date": str(date),
-                    "predicted_revenue": round(max(0, predicted), 2),
-                    "predicted_orders": max(1, round(predicted / max(avg_daily / daily["orders"].mean(), 1))),
-                    "confidence": "high" if len(daily) >= 30 else "medium"
-                })
-
-        total_forecast = sum(f["predicted_revenue"] for f in forecast)
-        peak_day = max(forecast, key=lambda x: x["predicted_revenue"])
-        low_day = min(forecast, key=lambda x: x["predicted_revenue"])
-
+        when = pd.to_datetime(orders_df["created_at"], utc=True, errors="coerce")
+        live = ~orders_df["fulfillment_status"].isin(["cancelled", "refunded"]) if "fulfillment_status" in orders_df else when.notna()
+        orders = when[live].dt.date.value_counts()
+        sales = daily_sales if daily_sales is not None else pd.to_numeric(orders_df["total_price"], errors="coerce").fillna(0)[live].groupby(when[live].dt.date).sum()
+        today = datetime.now(timezone.utc).date()
+        empty = {"status": "insufficient_history", "forecast_30_days": [], "total_predicted_revenue": None, "avg_daily_predicted": None}
+        if not len(sales):
+            return empty
+        first = max(min(sales.index), today - timedelta(days=90))
+        days = [first + timedelta(days=i) for i in range((today - first).days)]  # a day without orders is a zero; today is not over
+        plan = forecast_demand([float(sales.get(d, 0) or 0) for d in days], 30)
+        if plan["expected"] is None:
+            return empty
+        order_plan = forecast_demand([float(orders.get(d, 0)) for d in days], 30)
+        coming = [today + timedelta(days=i) for i in range(1, 31)]
+        weight = [1.0] * 30
+        if len(days) >= 28 and plan["expected"] > 0:
+            of_day = {w: [float(sales.get(d, 0) or 0) for d in days if d.weekday() == w] for w in range(7)}
+            weight = [sum(of_day[d.weekday()]) / len(of_day[d.weekday()]) for d in coming]
+        scale = 1 / sum(weight) if sum(weight) else 0
+        forecast = [{"date": str(d), "predicted_revenue": round(plan["expected"] * w * scale, 2),
+                     "predicted_orders": round((order_plan["expected"] or 0) * w * scale, 1), "confidence": plan["confidence"]} for d, w in zip(coming, weight)]
+        known = len(days) >= 28
         return {
+            "status": plan["status"],
             "forecast_30_days": forecast,
-            "total_predicted_revenue": round(total_forecast, 2),
-            "avg_daily_predicted": round(total_forecast / 30, 2),
-            "peak_day": peak_day,
-            "lowest_day": low_day,
-            "insight": f"Next 30 days projected revenue: €{round(total_forecast, 0)}. Peak expected on {peak_day['date']} (€{peak_day['predicted_revenue']}).",
-            "recommendation": "Increase ad spend on peak days. Prepare inventory for projected demand spikes."
+            "total_predicted_revenue": round(plan["expected"], 2),
+            "range_low": round(plan["low"], 2),
+            "range_high": round(plan["high"], 2),
+            "avg_daily_predicted": round(plan["daily"], 2),
+            "peak_day": max(forecast, key=lambda x: x["predicted_revenue"]) if known else {},
+            "lowest_day": min(forecast, key=lambda x: x["predicted_revenue"]) if known else {},
+            "insight": f"Expected net sales for the next 30 days: {plan['expected']:,.0f}, with a likely range of {plan['low']:,.0f} to {plan['high']:,.0f}. "
+                       + (f"Tried on {plan['tested_weeks']} past weeks, it was off by {plan['error_pct']}% a week on average." if plan["error_pct"] is not None else "The history is too short to test this forecast."),
+            "recommendation": "An estimate from past sales. Season, campaigns and price changes are not included.",
         }
     except Exception as e:
-        return {"error": str(e), "forecast_30_days": [], "total_predicted_revenue": 0}
+        return {"error": str(e), "forecast_30_days": [], "total_predicted_revenue": None}
 
 
 # ─────────────────────────────────────────────
@@ -807,7 +738,7 @@ def run_competitor_benchmark(metrics: dict) -> dict:
         "fulfillment_hours": {"excellent": 12, "good": 24, "average": 48, "poor": 72, "label": "Order Fulfillment Time"},
         "cancellation_rate": {"excellent": 1.5, "good": 2.5, "average": 4.0, "poor": 7.0, "label": "Cancellation Rate %"},
         "refund_rate":       {"excellent": 2.0, "good": 4.0, "average": 6.0, "poor": 10.0, "label": "Refund Rate %"},
-        "aov":               {"excellent": 85, "good": 60, "average": 40, "poor": 25, "label": "Average Order Value €"},
+        "aov":               {"excellent": 85, "good": 60, "average": 40, "poor": 25, "label": "Average Order Value"},
         "repeat_rate":       {"excellent": 40, "good": 25, "average": 15, "poor": 8, "label": "Repeat Purchase Rate %"},
     }
 
@@ -825,6 +756,8 @@ def run_competitor_benchmark(metrics: dict) -> dict:
     results = []
     total_score = 0
 
+    if metrics.get("currency") != "EUR":
+        BENCHMARKS.pop("aov")  # the reference order value is in EUR
     for key, bench in BENCHMARKS.items():
         user_val = user_values.get(key, 0)
         is_lower_better = key in ["fulfillment_hours", "cancellation_rate", "refund_rate"]
@@ -856,8 +789,8 @@ def run_competitor_benchmark(metrics: dict) -> dict:
         "benchmarks": results,
         "overall_percentile": overall_percentile,
         "overall_rating": "Excellent" if overall_percentile >= 80 else "Good" if overall_percentile >= 60 else "Average" if overall_percentile >= 40 else "Below Average",
-        "industry": "Cosmetics D2C — EU Market",
-        "insight": f"You score better than {overall_percentile}% of similar e-commerce stores in the EU cosmetics market.",
+        "industry": "OPS reference values",
+        "insight": f"Your score against fixed OPS reference values is {overall_percentile} of 100. It is not a comparison with other stores.",
         "top_strength": max(results, key=lambda x: x["score"])["metric"],
         "top_weakness": min(results, key=lambda x: x["score"])["metric"],
     }
@@ -875,6 +808,7 @@ def run_extended_analysis(report: dict, openai_client=None) -> dict:
         "fulfillment_time": report.get("fulfillment_time", {}),
         "revenue": report.get("revenue", {}),
         "inventory": report.get("inventory", {}),
+        "currency": report_currency(report),
     }
 
     result = {}
@@ -887,7 +821,7 @@ def run_extended_analysis(report: dict, openai_client=None) -> dict:
         result["price_elasticity"] = run_price_elasticity(orders_df, products_df) if products_df is not None else {}
 
         print("📈 Seasonal Forecast hesaplanıyor...")
-        result["forecast"] = run_seasonal_forecast(orders_df)
+        result["forecast"] = run_seasonal_forecast(orders_df, (report.get("revenue") or {}).get("daily_revenue_series"))
 
     print("🏆 Competitor Benchmarking yapılıyor...")
     result["benchmark"] = run_competitor_benchmark(metrics)

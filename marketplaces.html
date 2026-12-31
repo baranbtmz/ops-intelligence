@@ -34,7 +34,7 @@
     .mp-badge{background:#fff;border:1px solid #e3dbce;border-radius:999px;padding:8px 15px;font-size:13px;font-weight:600;color:#3d362b;box-shadow:0 4px 12px rgba(23,21,16,.04)}
     .mp-notice{max-width:860px;margin:18px auto 0;padding:12px 16px;border-radius:12px;background:#fff5e6;border:1px solid #ebd1a1;color:#6c4f18;font-size:13.5px;display:none}
     .mp-section{max-width:1240px;margin:0 auto;padding:24px 6% 84px}
-    .mp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px}
+    .mp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:24px}
     .mp-card{background:#fff;border:1px solid #e3dbce;border-radius:18px;padding:28px;display:flex;flex-direction:column;box-shadow:0 12px 30px rgba(23,21,16,.04)}
     .mp-card.featured{background:#171510;color:#fff;border-color:#171510}
     .mp-card .mp-tag{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#c9963a;font-weight:700;margin-bottom:8px}
@@ -61,7 +61,8 @@
     .mp-err{margin-top:10px;color:#9e2a2b;font-size:12.5px;min-height:18px}
     .mp-legal{margin-top:10px;font-size:11.5px;color:#7a7060;line-height:1.5}
     .mp-legal a{text-decoration:underline;color:#171510}
-    @media(max-width:920px){.mp-grid{grid-template-columns:1fr}}
+    @media(max-width:1100px){.mp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:640px){.mp-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -106,6 +107,7 @@
     <div class="mp-modal" id="mpModal"></div>
   </div>
 
+  <script src="plans.js?v=20261231-8"></script>
   <script>
     (() => {
       const BACKEND = 'https://ops-intelligence-production.up.railway.app';
@@ -120,6 +122,7 @@
           month: '/ ay',
           featuredTag: 'ÖNERİLEN',
           cta: 'Aboneliği Başlat (Stripe)',
+          freeCta: 'Ücretsiz başla',
           foot: 'Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce hesapları için ödeme USD cinsinden Stripe üzerinden aylık alınır; 14 gün iade garantisi ve dilediğiniz zaman Standart sürüme düşürme dahildir.',
           modalTitle: 'Web Aboneliği (Stripe)',
           modalSub: 'Bu abonelik Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce mağazaları için Stripe üzerinden aylık alınır. Shopify mağazalı hesaplar Shopify App Pricing üzerinden yönetilir.',
@@ -136,47 +139,6 @@
           and: ' ve ',
           privacy: 'Gizlilik Bildirimi',
           termsSuffix: ' metinlerini kabul edersiniz.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'Tek pazaryeri ile başlayan satıcılar için',
-              features: [
-                '1 Pazaryeri bağlantısı (Trendyol, Amazon, Etsy, Hepsiburada veya WooCommerce)',
-                'Gelir, komisyon, kargo ve gider görünümü',
-                'Günlük AI yönetici özeti + Müşteri takibi',
-                'Aylık 10 canlı mağaza analizi',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'Çoklu kanal büyümesine odaklanan markalar için',
-              features: [
-                '3 Pazaryeri bağlantısı ve aylık 50 canlı analiz',
-                'Kanal Kârlılık Arbitrajı (aynı ürün hangi pazaryerinde daha kârlı)',
-                'İndirim & Komisyon Başabaş Simülatörü + Stopaj profilleri',
-                'AI Finans Koçu & Müşteri Kampanya Stüdyosu',
-                '30 günlük AI tahminleme & arkadaş davet bonusu',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'Yüksek hacimli ve çok markalı ekipler için',
-              features: [
-                '10 Pazaryerine kadar çoklu şirket & ülke yönetimi',
-                'Muhasebeci & ekip salt-okunur erişim linki',
-                'İade & Kargo Zararı Radarı + 500 canlı analiz / ay',
-                'AI Reklam Bütçesi, Kanal Dağılımı & ROAS Koçu',
-                'Otomasyon kurucusu, sektör kıyaslama & öncelikli destek',
-              ],
-            },
-          ],
         },
         en: {
           loginNav: 'Sign in',
@@ -188,6 +150,7 @@
           month: '/ month',
           featuredTag: 'RECOMMENDED',
           cta: 'Subscribe with Stripe',
+          freeCta: 'Start free',
           foot: 'For Amazon, Etsy, Trendyol, Hepsiburada, and WooCommerce workspaces, monthly USD billing runs via Stripe with 14-day refund protection and anytime downgrade.',
           modalTitle: 'Marketplace Web Checkout (Stripe)',
           modalSub: 'Designed for Amazon, Etsy, Trendyol, Hepsiburada, and WooCommerce sellers. Shopify-connected stores remain billed exclusively via Shopify App Pricing.',
@@ -204,47 +167,6 @@
           and: ' and ',
           privacy: 'Privacy Policy',
           termsSuffix: '.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'For sellers starting on a single marketplace',
-              features: [
-                '1 Marketplace connection (Amazon, Etsy, Trendyol, Hepsiburada, WooCommerce)',
-                'Revenue, fee, shipping & net margin breakdown',
-                'Daily AI executive brief + Customer tracking',
-                '10 live store analyses / month',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'For multi-channel e-commerce brands',
-              features: [
-                '3 Marketplace connections + 50 live analyses / month',
-                'Channel Profit Arbitrage across marketplaces',
-                'Discount & Fee Break-Even Simulator',
-                'AI Finance Coach & Customer Campaign Studio',
-                '30-day AI forecast & referral rewards',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'For multi-company & high-volume operations',
-              features: [
-                'Up to 10 marketplace stores across countries',
-                'Read-only Accountant & Team access invites',
-                'Return & Shipping Bleed Radar + 500 analyses / month',
-                'AI Ad Budget, Channel Split & ROAS Coach',
-                'If-Then Automations, Peer Benchmarks & Priority Support',
-              ],
-            },
-          ],
         },
         de: {
           loginNav: 'Anmelden',
@@ -256,6 +178,7 @@
           month: '/ Monat',
           featuredTag: 'EMPFOHLEN',
           cta: 'Mit Stripe abonnieren',
+          freeCta: 'Kostenlos starten',
           foot: 'Monatliche USD-Abrechnung über Stripe für eigenständige Marktplatz-Konten inkl. 14-Tage-Garantie und jederzeitiger Herabstufung.',
           modalTitle: 'Marktplatz-Web-Checkout (Stripe)',
           modalSub: 'Für Amazon-, Etsy-, Trendyol-, Hepsiburada- und WooCommerce-Händler. Verbundene Shopify-Shops nutzen weiterhin Shopify App Pricing.',
@@ -272,47 +195,6 @@
           and: ' und ',
           privacy: 'Datenschutzerklärung',
           termsSuffix: '.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'Für den Start auf einem Marktplatz',
-              features: [
-                '1 Marktplatz-Verbindung (Amazon, Etsy, Trendyol, WooCommerce)',
-                'Einnahmen-, Gebühren- & Netto-Margenübersicht',
-                'Tägliches KI-Briefing + Kundenübersicht',
-                '10 Live-Analysen / Monat',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'Für wachsende Mehrkanal-Marken',
-              features: [
-                '3 Marktplätze + 50 Live-Analysen / Monat',
-                'Kanal-Gewinnarbitrage über Marktplätze',
-                'Rabatt- & Gebühren-Break-Even-Simulator',
-                'KI-Finanzcoach & Kampagnenstudio',
-                '30-Tage-Prognose & Empfehlungsbonus',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'Für komplexe Operationen',
-              features: [
-                'Bis zu 10 Marktplätze über Länder hinweg',
-                'Steuerberater- & Team-Leserecht',
-                'Retouren- & Versandverlust-Radar + 500 Analysen / Mon.',
-                'KI-Werbebudget- & ROAS-Coach',
-                'Automation, Branchen-Benchmark & bevorzugter Support',
-              ],
-            },
-          ],
         },
       };
 
@@ -346,14 +228,14 @@
         }
 
         const grid = document.getElementById('mpGrid');
-        grid.innerHTML = t.plans.map((p) => `
-          <article class="mp-card ${p.featured ? 'featured' : ''}">
-            ${p.featured ? `<div class="mp-tag">${t.featuredTag}</div>` : ''}
+        grid.innerHTML = window.opsPlanCards('marketplaces', l).map((p) => `
+          <article class="mp-card ${p.key === 'growth' ? 'featured' : ''}">
+            ${p.key === 'growth' ? `<div class="mp-tag">${t.featuredTag}</div>` : ''}
             <h2>${p.name}</h2>
-            <p class="mp-sub">${p.sub}</p>
-            <div class="mp-price">${p.price} <small>${t.month}</small></div>
-            <ul class="mp-list">${p.features.map((f) => `<li>${f}</li>`).join('')}</ul>
-            <button type="button" class="mp-btn ${p.featured ? 'mp-btn-gold' : 'mp-btn-dark'}" data-mp-plan="${p.key}">${t.cta}</button>
+            <p class="mp-sub">${p.for}</p>
+            <div class="mp-price">$${p.price} <small>${t.month}</small></div>
+            <ul class="mp-list">${p.items.map((f) => `<li>${f.replace(/&/g, '&amp;')}</li>`).join('')}</ul>
+            ${p.key === 'free' ? `<a class="mp-btn mp-btn-dark" style="text-align:center;text-decoration:none" href="app.html?auth=register">${t.freeCta}</a>` : `<button type="button" class="mp-btn ${p.key === 'growth' ? 'mp-btn-gold' : 'mp-btn-dark'}" data-mp-plan="${p.key}">${t.cta}</button>`}
           </article>
         `).join('');
       }

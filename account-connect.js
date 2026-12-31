@@ -41,6 +41,7 @@
       aiNeedStore:'Bağlı aktif mağaza yok veya yetkilendirme yenilenmeli; dilerseniz hemen alttaki gelir-gider kayıtlarınızla AI içgörüsü üretebilirsiniz.',
       aiWorking:'Yapay zekâ verilerinizi inceliyor…',
       aiFindings:'Öne Çıkan Bulgular',
+      sevCritical:'Acil',sevWarning:'Dikkat',sevOk:'İyi',nextStep:'Sıradaki adım',
       aiQuickWins:'Bu Hafta Yapılacaklar',
       aiLedgerTag:'Kayıtlı İşlemlere Göre Canlı AI Yorumu',
       aiShopifyTag:'Canlı Mağaza + AI Analizi',
@@ -88,6 +89,7 @@
       aiNeedStore:'Run AI insights on your current numbers right away, or connect Shopify / a marketplace for live store analysis.',
       aiWorking:'AI is analyzing your data…',
       aiFindings:'Top Findings',
+      sevCritical:'Urgent',sevWarning:'Watch',sevOk:'Good',nextStep:'Next step',
       aiQuickWins:'Quick Wins This Week',
       aiLedgerTag:'Live AI Review (Workspace Numbers)',
       aiShopifyTag:'Live Store + AI Analysis',
@@ -135,6 +137,7 @@
       aiNeedStore:'Starten Sie eine KI-Auswertung Ihrer aktuellen Zahlen oder verbinden Sie Shopify / einen Marktplatz.',
       aiWorking:'KI analysiert Ihre Daten…',
       aiFindings:'Wichtigste Erkenntnisse',
+      sevCritical:'Dringend',sevWarning:'Achtung',sevOk:'Gut',nextStep:'Nächster Schritt',
       aiQuickWins:'Empfohlene Schritte',
       aiLedgerTag:'Live-KI-Auswertung (Aktuelle Zahlen)',
       aiShopifyTag:'Live Shop + KI-Analyse',
@@ -164,7 +167,7 @@
     url.hash=fragment.toString();
     history.replaceState(null,'',url.pathname+url.search+url.hash);
   }
-  const callbackError=url.searchParams.has('shopify_error');
+  const callbackError=url.searchParams.get('shopify_error');
   if(callbackError){url.searchParams.delete('shopify_error');history.replaceState(null,'',url.pathname+url.search+url.hash);}
 
   const style=document.createElement('style');
@@ -222,7 +225,7 @@
     .ops-finding{padding:13px 15px;border-radius:10px;border:1px solid var(--od-line,#ece5d8);background:var(--od-well,#faf8f4);margin-top:10px;border-left:4px solid #c9963a;animation:opsFadeSlide .35s ease both}
     .ops-finding.critical{border-left-color:#b65f5b;background:var(--od-well,#fdf6f5)}
     .ops-finding.warning{border-left-color:#d3a64c;background:var(--od-well,#fcf8ee)}
-    .ops-finding-sev{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--od-accent-text,#8a6a2a);margin-bottom:4px}
+    .ops-finding-sev{font-size:13px;font-weight:700;color:var(--od-accent-text,#8a6a2a);margin-bottom:4px}
     .ops-ins-structured{display:grid;gap:10px;margin-top:14px}
     .ops-ins-item{background:var(--od-well,#faf8f3);border:1px solid var(--od-line,#e8e0d2);border-left:3px solid #c9963a;border-radius:11px;padding:13px 15px;line-height:1.6}
     .ops-ins-item strong{display:block;color:var(--ops-ink,#171510);margin-bottom:4px;font-size:14px}
@@ -290,7 +293,10 @@
   function loadLastAnalysis(){
     try{
       const raw=localStorage.getItem(analysisStorageKey());
-      return raw?JSON.parse(raw):null;
+      const saved=raw?JSON.parse(raw):null,churn=saved?.extended?.churn;
+      // Analyses saved before 2026-12-30 list customers' e-mail addresses in this browser.
+      if(churn&&churn.top_at_risk?.some(c=>c&&'customer_email' in c)){delete churn.top_at_risk;localStorage.setItem(analysisStorageKey(),JSON.stringify(saved));}
+      return saved;
     }catch{return null;}
   }
 
@@ -467,6 +473,12 @@
       embNote.textContent=lg==='en'
         ?'Shopify stores are installed and authenticated directly through Shopify Admin (no manual domain entry required). Manage other marketplaces from the channel list on the left.'
         :(lg==='de'?'Shopify-Shops werden direkt über den Shopify-Admin installiert und authentifiziert (keine manuelle Domain-Eingabe nötig). Weitere Marktplätze wählen Sie links aus.':'Shopify mağazaları doğrudan Shopify Admin üzerinden kurulur ve yetkilendirilir (manuel domain girişi gerekmez). Diğer pazaryerlerini soldan bağlayabilirsiniz.');
+      if(window.opsOpenWebHere&&window.opsEmbeddedShop){
+        const go=document.createElement('button');
+        go.type='button';go.className='exp2-btn exp2-btn-sm ops-web-open';go.textContent=window.opsWebText('open');
+        go.onclick=()=>window.opsOpenWebHere();
+        embNote.append(document.createElement('br'),go);
+      }
       embNote.hidden=false;
       box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
       return;
@@ -580,7 +592,7 @@
     const mine=era;
     busy=true;loader.hidden=false;setStatus(w().reconnecting,false);
     try{
-      const d=await call('/shopify/connect/start',{method:'POST',body:{shop}});
+      const d=await call('/shopify/connect/start',{method:'POST',body:{shop,lang:getLang()}});
       const target=new URL(d.install_url);
       if(target.protocol!=='https:'||target.hostname!==shop||!target.pathname.startsWith('/admin/oauth/authorize'))throw Error(w().failed);
       location.assign(target.href);
@@ -611,6 +623,19 @@
     reconnect:domain=>startOAuth(domain),
     disconnect:id=>disconnectMarketplace(id),
     guide:demoGuide,
+    linkCode:()=>call('/workspace/store-link-code',{method:'POST'}),
+    detach:async domain=>{
+      if(busy||demoGuide())return;
+      const mine=era;
+      busy=true;loader.hidden=false;
+      try{
+        await call('/workspace/stores/detach',{method:'POST',body:{shop:domain,lang:getLang()}});
+        setStatus(say('Mağaza çalışma alanından ayrıldı. OPS’u o mağazanın Shopify yönetiminden kendi hesabıyla açabilirsin.','The store was taken out of the workspace. It opens OPS from its Shopify admin with its own account again.','Der Shop wurde gelöst und öffnet OPS im Shopify-Admin wieder mit eigenem Konto.'),false);
+        await refreshNew();
+        if(mine===era)document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      }catch(e){if(mine===era)setStatus(e.message,true);}
+      finally{if(mine===era){busy=false;loader.hidden=true;}}
+    },
     connectShopify:()=>{
       if(demoGuide())return;
       setChannelTab('shopify');
@@ -620,14 +645,40 @@
     scopeNames:()=>w().scopeNames
   };
 
+  const say=(tr,en,de)=>({en,de})[getLang()]||tr;
+  let rightsAsked=false;
+  // Says what an analysis costs and what is left, before anything is spent. Answers true only when the user starts it.
+  async function confirmAnalysis(kind,name){
+    if(rightsAsked)return false;
+    rightsAsked=true;
+    let r=null;
+    try{r=await call('/auth/analysis-rights');}catch(e){if(e.code==='cancelled'||!token){rightsAsked=false;return false;}}
+    const cost=(r&&r.costs&&r.costs[kind])||window.OPS_PLANS.costs[kind],left=r?Number(r.left):null,none=left!==null&&left<cost;
+    const day=r&&r.renews_on?new Date(r.renews_on+'T12:00:00').toLocaleDateString(({en:'en-US',de:'de-DE'})[getLang()]||'tr-TR',{day:'numeric',month:'long'}):'';
+    const bonusLine=r&&!none&&r.plan_left<cost?say('Paketinin bu ayki hakları bitti, bu analiz bonus haklarından düşer.','Your plan\'s analyses for this month are used, so this one comes from your bonus analyses.','Die Analysen Ihres Tarifs sind genutzt, diese wird vom Bonus abgezogen.'):'';
+    const title=none?say('Bu ayki analiz hakların bitti','Your analyses for this month are used up','Ihre Analysen für diesen Monat sind aufgebraucht'):say(`Bu analiz ${cost} hak kullanır`,cost===1?'This uses 1 analysis':`This uses ${cost} analyses`,cost===1?'Das nutzt 1 Analyse':`Das nutzt ${cost} Analysen`);
+    const body=none?say(`Hakların ${day} tarihinde yenilenir. Rakamların, veri yenileme, finans ve stok ekranların açık kalır.`,`They renew on ${day}. Your figures, data refresh, finance and stock stay open.`,`Sie erneuern sich am ${day}. Zahlen, Aktualisierung, Finanzen und Bestand bleiben offen.`)
+      :left===null?say('Kalan hakkın şu an okunamadı. Hakkın yoksa analiz başlamaz.','What you have left could not be read right now. Without an analysis left, it does not start.','Ihr Restkontingent konnte gerade nicht gelesen werden. Ohne Analyse startet nichts.')
+      :say(`Şu an ${left} hakkın var. Analiz başarısız olursa hakkın iade edilir.`,`You have ${left} left. If the analysis fails, you get it back.`,`Sie haben noch ${left}. Schlägt die Analyse fehl, erhalten Sie sie zurück.`);
+    guideDlg.innerHTML=`<div class="ops-demo-guide" id="ops-right-ask"><h3>${esc(title)}</h3><p><b>${esc(name)}</b></p><p>${esc(body)} ${esc(bonusLine)}</p><div class="ops-account-actions"><button type="button" class="primary" data-right="${none?'plans':'go'}">${esc(none?say('Paketleri gör','See plans','Tarife ansehen'):say('Analizi başlat','Start analysis','Analyse starten'))}</button><button type="button" class="secondary" data-right="no">${esc(say('Vazgeç','Cancel','Abbrechen'))}</button></div></div>`;
+    return new Promise(done=>{
+      let ok=false;
+      guideDlg.querySelectorAll('[data-right]').forEach(b=>{b.onclick=()=>{ok=b.dataset.right==='go';const plans=b.dataset.right==='plans';guideDlg.close();if(plans&&window.OPS_EXP2)window.OPS_EXP2.navigate('settings',{settingTab:'billing'});};});
+      guideDlg.onclick=e=>{if(e.target===guideDlg)guideDlg.close();};
+      guideDlg.addEventListener('close',()=>{rightsAsked=false;done(ok);},{once:true});
+      guideDlg.showModal();
+    });
+  }
+
   async function runMarketplaceAnalysis(mpId,label){
     if(busy||!mpId)return null;
     if(demoGuide())return null;
+    if(!await confirmAnalysis('marketplace',label||'')||busy)return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
     try{
-      const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang()}});
+      const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang(),request_id:crypto.randomUUID()}});
       const savedPayload={kind:'shopify',shop:label||d.shop_domain||d.data_source,data:d,at:new Date().toISOString()};
       saveLastAnalysis(savedPayload);
       renderConnectionAnalysisCard(d,savedPayload.shop);
@@ -639,7 +690,7 @@
       if(mine===era)setStatus(e.message,true);
       throw e;
     }finally{
-      if(mine===era){busy=false;loader.hidden=true;}
+      if(mine===era){busy=false;loader.hidden=true;document.dispatchEvent(new CustomEvent('ops-rights-changed'));}
     }
   }
 
@@ -662,6 +713,7 @@
   async function runShopifyLiveAnalysis(domain){
     if(busy||!domain)return null;
     if(demoGuide())return null;
+    if(!await confirmAnalysis('analysis',domain)||busy)return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
@@ -677,7 +729,7 @@
       if(mine===era)setStatus(e.message,true,e.code==='SHOPIFY_EXPIRED'?domain:null);
       throw e;
     }finally{
-      if(mine===era){busy=false;loader.hidden=true;}
+      if(mine===era){busy=false;loader.hidden=true;document.dispatchEvent(new CustomEvent('ops-rights-changed'));}
     }
   }
 
@@ -686,7 +738,7 @@
     const counts=d.record_counts||{},metrics=d.metrics||{},rev=metrics.revenue||{},inv=metrics.inventory||{},an=d.analysis||{};
     const locale=({tr:'tr-TR',en:'en-US',de:'de-DE'})[getLang()]||'tr-TR';
     const fmt=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(Number(v)):t.unavailable;
-    const warnings=((d.sync_status||{}).warnings||[]).map(x=>typeof x==='string'?x:(x.message||'')).filter(Boolean);
+    const warnings=((d.sync_status||{}).warnings||[]).map(x=>typeof x==='string'?x:(x.message||'')).concat(d.counted===false?d.warning:[]).filter(Boolean);
     result.innerHTML=`
       <div class="ops-analysis-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -761,7 +813,7 @@
     try{
       const r=await fetch('/api/chat',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
         body:JSON.stringify({messages:[{role:'user',content:prompt}],language:getLang()})
       });
       const d=await r.json().catch(()=>({}));
@@ -771,6 +823,14 @@
     }catch(e){
       if(mine===era&&outEl)outEl.innerHTML=`<p style="color:var(--ops-negative,#a02f2f);margin:10px 0 0">${esc(e.message)}</p>`;
     }
+  }
+
+  // The analysis calls them `findings`; `top_findings` is the name in older saved results.
+  function analysisFindings(an){return (Array.isArray(an.findings)?an.findings:Array.isArray(an.top_findings)?an.top_findings:[]).filter(f=>f&&f.title);}
+  function findingHtml(f){
+    const t=w(),sev={critical:t.sevCritical,warning:t.sevWarning,ok:t.sevOk}[f.severity]||t.sevWarning;
+    const lines=[f.root_cause||f.description,f.impact].filter(Boolean).map(x=>`<div class="muted" style="margin-top:4px">${esc(cleanPlain(x))}</div>`).join('');
+    return `<div class="ops-finding ${['critical','warning','ok'].includes(f.severity)?f.severity:''}"><div class="ops-finding-sev">${esc(sev)}</div><strong>${esc(cleanPlain(f.title))}</strong>${lines}${f.recommendation?`<div style="margin-top:8px"><b>${esc(t.nextStep)}:</b> ${esc(cleanPlain(f.recommendation))}</div>`:''}</div>`;
   }
 
   function renderInsights(saved){
@@ -784,14 +844,14 @@
 
     let bodyHtml='';
     if(saved&&saved.kind==='shopify'&&saved.data){
-      const d=saved.data,an=d.analysis||{},findings=Array.isArray(an.top_findings)?an.top_findings:[],wins=Array.isArray(an.quick_wins)?an.quick_wins:[];
+      const d=saved.data,an=d.analysis||{},findings=analysisFindings(an),wins=Array.isArray(an.quick_wins)?an.quick_wins:[];
       bodyHtml=`
         <div class="ops-analysis-card" style="margin-top:16px">
           <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#e8b84b;font-weight:700">${esc(t.aiShopifyTag)} · ${esc(saved.shop||'')}</div>
           <h3 style="margin:6px 0 8px;color:#fff;font-size:22px">${esc(t.health)}: ${esc(an.overall_health_score??'—')}/100</h3>
           <p style="margin:0;color:#e0d8c8;line-height:1.65">${esc(an.executive_summary||'')}</p>
         </div>
-        ${findings.length?`<h3 style="margin:20px 0 6px">${esc(t.aiFindings)}</h3>`+findings.map(f=>`<div class="ops-finding ${esc(f.severity||'')}"><div class="ops-finding-sev">${esc(f.severity||'info')}</div><strong>${esc(f.title||'')}</strong><div class="muted" style="margin-top:4px">${esc(f.description||'')}</div></div>`).join(''):''}
+        ${findings.length?`<h3 style="margin:20px 0 6px">${esc(t.aiFindings)}</h3>`+findings.map(findingHtml).join(''):''}
         ${wins.length?`<h3 style="margin:20px 0 8px">${esc(t.aiQuickWins)}</h3><ul style="margin:0;padding-left:20px;line-height:1.75">${wins.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
       `;
     }else if(saved&&saved.kind==='ledger'&&saved.answer){
@@ -821,7 +881,7 @@
       bMp.onclick=async ()=>{
         const stEl=document.getElementById('ops-ins-status');
         if(stEl)stEl.innerHTML='<div class="ops-loading-bar"></div><p class="muted">'+esc(t.working)+'</p>';
-        try{await runMarketplaceAnalysis(firstMp.id,`${firstMp.channel_name||firstMp.channel} · ${firstMp.store_label||firstMp.store_identifier}`);}
+        try{if(!await runMarketplaceAnalysis(firstMp.id,`${firstMp.channel_name||firstMp.channel} · ${firstMp.store_label||firstMp.store_identifier}`)&&stEl)stEl.innerHTML='';}
         catch(e){if(stEl)stEl.innerHTML=`<div class="ops-account-state err">${esc(e.message)}</div>`;}
       };
     }
@@ -831,7 +891,7 @@
       bShop.onclick=async ()=>{
         const st=document.getElementById('ops-ins-status');
         if(st)st.innerHTML='<div class="ops-loading-bar"></div><p class="muted">'+esc(t.working)+'</p>';
-        try{await runShopifyLiveAnalysis(connectedShop);}
+        try{if(!await runShopifyLiveAnalysis(connectedShop)&&st)st.innerHTML='';}
         catch(e){
           if(st){
             st.innerHTML=`<div class="ops-account-state err">${esc(e.message)}</div>`;
@@ -952,6 +1012,6 @@
   document.addEventListener('ops-language-change',text);
 
   text();
-  if(callbackError)setStatus(w().failedReturn,true);
+  if(callbackError)setStatus(callbackError==='store_in_other_account'?say('Bu mağaza başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Buraya taşımak için aşağıdan bir bağlantı kodu oluştur ve mağazanın Shopify yönetimindeki OPS sayfasına yaz.','This store is connected to another OPS account. A store belongs to one account. To bring it here, create a link code and enter it on the OPS page in that store\'s Shopify admin.','Dieser Shop ist mit einem anderen OPS-Konto verbunden. Erstellen Sie hier einen Code und geben Sie ihn auf der OPS-Seite im Shopify-Admin dieses Shops ein.'):w().failedReturn,true);
   else if(token&&!document.documentElement.classList.contains('ops-auth-locked'))window.opsAfterSummary('connections',refresh);
 })();

@@ -21,6 +21,9 @@
   const icon = (n) => (D() ? D().icon(n) : '');
   const pct = (v, d) => (D() ? D().pct(v, d) : `%${v}`);
   const none = () => tr3('Veri yok', 'No data', 'Keine Daten');
+  // A floor whose figure the package does not include names the package instead of saying there is no data. The server sends what is closed.
+  const door = (feature) => { const r = window.OPS_EXP2?.state?.bundle?.rights?.closed?.[feature]; return r ? tr3(`${window.OPS_PLANS?.plans?.[r]?.name || r} ile`, `With ${window.OPS_PLANS?.plans?.[r]?.name || r}`, `Mit ${window.OPS_PLANS?.plans?.[r]?.name || r}`) : ''; };
+  const doorText = () => tr3('Bu kat o paketle açılır. Analizi açıp örneğini görebilirsin.', 'This floor opens with that plan. Open it to see a sample.', 'Diese Etage öffnet sich mit diesem Tarif. Öffnen Sie sie für ein Beispiel.');
 
   const MODES = ['tower', 'mindmap', 'stairs', 'vault', 'towers'];
   const modeLabel = (m) => ({
@@ -110,17 +113,22 @@
     }
     const taxPct = taxDue > 0 && taxSaved !== null ? Math.max(0, Math.min(100, (taxSaved / taxDue) * 100)) : null;
 
-    const goal = savedGoal();
+    const oneStore = Boolean(window.opsShopFilter && window.opsShopFilter()); // the goal is for all stores together
+    const goal = oneStore ? null : savedGoal(), goalElsewhere = !goal && (oneStore || Boolean(window.OPS_EXP2?.state?.goalElsewhere)); // inside Shopify the goal kept in the workspace cannot be read
     const goalPct = goal && profit !== null ? Math.max(0, Math.min(100, (profit / goal) * 100)) : null;
     const best = Math.max(0, ...(Array.isArray(bundle?.monthly_series) ? bundle.monthly_series.map((r) => num(r.revenue) || 0) : []));
     const f = (n, c) => {
       if (n === null || n === undefined) return none();
-      const r = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100;
-      return window.opsFx?.format ? window.opsFx.format(r, c || cur) : `${r.toLocaleString()} ${c || cur}`;
+      // In the currency picked for display; without a rate the amount keeps its own.
+      const from = String(c || cur).toUpperCase(), to = window.opsFx?.currency?.() || from, turned = window.opsFx?.convert ? window.opsFx.convert(n, from, to) : null;
+      const v = turned === null ? n : turned, unit = turned === null ? from : to;
+      const r = Math.abs(v) >= 1000 ? Math.round(v) : Math.round(v * 100) / 100;
+      return window.opsFx?.format ? window.opsFx.format(r, unit) : `${r.toLocaleString()} ${unit}`;
     };
-    return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
+    return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalElsewhere, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
   }
 
+  const noGoal = (d) => (window.opsShopFilter && window.opsShopFilter() ? tr3('Tüm mağazalar', 'All stores', 'Alle Shops') : d.goalElsewhere ? tr3('Panelde', 'In workspace', 'Im Workspace') : tr3('Hedef yok', 'No goal', 'Kein Ziel'));
   /* Index order is part of the public contract: 0 sales, 1 ads, 2 tax, 3 profit, 4 goal. */
   function buildNodes(d) {
     const x = (r) => (r === null ? none() : r.toLocaleString(vlang() === 'en' ? 'en-US' : (vlang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 1 }) + '×');
@@ -132,15 +140,15 @@
       { page: 'ads', fam: 'marketing', name: tr3('Reklam', 'Advertising', 'Werbung'), short: d.roas === null ? none() : x(d.roas) + ' ROAS', big: d.roas === null ? none() : x(d.roas),
         light: d.roas === null ? null : Math.min(100, d.roas * 25),
         desc: d.roas === null ? tr3('Reklam verisi bağlı değil.', 'No ad data connected.', 'Keine Werbedaten verbunden.') : tr3(`${d.fmt(d.adSpend)} harcadın; her 1 birim ${x(d.roas).replace('×', '')} birim satış getirdi. Tam ışık 4× demek.`, `You spent ${d.fmt(d.adSpend)}; every 1 brought back ${x(d.roas).replace('×', '')} in sales. All lights on means 4×.`, `${d.fmt(d.adSpend)} ausgegeben; volle Beleuchtung bedeutet 4×.`) },
-      { page: 'tax', fam: 'tax', name: tr3('Vergi kasası', 'Tax vault', 'Steuertresor'), short: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'), big: d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'),
+      { page: 'tax', fam: 'tax', name: tr3('Vergi kasası', 'Tax vault', 'Steuertresor'), short: door('tax') ? door('tax') : d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'), big: door('tax') ? door('tax') : d.taxPct === null ? none() : pct(d.taxPct, 0) + ' ' + tr3('dolu', 'full', 'voll'),
         light: d.taxPct,
-        desc: d.taxPct === null ? tr3('Vergi tahmini henüz yok. Vergi Kasası’nda profilini tamamla.', 'No tax estimate yet. Complete your profile in Tax Vault.', 'Noch keine Steuerschätzung.') : tr3(`Tahmini ${d.fmtTax(d.taxDue)} verginin ${d.fmtTax(d.taxSaved)} kadarı kenarda.`, `${d.fmtTax(d.taxSaved)} set aside of an estimated ${d.fmtTax(d.taxDue)}.`, `${d.fmtTax(d.taxSaved)} von geschätzt ${d.fmtTax(d.taxDue)} zurückgelegt.`) },
-      { page: 'finance', fam: 'finance', name: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), short: d.fmt(d.profit), big: d.fmt(d.profit),
+        desc: door('tax') ? doorText() : d.taxPct === null ? tr3('Vergi tahmini henüz yok. Vergi Kasası’nda profilini tamamla.', 'No tax estimate yet. Complete your profile in Tax Vault.', 'Noch keine Steuerschätzung.') : tr3(`Tahmini ${d.fmtTax(d.taxDue)} verginin ${d.fmtTax(d.taxSaved)} kadarı kenarda.`, `${d.fmtTax(d.taxSaved)} set aside of an estimated ${d.fmtTax(d.taxDue)}.`, `${d.fmtTax(d.taxSaved)} von geschätzt ${d.fmtTax(d.taxDue)} zurückgelegt.`) },
+      { page: 'finance', fam: 'finance', name: tr3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), short: door('profit') || d.fmt(d.profit), big: door('profit') || d.fmt(d.profit),
         light: d.margin === null ? null : Math.max(0, Math.min(100, d.margin * 2.5)),
-        desc: d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
-      { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), big: d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
+        desc: door('profit') ? doorText() : d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : num(d.margin) === null ? tr3('Bilinen giderlerden sonra sana kalan. Marj, ilk satışla birlikte hesaplanır.', 'What you keep after known costs. The margin is worked out from the first sale.', 'Nach bekannten Kosten. Die Marge wird ab dem ersten Verkauf berechnet.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
+      { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? noGoal(d) : pct(d.goalPct, 0), big: d.goalElsewhere ? noGoal(d) : d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
         light: d.goalPct,
-        desc: d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
+        desc: window.opsShopFilter && window.opsShopFilter() ? tr3('Kâr hedefin bütün mağazaların toplamı içindir. Görmek için tüm mağazaları seç.', 'Your profit goal is for all stores together. Choose all stores to see it.', 'Ihr Gewinnziel gilt für alle Shops zusammen. Wählen Sie alle Shops, um es zu sehen.') : d.goalElsewhere ? tr3('Aylık kâr hedefini tam çalışma alanında belirler ve izlersin.', 'You set and follow your monthly profit goal in the full workspace.', 'Ihr monatliches Gewinnziel setzen und verfolgen Sie im Arbeitsbereich.') : d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
     ];
   }
 
@@ -168,11 +176,16 @@
   }
   // The owner's own name for the business, on a board at the front of the roof. No name, no board.
   function myName() { try { return (window.opsMyOps && window.opsMyOps().name) || ''; } catch (_) { return ''; } }
+  function myLogo() { try { return (window.opsMyOps && window.opsMyOps().logoData) || ''; } catch (_) { return ''; } }
   function sign() {
     const name = myName(), text = name.length > 24 ? name.slice(0, 23).trimEnd() + '…' : name;
-    if (!text) return '';
-    const w = Math.min(214, Math.max(96, text.length * 10 + 30)), size = Math.min(17, (w - 22) / (text.length * .56));
-    return `<g transform="matrix(1 -.28 0 1 0 0)"><rect class="sign" x="${125 - w / 2}" y="-96" width="${w}" height="32" rx="6"/><text class="sign-t" x="125" y="-74.500" text-anchor="middle" font-size="${size.toFixed(1)}">${esc(text)}</text></g>`;
+    const logo = myLogo();
+    if (!text && !logo) return '';
+    const pic = logo ? (text ? 28 : 0) : 0; // room the logo takes beside the name
+    const w = text ? Math.min(214, Math.max(96, text.length * 10 + 30 + pic)) : 56, size = text ? Math.min(17, (w - 22 - pic) / (text.length * .56)) : 0, left = 125 - w / 2;
+    return `<g transform="matrix(1 -.28 0 1 0 0)"><rect class="sign" x="${left}" y="-96" width="${w}" height="32" rx="6"/>
+      ${logo ? `<rect class="sign-l" x="${text ? left + 5 : 113}" y="-92" width="24" height="24" rx="4"/><image href="${esc(logo)}" x="${text ? left + 6 : 114}" y="-91" width="22" height="22" preserveAspectRatio="xMidYMid meet"/>` : ''}
+      ${text ? `<text class="sign-t" x="${125 + pic / 2}" y="-74.500" text-anchor="middle" font-size="${size.toFixed(1)}">${esc(text)}</text>` : ''}</g>`;
   }
   function roofGarden() {
     const tree = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse class="garden-d" cx="0" cy="0" rx="9" ry="4"/><circle class="garden-d" cx="-1" cy="-11" r="8.500"/><circle class="garden" cx="2" cy="-13" r="7"/></g>`;
@@ -248,7 +261,7 @@
       { i: 1, t: tr3('Reklam geri dönüyor', 'Ads pay back', 'Werbung zahlt sich'), ok: d.roas === null ? null : d.roas > 1, s: d.roas === null ? none() : d.roas.toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×', fam: 'marketing' },
       { i: 3, t: tr3('Kâr ediyor', 'Profitable', 'Profitabel'), ok: d.profit === null ? null : d.profit > 0, s: d.margin === null ? none() : pct(d.margin), fam: 'finance' },
       { i: 2, t: tr3('Vergi hazır', 'Tax covered', 'Steuer gedeckt'), ok: d.taxPct === null ? null : d.taxPct >= 100, s: d.taxPct === null ? none() : pct(d.taxPct, 0), fam: 'tax' },
-      { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? tr3('Hedef yok', 'No goal', 'Kein Ziel') : pct(d.goalPct, 0), fam: 'future' },
+      { i: 4, t: tr3('Hedefe ulaştı', 'Goal reached', 'Ziel erreicht'), ok: d.goalPct === null ? null : d.goalPct >= 100, s: d.goalPct === null ? noGoal(d) : pct(d.goalPct, 0), fam: 'future' },
     ];
     let here = -1;
     while (here + 1 < S.length && S[here + 1].ok) here++;
@@ -278,7 +291,7 @@
     if (st.mode === 'mindmap') return { html: mindSvg(d, mindNodes(d)), note: '' };
     if (st.mode === 'stairs') { const s = stairsSvg(d, sel); return { html: s.svg, note: s.note }; }
     if (st.mode === 'vault') {
-      return { html: `<div class="od-cubes">${cube(d.taxPct, { fam: 'tax', i: 2, active: sel === 2, label: tr3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), missing: none() })}${cube(d.goalPct, { fam: 'finance', i: 4, active: sel === 4, label: tr3('Aylık kâr hedefi', 'Monthly profit goal', 'Monatliches Gewinnziel'), missing: tr3('Hedef yok', 'No goal', 'Kein Ziel') })}</div>`,
+      return { html: `<div class="od-cubes">${cube(d.taxPct, { fam: 'tax', i: 2, active: sel === 2, label: tr3('Vergi için ayrılan', 'Set aside for tax', 'Für Steuern zurückgelegt'), missing: none() })}${cube(d.goalPct, { fam: 'finance', i: 4, active: sel === 4, label: tr3('Aylık kâr hedefi', 'Monthly profit goal', 'Monatliches Gewinnziel'), missing: noGoal(d) })}</div>`,
         note: tr3('Doluluk, gerçek orandır.', 'The fill level is the exact ratio.', 'Der Füllstand entspricht dem Verhältnis.') };
     }
     if (st.mode === 'towers') {
@@ -300,7 +313,7 @@
     const n = has ? nodes[st.selectedIdx] : { name: tr3('Tüm işletme', 'Whole business', 'Gesamtes Geschäft'), big: d.fmt(d.profit), fam: 'finance', desc: tr3('Katkı kârın. İncelemek için bir kata dokun.', 'Your contribution profit. Tap a floor to look closer.', 'Ihr Deckungsbeitrag. Tippen Sie auf eine Etage.') };
     return `<div class="od-info-main" data-fam="${n.fam}" aria-live="polite"><h3>${esc(n.name)}</h3><div class="ops-3d-big">${esc(n.big)}</div><p class="ops-3d-desc">${esc(n.desc)}</p></div>
       <div class="ops-3d-list">${[4, 3, 2, 1, 0].map((i) => `<button type="button" class="ops-3d-item${st.selectedIdx === i ? ' active' : ''}" data-fam="${nodes[i].fam}" data-3d-pick="${i}" aria-pressed="${st.selectedIdx === i}"><span>${esc(nodes[i].name)}</span><b>${esc(nodes[i].short)}</b></button>`).join('')}</div>
-      <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;
+      <div class="od-info-foot">${has ? `<button type="button" class="exp2-btn exp2-btn-primary" id="ops-3d-jump">${esc(n.page === 'personalize' ? (d.goalElsewhere ? tr3('Hedefi aç', 'Open goal', 'Ziel öffnen') : d.goal ? tr3('Hedefi düzenle', 'Edit goal', 'Ziel bearbeiten') : tr3('Hedef belirle', 'Set a goal', 'Ziel setzen')) : tr3('Analizi aç', 'Open analysis', 'Analyse öffnen'))}</button><button type="button" class="exp2-btn" id="ops-3d-reset">${esc(tr3('Seçimi kaldır', 'Clear selection', 'Auswahl aufheben'))}</button>` : ''}</div>`;
   }
 
   function renderOverview3D() {

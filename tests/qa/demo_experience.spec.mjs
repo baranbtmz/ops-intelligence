@@ -100,3 +100,44 @@ test('A demo that cannot start says so instead of doing nothing', async ({ page 
   await page.goto(`${BASE_URL}/app.html?demo=1`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#ops-demo-error')).toBeVisible();
 });
+
+// A Shopify reviewer opens the sample store in English: nothing on its main screens may be left in Turkish.
+for (const [lang, other, product] of [['en', 'de', 'Peptid-Serum'], ['de', 'en', 'Peptide Serum']]) {
+  test(`The sample store has no Turkish left for a reader of ${lang}, also after switching`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'tr-TR' });
+    const visitor = `10.${Math.random().toString().slice(2, 5)}.${Date.now() % 1000}.7`;
+    await context.route(`${LIVE_API}/**`, async (route) => {
+      const res = await route.fetch({ url: route.request().url().replace(LIVE_API, API_BASE), headers: { ...route.request().headers(), 'x-forwarded-for': visitor } }).catch(() => null);
+      if (res) await route.fulfill({ response: res }).catch(() => {});
+    });
+    const page = await context.newPage();
+    await page.goto(`${BASE_URL}/app.html?demo=1&lang=${lang}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#exp2-demo-reset-btn', { timeout: 30_000 });
+    const left = () => page.evaluate(() => {
+      const turkish = /[ğışİĞŞ]|\b(ve|için|ile|satış|kâr|ürün|sipariş|gün|veri|mağaza|yok|var|olarak|toplam|adet|gider|gelir|müşteri|kargo)\b/i, out = new Set();
+      const seen = (e) => e && !['SCRIPT', 'STYLE'].includes(e.tagName) && e.checkVisibility();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (turkish.test(n.textContent) && seen(n.parentElement)) out.add(n.textContent.trim().slice(0, 90));
+      for (const e of document.querySelectorAll('[title],[aria-label],[placeholder]')) for (const a of ['title', 'aria-label', 'placeholder']) if (turkish.test(e.getAttribute(a) || '') && seen(e)) out.add(`${a}: ${e.getAttribute(a).slice(0, 90)}`);
+      return [...out];
+    });
+    for (const view of ['overview', 'brief', 'actions', 'progress', 'memory', 'journal', 'insights', 'community', 'settings']) {
+      await page.evaluate((v) => window.OPS_EXP2.navigate(v), view);
+      await expect.poll(left, { message: view, timeout: 15_000 }).toEqual([]);
+    }
+    for (const legacy of ['finance', 'sku-profit', 'customers', 'tax-vault', 'ads', 'inventory', 'market', 'forecast', 'simulator', 'reports']) {
+      await page.evaluate((v) => (window.goTo || window.go)(v), legacy);
+      await expect.poll(left, { message: legacy, timeout: 15_000 }).toEqual([]);
+    }
+    await page.evaluate(() => (window.goTo || window.go)('sku-profit'));
+    await page.evaluate((v) => { localStorage.setItem('ops-language', v); document.dispatchEvent(new CustomEvent('ops-language-change')); }, other);
+    await expect(page.locator('#sku-profit')).toContainText(product, { timeout: 20_000 });
+    // Switching back and forth while the figures are still on their way ends in the language chosen last.
+    await page.evaluate(([a, b]) => { for (const l of [a, b]) { localStorage.setItem('ops-language', l); document.dispatchEvent(new CustomEvent('ops-language-change')); } }, [lang, other]);
+    await page.waitForFunction(() => !window.opsProfitLoad().loading, null, { timeout: 20_000 });
+    await expect(page.locator('#sku-profit')).toContainText(product);
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  });
+}

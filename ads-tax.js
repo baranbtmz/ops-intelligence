@@ -464,7 +464,7 @@
           </div>
           <div class="ops-cb-pill">
             <span>${esc(l.kpiRoas)}</span>
-            <strong>${Number(sm.roas || 0).toFixed(2)}×</strong>
+            <strong>${roasText(sm.roas, 2)}</strong>
           </div>
         </div>
 
@@ -475,7 +475,7 @@
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>${curSym}${Number(sm.total_spend || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiRev)}</span><strong>${curSym}${Number(sm.total_revenue || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${Number(sm.roas || 0).toFixed(2)}×</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${roasText(sm.roas, 2)}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiCpc)}</span><strong>${curSym}${Number(sm.cpc || 0).toFixed(2)} · %${Number(sm.ctr || 0).toFixed(2)}</strong></div>
         </div>
 
@@ -486,7 +486,7 @@
               <svg viewBox="0 0 104 104" style="width:104px;height:104px;flex:0 0 104px" aria-hidden="true">
                 <circle cx="52" cy="52" r="40" fill="none" stroke="#efe9dd" stroke-width="14"/>
                 ${arcs}
-                <text x="52" y="56" text-anchor="middle" font-size="13" font-weight="800" fill="#171510">${Number(sm.roas || 0).toFixed(1)}×</text>
+                <text x="52" y="56" text-anchor="middle" font-size="13" font-weight="800" fill="#171510">${roasText(sm.roas, 1)}</text>
               </svg>
               <div style="display:grid;gap:6px;flex:1;font-size:12.5px">
                 ${chs.map((c) => `
@@ -509,7 +509,7 @@
                   <div style="display:grid;gap:3px">
                     <div style="display:flex;justify-content:space-between;font-size:12px">
                       <b>${esc(l.channels[c.channel] || c.channel)}</b>
-                      <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
+                      <span>ROAS ${Number(c.spend) > 0 ? roasText(c.roas, 2) : '—'} · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
                     </div>
                     <div style="display:grid;gap:2px">
                       <div style="height:6px;background:var(--od-well,#efe9dd);border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
@@ -731,7 +731,7 @@
                       <td>${Number(c.spend || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${Number(c.revenue || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${curSymbol(c.currency || displayCur)}${Number(c.cpc || 0).toFixed(2)} · %${Number(c.ctr || 0).toFixed(2)}</td>
-                      <td><strong>${Number(c.roas || 0).toFixed(2)}×</strong></td>
+                      <td><strong>${Number(c.spend) > 0 ? roasText(c.roas, 2) : '—'}</strong></td>
                       <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-ad="${esc(c.id)}">${esc(l.delBtn)}</button></td>
                     </tr>
                   `).join('')}
@@ -963,6 +963,59 @@
     renderTax();
   }
 
+  // Without spend there is no return, and "0.00×" would read as a loss.
+  const roasText = (v, d) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(d)}×`);
+  const SCENARIO_FIELDS = [
+    ['ops-scn-sales', 'sales_change_pct', ['Satış adedi değişimi (%)', 'Change in units sold (%)', 'Änderung der Absatzmenge (%)']],
+    ['ops-scn-cost', 'cost_change_pct', ['Maliyet artışı, enflasyon (%)', 'Rise in costs, inflation (%)', 'Kostenanstieg, Inflation (%)']],
+    ['ops-scn-fx', 'fx_change_pct', ['Döviz kuru artışı (%)', 'Rise of the foreign currency (%)', 'Anstieg der Fremdwährung (%)']],
+    ['ops-scn-share', 'foreign_cost_share_pct', ['Giderlerinin dövizle ödenen kısmı (%)', 'Share of costs paid in foreign currency (%)', 'Anteil der Kosten in Fremdwährung (%)']],
+  ];
+  let scnSeq = 0;
+  // Figures, assumptions and results are shown apart: only the first row is what the owner entered.
+  function scenarioHtml(d) {
+    const lang = langCode(), loc = { tr: 'tr-TR', de: 'de-DE' }[lang] || 'en-US';
+    const n = (v, digits = 0) => Number(v).toLocaleString(loc, { maximumFractionDigits: digits });
+    if (!d.available) {
+      const why = d.reason === 'too_early'
+        ? tr3(`${d.tax_year} vergi yılı yeni başladı. ${new Date(`${d.from}T12:00:00Z`).toLocaleDateString(loc, { timeZone: 'UTC' })} tarihinden önce tahmin yapılmaz. Geçen yılı seçersen sonraki yıl için hesaplanır.`, `Tax year ${d.tax_year} has only just begun. There is no projection before ${new Date(`${d.from}T12:00:00Z`).toLocaleDateString(loc, { timeZone: 'UTC' })}. Pick last year to see the next one.`, `Das Steuerjahr ${d.tax_year} hat gerade begonnen. Vor dem ${new Date(`${d.from}T12:00:00Z`).toLocaleDateString(loc, { timeZone: 'UTC' })} gibt es keine Hochrechnung. Wählen Sie das Vorjahr, um das nächste Jahr zu sehen.`)
+        : tr3('Önce yukarıya bu yılki ciro ve giderini yaz.', 'Enter this year’s sales and costs above first.', 'Geben Sie zuerst oben Umsatz und Kosten dieses Jahres ein.');
+      return `<p class="ops-cb-muted" style="margin:14px 0 0">${esc(why)}</p>`;
+    }
+    const name = {
+      entered: tr3('Bugüne kadar girdiğin', 'Entered so far', 'Bisher eingegeben'),
+      same_pace: d.mode === 'year_end' ? tr3(`${d.target_year} sonu, aynı hızla`, `End of ${d.target_year}, same pace`, `Ende ${d.target_year}, gleiches Tempo`) : tr3(`${d.target_year}, ${d.tax_year} yılı gibi`, `${d.target_year}, same as ${d.tax_year}`, `${d.target_year}, wie ${d.tax_year}`),
+      changed: tr3('Senin varsayımlarınla', 'With your assumptions', 'Mit Ihren Annahmen'),
+    };
+    const cell = 'padding:10px 0 10px 12px;text-align:right;border-top:1px solid var(--od-line,#efe9dd)';
+    const heads = [tr3('Kâr', 'Profit', 'Gewinn'), tr3('Tahmini vergi', 'Estimated tax', 'Geschätzte Steuer'), tr3('Ayrılacak kalan', 'Still to set aside', 'Noch zurückzulegen')].map((h) => `${h} (${d.currency})`);
+    const row = (c) => `<tr data-case="${esc(c.key)}"><th scope="row" style="${cell};text-align:left;padding-left:0;font-weight:600">${esc(name[c.key])}</th>${[c.profit, c.tax, c.reserve_gap].map((v, i) => `<td data-label="${esc(heads[i])}" style="${cell}${i === 1 ? ';font-weight:700' : ''}">${n(v)}</td>`).join('')}</tr>`;
+    const last = d.cases[2];
+    const notes = [
+      d.mode === 'year_end' ? tr3(`Kalan ${d.days_left} gün, ilk ${d.days_elapsed} günün hızıyla hesaplandı. Mevsim etkisi dahil değil.`, `The remaining ${d.days_left} days run at the pace of the first ${d.days_elapsed}. Seasons are not included.`, `Die übrigen ${d.days_left} Tage laufen im Tempo der ersten ${d.days_elapsed}. Saisoneffekte sind nicht enthalten.`)
+        : tr3(`${d.target_year} için ${d.tax_year} rakamların örnek alındı. Kasada ayırdığın para ${d.tax_year} vergisi içindir, ${d.target_year} hesabından düşülmez.`, `Your ${d.tax_year} figures are the pattern for ${d.target_year}. What you have set aside belongs to ${d.tax_year} and is not deducted from ${d.target_year}.`, `Ihre Zahlen aus ${d.tax_year} dienen als Muster für ${d.target_year}. Ihre Rücklage gehört zu ${d.tax_year} und wird ${d.target_year} nicht abgezogen.`),
+      tr3('Giderlerin satış adediyle birlikte değiştiği varsayıldı.', 'Costs are assumed to move with the units sold.', 'Es wird angenommen, dass die Kosten mit der Absatzmenge steigen und fallen.'),
+      last.tariff_status === 'carried_over' ? tr3(`${d.target_year} vergi tarifesi henüz yok, ${last.tariff_year} oranları kullanıldı.`, `No ${d.target_year} tariff yet; ${last.tariff_year} rates are used.`, `Noch kein Tarif für ${d.target_year}; es gelten die Sätze für ${last.tariff_year}.`) : tr3(`${last.tariff_year} yılının resmî oranları kullanıldı.`, `Official ${last.tariff_year} rates.`, `Offizielle Sätze für ${last.tariff_year}.`),
+      last.basis === 'suggested_reserve' ? tr3('Bu şirket türünde vergiyi ortaklar öder, tutar yalnızca önerilen rezervdir.', 'With this company type the owners pay the tax; the amount is only a suggested reserve.', 'Bei dieser Gesellschaftsform zahlen die Gesellschafter; der Betrag ist nur eine empfohlene Rücklage.') : '',
+      d.fx ? tr3(`Karşılaştırma için: ${d.fx.pair} son 12 ayda %${n(d.fx.change_12m_pct, 1)} değişti, bugün ${n(d.fx.rate, 4)} (Avrupa Merkez Bankası). Gelecek için bir tahmin değildir.`, `For comparison: ${d.fx.pair} changed by ${n(d.fx.change_12m_pct, 1)}% in the last 12 months and stands at ${n(d.fx.rate, 4)} (European Central Bank). It says nothing about the future.`, `Zum Vergleich: ${d.fx.pair} änderte sich in 12 Monaten um ${n(d.fx.change_12m_pct, 1)} % und steht bei ${n(d.fx.rate, 4)} (Europäische Zentralbank). Das ist keine Prognose.`)
+        : tr3('Döviz kurunun geçmişi şu anda okunamadı.', 'Past exchange rates could not be read right now.', 'Frühere Wechselkurse sind gerade nicht lesbar.'),
+    ].filter(Boolean);
+    return `<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:13.5px;font-variant-numeric:tabular-nums"><thead><tr><td></td>${heads.map((h) => `<th scope="col" style="padding:0 0 8px 12px;text-align:right;font-weight:600">${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.cases.map(row).join('')}</tbody></table>
+      <ul class="ops-cb-muted" style="margin:12px 0 0;padding-left:18px;line-height:1.55">${notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  }
+  async function runScenario(sec, profile) {
+    const seq = ++scnSeq, out = () => sec.querySelector('#ops-tax-scn-out');
+    try {
+      const r = await fetch(`${API_BASE}/tax/scenarios`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile) });
+      if (!r.ok) throw new Error('scenarios');
+      const d = await r.json();
+      if (seq !== scnSeq) return;
+      if (out()) out().innerHTML = scenarioHtml(d);
+    } catch (e) {
+      if (seq === scnSeq && out()) out().innerHTML = `<p class="ops-cb-msg err" style="margin:14px 0 0">${esc(tr3('Hesaplanamadı. Yazdıkların duruyor, yeniden deneyebilirsin.', 'Could not calculate. What you typed is kept, you can try again.', 'Berechnung nicht möglich. Ihre Eingaben bleiben, versuchen Sie es erneut.'))}</p>`;
+    }
+  }
+
   const TAX_PARTS = {
     income_tax: ['Gelir vergisi', 'Income tax', 'Einkommensteuer'],
     corporate_tax: ['Kurumlar vergisi', 'Corporate tax', 'Körperschaftsteuer'],
@@ -1149,6 +1202,16 @@
           </div>
         </div>
 
+        <div class="ops-cb-card" id="ops-tax-scn">
+          <h3 style="margin:0">${esc(tr3('Yıl sonunda ne kadar ayırman gerekir?', 'How much will you need to set aside?', 'Wie viel müssen Sie zurücklegen?'))}</h3>
+          <p class="ops-cb-muted" style="margin:6px 0 0">${esc(tr3('Kendi varsayımlarını yaz, OPS vergi rezervini yeniden hesaplasın. Bu bir tahmindir, vergi borcu ya da beyan değildir. Hiçbir şey kaydedilmez.', 'Enter your own assumptions and OPS works out the reserve again. This is an estimate, not a tax bill or a filing. Nothing is saved.', 'Geben Sie eigene Annahmen ein, OPS berechnet die Rücklage neu. Das ist eine Schätzung, keine Steuerschuld oder Erklärung. Nichts wird gespeichert.'))}</p>
+          <div class="ops-cb-grid2" style="margin-top:14px">
+            ${SCENARIO_FIELDS.map(([id, key, texts]) => `<div class="ops-cb-field"><label for="${id}">${esc(tr3(...texts))}</label><input id="${id}" type="number" step="1" inputmode="decimal" placeholder="0" value="${esc((st.taxScn || {})[key] ?? '')}"></div>`).join('')}
+          </div>
+          <div class="ops-cb-actions"><button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-tax-scn-go">${esc(tr3('Hesapla', 'Calculate', 'Berechnen'))}</button></div>
+          <div id="ops-tax-scn-out" role="status"></div>
+        </div>
+
         <div class="ops-cb-grid2">
           <div class="ops-cb-card">
             <h3>${esc(l.datesTitle)}</h3>
@@ -1253,7 +1316,7 @@
               ` : ''}
             ` : `
               <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--od-line,#e7dfd0);border-radius:12px;background:var(--od-well,#fbf9f4)">
-                <span style="font-size:13px;color:var(--ops-muted,#5a5245)">${tr3('Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).', 'Upgrade to <b>Scale ($99)</b> to grant custom module access for staff and accountants (up to 10 seats).', 'Wechseln Sie zu <b>Scale ($99)</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.')}</span>
+                <span style="font-size:13px;color:var(--ops-muted,#5a5245)">${tr3(`Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b> paketine geçin (${window.OPS_PLANS.plans.scale.max_stores} mağaza + 10 çalışan erişimi).`, `Upgrade to <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b> to grant custom module access for staff and accountants (up to 10 seats).`, `Wechseln Sie zu <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.`)}</span>
                 <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">${esc(tr3('Scale Paketine Bak →', 'View Scale Plan →', 'Scale-Tarif ansehen →'))}</button>
               </div>
             `}
@@ -1284,6 +1347,15 @@
       if (young) out.young_founder_confirmed = young.checked;
       return out;
     };
+
+    const scenario = () => runScenario(sec, { ...currentPayload(), reserve_saved: Number(p.reserve_saved || 0), ...Object.fromEntries(SCENARIO_FIELDS.map(([, key]) => [key, Number((st.taxScn || {})[key] || 0)])) });
+    SCENARIO_FIELDS.forEach(([id, key]) => {
+      const el = sec.querySelector(`#${id}`);
+      el.addEventListener('input', () => { st.taxScn = { ...(st.taxScn || {}), [key]: el.value }; });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') sec.querySelector('#ops-tax-scn-go').click(); });
+    });
+    sec.querySelector('#ops-tax-scn-go').onclick = () => { st.taxScnShown = true; scenario(); };
+    if (st.taxScnShown) scenario(); // the figures above may have changed
 
     // Drawing the screen again must not take the cursor away from someone who is typing.
     if (focused) {

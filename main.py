@@ -14,9 +14,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 import requests as req_lib
-from typing import Optional, Any, Dict, List
+from typing import Optional, Any, Callable, Dict, List
 import os
 import jwt
 import bcrypt
@@ -39,14 +39,20 @@ import numpy as np
 from urllib.parse import parse_qs, urlencode, quote
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone, date
+from html import escape as html_escape
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("ops-intelligence")
+# Without its own level and handler Python drops INFO lines, and the customer data access log is made of them.
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    logger.addHandler(logging.StreamHandler())
 
 # ── Analiz modülleri
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from data_layer import ShopifyConfig, WooCommerceConfig, MetricsEngine, run_pipeline, run_shopify_live_pipeline, run_woocommerce_pipeline
-from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
+from ai_engine import AIConfig, AIAnalysisEngine, report_currency, run_extended_analysis
 import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
@@ -55,12 +61,21 @@ from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
+import account_export
 import ops_hq_v2
 import read_pool
 import ops_circle
 import ops_credit
+import plans
+import shopify_home
 import ops_hq_founder
+import ops_hq_records
 import ops_demo
+import supply_plan
+import plan_rights
+import store_link
+import web_handover
+import store_view
 import shop_redaction
 import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
@@ -87,6 +102,7 @@ def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
 import ad_daily
 import fx_rates
+import order_report
 from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
@@ -158,7 +174,7 @@ async def send_analysis_email(user_email: str, user_name: str, analysis_data: di
         <div style="padding:12px 16px;background:#f8f7f4;border-left:3px solid {'#c0392b' if f.get('severity')=='critical' else '#d4ac0d' if f.get('severity')=='warning' else '#c9963a'};border-radius:4px;margin-bottom:8px">
             <div style="font-size:12px;font-weight:600;color:{'#c0392b' if f.get('severity')=='critical' else '#d4ac0d' if f.get('severity')=='warning' else '#c9963a'};margin-bottom:4px">{f.get('severity','').upper()}</div>
             <div style="font-size:14px;font-weight:500;color:#0d0c0a">{f.get('title','')}</div>
-            <div style="font-size:13px;color:#8a8070;margin-top:4px">{f.get('description','')[:150]}...</div>
+            <div style="font-size:13px;color:#8a8070;margin-top:4px">{html_escape(str(f.get('root_cause') or f.get('description') or ''))} {html_escape(str(f.get('recommendation') or ''))}</div>
         </div>""" for f in findings])
 
     wins_html = "".join([f"""
@@ -255,11 +271,38 @@ class DemoIsolationMiddleware:
             })(scope, receive, send)
         ctx = ops_demo.current_demo_email.set(email)
         try:
-            await self.app(scope, receive, send)
+            if scope["method"] == "OPTIONS":
+                return await self.app(scope, receive, send)
+            named = bool(parse_qs((scope.get("query_string") or b"").decode("latin-1")).get("lang")) or scope["path"] == "/demo/session"
+            lang = await run_in_threadpool(ops_demo.reader_language, email, _request_lang(scope) if named else "")
+            await self.app(scope, receive, _sample_words_in(lang, send) if lang != "tr" else send)
         finally:
             ops_demo.current_demo_email.reset(ctx)
             if scope["method"] != "OPTIONS":
                 await run_in_threadpool(ops_demo.flush, email)
+
+
+def _sample_words_in(lang: str, send):
+    """Hold a JSON answer until it is complete, then send it with the sample store's words in `lang`. Files pass untouched."""
+    start, chunks = None, []
+
+    async def out(message):
+        nonlocal start
+        if message["type"] == "http.response.start":
+            if dict(message.get("headers") or []).get(b"content-type", b"").startswith(b"application/json"):
+                start = message
+                return
+        elif message["type"] == "http.response.body" and start is not None:
+            chunks.append(message.get("body", b""))
+            if message.get("more_body"):
+                return
+            body = ops_demo.in_reader_language(b"".join(chunks).decode("utf-8"), lang).encode("utf-8")
+            head, start = start, None
+            await send({**head, "headers": [(k, v) for k, v in head["headers"] if k != b"content-length"] + [(b"content-length", str(len(body)).encode())]})
+            message = {"type": "http.response.body", "body": body}
+        await send(message)
+
+    return out
 
 
 def _request_lang(scope) -> str:
@@ -269,7 +312,7 @@ def _request_lang(scope) -> str:
     return code if code in ("tr", "en", "de") else "tr"
 
 
-def _demo_email_from_scope(scope) -> str:
+def _account_from_scope(scope) -> str:
     raw = next((v for k, v in scope.get("headers") or [] if k == b"authorization"), b"").decode("latin-1")
     if not raw.lower().startswith("bearer "):
         return ""
@@ -277,9 +320,70 @@ def _demo_email_from_scope(scope) -> str:
         sub = jwt.decode(raw[7:].strip(), validate_jwt_secret(), algorithms=[JWT_ALGORITHM]).get("sub")
     except Exception:
         return ""  # the route's own check answers with 401
-    return str(sub).lower().strip() if ops_demo.is_demo_email(sub) else ""
+    return str(sub or "").lower().strip()
 
 
+def _demo_email_from_scope(scope) -> str:
+    sub = _account_from_scope(scope)
+    return sub if ops_demo.is_demo_email(sub) else ""
+
+
+class PlanGuardMiddleware:
+    """Refuses what the account's package does not open, before any route code runs. The list is in plan_rights.py."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        feature = plan_rights.feature_of(scope["method"], scope["path"]) if scope["type"] == "http" else None
+        if feature:
+            email = _account_from_scope(scope)
+            if email and not (await run_in_threadpool(_rights, email)).has(feature):
+                return await JSONResponse(status_code=403, content=plan_rights.refusal(feature, _request_lang(scope)))(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+class PlanRequired(Exception):
+    def __init__(self, feature: str, lang: str = "tr"):
+        self.body = plan_rights.refusal(feature, lang)
+
+
+@app.exception_handler(PlanRequired)
+async def plan_required_handler(request: Request, exc: PlanRequired):
+    return JSONResponse(status_code=403, content=exc.body)
+
+
+def _rights(email: str) -> plan_rights.Rights:
+    email = str(email or "").lower().strip()
+    if ops_demo.is_demo_email(email):
+        return plan_rights.OPEN
+    try:
+        db = get_supabase()
+    except Exception:
+        return plan_rights.Rights("free", known=False)
+    return plan_rights.of(db, email)
+
+
+def _begin_plan_rules() -> None:
+    """Accounts that pay today keep today's access. Tried again until it has worked once."""
+    for _ in range(30):
+        try:
+            kept = plan_rights.begin(_real_supabase())
+            if kept:
+                logger.info("PLAN_RULES_BEGUN paying_accounts=%d", kept)
+            return
+        except Exception as exc:
+            logger.warning("Plan rules start not stored: %s", type(exc).__name__)
+            time.sleep(20)
+
+
+@app.on_event("startup")
+async def _start_plan_rules():
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        threading.Thread(target=_begin_plan_rules, daemon=True).start()
+
+
+app.add_middleware(PlanGuardMiddleware)  # inside the demo's own workspace
 app.add_middleware(DemoIsolationMiddleware)
 
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
@@ -303,6 +407,7 @@ def validate_jwt_secret():
     return JWT_SECRET
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24 * 7  # 7 gün
+LINKED_SESSION_HOURS = 12
 
 # ── Supabase
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://zyygkcknlcnoabwqbfij.supabase.co")
@@ -387,10 +492,12 @@ class PDFReportRequest(BaseModel):
 
 class ShopifyConnectStartRequest(BaseModel):
     shop: str
+    lang: str = "tr"
 
 class ShopifyEmbeddedAnalyzeRequest(BaseModel):
     shop: str
     app_token: str
+    lang: str = "en"
 
 
 class ShopifyBillingRequest(BaseModel):
@@ -413,6 +520,7 @@ def make_analysis_context(report: dict, shop_name: str, data_source: str, model:
         "data_source": data_source,
         "analysis_mode": mode,
         "model": model,
+        "currency": report_currency(report),
         "record_counts": {
             "orders": int(counts.get("orders") or 0),
             "products": int(counts.get("products") or 0),
@@ -598,13 +706,36 @@ def make_json_safe(value):
         return value
     return value
 
-def create_token(email: str, plan: str) -> str:
+def create_token(email: str, plan: str, hours: int = JWT_EXPIRE_HOURS, web_shop: str = "") -> str:
+    """`web_shop`: the session was opened from that store's Shopify admin and ends when the store leaves the account."""
     payload = {
         "sub": email,
         "plan": plan,
-        "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRE_HOURS),
+        "exp": datetime.utcnow() + timedelta(hours=LINKED_SESSION_HOURS if web_shop else hours),
+        **({"web_shop": web_shop} if web_shop else {}),
     }
     return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+_WEB_SHOP_OPEN: Dict[tuple, float] = {}  # (account, store) -> when it was last seen connected
+
+
+def _web_shop_still_open(payload: dict) -> dict:
+    """A session opened from Shopify is worth nothing once that store is uninstalled or moved. Asked at most once a minute per store."""
+    shop = payload.get("web_shop")
+    if not shop:
+        return payload
+    email, now = str(payload["sub"]).lower().strip(), time.time()
+    if now - _WEB_SHOP_OPEN.get((email, shop), 0) > 60:
+        rows = get_supabase().table("users").select("stores").eq("email", email).limit(1).execute().data or []
+        if not any(store_link.is_open(s, shop) for s in (rows[0].get("stores") if rows else None) or []):
+            _WEB_SHOP_OPEN.pop((email, shop), None)
+            raise HTTPException(status_code=401, detail="Session expired.")
+        if len(_WEB_SHOP_OPEN) > 5000:
+            _WEB_SHOP_OPEN.clear()
+        _WEB_SHOP_OPEN[(email, shop)] = now
+    return payload
+
 
 def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
     try:
@@ -613,7 +744,7 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) 
             raise HTTPException(status_code=403, detail="Salt-okunur muhasebeci / ekip erişimi yalnızca görüntüleme yapabilir.")
         if not payload.get("sub") or payload.get("purpose") or "nonce" in payload:
             raise HTTPException(status_code=401, detail="Invalid account session.")
-        return payload
+        return _web_shop_still_open(payload)
     except HTTPException:
         raise
     except jwt.ExpiredSignatureError:
@@ -712,7 +843,7 @@ def verify_read_or_owner_token(credentials: HTTPAuthorizationCredentials = Depen
 
     if not payload.get("sub") or payload.get("purpose"):
         raise HTTPException(status_code=401, detail="Invalid account session.")
-    return payload
+    return _web_shop_still_open(payload)
 
 
 def verify_module_access(module_name: str, write: bool = False):
@@ -937,15 +1068,18 @@ def connected_shopify_stores(stores: list) -> list[dict]:
     ]
 
 
+def _shopify_billing_active(store: dict) -> bool:
+    return store.get("billing_provider") == "shopify" and store.get("billing_status") == "active" and store.get("billing_plan") in PAID_PLANS
+
+
 def active_shopify_billing_store(stores: list) -> Optional[dict]:
-    for store in connected_shopify_stores(stores):
-        if (
-            store.get("billing_provider") == "shopify"
-            and store.get("billing_status") == "active"
-            and store.get("billing_plan") in PAID_PLANS
-        ):
-            return store
-    return None
+    """The store whose subscription covers the workspace: with several, the highest plan counts."""
+    paid = [s for s in connected_shopify_stores(stores) if _shopify_billing_active(s)]
+    return max(paid, key=lambda s: PLANS[s["billing_plan"]]["price"]) if paid else None
+
+
+def _paid_shopify_plan(stores: list) -> str:
+    return str((active_shopify_billing_store(stores) or {}).get("billing_plan") or "")
 
 
 def normalize_plan_key(plan: str) -> str:
@@ -1043,26 +1177,9 @@ def exchange_shopify_id_token(shop: str, id_token: str) -> dict:
     return ensure_shopify_user(shop, access_token, token_data.get("scope", SHOPIFY_SCOPES), token_data)
 
 
-def render_shopify_session_bootstrap(shop: str) -> HTMLResponse:
+def render_shopify_session_bootstrap(shop: str, locale: str = "") -> HTMLResponse:
     """Public shell: never disclose account data or mint a login from a shop name."""
-    response = HTMLResponse(f'''<!doctype html><html><head>
-    <meta name="shopify-api-key" content="{SHOPIFY_API_KEY}">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
-    <title>OPS Intelligence</title><style>body{{margin:0;font:15px system-ui,-apple-system,sans-serif;background:#fbfaf7;color:#171510;display:grid;place-items:center;min-height:90vh;padding:20px}}main{{max-width:460px;width:100%;padding:30px;background:#fff;border:1px solid #e4ddd2;border-radius:18px;box-shadow:0 24px 60px rgba(68,53,27,.08)}}h1{{margin:10px 0 8px;font-size:24px;letter-spacing:-.02em}}p{{color:#746d60;line-height:1.55;margin:0 0 18px}}.ops-logo{{display:block;width:112px;height:38px;background:transparent url(https://opsintelligence.org/ops-logo-dark.png) center center / 175% auto no-repeat}}button,a{{padding:11px 18px;display:inline-flex;align-items:center;border-radius:99px;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;margin-right:8px}}button{{border:0;background:#171611;color:#fff}}a{{border:1px solid #dcd3c4;background:#fff;color:#171510}}</style></head>
-    <body><main><span class="ops-logo" role="img" aria-label="OPS Intelligence"></span><h1>Opening your operations workspace</h1><p id="status" role="status">Verifying your Shopify session…</p>
-    <button onclick="connect()">Retry connection</button><a href="https://admin.shopify.com" target="_top">Open from Shopify Admin</a></main>
-    <script>async function connect(){{try{{
-      for(let i=0;i<20&&!window.shopify?.idToken;i++){{await new Promise(r=>setTimeout(r,150));}}
-      if(!window.shopify?.idToken) throw new Error('Open this app from Shopify Admin to continue.');
-      const token=await shopify.idToken();
-      const sp=new URLSearchParams(location.search);
-      const br=(sp.has('charge_id')||sp.has('plan_handle')||sp.get('billing_return')==='1')?'&billing_return=1':'';
-      const loc=sp.get('locale')?('&locale='+encodeURIComponent(sp.get('locale'))):'';
-      const r=await fetch('/shopify/app/bootstrap',{{method:'POST',headers:{{'Authorization':'Bearer '+token,'Content-Type':'application/json'}},body:JSON.stringify({{shop:{json.dumps(shop)}}})}});
-      const d=await r.json();if(!r.ok) throw new Error(d.detail||'Connection unavailable. Please retry.');
-      window.location.replace(d.url+br+loc);
-    }}catch(e){{document.getElementById('status').textContent=e.message;}}}}connect();</script></body></html>''')
+    response = HTMLResponse(shopify_home.render_bootstrap(shop, SHOPIFY_API_KEY, locale))
     response.headers["Content-Security-Policy"] = f"frame-ancestors https://{shop} https://admin.shopify.com;"
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -1227,6 +1344,20 @@ def find_shopify_store_by_domain(shop: str) -> Optional[dict]:
     return None
 
 
+def _open_store_account(db, email: str, name: str) -> None:
+    if db.table("users").select("email").eq("email", email).execute().data:
+        return
+    db.table("users").insert({
+        "email": email,
+        "name": name,
+        "password_hash": hash_password(secrets.token_urlsafe(24)),
+        "plan": "free",
+        "stores": [],
+        "analyses_this_month": 0,
+        "is_active": True,
+    }).execute()
+
+
 def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Optional[dict] = None) -> dict:
     db = get_supabase()
     try:
@@ -1238,17 +1369,7 @@ def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Op
     # A merchant-editable shop email is not proof of ownership of an OPS account.
     email = connected["user"]["email"] if connected else f"shopify-{shop}@ops.local"
     name = profile.get("name") or profile.get("shop_owner") or shop
-    existing = db.table("users").select("email,name,plan,stores").eq("email", email).execute()
-    if not existing.data:
-        db.table("users").insert({
-            "email": email,
-            "name": name,
-            "password_hash": hash_password(secrets.token_urlsafe(24)),
-            "plan": "free",
-            "stores": [],
-            "analyses_this_month": 0,
-            "is_active": True,
-        }).execute()
+    _open_store_account(db, email, name)
 
     safe_store = save_shopify_store(email, shop, access_token, scope, token_data)
     try:
@@ -1274,6 +1395,34 @@ def _prune_expired_shopify_cache(ttl_seconds: float = 45.0) -> int:
             cache.pop(key, None)
             removed += 1
     return removed
+
+
+def _sweep_customer_caches() -> int:
+    """Drop store downloads that hold customer records, whether or not anybody asks for data again.
+
+    A second below the 45 s promise, because the sweep itself runs once a second."""
+    removed = _prune_expired_shopify_cache(44.0)
+    now_ts = time.time()
+    for key, entry in list(_LIVE_MARKETPLACE_CACHE.items()):
+        if now_ts - entry[0] >= 299:
+            _LIVE_MARKETPLACE_CACHE.pop(key, None)
+            removed += 1
+    return removed
+
+
+def _customer_cache_sweeper(stop: threading.Event, every: float = 1.0) -> None:
+    while not stop.wait(every):
+        try:
+            _sweep_customer_caches()
+        except Exception as exc:
+            logger.warning("Customer cache sweep failed: %s", type(exc).__name__)
+
+
+@app.on_event("startup")
+def _start_customer_cache_sweeper() -> None:
+    # A thread of its own: a busy event loop must not delay the deletion.
+    if not any(t.name == "customer-cache-sweeper" and t.is_alive() for t in threading.enumerate()):
+        threading.Thread(target=_customer_cache_sweeper, args=(threading.Event(),), name="customer-cache-sweeper", daemon=True).start()
 
 
 def _audit_pii_access(actor_email: str, shop_domain: str, action: str, record_count: int = 0) -> None:
@@ -1310,6 +1459,23 @@ def _invalidate_shopify_cache(shop_domain: str = "", email: str = "") -> int:
     return removed
 
 
+STORE_ELSEWHERE = "store_in_other_account"
+
+
+def _store_elsewhere_text(lang: str, shop: str) -> str:
+    return _in_language(
+        lang,
+        f"{shop} başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Buraya taşımak için Ayarlar > Mağaza Bağlantıları bölümünden kod oluştur ve mağazanın Shopify yönetimindeki OPS sayfasına yaz.",
+        f"{shop} is connected to another OPS account. A store belongs to one account. To bring it here, create a code in Settings > Store Connections and enter it on the OPS page in that store's Shopify admin.",
+        f"{shop} ist mit einem anderen OPS-Konto verbunden. Ein Shop gehört zu einem Konto. Erstellen Sie unter Einstellungen > Shop-Verbindungen einen Code und geben Sie ihn auf der OPS-Seite im Shopify-Admin dieses Shops ein.",
+    )
+
+
+def _refuse_second_account(db, email: str, shop: str, lang: str = "tr") -> None:
+    if any(other != email for other in store_link.holders(db, shop)):
+        raise HTTPException(status_code=409, detail=_store_elsewhere_text(lang, shop), headers={"X-OPS-Reason": STORE_ELSEWHERE})
+
+
 def save_shopify_store(email: str, shop: str, access_token: str, scope: str, token_data: Optional[dict] = None) -> dict:
     db = get_supabase()
     user_result = db.table("users").select("plan,stores").eq("email", email).execute()
@@ -1320,6 +1486,8 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     stores = user.get("stores") or []
     if not isinstance(stores, list):
         stores = []
+    if not store_already_connected(stores, "shopify", shop):
+        _refuse_second_account(db, email, shop)
     ensure_store_slot_available(stores, user.get("plan", "free"), "shopify", shop, db=db, email=email)
 
     now = datetime.utcnow().isoformat()
@@ -1343,6 +1511,8 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     for idx, store in enumerate(stores):
         if store.get("platform") == "shopify" and store.get("domain") == shop:
             store_record["connected_at"] = store.get("connected_at", now)
+            if store.get("status") == "connected" and store.get("linked_at"):
+                store_record["linked_at"] = store["linked_at"]
             if store.get("status") == "connected" and store.get("billing_status") == "active":
                 for key in ("billing_provider", "billing_plan", "billing_status", "billing_pending_plan", "billing_updated_at"):
                     if store.get(key):
@@ -1431,7 +1601,7 @@ def mark_shopify_billing(email: str, shop: str, plan: str, status: str = "active
             store.pop("billing_pending_plan", None)
             break
 
-    db.table("users").update({"plan": plan, "stores": stores}).eq("email", email).execute()
+    db.table("users").update({"plan": _paid_shopify_plan(stores) or plan, "stores": stores}).eq("email", email).execute()
 
 
 def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> None:
@@ -1446,13 +1616,14 @@ def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> N
         stores = []
 
     now = datetime.utcnow().isoformat()
-    changed = False
+    changed, paid_here = False, False
     for store in stores:
         if (
             isinstance(store, dict)
             and store.get("platform") == "shopify"
             and store.get("domain") == shop_domain
         ):
+            paid_here = paid_here or _shopify_billing_active(store)
             store["billing_provider"] = "shopify"
             store["billing_status"] = status
             store["billing_updated_at"] = now
@@ -1460,9 +1631,10 @@ def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> N
             changed = True
 
     if changed:
-        remaining_active = active_shopify_billing_store(stores)
-        next_plan = normalize_plan_key((remaining_active or {}).get("billing_plan", "free"))
-        db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", email).execute()
+        next_plan = _paid_shopify_plan(stores)
+        # A store that never paid through Shopify takes no plan away from a workspace that got it elsewhere.
+        keeps = not next_plan and not paid_here and not email.endswith("@ops.local")
+        db.table("users").update({"stores": stores, **({} if keeps else {"plan": next_plan or "free"})}).eq("email", email).execute()
 
 
 def mark_shopify_billing_intent(email: str, shop: str, plan: str) -> None:
@@ -1528,6 +1700,19 @@ def _plan_from_shopify_subscription(sub: dict) -> str:
     return ""
 
 
+def _warn_if_price_differs(sub: dict, plan: str) -> None:
+    """Shopify App Pricing is set in Shopify's own dashboard. A price other than the published one is worth knowing about."""
+    for item in sub.get("lineItems") or []:
+        details = ((item.get("plan") or {}).get("pricingDetails")) or {}
+        price = details.get("price") or {}
+        try:
+            amount = float(price.get("amount"))
+        except (TypeError, ValueError):
+            continue
+        if details.get("interval") == "EVERY_30_DAYS" and price.get("currencyCode") == "USD" and amount != PLANS[plan]["price"]:
+            logger.warning("Shopify App Pricing charges %.2f USD for %s, the package catalogue says %s", amount, plan, PLANS[plan]["price"])
+
+
 def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -> str:
     """Verify current Shopify subscription state via Admin GraphQL without trusting return URLs."""
     if not access_token:
@@ -1578,6 +1763,7 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
         if str(sub.get("status") or "").strip().upper() == "ACTIVE":
             plan = _plan_from_shopify_subscription(sub)
             if plan in PAID_PLANS:
+                _warn_if_price_differs(sub, plan)
                 mark_shopify_billing(email, shop, plan, "active")
                 return plan
     clear_shopify_billing(email, shop, "inactive")
@@ -1710,9 +1896,10 @@ def disconnect_shopify_store(shop: str) -> None:
         stores = user.get("stores") or []
         if not isinstance(stores, list):
             continue
-        changed = False
+        changed, paid_here = False, False
         for store in stores:
             if isinstance(store, dict) and store.get("platform") == "shopify" and store.get("domain") == shop:
+                paid_here = paid_here or _shopify_billing_active(store)
                 store["status"] = "uninstalled"
                 store["billing_status"] = "cancelled"
                 store.pop("billing_pending_plan", None)
@@ -1721,9 +1908,9 @@ def disconnect_shopify_store(shop: str) -> None:
                 store["updated_at"] = datetime.utcnow().isoformat()
                 changed = True
         if changed:
-            active_store = active_shopify_billing_store(stores)
-            next_plan = str(active_store.get("billing_plan") or "free") if active_store else "free"
-            db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", user["email"]).execute()
+            next_plan = _paid_shopify_plan(stores)
+            keeps = not next_plan and not paid_here and not str(user["email"]).endswith("@ops.local")
+            db.table("users").update({"stores": stores, **({} if keeps else {"plan": next_plan or "free"})}).eq("email", user["email"]).execute()
 
 
 def shopify_app_installed_again(email: str, store: dict) -> bool:
@@ -1780,25 +1967,6 @@ def shop_domain_from_privacy_payload(payload: dict, request: Request) -> str:
     return normalize_shop_domain(shop)
 
 
-def redact_customer_data(payload: dict) -> dict:
-    customer = payload.get("customer") if isinstance(payload.get("customer"), dict) else {}
-    return {
-        "customer_id": customer.get("id") or payload.get("customer_id"),
-        "redacted": True,
-        "stored_customer_profiles": 0,
-        "note": "OPS stores Shopify tokens and aggregate analysis output, not Shopify customer profiles.",
-    }
-
-
-def customer_data_response(payload: dict) -> dict:
-    customer = payload.get("customer") if isinstance(payload.get("customer"), dict) else {}
-    return {
-        "customer_id": customer.get("id") or payload.get("customer_id"),
-        "data": [],
-        "note": "OPS stores aggregate operational analysis output and does not persist Shopify customer profiles.",
-    }
-
-
 def get_connected_shop(email: str, requested_shop: Optional[str] = None) -> Optional[dict]:
     db = get_supabase()
     result = db.table("users").select("stores").eq("email", email).execute()
@@ -1825,6 +1993,12 @@ def set_user_plan(email: str, plan: str) -> None:
     db.table("users").update({"plan": plan}).eq("email", email).execute()
 
 
+def _utc(stamp: Any) -> str:
+    """Stored times are UTC, older ones without saying so. A browser reads such a time as local time."""
+    text = str(stamp or "")
+    return text + "Z" if "T" in text and not re.search(r"(Z|[+-]\d\d:?\d\d)$", text) else text
+
+
 def public_store(store: dict) -> dict:
     scope_str = str(store.get("scope") or "")
     scopes = {s.strip() for s in scope_str.split(",") if s.strip()}
@@ -1843,9 +2017,9 @@ def public_store(store: dict) -> dict:
         "platform": store.get("platform", "shopify"),
         "domain": store.get("domain", ""),
         "scope": scope_str,
-        "connected_at": store.get("connected_at", ""),
-        "updated_at": store.get("updated_at", ""),
-        "last_synced_at": store.get("last_synced_at") or store.get("updated_at") or "",
+        "connected_at": _utc(store.get("connected_at")),
+        "updated_at": _utc(store.get("updated_at")),
+        "last_synced_at": _utc(store.get("last_synced_at")),  # never the time the connection was saved: that is not a read
         "status": status,
         "needs_reauth": needs_reauth,
         "has_customer_scope": has_cust_scope,
@@ -1856,6 +2030,7 @@ def public_store(store: dict) -> dict:
         "billing_provider": store.get("billing_provider", ""),
         "billing_plan": store.get("billing_plan", ""),
         "billing_status": store.get("billing_status", ""),
+        "linked_at": store.get("linked_at", ""),
     }
 
 
@@ -2032,13 +2207,7 @@ def build_report_from_upload(df: pd.DataFrame, platform: str, filename: str) -> 
 # PLAN TANIMLARI
 # ─────────────────────────────────────────────
 
-PLANS = {
-    "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
-    "starter": {"name": "Starter",  "price": 19, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
-    "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
-    "growth":  {"name": "Growth", "price": 49, "max_stores": 3, "max_orders": 5000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "channel_arbitrage": True},
-    "scale":   {"name": "Scale", "price": 99, "max_stores": 10, "max_orders": 50000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "ad_roas_ai": True, "risk_radar": True, "multi_store": True, "channel_arbitrage": True, "team_access": True, "priority_support": True},
-}
+PLANS = plans.PLANS  # prices, limits and package texts live in plans.js
 
 
 def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
@@ -2079,7 +2248,7 @@ def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
 
 
 def analysis_limit_for_plan(plan: dict) -> int:
-    return max(1, int(plan.get("max_orders", 0) // 100))
+    return max(1, int(plan.get("analyses") or 0))
 
 
 def referral_code_for_email(email: str) -> str:
@@ -2105,6 +2274,93 @@ def _reserve_analysis(db: Any, email: str, plan_key: str, plan: dict, kind: str,
     return right
 
 
+RIGHTS_COLUMNS = "plan,analyses_this_month,usage_period,bonus_used_this_month,last_analysis,bonus_analyses"
+
+
+def analysis_rights(user: dict) -> dict:
+    """This month's analyses of one account: what the plan gives, what is used and what can still start."""
+    plan_key = user.get("plan") if user.get("plan") in PLANS else "free"
+    month, bonus = ops_credit.month_usage(user), int(user.get("bonus_analyses") or 0)
+    plan_limit = analysis_limit_for_plan(PLANS[plan_key])
+    plan_used = max(0, month["used"] - month["bonus_used"])
+    plan_left = max(0, plan_limit - plan_used)
+    return {"plan": plan_key, "plan_name": PLANS[plan_key]["name"], "plan_limit": plan_limit, "plan_used": plan_used, "plan_left": plan_left,
+            "bonus_left": bonus, "bonus_used": month["bonus_used"], "used": month["used"], "left": plan_left + bonus}
+
+
+def _paid_ai_open(email: str) -> bool:
+    """Paid AI helpers cost no analysis, but they pause once every analysis of the month is used.
+    An account that cannot be read stays under the hourly ceiling of _guard_ai_usage."""
+    try:
+        rows = get_supabase().table("users").select(RIGHTS_COLUMNS).eq("email", (email or "").lower().strip()).limit(1).execute().data
+        return not rows or analysis_rights(rows[0])["left"] > 0
+    except Exception as exc:
+        logger.warning("Analysis rights could not be read: %s", type(exc).__name__)
+        return True
+
+
+def _in_language(lang: str, tr: str, en: str, de: str) -> str:
+    code = (lang or "tr").lower()[:2]
+    return {"en": en, "de": de}.get(code, tr)
+
+
+def _ai_paused_text(lang: str) -> str:
+    return _in_language(
+        lang,
+        "Bu ayki analiz hakların bitti. Yapay zekâ yardımcıları ayın 1'inde yeniden açılır; rakamların, verilerin ve raporların açık kalır.",
+        "Your analyses for this month are used up. The AI helpers open again on the 1st; your figures, data and reports stay open.",
+        "Ihre Analysen für diesen Monat sind aufgebraucht. Die KI-Helfer öffnen am 1. wieder; Zahlen, Daten und Berichte bleiben offen.",
+    )
+
+
+async def _timed(stage: str, work: Callable, *args: Any) -> Any:
+    """Run slow work beside the event loop and log how long it took: the stage and the seconds, nothing about the store."""
+    started = time.monotonic()
+    try:
+        return await run_in_threadpool(work, *args)
+    finally:
+        logger.info("ANALYSIS_TIMING stage=%s seconds=%.2f", stage, time.monotonic() - started)
+
+
+async def _analyse_with_ai(report: dict, plan: dict, language: str, email: str, *, paid: bool = True) -> tuple[dict, bool]:
+    """The one way an analysis is written. Answers with the result and with whether the paid AI was due but did not deliver:
+    then OPS's own rules wrote the analysis and the caller gives the right back."""
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if paid and key and plan.get("ai"):
+        # Failed attempts give the right back, so they need a ceiling of their own.
+        if await run_in_threadpool(ops_hq_v2.take_usage_slots, _limits_db(), [(f"analysis:{email}", 60)]):
+            result = await _timed("ai", AIAnalysisEngine(AIConfig(api_key=key, use_mock_ai=False, language=language)).analyze, report)
+            if result.get("success") and "analysis" in result:
+                return result, False
+        return await run_in_threadpool(AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze, report), True
+    return await run_in_threadpool(AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze, report), False
+
+
+async def _with_analysis_right(db: Any, email: str, plan_key: str, plan: dict, kind: str, request_id: Optional[str], language: str, work: Callable) -> dict:
+    """Take the right, do the work, and give the right back when the work or the AI in it fails."""
+    right = _reserve_analysis(db, email, plan_key, plan, kind, request_id)
+    try:
+        result = await work()
+    except Exception:
+        ops_credit.finish_analysis(db, email, right["id"], done=False)
+        raise
+    ai_failed = bool(result.pop("ai_failed", False))
+    ops_credit.finish_analysis(db, email, right["id"], done=not ai_failed)
+    result["counted"] = not ai_failed
+    if ai_failed:
+        result["warning"] = _ai_failed_text(language)
+    return result
+
+
+def _ai_failed_text(lang: str) -> str:
+    return _in_language(
+        lang,
+        "Yapay zekâ yanıt vermedi. Bu sonucu OPS kendi kurallarıyla hesapladı, analiz hakkın iade edildi.",
+        "The AI did not answer. OPS calculated this result with its own rules and gave your analysis back.",
+        "Die KI hat nicht geantwortet. OPS hat dieses Ergebnis mit eigenen Regeln berechnet und Ihre Analyse zurückgegeben.",
+    )
+
+
 async def send_subscription_welcome_email(to_email: str, name: str, plan_key: str, ref_code: str = "") -> bool:
     clean_email = (to_email or "").lower().strip()
     if not clean_email or "@" not in clean_email or clean_email.endswith("@ops.local"):
@@ -2113,10 +2369,12 @@ async def send_subscription_welcome_email(to_email: str, name: str, plan_key: st
     plan_title = (plan_key or "Starter").strip().capitalize()
     first_name = (name or "Değerli Kurucumuz").strip().split()[0]
     share_url = f"{FRONTEND_PUBLIC_URL}/app.html?auth=register&ref={quote(code)}"
+    def _n(key: str, field: str) -> int:
+        return PLANS[key][field]
     perks = {
-        "starter": ["1 mağaza veya pazaryeri (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Günlük AI yönetici özeti", "Aylık 10 canlı mağaza analizi"],
-        "growth": ["3 mağaza / pazaryeri bir arada · Aylık 50 canlı analiz", "Kanal Kârlılık Arbitrajı, Komisyon & İndirim Başabaş Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
-        "scale": ["10 mağaza/ülke bağlantısı · Yüksek hacim (500 analiz/ay)", "Muhasebeci / Ekip Salt-Okunur Erişim Daveti", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "İade & Kargo Zararı Radarı + Öncelikli Destek"],
+        "starter": [f"{_n('starter', 'max_stores')} mağaza veya pazaryeri (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Günlük AI yönetici özeti", f"Aylık {_n('starter', 'analyses')} canlı mağaza analizi"],
+        "growth": [f"{_n('growth', 'max_stores')} mağaza / pazaryeri bir arada · Aylık {_n('growth', 'analyses')} canlı analiz", "Kanal Kârlılık Arbitrajı, Komisyon & İndirim Başabaş Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
+        "scale": [f"{_n('scale', 'max_stores')} mağaza/ülke bağlantısı · Yüksek hacim ({_n('scale', 'analyses')} analiz/ay)", "Muhasebeci / Ekip Salt-Okunur Erişim Daveti", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "İade & Kargo Zararı Radarı + Öncelikli Destek"],
     }.get((plan_key or "").lower(), ["Canlı çalışma alanı ve AI araçları", "PDF & Excel raporları"])
     perks_html = "".join(f"<li style='margin:6px 0;color:#2c2a25'>{p}</li>" for p in perks)
     html = f"""<!doctype html>
@@ -2350,6 +2608,7 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
     user = result.data[0]
     user = sync_user_shopify_billing(payload["sub"], user) or user
     billing_state = _billing_state_fast(payload["sub"], user)
+    quota_plan = PLANS["pro"] if user.get("plan") == "pro" else None  # an old package keeps its own number of analyses
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
     user["stores"] = [
         public_store(store)
@@ -2367,7 +2626,7 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
     return {
         "user": user,
         "plan": plan,
-        "analysis_limit": analysis_limit_for_plan(plan) + usage["bonus_used"] + bonus,
+        "analysis_limit": analysis_limit_for_plan(quota_plan or plan) + usage["bonus_used"] + bonus,
         "billing": billing_state,
         "team_access": {
             "is_team_member": is_team,
@@ -2378,6 +2637,29 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
             "owner_email": payload["sub"].lower().strip(),
         },
     }
+
+
+@app.get("/auth/analysis-rights")
+def my_analysis_rights(payload: dict = Depends(verify_read_or_owner_token)):
+    """What is left this month, what an analysis costs, and where rights and extra credits came from and went. Reading costs nothing."""
+    email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return {"is_demo": True, "costs": plans.COSTS}
+    db = get_supabase()
+    rows = db.table("users").select(RIGHTS_COLUMNS).eq("email", email).limit(1).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="User not found.")
+    try:
+        used = db.table("ops_usage_ledger").select("kind,source,status,created_at").eq("user_email", email).order("created_at", desc=True).limit(40).execute().data or []
+        earned = db.table("ops_reward_ledger").select("amount,reason,status,created_at").eq("user_email", email).order("created_at", desc=True).limit(40).execute().data or []
+        history = sorted([{"type": "use", **{k: r.get(k) for k in ("kind", "source", "status", "created_at")}} for r in used]
+                         + [{"type": "bonus", **{k: r.get(k) for k in ("amount", "reason", "status", "created_at")}} for r in earned], key=lambda r: str(r["created_at"]), reverse=True)[:40]
+    except Exception as exc:
+        logger.warning("Analysis history could not be read: %s", type(exc).__name__)
+        history = None  # not read, which is not the same as empty
+    now = datetime.now(timezone.utc)
+    renews = datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=timezone.utc)
+    return {**analysis_rights(rows[0]), "costs": plans.COSTS, "renews_on": renews.date().isoformat(), "history": history}
 
 
 class WorkspacePrefsReq(BaseModel):
@@ -2460,11 +2742,11 @@ async def shopify_app_home(request: Request):
         return render_shopify_missing_shop()
     session = params.get("session", "")
     if not session:
-        return render_shopify_session_bootstrap(shop)
+        return render_shopify_session_bootstrap(shop, params.get("locale", ""))
     try:
         session_claims = verify_shopify_embedded_token(session, shop)
     except HTTPException:
-        return render_shopify_session_bootstrap(shop)
+        return render_shopify_session_bootstrap(shop, params.get("locale", ""))
 
     try:
         connected = find_shopify_store_by_domain(shop)
@@ -2472,7 +2754,7 @@ async def shopify_app_home(request: Request):
         logger.warning("Shopify app store lookup failed for %s: %s", shop, e)
         connected = None
     if not connected:
-        return render_shopify_session_bootstrap(shop)
+        return render_shopify_session_bootstrap(shop, params.get("locale", ""))
     if connected["user"]["email"] != session_claims.get("sub"):
         raise HTTPException(status_code=403, detail="Store does not belong to this session.")
 
@@ -2496,659 +2778,47 @@ async def shopify_app_home(request: Request):
     except Exception as exc:
         logger.warning("Sandbox subscription check unavailable: %s", type(exc).__name__)
 
-    raw_locale = str(params.get("locale") or "").lower()
-    default_lang = "tr" if raw_locale.startswith("tr") else ("de" if raw_locale.startswith("de") else "en")
     user = connected["user"]
     store = connected["store"]
     plan_key = normalize_plan_key(user.get("plan", "free"))
-    billing_return = str(request.query_params.get("billing_return") or "")
-    billing_notice = ""
-    if billing_return == "1" and plan_key == "free":
-        billing_notice = (
-            '<div class="ops-status-msg" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;'
-            'background:#fff8eb;border:1px solid #e6cfa0;color:#6c5220;font-size:13px">'
-            'Subscription approval was declined or cancelled in Shopify. Choose Starter, Growth, or Scale below whenever you want to approve a plan again.'
-            '</div>'
-        )
-    elif billing_return == "1" and plan_key != "free":
-        billing_notice = (
-            f'<div class="ops-status-msg" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;'
-            f'background:#edf7ed;border:1px solid #b9dec3;color:#1b5e20;font-size:13px">'
-            f'Your {plan_key.upper()} plan is approved and active via Shopify Billing.'
-            f'</div>'
-        )
+    billing = ""
+    if str(params.get("billing_return") or "") == "1":
+        billing = "declined" if plan_key == "free" else "approved"
     plan = PLANS.get(plan_key, PLANS["free"])
     app_token = create_shopify_embedded_token(user["email"], shop)
-    safe_scope = (store.get("scope") or "").replace("<", "").replace(">", "")
-    used = ops_credit.month_usage(user)["used"]
-    max_analyses = analysis_limit_for_plan(plan)
-    usage_pct = min(100, int((used / max(max_analyses, 1)) * 100))
-    ops_launch_url = build_shopify_app_launch_url(shop, app_token)
-    ops_plans_url = build_shopify_app_launch_url(shop, app_token, "plans")
-    install_url = build_shopify_install_url(shop)
-    latest_snapshot = None
+    last_score, last_check_at = None, ""
     try:
-        db = get_supabase()
-        snap_res = (
-            db.table("analyses")
-            .select("health_score,total_revenue,findings,created_at")
+        checks = (
+            get_supabase().table("analyses")
+            .select("health_score,created_at")
             .eq("user_email", user["email"].lower().strip())
+            .eq("shop_name", shop)
             .order("created_at", desc=True)
             .limit(1)
             .execute()
-        )
-        if snap_res.data:
-            row0 = snap_res.data[0]
-            vm = ((row0.get("findings") or {}).get("verified_metrics") or {}) if isinstance(row0.get("findings"), dict) else {}
-            latest_snapshot = {
-                "score": int(row0.get("health_score") or 0),
-                "revenue": float(row0.get("total_revenue") or 0),
-                "repeat_rate": vm.get("repeat_rate"),
-                "refund_rate": vm.get("refund_rate"),
-            }
-    except Exception:
-        latest_snapshot = None
-    snap_score_str = f"{latest_snapshot['score']}/100" if latest_snapshot else "—"
-    if latest_snapshot and latest_snapshot["revenue"] >= 1000:
-        snap_rev_str = f"{latest_snapshot['revenue']/1000:.1f}K"
-    elif latest_snapshot:
-        snap_rev_str = f"{latest_snapshot['revenue']:.0f}"
-    else:
-        snap_rev_str = "—"
-    snap_repeat_str = f"{latest_snapshot['repeat_rate']}%" if (latest_snapshot and latest_snapshot.get("repeat_rate") is not None) else "—"
-    if SHOPIFY_BILLING_MODE in ("shopify_app_pricing", "app_pricing", "managed_pricing"):
-        billing_status = "Shopify App Pricing"
-    elif SHOPIFY_BILLING_MODE == "billing_api" and SHOPIFY_BILLING_ENABLED:
-        billing_status = "Billing API enabled"
-    else:
-        billing_status = "pending Partner app migration"
+        ).data
+        if checks and checks[0].get("health_score") is not None:
+            last_score, last_check_at = int(checks[0]["health_score"]), str(checks[0].get("created_at") or "")
+    except Exception as exc:
+        logger.warning("Last Shopify check unavailable: %s", type(exc).__name__)
 
-    response = HTMLResponse(f"""
-<!doctype html>
-<html lang="{default_lang}">
-<head>
-  <meta name="shopify-api-key" content="{SHOPIFY_API_KEY}">
-  <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OPS Intelligence</title>
-  <link rel="icon" type="image/png" href="https://opsintelligence.org/ops-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-  <style>
-    :root{{--ink:#171510;--ink2:#191711;--muted:#6e675a;--muted2:#918779;--line:#e4ddd2;--cream:#faf8f3;--sand:#f3eee4;--soft:#f8f6f1;--gold:#c9963a;--gold2:#e8b84b;--green:#237a4b;--shadow:0 22px 54px rgba(23,21,16,.07)}}
-    *{{box-sizing:border-box}}
-    body{{margin:0;background:radial-gradient(circle at 10% 0%,#f2e8d4 0%,transparent 36%),var(--cream);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}}
-    .shell{{max-width:1240px;margin:0 auto;padding:18px 24px 56px}}
-    .appbar{{background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border:1px solid #e8e1d5;border-radius:16px;padding:11px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 8px 24px rgba(23,21,16,.04)}}
-    .brand{{display:flex;align-items:center;gap:14px;min-width:0}}
-    .brand-logo-wrap{{display:flex;flex-direction:column;align-items:center;flex-shrink:0}}
-    .ops-logo-mark{{display:block;width:102px;height:33px;background:transparent url(https://opsintelligence.org/ops-logo-dark.png) center center / 175% auto no-repeat}}
-    .brand-sub{{font-size:8px;letter-spacing:2.2px;font-weight:700;color:#6f685d;margin-top:1px}}
-    .store-pill{{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:99px;background:#f7f3ea;border:1px solid #e5dac5;color:#4f4637;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}}
-    .pulse{{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(35,122,75,.16);flex:0 0 8px}}
-    .muted{{color:var(--muted)}} .small{{font-size:13px;line-height:1.55}}
-    .actions{{display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
-    .lang-sel{{border:1px solid #dcd3c4;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer}}
-    button,a.btn{{appearance:none;border:0;border-radius:99px;background:#171510;color:#fff;padding:11px 20px;min-height:42px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}}
-    button:hover,a.btn:hover{{transform:translateY(-1px);box-shadow:0 10px 22px rgba(23,21,16,.14)}}
-    button.secondary,a.secondary{{background:#fff;color:var(--ink);border:1px solid #dbd2c3;box-shadow:none}}
-    button.secondary:hover{{background:#f8f5ee;box-shadow:0 6px 14px rgba(68,53,27,.07)}}
-    button.gold{{background:var(--gold2);color:#171510;font-weight:700;box-shadow:0 8px 20px rgba(232,184,75,.28)}}
-    button.gold:hover{{background:#dfa938}}
-    .hero{{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:34px 36px;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr);gap:30px;align-items:center;box-shadow:var(--shadow);position:relative;overflow:hidden}}
-    .hero::after{{content:'';position:absolute;width:280px;height:280px;right:-100px;top:-120px;border-radius:50%;background:radial-gradient(circle,rgba(232,184,75,.24),transparent 70%);pointer-events:none}}
-    .kicker{{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:#f7efe0;border:1px solid #e6d3ad;font-size:11px;text-transform:uppercase;letter-spacing:1.3px;color:#8e6420;font-weight:700;margin-bottom:14px}}
-    h1{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(36px,4vw,52px);line-height:1.02;letter-spacing:-.03em;margin:0 0 14px;color:var(--ink)}}
-    h1 em{{color:var(--gold);font-style:italic;font-weight:400}}
-    .hero-copy p{{margin:0;color:var(--muted);font-size:15px;line-height:1.62;max-width:52ch}}
-    .hero-cta-row{{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}}
-    .hero-cta-row button{{min-height:46px;padding:12px 22px;font-size:14px}}
-    .hero-chips{{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}}
-    .micro{{border:1px solid #ebe3d5;background:#faf8f3;border-radius:99px;padding:5px 11px;color:#5d5446;font-size:11.5px;font-weight:600;white-space:nowrap}}
-    .cockpit{{background:linear-gradient(155deg,#1d1a13 0%,#12100c 100%);color:#faf7f0;border:1px solid #3c3322;border-radius:20px;padding:22px;position:relative;z-index:1;box-shadow:0 24px 52px rgba(23,21,16,.24)}}
-    .cockpit-top{{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:13px;border-bottom:1px solid rgba(255,255,255,.09)}}
-    .cockpit-brand{{font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold2)}}
-    .cockpit-status{{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.35);color:#6ee7b7;font-size:11.5px;font-weight:700}}
-    .cockpit-hero-stat{{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px}}
-    .cockpit-hero-stat .big-lbl{{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#b8ad99;font-weight:700;margin-bottom:4px}}
-    .cockpit-hero-stat .big-val{{font-size:32px;font-weight:700;letter-spacing:-.03em;color:#fff;line-height:1}}
-    .cockpit-hero-stat .big-sub{{font-size:12px;color:#6ee7b7;font-weight:600;margin-top:4px}}
-    .cockpit-spark{{width:128px;height:40px;flex-shrink:0}}
-    .cockpit-kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:14px}}
-    .ck-tile{{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 12px}}
-    .ck-tile span{{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#b8ad99;font-weight:700;margin-bottom:4px}}
-    .ck-tile b{{display:block;font-size:18px;font-weight:700;color:#fff;letter-spacing:-.02em}}
-    .ck-tile small{{display:block;font-size:11px;color:#d6ccb8;margin-top:3px}}
-    .ck-bar-wrap{{margin-top:13px}}
-    .ck-bar-head{{display:flex;justify-content:space-between;font-size:11px;color:#c9bfa9;font-weight:600;margin-bottom:6px}}
-    .ck-bar{{height:6px;border-radius:99px;background:rgba(255,255,255,.11);overflow:hidden}}
-    .ck-bar span{{display:block;height:100%;width:{usage_pct}%;background:linear-gradient(90deg,var(--gold),var(--gold2))}}
-    .ck-quick{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}}
-    .ck-jump{{background:rgba(255,255,255,.07);border:1px solid rgba(232,184,75,.3);color:#f6eedc;border-radius:10px;min-height:36px;padding:7px 9px;font-size:12px;font-weight:600;justify-content:center}}
-    .ck-jump:hover{{background:rgba(232,184,75,.2);border-color:var(--gold2);box-shadow:none}}
-    .modules-grid{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}}
-    .mod-card{{background:var(--soft);border:1px solid #e6dfd2;border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease}}
-    .mod-card:hover{{transform:translateY(-2px);background:#fff;box-shadow:0 14px 30px rgba(68,53,27,.08);border-color:#d4be96}}
-    .mod-top{{display:flex;justify-content:space-between;align-items:center;gap:10px}}
-    .mod-head-left{{display:flex;align-items:center;gap:10px}}
-    .mod-ico{{width:36px;height:36px;border-radius:10px;background:linear-gradient(145deg,#221f17,#12100c);color:var(--gold2);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 10px rgba(23,21,16,.14)}}
-    .mod-ico svg{{width:17px;height:17px;display:block}}
-    .mod-badge{{display:inline-flex;padding:4px 9px;border-radius:99px;background:#fff;border:1px solid #e3dbce;color:#916b2b;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}}
-    .mod-arrow{{font-size:14px;font-weight:700;color:#916b2b;transition:transform .18s ease}}
-    .mod-card:hover .mod-arrow{{transform:translateX(3px)}}
-    .mod-card h3{{margin:10px 0 4px;font-size:15.5px;color:var(--ink)}}
-    .mod-card p{{margin:0;color:var(--muted);font-size:12.8px;line-height:1.5}}
-    .grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}}
-    .card{{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 10px 28px rgba(23,21,16,.04)}}
-    .card-head{{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}}
-    h2{{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:28px;line-height:1.08;letter-spacing:-.02em;margin:0 0 4px;color:var(--ink)}}
-    h3{{font-size:15.5px;font-weight:600;margin:0 0 4px;color:var(--ink)}}
-    .pill{{display:inline-flex;border-radius:99px;background:#f5eedf;border:1px solid #e7d6b6;color:#916b2b;padding:5px 11px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}}
-    .row{{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eee8df;font-size:13.5px}}
-    .row:last-child{{border-bottom:0}}
-    .scope-pills{{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}}
-    .scope-pill{{font-size:11px;background:var(--soft);border:1px solid #e4ddd0;color:#4f473a;border-radius:99px;padding:3px 8px;font-weight:600}}
-    .plan-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}}
-    .plan{{border:1px solid #e3dbce;border-radius:14px;padding:16px;background:var(--soft);display:flex;flex-direction:column;justify-content:space-between;transition:transform .18s ease,box-shadow .18s ease}} .plan:hover{{transform:translateY(-2px);box-shadow:0 10px 24px rgba(68,53,27,.08)}} .plan.active{{background:var(--ink2);color:#fff;border-color:var(--ink2)}}
-    .plan-top{{display:flex;justify-content:space-between;align-items:center;gap:8px}}
-    .plan-name{{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);font-weight:700}} .plan.active .plan-name{{color:var(--gold2)}}
-    .plan-active-tag{{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:rgba(232,184,75,.2);color:var(--gold2)}}
-    .price{{font-size:28px;font-weight:700;margin:8px 0 4px;letter-spacing:-.03em;line-height:1}} .plan-copy{{font-size:12.5px;line-height:1.48;color:var(--muted);margin-top:6px}} .plan.active .plan-copy{{color:#c7bbaa}}
-    .plan.active button{{background:var(--gold2);color:var(--ink);border-color:var(--gold2)}}
-    #result{{background:var(--ink2);color:#f8f1df;border:1px solid #2e291e;border-radius:14px;padding:16px;font-size:13px;line-height:1.55;min-height:112px;margin-top:14px}}
-    .result-k{{font-size:10px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold2);margin-bottom:6px}}
-    .result-title{{font-size:18px;font-weight:700;line-height:1.2;color:#fff;margin-bottom:5px}}
-    .result-copy{{color:#d2c8b6;line-height:1.55}}
-    .result-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}}
-    .result-stat{{border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;background:rgba(255,255,255,.06)}}
-    .result-stat span{{display:block;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#bfb5a3;margin-bottom:4px}}
-    .result-stat b{{display:block;font-size:17px;line-height:1;font-weight:700;color:#fff}}
-    .result-note{{border:1px solid rgba(232,184,75,.28);border-radius:10px;padding:10px 12px;background:rgba(232,184,75,.1);color:#f3e7ca}}
-    .result-loading{{display:grid;gap:10px}}
-    .skeleton{{height:16px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.2),rgba(255,255,255,.08));background-size:220% 100%;animation:shimmer 1.2s ease-in-out infinite}}
-    .skeleton:nth-child(2){{width:74%}}.skeleton:nth-child(3){{width:54%}}
-    @keyframes shimmer{{from{{background-position:120% 0}}to{{background-position:-120% 0}}}}
-    @media(max-width:1020px){{.hero,.grid{{grid-template-columns:1fr}}.modules-grid{{grid-template-columns:repeat(2,1fr)}}.plan-grid,.result-grid,.cockpit-kpis,.ck-quick{{grid-template-columns:1fr 1fr}}.actions{{justify-content:flex-start}}}}
-    @media(max-width:620px){{.shell{{padding:14px}}.appbar{{flex-direction:column;align-items:flex-start}}.hero{{padding:22px}}h1{{font-size:34px}}.modules-grid,.plan-grid,.result-grid,.cockpit-kpis,.ck-quick{{grid-template-columns:1fr}}.row{{flex-direction:column;align-items:flex-start}}.scope-pills{{justify-content:flex-start}}.store-pill{{max-width:100%}}}}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    <header class="appbar">
-      <div class="brand">
-        <div class="brand-logo-wrap"><span class="ops-logo-mark" role="img" aria-label="OPS"></span><span class="brand-sub">INTELLIGENCE</span></div>
-        <div class="store-pill" title="{shop}"><span class="pulse"></span><span>{shop}</span></div>
-      </div>
-      <div class="actions">
-        <select id="embLang" class="lang-sel" aria-label="Language">
-          <option value="en">EN</option>
-          <option value="tr">TR</option>
-          <option value="de">DE</option>
-        </select>
-        <button class="gold" onclick="openOpsDashboard()" data-t="openFullBtn">Open Full Workspace →</button>
-      </div>
-    </header>
-
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="kicker" data-t="heroKicker">Shopify Profit &amp; Operations Cockpit</div>
-        <h1 data-t-html="heroTitle">Know every dollar<br><em>your store keeps.</em></h1>
-        <p data-t="heroSub">Turn raw Shopify orders into true SKU net profit, AI cashflow &amp; reorder alerts, multi-marketplace comparisons, and live Meta/Google ROAS in one clear cockpit.</p>
-        <div class="hero-cta-row">
-          <button class="gold" onclick="openOpsDashboard()" data-t="openFullBtn">Open Full Workspace →</button>
-          <button class="secondary" onclick="runAnalysis()" data-t="quickCheckBtn">Run Quick Store Sync</button>
-        </div>
-        <div class="hero-chips">
-          <div class="micro" data-t="chip1">SKU Net Profit &amp; COGS</div>
-          <div class="micro" data-t="chip2">Meta, Google &amp; TikTok ROAS</div>
-          <div class="micro" data-t="chip3">AI Coach &amp; Arbitrage</div>
-        </div>
-      </div>
-
-      <div class="cockpit">
-        <div class="cockpit-top">
-          <span class="cockpit-brand" data-t="cockpitTitle">LIVE STORE SNAPSHOT</span>
-          <span class="cockpit-status"><span class="pulse"></span><span id="ckLiveBadge" data-t="liveTag">Live Sync</span></span>
-        </div>
-        <div class="cockpit-hero-stat">
-          <div>
-            <div class="big-lbl" data-t="ckMainLbl">STORE HEALTH &amp; REVENUE</div>
-            <div class="big-val" id="ckMainVal">{snap_score_str}</div>
-            <div class="big-sub" id="ckMainSub">{(f'Rev: {snap_rev_str} · Repeat: {snap_repeat_str}' if latest_snapshot else 'Click Quick Store Sync to load live metrics')}</div>
-          </div>
-          <svg class="cockpit-spark" viewBox="0 0 128 40" fill="none" aria-hidden="true">
-            <path d="M2 34 C20 33, 30 24, 48 26 C66 28, 76 14, 96 16 C112 18, 120 7, 126 4" stroke="#E8B84B" stroke-width="2.5" stroke-linecap="round"/>
-            <circle cx="126" cy="4" r="3" fill="#6EE7B7"/>
-          </svg>
-        </div>
-        <div class="cockpit-kpis">
-          <div class="ck-tile"><span data-t="statPlan">Plan</span><b>{plan_key.upper()}</b><small data-t="billChip">Shopify Billing</small></div>
-          <div class="ck-tile"><span data-t="statUsage">Analyses</span><b>{used}/{max_analyses}</b><small data-t="monthlyTag">This month</small></div>
-          <div class="ck-tile"><span data-t="ckTile3Lbl">Last Revenue</span><b id="ckRevVal" style="color:#6ee7b7">{snap_rev_str}</b><small id="ckRevSub">{shop.split('.')[0]}</small></div>
-        </div>
-        <div class="ck-bar-wrap">
-          <div class="ck-bar-head"><span data-t="ckQuotaLbl">Monthly Quota</span><span>{used}/{max_analyses} ({usage_pct}%)</span></div>
-          <div class="ck-bar"><span></span></div>
-        </div>
-        <div class="ck-quick">
-          <button class="ck-jump" onclick="openOpsDashboard('sku-profit')" data-t="jumpProfit">SKU &amp; Net Profit</button>
-          <button class="ck-jump" onclick="openOpsDashboard('ads')" data-t="jumpAds">Ads &amp; ROAS</button>
-          <button class="ck-jump" onclick="openOpsDashboard('insights')" data-t="jumpAi">AI Insights</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="card" style="margin-top:16px">
-      <div class="card-head">
-        <div>
-          <h2 data-t="modHead">Explore Your OPS Modules</h2>
-          <div class="small muted" data-t="modSub">Click any card to jump directly to that tool inside your full workspace.</div>
-        </div>
-        <span class="pill" data-t="modPill">6 Core Suites</span>
-      </div>
-      <div class="modules-grid">
-        <article class="mod-card" onclick="openOpsDashboard('sku-profit')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
-                <span class="mod-badge" data-t="m1Tag">Products &amp; Margin</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m1Title">SKU Profit &amp; Stock Radar</h3>
-            <p data-t="m1Desc">See product photos, unit cost (COGS), channel fees, true net profit per SKU, and reorder dates.</p>
-          </div>
-        </article>
-        <article class="mod-card" onclick="openOpsDashboard('insights')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></span>
-                <span class="mod-badge" data-t="m2Tag">AI Copilot</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m2Title">AI Finance Coach &amp; Simulators</h3>
-            <p data-t="m2Desc">Run break-even discount &amp; ROAS simulations, weekly action plans, and 30-day revenue forecasts.</p>
-          </div>
-        </article>
-        <article class="mod-card" onclick="openOpsDashboard('connections')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
-                <span class="mod-badge" data-t="m3Tag">Omnichannel</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m3Title">Multi-Marketplace Arbitrage</h3>
-            <p data-t="m3Desc">Connect Amazon, Etsy, Trendyol, Hepsiburada &amp; WooCommerce and compare real net margin per channel.</p>
-          </div>
-        </article>
-        <article class="mod-card" onclick="openOpsDashboard('ads')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
-                <span class="mod-badge" data-t="m4Tag">Growth &amp; Tax</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m4Title">Ads ROAS &amp; Tax Vault</h3>
-            <p data-t="m4Desc">Sync Meta Ads CPC/ROAS, track Google &amp; TikTok spend, and reserve taxes automatically.</p>
-          </div>
-        </article>
-        <article class="mod-card" onclick="openOpsDashboard('reports')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
-                <span class="mod-badge" data-t="m5Tag">Reporting &amp; Team</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m5Title">PDF/XLSX Reports &amp; Access</h3>
-            <p data-t="m5Desc">Export executive PDF &amp; multi-sheet Excel packs and invite accountants with read-only access.</p>
-          </div>
-        </article>
-        <article class="mod-card" onclick="openOpsDashboard('cobuild')">
-          <div>
-            <div class="mod-top">
-              <div class="mod-head-left">
-                <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
-                <span class="mod-badge" data-t="m6Tag">Benchmarks &amp; Rewards</span>
-              </div>
-              <span class="mod-arrow">→</span>
-            </div>
-            <h3 data-t="m6Title">Peer Benchmarks &amp; Co-Build</h3>
-            <p data-t="m6Desc">Compare opt-in industry KPIs, customize your dashboard layout, and earn +15 bonus analyses.</p>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <div class="grid">
-      <section class="card" id="sync-card">
-        <div class="card-head"><div><h2 data-t="connHead">Store Sync &amp; Health Check</h2><div class="small muted" data-t="connSub">Verify live Shopify data right here before opening your workspace.</div></div><span class="pill" data-t="connPill">Connected</span></div>
-        <div class="row"><span data-t="rowDomain">Shop domain</span><strong>{shop}</strong></div>
-        <div class="row" title="{safe_scope}">
-          <span data-t="rowPerms">Active access</span>
-          <div class="scope-pills">
-            <span class="scope-pill" data-t="permOrders">Orders</span>
-            <span class="scope-pill" data-t="permProducts">Products</span>
-            <span class="scope-pill" data-t="permInv">Inventory</span>
-            <span class="scope-pill" data-t="permFulf">Fulfillment</span>
-            <span class="scope-pill" data-t="permLoc">Locations</span>
-          </div>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-          <button class="gold" onclick="runAnalysis()" data-t="analyzeBtn">Analyze Shopify Data</button>
-          <button class="secondary" onclick="reinstallPermissions()" data-t="reinstallBtn">Refresh Permissions</button>
-        </div>
-        <div id="result">
-          <div class="result-k" data-t="resK">Ready for live sync</div>
-          <div class="result-title" data-t="resTitle">Run a quick Shopify check inside admin.</div>
-          <div class="result-copy" data-t="resCopy">OPS fetches recent orders and SKUs to display a compact health snapshot right here.</div>
-        </div>
-      </section>
-      <section class="card">
-        <div class="card-head"><div><h2 data-t="billHead">Plans &amp; Shopify Billing</h2><div class="small muted" data-t="billSub">All upgrades, downgrades, and cancellations stay inside Shopify Billing.</div></div><span class="pill" data-t="billPill">Billing</span></div>
-        {billing_notice}
-        <div class="plan-grid">
-          <div class="plan {'active' if plan_key == 'free' else ''}">
-            <div>
-              <div class="plan-top"><div class="plan-name">Free</div>{'<span class="plan-active-tag" data-t="activeTag">Active</span>' if plan_key == 'free' else ''}</div>
-              <div class="price">$0</div>
-              <div class="plan-copy" data-t="planFreeCopy">1 store, sample workspace, basic live check.</div>
-            </div>
-          </div>
-          <div class="plan {'active' if plan_key == 'starter' else ''}">
-            <div>
-              <div class="plan-top"><div class="plan-name">Starter</div>{'<span class="plan-active-tag" data-t="activeTag">Active</span>' if plan_key == 'starter' else ''}</div>
-              <div class="plan-copy" data-t="planStarterCopy">View live pricing in Shopify before confirming. 1 store/marketplace, AI brief, PDF &amp; 10 analyses/mo.</div>
-            </div>
-            <button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('starter')" data-t="btnStarter">View Starter in Shopify</button>
-          </div>
-          <div class="plan {'active' if plan_key == 'growth' else ''}">
-            <div>
-              <div class="plan-top"><div class="plan-name">Growth</div>{'<span class="plan-active-tag" data-t="activeTag">Active</span>' if plan_key == 'growth' else ''}</div>
-              <div class="plan-copy" data-t="planGrowthCopy">3 stores/marketplaces, 50 analyses, Channel Arbitrage, Break-Even Simulator, AI Finance Coach &amp; 30-day forecasts.</div>
-            </div>
-            <button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('growth')" data-t="btnGrowth">View Growth in Shopify</button>
-          </div>
-          <div class="plan {'active' if plan_key == 'scale' else ''}">
-            <div>
-              <div class="plan-top"><div class="plan-name">Scale</div>{'<span class="plan-active-tag" data-t="activeTag">Active</span>' if plan_key == 'scale' else ''}</div>
-              <div class="plan-copy" data-t="planScaleCopy">Up to 10 stores, 500 analyses, Accountant Read-Only Invite, Return Bleed Radar, AI Ad/ROAS Coach &amp; Benchmarks.</div>
-            </div>
-            <button class="secondary" style="margin-top:12px;width:100%" onclick="startBilling('scale')" data-t="btnScale">View Scale in Shopify</button>
-          </div>
-        </div>
-        <p class="small muted" style="margin-top:14px" data-t="billFoot">Plan changes, approvals, and cancellations are handled natively through Shopify App Pricing.</p>
-      </section>
-    </div>
-  </div>
-  <script>
-    const shop = {json.dumps(shop)};
-    const appToken = {json.dumps(app_token)};
-    const installUrl = {json.dumps(install_url)};
-    const opsLaunchUrl = {json.dumps(ops_launch_url)};
-    const opsPlansUrl = {json.dumps(ops_plans_url)};
-    const defaultLang = {json.dumps(default_lang)};
-    const hasInitialSnapshot = {json.dumps(bool(latest_snapshot))};
-
-    const I18N = {{
-      en: {{
-        reinstallBtn:'Refresh Permissions', openFullBtn:'Open Full Workspace →',
-        heroKicker:'Shopify Profit & Operations Cockpit',
-        heroTitle:'Know every dollar<br><em>your store keeps.</em>',
-        heroSub:'Turn raw Shopify orders into true SKU net profit, AI cashflow & reorder alerts, multi-marketplace comparisons, and live Meta/Google ROAS in one clear cockpit.',
-        quickCheckBtn:'Run Quick Store Sync',
-        chip1:'SKU Net Profit & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'AI Coach & Arbitrage',
-        cockpitTitle:'LIVE STORE SNAPSHOT', liveTag:'Live Sync', billChip:'Shopify Billing', monthlyTag:'This month',
-        ckMainLbl:'STORE HEALTH SCORE', ckTile3Lbl:'Last Revenue', ckQuotaLbl:'Monthly Quota',
-        statPlan:'Plan', statUsage:'Analyses',
-        jumpProfit:'SKU & Net Profit', jumpAds:'Ads & ROAS', jumpAi:'AI Insights',
-        modHead:'Explore Your OPS Modules', modSub:'Click any card to jump directly to that tool inside your full workspace.', modPill:'6 Core Suites',
-        m1Tag:'Products & Margin', m1Title:'SKU Profit & Stock Radar', m1Desc:'See product photos, unit cost (COGS), channel fees, true net profit per SKU, and reorder dates.',
-        m2Tag:'AI Copilot', m2Title:'AI Finance Coach & Simulators', m2Desc:'Run break-even discount & ROAS simulations, weekly action plans, and 30-day revenue forecasts.',
-        m3Tag:'Omnichannel', m3Title:'Multi-Marketplace Arbitrage', m3Desc:'Connect Amazon, Etsy, Trendyol, Hepsiburada & WooCommerce and compare real net margin per channel.',
-        m4Tag:'Growth & Tax', m4Title:'Ads ROAS & Tax Vault', m4Desc:'Sync Meta Ads CPC/ROAS, track Google & TikTok spend, and reserve taxes automatically.',
-        m5Tag:'Reporting & Team', m5Title:'PDF/XLSX Reports & Access', m5Desc:'Export executive PDF & multi-sheet Excel packs and invite accountants with read-only access.',
-        m6Tag:'Benchmarks & Rewards', m6Title:'Peer Benchmarks & Co-Build', m6Desc:'Compare opt-in industry KPIs, customize your dashboard layout, and earn +15 bonus analyses.',
-        connHead:'Store Sync & Health Check', connSub:'Verify live Shopify data right here before opening your workspace.', connPill:'Connected',
-        rowDomain:'Shop domain', rowPerms:'Active access',
-        permOrders:'Orders', permProducts:'Products', permInv:'Inventory', permFulf:'Fulfillment', permLoc:'Locations',
-        analyzeBtn:'Analyze Shopify Data',
-        resK:'Ready for live sync', resTitle:'Run a quick Shopify check inside admin.',
-        resCopy:'OPS fetches recent orders and SKUs to display a compact health snapshot right here.',
-        billHead:'Plans & Shopify Billing', billSub:'All upgrades, downgrades, and cancellations stay inside Shopify Billing.', billPill:'Billing', activeTag:'Active',
-        planFreeCopy:'1 store, sample workspace, basic live check.',
-        planStarterCopy:'View live pricing in Shopify before confirming. 1 store/marketplace, AI brief, PDF & 10 analyses/mo.',
-        planGrowthCopy:'3 stores/marketplaces, 50 analyses, Channel Arbitrage, Break-Even Simulator, AI Finance Coach & 30-day forecasts.',
-        planScaleCopy:'Up to 10 stores, 500 analyses, Accountant Read-Only Invite, Return Bleed Radar, AI Ad/ROAS Coach & Benchmarks.',
-        btnStarter:'View Starter in Shopify', btnGrowth:'View Growth in Shopify', btnScale:'View Scale in Shopify',
-        billFoot:'Plan changes, approvals, and cancellations are handled natively through Shopify App Pricing.'
-      }},
-      tr: {{
-        reinstallBtn:'İzinleri Yenile', openFullBtn:'Tam Çalışma Alanını Aç →',
-        heroKicker:'Shopify Kâr & Operasyon Kokpiti',
-        heroTitle:'Mağazanızda net kalan<br><em>her kuruşu görün.</em>',
-        heroSub:'Shopify siparişlerinizi ürün bazlı gerçek net kâr (COGS), AI nakit akışı ve stok uyarıları, çoklu pazaryeri kıyaslaması ve canlı reklam ROAS verileriyle tek ekranda birleştirin.',
-        quickCheckBtn:'Hızlı Mağaza Kontrolü Başlat',
-        chip1:'SKU Net Kâr & Maliyet', chip2:'Meta, Google & TikTok ROAS', chip3:'AI Koç & Arbitraj',
-        cockpitTitle:'CANLI MAĞAZA ÖZETİ', liveTag:'Canlı Bağlı', billChip:'Shopify Billing', monthlyTag:'Bu ay',
-        ckMainLbl:'MAĞAZA SAĞLIK SKORU', ckTile3Lbl:'Son Ciro', ckQuotaLbl:'Aylık Kota',
-        statPlan:'Paket', statUsage:'Analiz Hakkı',
-        jumpProfit:'Ürün & Net Kâr', jumpAds:'Reklam & ROAS', jumpAi:'Akıllı İçgörüler',
-        modHead:'OPS Modüllerini Keşfedin', modSub:'Tam paneldeki ilgili araca doğrudan atlamak için herhangi bir karta tıklayın.', modPill:'6 Temel Modül',
-        m1Tag:'Ürün & Kâr', m1Title:'SKU Kâr & Stok Radarı', m1Desc:'Ürün görsellerini, birim maliyeti (COGS), kanal kesintilerini, net kârı ve stok yenileme tarihini görün.',
-        m2Tag:'AI Asistan', m2Title:'AI Finans Koçu & Simülatörler', m2Desc:'İndirim ve ROAS başabaş simülasyonu yapın, haftalık aksiyon planı ve 30 günlük tahmin alın.',
-        m3Tag:'Çoklu Kanal', m3Title:'Çoklu Pazaryeri Arbitrajı', m3Desc:'Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce bağlayıp gerçek net marjı kıyaslayın.',
-        m4Tag:'Reklam & Vergi', m4Title:'Reklam ROAS & Vergi Kasası', m4Desc:'Meta Ads CPC/ROAS metriklerini çekin, Google/TikTok harcamalarını izleyin ve vergi ayırın.',
-        m5Tag:'Rapor & Ekip', m5Title:'PDF/XLSX Rapor & Yetkilendirme', m5Desc:'Yönetici PDF/Excel raporu indirin ve mali müşavire salt-okunur erişim daveti gönderin.',
-        m6Tag:'Kıyas & Ödül', m6Title:'Sektör Kıyaslama & Davet', m6Desc:'Sektör ortalamalarını kıyaslayın, panelinizi kişiselleştirin ve +15 ek analiz kazanın.',
-        connHead:'Mağaza Senkronu & Sağlık Testi', connSub:'Tam çalışma alanına geçmeden önce canlı Shopify verisini buradan doğrulayın.', connPill:'Bağlı',
-        rowDomain:'Mağaza adresi', rowPerms:'Aktif izinler',
-        permOrders:'Siparişler', permProducts:'Ürünler', permInv:'Stok', permFulf:'Gönderim', permLoc:'Konumlar',
-        analyzeBtn:'Shopify Verisini Analiz Et',
-        resK:'Canlı senkron hazır', resTitle:'Admin içinden hızlı bir Shopify kontrolü başlatın.',
-        resCopy:'OPS son siparişleri ve ürünleri çekerek kompakt sağlık özetini hemen burada gösterir.',
-        billHead:'Planlar & Shopify Faturalandırma', billSub:'Tüm yükseltme, düşürme ve iptaller Shopify Billing güvencesiyle yönetilir.', billPill:'Faturalandırma', activeTag:'Aktif',
-        planFreeCopy:'1 mağaza, örnek çalışma alanı ve temel canlı kontrol.',
-        planStarterCopy:'Onay öncesi güncel fiyatı Shopify’da görün. 1 mağaza/pazaryeri, AI özet, PDF ve aylık 10 analiz.',
-        planGrowthCopy:'3 mağaza/pazaryeri, 50 analiz, Kanal Arbitrajı, Başabaş Simülatörü, AI Finans Koçu ve 30 günlük tahmin.',
-        planScaleCopy:'10 mağazaya kadar, 500 analiz, Mali Müşavir Daveti, İade Zararı Radarı, AI ROAS Koçu ve Kıyaslama.',
-        btnStarter:'Starter’ı Shopify’da Gör', btnGrowth:'Growth’u Shopify’da Gör', btnScale:'Scale’i Shopify’da Gör',
-        billFoot:'Paket değişiklikleri, onaylar ve iptaller doğrudan Shopify App Pricing üzerinden yönetilir.'
-      }},
-      de: {{
-        reinstallBtn:'Rechte erneuern', openFullBtn:'Arbeitsbereich öffnen →',
-        heroKicker:'Shopify Gewinn- & Operations-Cockpit',
-        heroTitle:'Jeden Euro sehen,<br><em>der netto bleibt.</em>',
-        heroSub:'Verwandeln Sie Shopify-Bestellungen in echte SKU-Nettomargen, KI-Cashflow-Prognosen, Marktplatz-Vergleiche und Live-Meta/Google-ROAS in einem Cockpit.',
-        quickCheckBtn:'Schnellen Shop-Check starten',
-        chip1:'SKU-Gewinn & COGS', chip2:'Meta, Google & TikTok ROAS', chip3:'KI-Coach & Arbitrage',
-        cockpitTitle:'LIVE-SHOP-ÜBERSICHT', liveTag:'Verbunden', billChip:'Shopify Billing', monthlyTag:'Diesen Monat',
-        ckMainLbl:'SHOP-GESUNDHEITSSCORE', ckTile3Lbl:'Letzter Umsatz', ckQuotaLbl:'Monatskontingent',
-        statPlan:'Tarif', statUsage:'Analysen',
-        jumpProfit:'SKU & Nettogewinn', jumpAds:'Ads & ROAS', jumpAi:'KI-Einblicke',
-        modHead:'OPS-Module entdecken', modSub:'Klicken Sie auf eine Karte, um direkt ins entsprechende Modul zu springen.', modPill:'6 Kernmodule',
-        m1Tag:'Produkte & Marge', m1Title:'SKU-Gewinn- & Bestandsradar', m1Desc:'Produktfotos, Einkaufskosten (COGS), Gebühren, Netto-Marge pro SKU und Nachbestelldaten.',
-        m2Tag:'KI-Copilot', m2Title:'KI-Finanzcoach & Simulatoren', m2Desc:'Break-Even-Simulationen für Rabatte & ROAS, Wochenpläne und 30-Tage-Prognosen.',
-        m3Tag:'Omnichannel', m3Title:'Multi-Marktplatz-Arbitrage', m3Desc:'Amazon, Etsy, Trendyol & WooCommerce verbinden und echte Netto-Margen vergleichen.',
-        m4Tag:'Wachstum & Steuer', m4Title:'Ads ROAS & Steuertresor', m4Desc:'Meta Ads CPC/ROAS abrufen, Google/TikTok-Ausgaben verfolgen und Steuern reservieren.',
-        m5Tag:'Berichte & Team', m5Title:'PDF/XLSX-Berichte & Rechte', m5Desc:'Executive PDF/Excel exportieren und Steuerberater-Leserechte per Einladung vergeben.',
-        m6Tag:'Benchmark & Bonus', m6Title:'Branchen-Benchmark & Co-Build', m6Desc:'Branchen-KPIs vergleichen, Layout anpassen und +15 Bonus-Analysen verdienen.',
-        connHead:'Shop-Sync & Gesundheitscheck', connSub:'Prüfen Sie Live-Shopify-Daten direkt hier, bevor Sie den Arbeitsbereich öffnen.', connPill:'Verbunden',
-        rowDomain:'Shop-Domain', rowPerms:'Aktive Rechte',
-        permOrders:'Bestellungen', permProducts:'Produkte', permInv:'Bestand', permFulf:'Versand', permLoc:'Standorte',
-        analyzeBtn:'Shopify-Daten analysieren',
-        resK:'Bereit für Live-Sync', resTitle:'Schnellen Shopify-Check direkt im Admin starten.',
-        resCopy:'OPS ruft aktuelle Bestellungen und SKUs ab und zeigt hier eine kompakte Übersicht.',
-        billHead:'Tarife & Shopify-Abrechnung', billSub:'Alle Upgrades, Herabstufungen und Kündigungen laufen über Shopify Billing.', billPill:'Abrechnung', activeTag:'Aktiv',
-        planFreeCopy:'1 Shop, Beispielbereich, Basis-Check.',
-        planStarterCopy:'Aktuellen Preis in Shopify prüfen. 1 Shop/Marktplatz, KI-Briefing, PDF & 10 Analysen.',
-        planGrowthCopy:'3 Shops/Marktplätze, 50 Analysen, Kanal-Arbitrage, Break-Even-Simulator & 30-Tage-Prognose.',
-        planScaleCopy:'Bis zu 10 Shops, 500 Analysen, Steuerberater-Zugang, Retouren-Radar & KI-ROAS-Coach.',
-        btnStarter:'Starter in Shopify ansehen', btnGrowth:'Growth in Shopify ansehen', btnScale:'Scale in Shopify ansehen',
-        billFoot:'Tarifwechsel und Kündigungen erfolgen nativ über Shopify App Pricing.'
-      }}
-    }};
-
-    const embSel = document.getElementById('embLang');
-    const storedLang = (() => {{ try {{ return localStorage.getItem('ops-embedded-lang') || ''; }} catch {{ return ''; }} }})();
-    const initLang = I18N[defaultLang] && defaultLang !== 'en' ? defaultLang : (I18N[storedLang] ? storedLang : defaultLang);
-    embSel.value = I18N[initLang] ? initLang : 'en';
-
-    function applyLang(lang) {{
-      const dict = I18N[lang] || I18N.en;
-      document.documentElement.lang = lang;
-      try {{ localStorage.setItem('ops-embedded-lang', lang); localStorage.setItem('ops-language', lang); }} catch {{}}
-      document.querySelectorAll('[data-t]').forEach((el) => {{
-        const k = el.getAttribute('data-t');
-        if (dict[k]) el.textContent = dict[k];
-      }});
-      document.querySelectorAll('[data-t-html]').forEach((el) => {{
-        const k = el.getAttribute('data-t-html');
-        if (dict[k]) el.innerHTML = dict[k];
-      }});
-      if (!hasInitialSnapshot) {{
-        const sub = document.getElementById('ckMainSub');
-        if (sub) sub.textContent = lang === 'tr' ? 'Canlı veri için Hızlı Mağaza Kontrolü başlatın' : (lang === 'de' ? 'Starten Sie den Shop-Check für Live-Daten' : 'Click Quick Store Sync to load live metrics');
-      }}
-    }}
-    embSel.addEventListener('change', () => applyLang(embSel.value));
-    applyLang(embSel.value);
-
-    function leaveShopifyFrame(url) {{
-      try {{
-        if (window.top && window.top !== window) {{
-          window.top.location.href = url;
-          return;
-        }}
-      }} catch(e) {{}}
-      window.location.href = url;
-    }}
-
-    function reinstallPermissions() {{
-      leaveShopifyFrame(installUrl);
-    }}
-
-    function openOpsDashboard(section) {{
-      const u = new URL(opsLaunchUrl, window.location.origin);
-      if (section) u.searchParams.set('section', section);
-      u.searchParams.set('embedded', '1');
-      u.searchParams.set('lang', document.documentElement.lang);
-      window.location.assign(u.toString());
-    }}
-
-    function readApiError(data, fallback) {{
-      if (!data) return fallback;
-      if (typeof data.detail === 'string') return data.detail;
-      if (data.detail && typeof data.detail.message === 'string') return data.detail.message;
-      if (typeof data.message === 'string') return data.message;
-      return fallback;
-    }}
-
-    async function shopifySessionHeaders(extraHeaders) {{
-      const headers = Object.assign({{}}, extraHeaders || {{}});
-      if (window.shopify && typeof shopify.idToken === 'function') {{
-        const token = await shopify.idToken();
-        headers.Authorization = `Bearer ${{token}}`;
-      }}
-      return headers;
-    }}
-
-    async function verifyEmbeddedSession() {{
-      try {{
-        await fetch('/shopify/app/session', {{
-          method:'POST',
-          headers:await shopifySessionHeaders({{'Content-Type':'application/json'}}),
-          body:JSON.stringify({{shop}})
-        }});
-      }} catch(e) {{}}
-    }}
-
-    async function runAnalysis(){{
-      const box=document.getElementById('result');
-      const ckVal=document.getElementById('ckMainVal');
-      const ckSub=document.getElementById('ckMainSub');
-      const ckRev=document.getElementById('ckRevVal');
-      const lang=document.documentElement.lang||'en';
-      if(ckSub) ckSub.textContent=lang==='tr'?'Shopify verileri senkronize ediliyor…':(lang==='de'?'Shopify-Daten werden synchronisiert…':'Syncing live Shopify data…');
-      box.innerHTML='<div class="result-k">'+(lang==='tr'?'OPS senkronize ediyor':'OPS is syncing')+'</div><div class="result-title">'+(lang==='tr'?'Shopify verileri alınıyor…':'Fetching Shopify data...')+'</div><div class="result-copy">'+(lang==='tr'?'Siparişler, ürünler ve stok sinyalleri kontrol ediliyor.':'Checking live orders, products, inventory and fulfillment signals.')+'</div><div class="result-loading" style="margin-top:16px"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
-      try{{
-        const res=await fetch('/shopify/app/analyze',{{
-          method:'POST',
-          headers:await shopifySessionHeaders({{'Content-Type':'application/json'}}),
-          body:JSON.stringify({{shop,app_token:appToken}})
-        }});
-        const data=await res.json();
-        if(!res.ok) throw new Error(readApiError(data,'Analysis failed'));
-        const rev=data.metrics.revenue||{{}};
-        const inv=data.metrics.inventory||{{}};
-        const counts=data.record_counts||{{}};
-        const scoreVal=(data.analysis&&data.analysis.overall_health_score)||0;
-        const totRev=Number(rev.total||0);
-        const revCompact=totRev>=1000?(totRev/1000).toFixed(1)+'K':totRev.toFixed(0);
-        if(ckVal) ckVal.textContent=scoreVal+'/100';
-        if(ckRev) ckRev.textContent=revCompact;
-        if(ckSub) ckSub.textContent=(lang==='tr'?'Sipariş: ':'Orders: ')+(rev.orders||0)+' · '+(lang==='tr'?'Ürün: ':'Products: ')+(counts.products||0);
-        const warning=data.warning ? '<div class="result-note" style="margin-bottom:12px">Note: '+escapeHtml(data.warning)+'</div>' : '';
-        box.innerHTML =
-          warning+
-          '<div class="result-k">Live Shopify summary</div>'+
-          '<div class="result-title">Health score: '+escapeHtml(scoreVal)+'/100</div>'+
-          '<div class="result-copy">'+escapeHtml(data.analysis.executive_summary || 'Analysis completed.')+'</div>'+
-          '<div class="result-grid">'+
-            '<div class="result-stat"><span>Revenue</span><b>'+totRev.toLocaleString()+'</b></div>'+
-            '<div class="result-stat"><span>Orders</span><b>'+escapeHtml(rev.orders || 0)+'</b></div>'+
-            '<div class="result-stat"><span>Products</span><b>'+escapeHtml(counts.products || 0)+'</b></div>'+
-            '<div class="result-stat"><span>AOV</span><b>'+Number(rev.aov || 0).toFixed(2)+'</b></div>'+
-          '</div>'+
-          '<div class="result-note" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
-            '<span>Critical inventory items: '+escapeHtml(inv.critical_count || 0)+'.</span>'+
-            '<button class="gold" style="min-height:34px;padding:6px 14px;font-size:12px" onclick="openOpsDashboard(\\'sku-profit\\')">Open SKU &amp; Profit Radar →</button>'+
-          '</div>';
-        if (window.shopify && shopify.toast) shopify.toast.show('OPS analysis complete');
-      }}catch(e){{
-        if(ckSub) ckSub.textContent=e.message;
-        box.innerHTML='<div class="result-k">Analysis error</div><div class="result-title">'+escapeHtml(e.message)+'</div><div class="result-copy">Use Refresh Permissions if Shopify access was recently changed, then run the check again.</div>';
-        if (window.shopify && shopify.toast) shopify.toast.show('OPS analysis failed', {{isError:true}});
-      }}
-    }}
-    function escapeHtml(value){{
-      return String(value ?? '').replace(/[&<>"']/g, function(ch){{
-        return ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}})[ch];
-      }});
-    }}
-    async function startBilling(plan){{
-      const box=document.getElementById('result');
-      box.textContent='Opening Shopify plan selection...';
-      try{{
-        const res=await fetch('/shopify/app/billing',{{
-          method:'POST',
-          headers:await shopifySessionHeaders({{'Content-Type':'application/json'}}),
-          body:JSON.stringify({{shop,plan,app_token:appToken}})
-        }});
-        const data=await res.json().catch(()=>({{}}));
-        if(!res.ok){{
-          throw new Error(readApiError(data,'Billing failed'));
-        }}
-        leaveShopifyFrame(data.confirmation_url);
-      }}catch(e){{
-        box.textContent='Billing error: '+e.message;
-      }}
-    }}
-    verifyEmbeddedSession();
-  </script>
-</body>
-</html>
-""")
+    month = ops_credit.month_usage(user)
+    response = HTMLResponse(shopify_home.render_home(
+        shop=shop,
+        api_key=SHOPIFY_API_KEY,
+        app_token=app_token,
+        install_url=build_shopify_install_url(shop),
+        launch_url=build_shopify_app_launch_url(shop, app_token),
+        lang=shopify_home.pick_lang(params.get("locale", "")),
+        plan_key=plan_key,
+        used=month["used"] - month["bonus_used"],  # the plan's own share; bonus analyses are counted apart
+        limit=analysis_limit_for_plan(PLANS["pro"] if user.get("plan") == "pro" else plan),
+        scope=store.get("scope") or "",
+        billing=billing,
+        last_score=last_score,
+        last_check_at=last_check_at,
+        link=await run_in_threadpool(_store_link_state, user, store, shop),
+    ))
     response.headers["Content-Security-Policy"] = f"frame-ancestors https://{shop} https://admin.shopify.com;"
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -3159,11 +2829,17 @@ async def shopify_app_home(request: Request):
 def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1", lang: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
-    sync_user_shopify_billing(payload["sub"], None, force=True)
+    if set(store_link.holders(get_supabase(), shop_domain)) - {payload["sub"]}:
+        # Linked to another workspace, or taken out of this one, since the page was opened: start again from Shopify's own session.
+        return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?" + urlencode({"shop": shop_domain, "locale": lang}))
+    # The home page has just asked Shopify for this store's plan; asking again on every click only makes the module open later.
+    sync_user_shopify_billing(payload["sub"], None)
     db = get_supabase()
-    user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
+    user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
-    ops_token = create_token(payload["sub"], plan_key)
+    linked = any(store_link.is_open(s, shop_domain) and s.get("linked_at") for s in (user_result.data[0].get("stores") if user_result.data else None) or [])
+    # A linked store can be taken out again: what was opened from its admin must not stay open for a week after that.
+    ops_token = create_token(payload["sub"], plan_key, LINKED_SESSION_HOURS) if linked else create_token(payload["sub"], plan_key)
     launch_params = {
         "shopify_connected": "1",
         "shop": shop_domain,
@@ -3195,6 +2871,98 @@ def shopify_embedded_session(
     }
 
 
+class WebCodeRequest(BaseModel):
+    shop: str
+    section: str = ""
+    lang: str = ""
+    currency: str = ""
+    theme: str = ""
+
+
+class HandoverRequest(BaseModel):
+    code: str = Field(max_length=100)
+    shop: str = Field(max_length=200)
+
+
+@app.post("/shopify/app/web-code")
+def create_web_handover(req: WebCodeRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    """The address that opens this store's OPS workspace in a browser tab. Costs no analysis and creates no account."""
+    shop = normalize_shop_domain(req.shop)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    db = get_supabase()
+    owners = store_link.holders(db, shop)
+    if len(owners) != 1:
+        raise HTTPException(status_code=409, detail="This store is not connected to one OPS account. Reopen OPS in Shopify.")
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"web-code:{shop}", 60)]):
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a few minutes.", headers={"Retry-After": "600"})
+    code = web_handover.new_code(db, owners[0].lower().strip(), shop, validate_jwt_secret())
+    return {"url": web_handover.address(FRONTEND_PUBLIC_URL, code, shop, req.model_dump()), "seconds": web_handover.SECONDS}
+
+
+@app.post("/auth/handover")
+def use_web_handover(req: HandoverRequest):
+    """Exchanges the one-time code for a session. Every refusal reads the same, so it tells a stranger nothing."""
+    refused = HTTPException(status_code=401, detail="This link has expired or was already used. Open OPS from Shopify again.")
+    try:
+        shop = normalize_shop_domain(req.shop)
+    except HTTPException:
+        raise refused
+    db = get_supabase()
+    email = web_handover.use(db, req.code, shop, validate_jwt_secret())
+    if not email or [o.lower().strip() for o in store_link.holders(db, shop)] != [email]:
+        raise refused
+    rows = db.table("users").select("email,name,plan,is_active,stores").eq("email", email).limit(1).execute().data or []
+    if not rows or rows[0].get("is_active") is False:
+        raise refused
+    billing = _billing_state_fast(email, rows[0])
+    plan = billing.get("plan", rows[0].get("plan") or "free")
+    back = f"https://admin.shopify.com/store/{quote(shopify_store_handle(shop))}" + (f"/apps/{quote(SHOPIFY_API_KEY)}" if SHOPIFY_API_KEY else "")
+    return JSONResponse({
+        "token": create_token(email, plan, web_shop=shop), "shopify_url": back,
+        "user": {"email": rows[0]["email"], "name": rows[0].get("name"), "plan": plan, "billing": make_json_safe(billing), "is_admin": email in get_admin_emails()},
+    }, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/shopify/app/static/{name}")
+def shopify_app_static(name: str):
+    if name not in shopify_home.ASSETS:
+        raise HTTPException(status_code=404, detail="Not found.")
+    # The address carries the file's own hash, so a new release is a new address.
+    return FileResponse(shopify_home.asset_path(name), media_type=shopify_home.ASSETS[name], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+@app.post("/shopify/app/overview")
+def shopify_embedded_overview(
+    req: ShopifyEmbeddedAnalyzeRequest,
+    shopify_session: dict = Depends(verify_shopify_session_token),
+):
+    """Figures for the OPS home inside Shopify. No analysis is counted, no AI is called and nothing is learned from one store's figures."""
+    shop = normalize_shop_domain(req.shop)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    email = verify_shopify_embedded_token(req.app_token, shop)["sub"].lower().strip()
+    lang = shopify_home.pick_lang(req.lang)
+    with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
+        full = _build_exp2_bundle(email, lang, shop=shop)
+    ads, facts = full.pop("ads_summary") or {}, full.pop("store_facts")
+    my_ops = (full.get("preferences") or {}).get("my_ops") or {}
+    return {
+        "success": True,
+        "bundle": {
+            **{k: full.get(k) for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error", "rights", "top_product", "refunds", "missing_costs")},
+            "business_name": my_ops.get("name") or "",
+            "business_logo": ops_hq_v2.get_logo(_effective_db(email), email)["data"] if my_ops.get("logo") else "",
+            "facts": facts,
+            "steps": [
+                {"title": i.get("action_title") or i.get("title"), "why": i.get("impact_text") or i.get("why_it_matters") or i.get("next_action"), "page": i.get("target_page") or "journal"}
+                for i in (full.get("daily_brief") or {}).get("items") or []
+            ][:3],
+        },
+        "ads": {"summary": ads.get("summary"), "channels": ads.get("channels")},
+    }
+
+
 @app.post("/shopify/app/analyze")
 async def shopify_embedded_analyze(
     req: ShopifyEmbeddedAnalyzeRequest,
@@ -3212,35 +2980,49 @@ async def shopify_embedded_analyze(
     plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
     plan = PLANS.get(plan_key, PLANS["free"])
     limit = analysis_limit_for_plan(plan)
-    # The quick check inside Shopify never spends one-time credits; past the plan quota it stays open without counting.
+    # The quick check inside Shopify never spends one-time credits. Past the plan quota it stays open, uncounted and without paid AI.
     right = ops_credit.reserve_analysis(db, payload["sub"], limit, "shopify_check", allow_bonus=False)
     usage_warning = ""
+    if right["status"] != "reserved" and not (await run_in_threadpool(_rights, payload["sub"])).kept:
+        # The earlier result stays on the page; a new one needs a new analysis. Nothing was read, counted or charged.
+        raise HTTPException(status_code=429, detail=_in_language(
+            shopify_home.pick_lang(req.lang),
+            f"Paketinin bu ayki {limit} analiz hakkı kullanıldı. Önceki sonucun ve mağaza özetin burada durmaya devam eder; yeni analiz için ay başını bekleyebilir veya paketini yükseltebilirsin.",
+            f"Your plan's analyses for this month are used ({limit} of {limit}). Your last result and your store summary stay here; a new analysis is possible next month or with a larger plan.",
+            f"Die Analysen Ihres Tarifs für diesen Monat sind genutzt ({limit} von {limit}). Ihr letztes Ergebnis und die Shop-Übersicht bleiben hier; eine neue Analyse gibt es nächsten Monat oder mit einem größeren Tarif.",
+        ))
     if right["status"] != "reserved":
-        usage_warning = (
-            f"Monthly quick-check limit reached ({limit}/{limit}) for the {plan_key} plan. "
-            "Showing a review-safe quick check without incrementing usage."
+        usage_warning = _in_language(
+            shopify_home.pick_lang(req.lang),
+            f"Paketinin bu ayki {limit} analiz hakkı kullanıldı. Bu kontrolü OPS yapay zekâ olmadan, kendi kurallarıyla yaptı ve saymadı.",
+            f"Your plan's analyses for this month are used ({limit} of {limit}). OPS ran this check with its own rules, without AI, and did not count it.",
+            f"Die Analysen Ihres Tarifs für diesen Monat sind genutzt ({limit} von {limit}). OPS hat diesen Check ohne KI mit eigenen Regeln erstellt und nicht gezählt.",
         )
     try:
-        result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning)
+        result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
     except Exception:
         ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
         raise
+    ai_failed = bool(result.pop("ai_failed", False))
     if right["status"] == "reserved":
-        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
+        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=not ai_failed)
     else:
         db.table("users").update({"last_analysis": datetime.now(timezone.utc).isoformat()}).eq("email", payload["sub"]).execute()
-    return result
+    if ai_failed:
+        result["warning"] = f"{result.get('warning', '')}\n{_ai_failed_text(shopify_home.pick_lang(req.lang))}".strip()
+    return {**result, "counted": right["status"] == "reserved" and not ai_failed}
 
 
-async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str) -> dict:
+async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str, lang: str = "en") -> dict:
     try:
-        report = run_shopify_live_pipeline(ShopifyConfig(
+        report = await _timed("shop_read", run_shopify_live_pipeline, ShopifyConfig(
             shop_domain=shop,
             access_token=connected["access_token"],
             api_version=SHOPIFY_API_VERSION,
             use_mock=False,
             mock_order_count=200,
         ))
+        _audit_pii_access(payload["sub"], shop, "embedded_check_customers_sync", len(report.get("raw_customers") or []))
         _invalidate_shopify_cache(shop_domain=shop, email=payload["sub"])
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 502
@@ -3257,13 +3039,9 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=not (openai_key and plan["ai"]), language="en")
-    ai_result = await run_in_threadpool(AIAnalysisEngine(ai_cfg).analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language="en")).analyze(report)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, lang, payload["sub"], paid=not usage_warning)
 
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
     metrics_payload = build_metrics_payload(report)
     try:
         rev_m = metrics_payload.get("revenue") or {}
@@ -3309,9 +3087,164 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
     if sync_warnings:
         payload["sync_status"] = report.get("sync_status")
         payload["warning"] = " ".join(w.get("message", "") for w in sync_warnings if isinstance(w, dict)).strip()
+    payload["ai_failed"] = ai_failed
     if usage_warning:
         payload["warning"] = f"{payload.get('warning', '')}\n{usage_warning}".strip()
     return make_json_safe(payload)
+
+
+class StoreLinkRequest(BaseModel):
+    shop: str
+    app_token: str
+    code: str = ""
+    confirm: bool = False
+    lang: str = "en"
+
+
+class StoreDetachRequest(BaseModel):
+    shop: str
+    lang: str = "tr"
+
+
+def _link_refusal(db, shop: str, source: str, target: str, lang: str) -> str:
+    """Why this store cannot join that workspace, or "" when it can."""
+    here, there = store_link.account(db, source), store_link.account(db, target)
+    say = lambda tr, en, de: _in_language(lang, tr, en, de)  # noqa: E731
+    if source == target:
+        return say("Bu mağaza zaten o çalışma alanında.", "This store is already in that workspace.", "Dieser Shop gehört bereits zu diesem Arbeitsbereich.")
+    if not store_link.own_account(source, shop):
+        return say("Bu mağaza zaten bir çalışma alanına bağlı. Önce oradan ayır.", "This store is already linked to a workspace. Take it out of there first.", "Dieser Shop ist bereits verknüpft. Lösen Sie ihn dort zuerst.")
+    if any(store_link.is_open(s) and s.get("domain") != shop for s in here["stores"]) or connected_marketplace_count(db, source):
+        return say("Bu mağazanın kendi çalışma alanında başka mağazalar var. Kodu burada oluştur ve diğer mağazanda kullan.", "This store's own workspace holds other stores. Create the code here and use it in the other store.", "Der Arbeitsbereich dieses Shops enthält weitere Shops. Erstellen Sie den Code hier und nutzen Sie ihn im anderen Shop.")
+    stripe_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    if stripe_key and normalize_plan_key(there.get("plan")) in PAID_PLANS and not _paid_shopify_plan(there["stores"]):
+        import stripe
+        stripe.api_key = stripe_key
+        if has_active_stripe_subscription(stripe, target):
+            return say("Bu çalışma alanının aboneliği OPS web sitesinden ödeniyor. Shopify mağazalarının paketi Shopify üzerinden alınmalı, bu yüzden mağaza şimdilik bağlanamıyor.", "This workspace is paid for on the OPS website. Shopify stores must get their plan through Shopify, so the store cannot be linked for now.", "Dieser Arbeitsbereich wird über die OPS-Website bezahlt. Shopify-Shops müssen ihren Tarif über Shopify buchen, daher ist die Verknüpfung derzeit nicht möglich.")
+    room, used = _link_room(db, shop, here, there)
+    if used >= room:
+        return say(f"Çalışma alanının mağaza hakkı dolu ({used}/{room}). Önce paketi yükselt veya bir mağazayı ayır.", f"The workspace has no room for another store ({used} of {room}). Upgrade its plan or take a store out first.", f"Im Arbeitsbereich ist kein Platz für einen weiteren Shop ({used} von {room}). Erweitern Sie den Tarif oder lösen Sie zuerst einen Shop.")
+    return ""
+
+
+def _link_room(db, shop: str, here: dict, there: dict) -> tuple[int, int]:
+    """How many stores the workspace may hold once this one has joined with its own plan, and how many it holds now."""
+    joined = there["stores"] + [s for s in here["stores"] if store_link.is_open(s, shop)]
+    plan = PLANS[normalize_plan_key(_paid_shopify_plan(joined) or there.get("plan"))]
+    return int(plan["max_stores"]), connected_store_count(there["stores"]) + connected_marketplace_count(db, there["email"])
+
+
+def _embedded_store(shop_value: str, app_token: str, shopify_session: dict) -> tuple[str, str]:
+    """(store, account) once Shopify's signed session and OPS's own page token name the same store, and the account still holds it."""
+    shop = normalize_shop_domain(shop_value)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    email = verify_shopify_embedded_token(app_token, shop)["sub"]
+    connected = find_shopify_store_by_domain(shop)
+    if not connected or connected["user"]["email"] != email:
+        raise HTTPException(status_code=409, detail="This page is out of date. Reopen OPS in Shopify.")
+    return shop, email
+
+
+def _store_link_state(user: dict, store: dict, shop: str) -> Optional[dict]:
+    """How this store stands to its workspace, for the page inside Shopify. None hides the section; the rest of the page still works."""
+    email = str(user.get("email") or "").lower().strip()
+    try:
+        others = [s["domain"] for s in connected_shopify_stores(user.get("stores") or []) if s.get("domain") != shop]
+        name = (ops_hq_v2.get_my_ops(get_supabase(), email) or {}).get("name") or user.get("name") or "OPS"
+        alone = store_link.own_account(email, shop) and not others and not connected_marketplace_count(get_supabase(), email)
+    except Exception as exc:
+        logger.warning("Workspace link state unavailable: %s", type(exc).__name__)
+        return None
+    return {"state": "linked" if store.get("linked_at") else "alone" if alone else "holds", "name": name, "stores": others}
+
+
+def _store_moved(shop: str, *emails: str) -> None:
+    _invalidate_shopify_cache(shop_domain=shop)
+    with SHOPIFY_TOKEN_LOCK:
+        for email in emails:
+            _SHOPIFY_BILLING_SYNC_CACHE.pop(email.lower().strip(), None)
+
+
+@app.post("/workspace/store-link-code")
+def create_store_link_code(payload: dict = Depends(verify_token)):
+    """A one-time code that lets another Shopify store join this workspace. Only its keyed hash is stored."""
+    email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        raise HTTPException(status_code=403, detail="Demo çalışma alanına mağaza bağlanamaz.")
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"link-code:{email}", 20)]):
+        raise HTTPException(status_code=429, detail="Çok fazla kod oluşturuldu. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+    return {"success": True, **store_link.new_code(get_supabase(), email, validate_jwt_secret())}
+
+
+@app.post("/shopify/app/link")
+def link_store_to_workspace(req: StoreLinkRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    """First answers which workspace the code opens; moves the store only when the merchant confirms that."""
+    lang = shopify_home.pick_lang(req.lang)
+    shop, source = _embedded_store(req.shop, req.app_token, shopify_session)
+    db = get_supabase()
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"link-try:{shop}", 12)]):
+        raise HTTPException(status_code=429, detail=_in_language(lang, "Çok fazla deneme yapıldı. Bir saat sonra yeniden dene.", "Too many attempts. Please try again in an hour.", "Zu viele Versuche. Bitte in einer Stunde erneut versuchen."))
+    wrong = _in_language(lang, "Kod geçersiz veya süresi doldu. Çalışma alanından yeni bir kod al.", "The code is wrong or has expired. Get a new one from your workspace.", "Der Code ist falsch oder abgelaufen. Erstellen Sie einen neuen im Arbeitsbereich.")
+    target = store_link.workspace_for(db, req.code, validate_jwt_secret())
+    if not target:
+        raise HTTPException(status_code=400, detail=wrong)
+    refusal = _link_refusal(db, shop, source, target, lang)
+    if refusal:
+        raise HTTPException(status_code=409, detail=refusal)
+    there = db.table("users").select("name,email,plan,stores").eq("email", target).limit(1).execute().data[0]
+    if not req.confirm:
+        my_ops = ops_hq_v2.get_my_ops(db, target) or {}
+        room, used = _link_room(db, shop, store_link.account(db, source), {**there, "stores": there.get("stores") or []})
+        return {"success": True, "linked": False, "workspace": my_ops.get("name") or there.get("name") or "OPS", "stores": [s["domain"] for s in connected_shopify_stores(there.get("stores") or [])], "used": used, "room": room}
+
+    # Shopify itself must still accept this store's authorisation, whatever our own records say.
+    try:
+        store = get_connected_shop(source, shop)
+        profile = fetch_shop_profile(shop, store["access_token"]) if store else {}
+    except requests.exceptions.RequestException:
+        profile = {}
+    if str(profile.get("myshopifyDomain") or "").lower() != shop:
+        raise HTTPException(status_code=409, detail=_in_language(lang, "Shopify bu mağazanın iznini doğrulamadı. İzinleri yenileyip yeniden dene.", "Shopify did not confirm this store's permission. Renew the permission and try again.", "Shopify hat die Berechtigung dieses Shops nicht bestätigt. Erneuern Sie sie und versuchen Sie es erneut."))
+    with SHOPIFY_TOKEN_LOCK:
+        if store_link.workspace_for(db, req.code, validate_jwt_secret()) != target:
+            raise HTTPException(status_code=400, detail=wrong)
+        refusal = _link_refusal(db, shop, source, target, lang)
+        if refusal:
+            raise HTTPException(status_code=409, detail=refusal)
+        store_link.use_up(db, target)
+        done = store_link.move(db, shop, source, target, _paid_shopify_plan, linked=True)
+    _store_moved(shop, source, target)
+    logger.info("STORE_LINKED shop=%s stores=%d", shop, done["stores"])
+    return {"success": True, "linked": True, **done}
+
+
+def _detach_store(db, shop: str, workspace: str, lang: str) -> dict:
+    home = store_link.generated_email(shop)
+    if workspace == home:
+        raise HTTPException(status_code=409, detail=_in_language(lang, "Bu, mağazanın kendi çalışma alanı. Buradan ayrılamaz.", "This is the store's own workspace. It cannot be taken out of it.", "Dies ist der eigene Arbeitsbereich des Shops."))
+    with SHOPIFY_TOKEN_LOCK:
+        rows = db.table("users").select("stores").eq("email", workspace).limit(1).execute().data or []
+        if not any(store_link.is_open(s, shop) and s.get("linked_at") for s in (rows[0].get("stores") if rows else None) or []):
+            raise HTTPException(status_code=404, detail=_in_language(lang, "Bu çalışma alanına kodla bağlanmış böyle bir mağaza yok.", "No store like this was linked to the workspace with a code.", "Kein solcher Shop wurde per Code verknüpft."))
+        _open_store_account(db, home, shop)
+        store_link.move(db, shop, workspace, home, _paid_shopify_plan, linked=False)
+    store_link.drop_costs(db, shop, workspace)
+    _store_moved(shop, workspace, home)
+    logger.info("STORE_UNLINKED shop=%s", shop)
+    return {"success": True}
+
+
+@app.post("/shopify/app/unlink")
+def unlink_store_from_shopify(req: StoreLinkRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    shop, workspace = _embedded_store(req.shop, req.app_token, shopify_session)
+    return _detach_store(get_supabase(), shop, workspace, shopify_home.pick_lang(req.lang))
+
+
+@app.post("/workspace/stores/detach")
+def unlink_store_from_workspace(req: StoreDetachRequest, payload: dict = Depends(verify_token)):
+    return _detach_store(get_supabase(), normalize_shop_domain(req.shop), payload["sub"].lower().strip(), req.lang)
 
 
 @app.post("/shopify/app/billing")
@@ -3461,6 +3394,8 @@ def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depen
     stores = user_result.data[0].get("stores") or []
     if not isinstance(stores, list):
         stores = []
+    if not store_already_connected(stores, "shopify", shop):
+        _refuse_second_account(db, payload["sub"], shop, req.lang)
     ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop, db=db, email=payload["sub"])
 
     state = create_shopify_state(payload["sub"], shop)
@@ -3491,6 +3426,9 @@ def shopify_callback(request: Request):
         state_payload = verify_shopify_state(state, shop)
     except HTTPException:
         return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error=bad_state")
+
+    if state_payload.get("mode") != "embedded" and any(other != state_payload["sub"] for other in store_link.holders(get_supabase(), shop)):
+        return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error={STORE_ELSEWHERE}")  # before a new token is asked for
 
     try:
         token_response = requests.post(
@@ -3658,13 +3596,14 @@ async def shopify_privacy_webhook(request: Request):
 
     if topic == "customers/data_request":
         _audit_pii_access("shopify-webhook", shop_domain_from_privacy_payload(payload, request), "webhook_customers_data_request", 0)
-        return {"success": True, "request": customer_data_response(payload)}
+        # Nothing about a buyer is stored, so there is nothing to hand to the merchant. Shopify wants no data in the answer.
+        return {"success": True}
 
     if topic == "customers/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
         _invalidate_shopify_cache(shop_domain=shop)
         _audit_pii_access("shopify-webhook", shop, "webhook_customers_redact", 0)
-        return {"success": True, "request": redact_customer_data(payload)}
+        return {"success": True}
 
     if topic == "shop/redact":
         shop = shop_domain_from_privacy_payload(payload, request)
@@ -3732,15 +3671,22 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
             shop_domain = normalize_store_url(shop_domain)
 
     if req.use_mock:
-        return await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
-    right = _reserve_analysis(db, email, plan_key, plan, "analysis", req.request_id)
+        sample = await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
+        sample.pop("ai_failed", None)
+        return sample
+    return await _with_analysis_right(db, email, plan_key, plan, "analysis", req.request_id, req.language,
+                                      lambda: _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token))
+
+
+_MAILS: set = set()  # a task nobody holds can be dropped before it ran
+
+
+async def _mail_analysis(db: Any, email: str, result_data: dict) -> None:
     try:
-        result = await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
-    except Exception:
-        ops_credit.finish_analysis(db, email, right["id"], done=False)
-        raise
-    ops_credit.finish_analysis(db, email, right["id"], done=True)
-    return result
+        rows = (await run_in_threadpool(lambda: db.table("users").select("name").eq("email", email).execute())).data
+        await send_analysis_email(email, rows[0]["name"] if rows else email, result_data)
+    except Exception as exc:
+        logger.warning("Analysis e-mail not sent: %s", type(exc).__name__)
 
 
 async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key: str, plan: dict, platform: str, shop_domain: str, shop_token: str) -> dict:
@@ -3748,7 +3694,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
     try:
         if platform == "woocommerce":
             consumer_key, consumer_secret = shop_token.split("::", 1)
-            report = run_woocommerce_pipeline(WooCommerceConfig(
+            report = await _timed("shop_read", run_woocommerce_pipeline, WooCommerceConfig(
                 store_url=shop_domain,
                 consumer_key=consumer_key,
                 consumer_secret=consumer_secret,
@@ -3762,7 +3708,9 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
                 use_mock=req.use_mock,
                 mock_order_count=200,
             )
-            report = run_pipeline(shopify_config) if req.use_mock else run_shopify_live_pipeline(shopify_config)
+            report = await _timed("shop_read", run_pipeline if req.use_mock else run_shopify_live_pipeline, shopify_config)
+            if not req.use_mock:
+                _audit_pii_access(email, shop_domain, "live_analysis_customers_sync", len(report.get("raw_customers") or []))
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 502
         if platform == "woocommerce":
@@ -3795,21 +3743,8 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         raise HTTPException(status_code=500, detail=f"Analysis could not be started: {str(e)}")
 
     # AI analiz
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if req.fast_ai:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-    elif openai_key and plan["ai"]:
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=req.language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-
-    # Fallback
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        engine2 = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=req.language))
-        ai_result = engine2.analyze(report)
+    # Sample data costs no right, so it never reaches the paid AI.
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, req.language, email, paid=not req.fast_ai and not req.use_mock)
 
     # Meta Ads (Pro plan)
     meta_data = None
@@ -3830,7 +3765,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
             "campaign_summary": meta_result["campaign_summary"].to_dict("records"),
         }
 
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
 
     # Analiz sonucu
     result_data = make_json_safe({
@@ -3848,14 +3783,9 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         },
     })
 
-    # Mail gönder
-    user_info = db.table("users").select("name").eq("email", email).execute()
-    user_name = user_info.data[0]["name"] if user_info.data else email
-    try:
-        mail_sent = await send_analysis_email(email, user_name, result_data)
-        print(f"📧 Analysis email {'sent' if mail_sent else 'not sent'}: {email}")
-    except Exception as e:
-        print(f"📧 Analysis email error: {e}")
+    mail = asyncio.create_task(_mail_analysis(db, email, result_data))  # the result does not wait for the e-mail
+    _MAILS.add(mail)
+    mail.add_done_callback(_MAILS.discard)
 
     return make_json_safe({
         "success": True,
@@ -3875,6 +3805,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         },
         "sync_status": report.get("sync_status", {}),
         "user_plan": plan_key,
+        "ai_failed": ai_failed,
     })
 
 
@@ -3918,6 +3849,7 @@ def compact_ai_context(ctx: dict) -> dict:
     return make_json_safe({
         "shop_name": ctx.get("shop_name"),
         "data_source": ctx.get("data_source"),
+        "currency": ctx.get("currency"),
         "record_counts": ctx.get("record_counts"),
         "analysis": {
             "overall_health_score": analysis.get("overall_health_score"),
@@ -3935,7 +3867,8 @@ def compact_ai_context(ctx: dict) -> dict:
             },
         },
         "extended": {
-            "churn": extended.get("churn") or {},
+            # The page sends this context; one saved before 2026-12-30 can still list customers' e-mail addresses.
+            "churn": {k: v for k, v in (extended.get("churn") or {}).items() if k != "top_at_risk"},
             "price_elasticity": extended.get("price_elasticity") or {},
             "forecast": {
                 **(extended.get("forecast") or {}),
@@ -3966,24 +3899,15 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
         p for p in products
         if float(p.get("current_stock") or p.get("inventory") or 0) <= 10
     ]
-    total = float(revenue.get("total") or revenue.get("total_revenue") or 0)
-    leakage = round(
-        max(
-            1200,
-            (total * 0.08 if cancel_rate > 2.5 else 0)
-            + (total * 0.05 if refund_rate > 5 else 0)
-            + len(critical_products) * 650
-            + (900 if ft_mean > 24 else 0),
-        )
-    )
+    currency = str(ctx.get("currency") or "").strip().upper() if ctx else ""
+    basket = f"{float(revenue.get('aov') or 0):,.2f} {currency}".strip()
     q = (question or "").lower()
     lang = "tr" if (language or "").lower().startswith("tr") else "en"
     if lang == "tr":
         if "iade" in q or "refund" in q or "return" in q:
             answer = (
                 f"OPS iade baskısını %{refund_rate:.1f} seviyesinde görüyor. "
-                f"Muhtemel operasyon nedeni {ft_mean:.1f} saatlik fulfillment gecikmesi ve SKU bazlı ürün riski. "
-                f"Bu baskı sürerse yaklaşık €{leakage:,.0f} aylık gelir risk altında kalabilir."
+                f"Ortalama gönderim süresi {ft_mean:.1f} saat. İadelerin nedenini görmek için en çok iade edilen ürünlere ve iade notlarına bak."
             )
         elif "stok" in q or "stock" in q or "sku" in q or "envanter" in q:
             names = ", ".join((p.get("title") or p.get("name") or "SKU") for p in critical_products[:3]) or "kritik SKU yok"
@@ -3993,7 +3917,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
             )
         elif "aov" in q or "bundle" in q or "sepet" in q:
             answer = (
-                f"AOV yaklaşık €{float(revenue.get('aov') or 0):.0f}. "
+                f"Ortalama sepet {basket}. "
                 "OPS bunu yüksek marjlı ana ürünleri yavaş dönen stoklarla bundle yaparak ve düşük elastikiyetli SKU'larda küçük fiyat artışı test ederek korurdu."
             )
         else:
@@ -4007,8 +3931,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
     elif "refund" in q or "return" in q:
         answer = (
             f"OPS sees refund pressure at {refund_rate:.1f}%. "
-            f"The likely operating driver is fulfillment drag at {ft_mean:.1f}h plus SKU-level product risk. "
-            f"If sustained, this can keep roughly €{leakage:,} of monthly revenue under pressure."
+            f"Average shipping time is {ft_mean:.1f}h. To see why, look at the most refunded products and the refund notes."
         )
     elif "stock" in q or "sku" in q or "inventory" in q:
         names = ", ".join((p.get("title") or p.get("name") or "SKU") for p in critical_products[:3]) or "no critical SKU"
@@ -4018,7 +3941,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
         )
     elif "aov" in q or "bundle" in q:
         answer = (
-            f"AOV is €{float(revenue.get('aov') or 0):.0f}. "
+            f"The average order is {basket}. "
             "OPS would protect this by bundling high-margin hero products with slower-moving inventory, then testing a small price lift on low-elasticity SKUs."
         )
     else:
@@ -4029,22 +3952,23 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
             f"Why it matters: {top.get('description') or top.get('root_cause') or 'it can turn store activity into avoidable margin loss.'} "
             f"Next action: {action}"
         )
+    counts = (ctx or {}).get("record_counts") or {}
     return {
         "success": True,
         "mode": mode,
         "model": "ops-rule-fallback",
         "answer": answer,
-        "confidence": ("Yüksek" if (ctx or {}).get("record_counts", {}).get("orders", 0) >= 100 else "Orta") if lang == "tr" else ("High" if (ctx or {}).get("record_counts", {}).get("orders", 0) >= 100 else "Medium"),
+        "confidence": ("Yüksek" if counts.get("orders", 0) >= 100 else "Orta") if lang == "tr" else ("High" if counts.get("orders", 0) >= 100 else "Medium"),
         "based_on": {
-            "orders": (ctx or {}).get("record_counts", {}).get("orders", 0),
-            "products": (ctx or {}).get("record_counts", {}).get("products", 0),
+            "orders": counts.get("orders", 0),
+            "products": counts.get("products", 0),
         },
         "suggested_actions": quick_wins[:3],
     }
 
 
 @app.post("/ai/ask")
-async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
+async def ask_ops(req: AIAskRequest, request: Request, payload: dict = Depends(verify_token)):
     question = (req.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is required.")
@@ -4052,8 +3976,9 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
     context = compact_ai_context(req.context)
     language = "tr" if (req.language or "").lower().startswith("tr") else "en"
     openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if not openai_key:
+    if not openai_key or not await run_in_threadpool(_paid_ai_open, payload["sub"]):
         return fallback_ops_answer(question, context, req.mode, language)
+    await run_in_threadpool(_guard_ai_usage, request, payload["sub"])
 
     system = (
         "You are OPS, an AI operations analyst for Shopify founders. "
@@ -4079,7 +4004,7 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
         parsed, response = await run_in_threadpool(
             create_json_response,
             model=os.environ.get("OPENAI_ASK_MODEL", "gpt-6-astra"),
-            system=system, user=json.dumps(user_prompt, ensure_ascii=False),
+            system=system, user=ai_client.without_emails(json.dumps(user_prompt, ensure_ascii=False)),
             max_output_tokens=4000, feature="ask_ops",
         )
         if not isinstance(parsed.get("answer"), str) or not parsed["answer"].strip():
@@ -4125,14 +4050,8 @@ async def upload_analysis(
         raise HTTPException(status_code=404, detail="User not found.")
     plan_key = user_result.data[0].get("plan", payload.get("plan", "free"))
     plan = PLANS.get(plan_key, PLANS["free"])
-    right = _reserve_analysis(db, payload["sub"], plan_key, plan, "upload", request_id)
-    try:
-        result = await _upload_analysis_work(db, payload, plan_key, plan, filename, content, platform, language)
-    except Exception:
-        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
-        raise
-    ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
-    return result
+    return await _with_analysis_right(db, payload["sub"], plan_key, plan, "upload", request_id, language,
+                                      lambda: _upload_analysis_work(db, payload, plan_key, plan, filename, content, platform, language))
 
 
 async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dict, filename: str, content: bytes, platform: str, language: str) -> dict:
@@ -4144,18 +4063,9 @@ async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dic
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Could not parse upload: {str(e)}")
 
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if openai_key and plan["ai"]:
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=language)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, language, payload["sub"])
 
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze(report)
-
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
     result_data = make_json_safe({
         "analysis": ai_result.get("analysis", {}),
         **make_analysis_context(
@@ -4172,6 +4082,7 @@ async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dic
     })
     result_data["user_plan"] = plan_key
     result_data["upload_filename"] = filename
+    result_data["ai_failed"] = ai_failed
     return result_data
 
 
@@ -4552,7 +4463,7 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
 
     db = get_supabase()
     db.table("users").update({"plan": target_plan}).eq("email", email).execute()
-    new_token = create_token(email, target_plan)
+    new_token = create_token(email, target_plan, web_shop=payload.get("web_shop") or "")
     return {
         "success": True,
         "plan": target_plan,
@@ -4758,7 +4669,7 @@ def update_plan(plan: str, payload: dict = Depends(verify_token)):
     db = get_supabase()
     db.table("users").update({"plan": plan}).eq("email", payload["sub"]).execute()
 
-    new_token = create_token(payload["sub"], plan)
+    new_token = create_token(payload["sub"], plan, web_shop=payload.get("web_shop") or "")
     return {"success": True, "token": new_token, "plan": plan}
 
 
@@ -4811,6 +4722,17 @@ async def get_public_fx_rates():
     raise HTTPException(status_code=503, detail="Exchange rates are temporarily unavailable.")
 
 
+def _member_email(request: Request) -> str:
+    """Who is signed in, or "" for a visitor. The chat answers both."""
+    scheme, _, token = (request.headers.get("authorization") or "").strip().partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return ""
+    try:
+        return str(jwt.decode(token.strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sub") or "").lower().strip()
+    except jwt.PyJWTError:
+        return ""
+
+
 @app.post("/api/chat")
 async def public_assistant_chat(req: PublicChatRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
@@ -4827,8 +4749,8 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
     system_prompt = (
         "You are OPS Assistant for OPS Intelligence, an ecommerce operations & profitability platform. "
         "Keep answers concise, honest, and helpful (2-4 sentences). "
-        "Plans are billed monthly in USD via Stripe (Starter $19/mo, Growth $49/mo, Scale $99/mo), "
-        "and Shopify store integrations use Shopify Billing when accessed from Shopify Admin. "
+        f"Paid plans, monthly in USD: {plans.price_line()}. "
+        "Shopify stores subscribe and pay only through Shopify App Pricing inside Shopify Admin; workspaces with only other marketplaces pay through Stripe. "
         "Never fabricate live store numbers or claim unverified store access. "
         + lang_instruction
     )
@@ -4838,10 +4760,13 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
         role = "assistant" if item.role == "assistant" else "user"
         text = (item.content or "").strip()[:1200]
         if text:
-            cleaned.append({"role": role, "content": text})
+            cleaned.append({"role": role, "content": ai_client.without_emails(text)})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    await run_in_threadpool(_guard_ai_usage, request, "")
+    member = _member_email(request)
+    if member and not await run_in_threadpool(_paid_ai_open, member):
+        raise HTTPException(status_code=429, detail=_ai_paused_text(lang_code))
+    await run_in_threadpool(_guard_ai_usage, request, member)
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4890,6 +4815,24 @@ def _guard_ai_usage(request: Request, user_email: str) -> None:
         raise HTTPException(status_code=429, detail="Kısa sürede çok fazla yapay zekâ isteği gönderildi. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
 
 
+def _without_customers(mode: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """What the AI provider may see. A buyer's name or e-mail address stays in OPS."""
+    if mode == "customer_outreach":
+        return {k: data[k] for k in ("orders", "spent", "status") if k in data}
+    rest = {k: v for k, v in data.items() if k != "customers"}
+    if isinstance(data.get("customers"), list):
+        rest["customer_count"] = len(data["customers"])
+    return rest
+
+
+def _with_customer_name(result: Dict[str, Any], name: Any) -> Dict[str, Any]:
+    """Put the name into the finished text here. A label that is an e-mail address or a number is not a name."""
+    label = re.sub(r"\s*\(#\d+\)$", "", str(name or "").strip())
+    if "@" in label or "#" in label:
+        label = ""
+    return {k: re.sub(r"( *)\{\{\s*name\s*\}\}", lambda m: m.group(1) + label if label else "", v) if isinstance(v, str) else v for k, v in result.items()}
+
+
 @app.post("/api/ai/workspace")
 async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
@@ -4906,7 +4849,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     if auth_hdr.lower().startswith("bearer "):
         tok_raw = auth_hdr[7:].strip()
         try:
-            decoded_u = jwt.decode(tok_raw, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            decoded_u = _web_shop_still_open(jwt.decode(tok_raw, JWT_SECRET, algorithms=[JWT_ALGORITHM]))
             u_email = (decoded_u.get("sub") or "").lower().strip()
             if u_email:
                 db = get_supabase()
@@ -4975,6 +4918,8 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     system_prompt = prompts.get(mode)
     if not system_prompt:
         raise HTTPException(status_code=400, detail="Unsupported AI workspace mode.")
+    if u_email and not (await run_in_threadpool(_rights, u_email)).has(plan_rights.AI_MODES[mode]):
+        raise PlanRequired(plan_rights.AI_MODES[mode], lang_code)
 
     figures: Dict[str, Any] = {}
     if u_email and mode not in ("parse_entry", "pricing_optimizer", "customer_outreach", "cohort_campaign"):
@@ -4992,13 +4937,19 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     # The demo never reaches a paid service; its answers come from the sample store's own figures.
     if not api_key or ops_demo.is_demo_email(u_email):
         return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
+    if u_email and not await run_in_threadpool(_paid_ai_open, u_email):
+        return {**_computed(_ai_paused_text(lang_code), 429), "ai_paused": True}
     await run_in_threadpool(_guard_ai_usage, request, u_email)
 
     if figures:
         data = {"verified_store_figures": figures, **{k: v for k, v in data.items() if k not in ("revenue", "expenses", "profit", "margin")}}
         system_prompt += " Base every number on verified_store_figures; never state a figure that is not in it or derived from it."
     if memory_notes:
-        system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + "\n".join(memory_notes[:5])
+        system_prompt = system_prompt + "\n\nApply this store owner's saved custom preferences/corrections:\n" + ai_client.without_emails("\n".join(memory_notes[:5]))
+
+    outgoing = _without_customers(mode, data)
+    if mode == "customer_outreach":
+        system_prompt += " The customer's name is withheld: write {{name}} where it belongs."
 
     def _run_ai() -> dict:
         from openai import OpenAI
@@ -5009,7 +4960,7 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": json.dumps(data, ensure_ascii=False)[:4000]},
+                {"role": "user", "content": ai_client.without_emails(json.dumps(outgoing, ensure_ascii=False))[:4000]},
             ],
             max_tokens=650,
             temperature=0.35,
@@ -5022,6 +4973,8 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
         parsed = await run_in_threadpool(_run_ai)
         if not isinstance(parsed, dict):
             raise ValueError("AI response must be a JSON object")
+        if mode == "customer_outreach":
+            parsed = _with_customer_name(parsed, data.get("name"))
         return {"success": True, "mode": mode, "result": parsed}
     except Exception as exc:
         logger.warning("Workspace AI fallback: %s", type(exc).__name__)
@@ -5190,7 +5143,7 @@ def _build_admin_customers(db: Any, admin_payload: dict, stripe_future: Any, rea
             item["billing_status"] = s.get("billing_status", "")
             item["billing_provider"] = s.get("billing_provider", "")
             item["billing_updated_at"] = s.get("billing_updated_at", "")
-            item["connected_at"] = s.get("connected_at", "")
+            item["connected_at"] = _utc(s.get("connected_at"))
             item["api_version"] = s.get("api_version") or SHOPIFY_API_VERSION
             safe_stores.append(item)
 
@@ -6041,11 +5994,21 @@ class AutomationRuleRequest(BaseModel):
 
 
 class AutomationEvaluateRequest(BaseModel):
-    profit_margin: Optional[float] = 0.0
-    expenses_ratio: Optional[float] = 0.0
-    customer_count: Optional[float] = 0.0
-    orders_count: Optional[float] = 0.0
-    low_stock: Optional[float] = 0.0
+    """Only used for an account without a connected store. A figure that is not given is unknown, never zero."""
+    profit_margin: Optional[float] = None
+    expenses_ratio: Optional[float] = None
+    customer_count: Optional[float] = None
+    orders_count: Optional[float] = None
+    low_stock: Optional[float] = None
+
+
+def _rule_metrics(live: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    pnl, ltv = live.get("pnl") or {}, live.get("ltv_summary") or {}
+    margin = pnl.get("net_margin_pct") if pnl.get("net_profit") is not None and (pnl.get("net_sales") or 0) > 0 else None
+    return {
+        "profit_margin": margin, "expenses_ratio": None if margin is None else round(100.0 - margin, 1), "orders_count": pnl.get("orders"),
+        "customer_count": ltv.get("total_unique_customers") if ltv.get("data_available") else None, "low_stock": live.get("critical_stock_skus"),
+    }
 
 
 def _compare_metric(val: float, op: str, threshold: float) -> bool:
@@ -6127,35 +6090,33 @@ async def evaluate_automations(req: AutomationEvaluateRequest, payload: dict = D
     db = get_supabase()
     res = db.table("automation_rules").select("*").eq("user_email", email).eq("is_active", True).execute()
     rules = res.data or []
-    metrics = {
-        "profit_margin": float(req.profit_margin or 0),
-        "expenses_ratio": float(req.expenses_ratio or 0),
-        "customer_count": float(req.customer_count or 0),
-        "orders_count": float(req.orders_count or 0),
-        "low_stock": float(req.low_stock or 0),
-    }
+    live = await run_in_threadpool(_compute_user_live_profit_sync, db, email) or {}
+    metrics = _rule_metrics(live) if live.get("connected") else req.model_dump()
     triggered: List[Dict[str, Any]] = []
+    unknown: List[Dict[str, Any]] = []
     now_iso = datetime.utcnow().isoformat() + "Z"
     for rule in rules:
-        m = rule.get("metric")
-        op = rule.get("operator")
-        th = float(rule.get("threshold") or 0)
-        val = metrics.get(m, 0.0)
-        if _compare_metric(val, op, th):
-            act = rule.get("action_type") or "email_alert"
-            if act == "email_alert":
-                note = f"Uyarı e-postası gönderildi ({m}: {val} {op} {th})"
-                try:
-                    await send_email(email, f"OPS Otomasyon Uyarısı: {rule.get('name')}", f"<p><b>{rule.get('name')}</b> kuralınız tetiklendi: <code>{m} = {val}</code> ({op} {th}).</p>")
-                except Exception:
-                    pass
-            elif act == "ai_price_audit":
-                note = f"AI marj & fiyat optimizasyonu tetiklendi ({m}: {val} {op} {th})"
-            else:
-                note = f"VIP geri kazanım kampanya taslağı hazırlandı ({m}: {val} {op} {th})"
-            db.table("automation_rules").update({"last_triggered_at": now_iso, "last_result": note}).eq("id", rule["id"]).execute()
-            triggered.append({"id": rule["id"], "name": rule.get("name"), "metric": m, "value": val, "action_type": act, "result": note})
-    return {"success": True, "evaluated": len(rules), "triggered": triggered}
+        m, op, th = rule.get("metric"), rule.get("operator"), float(rule.get("threshold") or 0)
+        val = metrics.get(m)
+        if val is None:
+            unknown.append({"id": rule["id"], "name": rule.get("name"), "metric": m})
+            continue
+        if not _compare_metric(float(val), op, th):
+            continue
+        act = rule.get("action_type") or "email_alert"
+        sent = None
+        if act == "email_alert":
+            title = html_escape(str(rule.get("name") or ""))
+            sent = bool(await send_email(email, f"OPS uyarısı: {rule.get('name')}", f"<p><b>{title}</b> kuralın gerçekleşti. Şu anki değer: {val}. Sınırın: {html_escape(str(op))} {th}.</p>"))
+            note = "Uyarı e-postası gönderildi." if sent else "Kural gerçekleşti ama e-posta gönderilemedi."
+        elif act == "ai_price_audit":
+            note = "Kural gerçekleşti. Fiyatlarını Analizler, Ürünler ekranında gözden geçir."
+        else:
+            note = "Kural gerçekleşti. Müşteri kampanyanı Analizler, Müşteriler ekranında hazırlayabilirsin."
+        note += f" (Değer: {val})"
+        db.table("automation_rules").update({"last_triggered_at": now_iso, "last_result": note}).eq("id", rule["id"]).eq("user_email", email).execute()
+        triggered.append({"id": rule["id"], "name": rule.get("name"), "metric": m, "value": val, "action_type": act, "email_sent": sent, "result": note})
+    return {"success": True, "evaluated": len(rules) - len(unknown), "unknown": unknown, "triggered": triggered}
 
 
 class QAQuestionRequest(BaseModel):
@@ -6421,12 +6382,22 @@ def _validate_benchmark_inputs(pm: float, rep: float, ref_r: float, ad_r: float,
         raise ops_circle.CircleInput("Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.", "These figures look too perfect. Please enter your real ones or run the live Shopify analysis.", "Diese Werte wirken zu perfekt. Bitte gib deine echten Werte ein oder starte die Shopify-Analyse.")
 
 
-def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
+def _peer_group(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The members an average may be built from: whole groups of MIN_PEER_GROUP, the longest consenting first.
+
+    If the average moved with every single member who joins, two readings would give away that member's figures."""
+    ordered = sorted(rows, key=lambda r: (str(r.get("consent_given_at") or ""), str(r.get("id") or "")))
+    return ordered[:len(ordered) // MIN_PEER_GROUP * MIN_PEER_GROUP]
+
+
+def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> Optional[float]:
     pairs = sorted(
-        (float(r.get(key) or 0.0), 2.0 if r.get("verification_tier") == "shopify_verified" else 1.0)
-        for r in rows
+        (float(r[key]), 2.0 if r.get("verification_tier") == "shopify_verified" else 1.0)
+        for r in rows if r.get(key) is not None
     )
-    if len(pairs) >= 5:
+    if len(pairs) < MIN_PEER_GROUP:
+        return None  # a missing figure is not zero, and fewer figures could be recognised
+    if len(pairs) >= MIN_PEER_GROUP + 2:  # never fewer than MIN_PEER_GROUP left after dropping both ends
         pairs = pairs[1:-1]
     total_w = sum(w for _, w in pairs) or 1.0
     return round(sum(v * w for v, w in pairs) / total_w, 1)
@@ -6457,8 +6428,10 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         active_band = "5k_25k"
 
     ref = INDUSTRY_BENCHMARKS[active_industry]
-    segment_peers = [r for r in all_consented if (r.get("industry") or "general").lower() == active_industry]
-    peer_pool = segment_peers if len(segment_peers) >= MIN_PEER_GROUP else all_consented
+    # Only other members: with the own figures inside, changing them would show what the others entered.
+    others = [r for r in all_consented if r is not my_row]
+    segment_peers = _peer_group([r for r in others if (r.get("industry") or "general").lower() == active_industry])
+    peer_pool = segment_peers or _peer_group(others)
     has_live_peers = len(peer_pool) >= MIN_PEER_GROUP
     comparison_source = "hybrid" if has_live_peers else "industry_reference"
 
@@ -6477,9 +6450,8 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
     my_score = int((my_row or {}).get("benchmark_score") or 0)
     percentile_rank: Optional[int] = None
     if my_row and has_live_peers:
-        scores = sorted(int(r.get("benchmark_score") or 50) for r in peer_pool)
-        beaten = sum(1 for s in scores if s <= my_score)
-        percentile_rank = max(1, min(99, 100 - int(round((beaten / max(1, len(scores))) * 100)) + 1))
+        ahead = sum(1 for r in peer_pool if int(r.get("benchmark_score") or 50) > my_score)
+        percentile_rank = max(1, min(99, round((ahead + 1) / (len(peer_pool) + 1) * 100)))
 
     higher_better = {"profit_margin": True, "repeat_rate": True, "refund_rate": False, "ad_spend_ratio": False}
     metric_cards: List[Dict[str, Any]] = []
@@ -6513,7 +6485,7 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         })
 
     league_counts = {"diamond": 0, "gold": 0, "silver": 0, "starter": 0}
-    for r in all_consented:
+    for r in peer_pool:
         lg = _league_for_score(int(r.get("benchmark_score") or 50))
         league_counts[lg] += 1
 
@@ -6554,8 +6526,8 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         "league": _league_for_score(my_score) if my_row else None,
         "comparison": {
             "source": comparison_source,
-            "peer_count": len(peer_pool),
-            "segment_peer_count": len(segment_peers),
+            "peer_count": len(peer_pool) if has_live_peers else None,
+            "segment_peer_count": len(segment_peers) or None,  # the size of a small sector is not told
             "total_consented": len(all_consented),
             "min_peer_threshold": MIN_PEER_GROUP,
             "percentile_rank": percentile_rank,
@@ -6722,7 +6694,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     total_impr = 0
     by_channel: Dict[str, Dict[str, Any]] = {}
     for ch in ("meta", "google", "tiktok", "organic", "influencer", "other"):
-        by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": 0.0, "cpc": 0.0}
+        by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": None, "cpc": 0.0}
 
     # Totals need one currency: the one most spend is in. Other rows are converted at the rate of their day.
     spent: Dict[str, float] = {}
@@ -6756,7 +6728,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     for ch, item in by_channel.items():
         item["spend"] = round(item["spend"], 2)
         item["revenue"] = round(item["revenue"], 2)
-        item["roas"] = round(item["revenue"] / item["spend"], 2) if item["spend"] > 0 else 0.0
+        item["roas"] = round(item["revenue"] / item["spend"], 2) if item["spend"] > 0 else None  # no spend, no return to speak of
         item["cpc"] = round(item["spend"] / item["clicks"], 2) if item["clicks"] > 0 else 0.0
 
     return {
@@ -6767,7 +6739,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "total_revenue": round(total_rev, 2),
             "total_clicks": total_clicks,
             "total_impressions": total_impr,
-            "roas": round(total_rev / total_spend, 2) if total_spend > 0 else 0.0,
+            "roas": round(total_rev / total_spend, 2) if total_spend > 0 else None,
             "cpc": round(total_spend / total_clicks, 2) if total_clicks > 0 else 0.0,
             "ctr": round((total_clicks / total_impr) * 100.0, 2) if total_impr > 0 else 0.0,
             "currency": currency,
@@ -7300,6 +7272,20 @@ def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
     return _compute_tax_summary(profile, lang)
 
 
+class TaxScenarioRequest(TaxProfileRequest):
+    sales_change_pct: float = 0.0
+    cost_change_pct: float = 0.0
+    fx_change_pct: float = 0.0
+    foreign_cost_share_pct: float = 0.0
+
+
+@app.post("/tax/scenarios")
+def tax_scenarios(req: TaxScenarioRequest):
+    """What the tax reserve would have to be under the reader's own assumptions. Reads and stores nothing."""
+    profile = {**req.model_dump(), "currency": None}
+    return make_json_safe(tax_model.compute_tax_scenarios(profile, req.model_dump(), rate=fx_rates.rate))
+
+
 @app.get("/tax/overview")
 def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
@@ -7372,6 +7358,7 @@ class ProfitDefaultsRequest(BaseModel):
     gateway_fee_pct: float = 2.9
     gateway_fee_fixed: float = 0.30
     currency: str = "USD"
+    view: Optional[str] = None  # what the screen shows: one store's key, "" for all stores
 
 
 class ProfitSkuCostRequest(BaseModel):
@@ -7379,6 +7366,8 @@ class ProfitSkuCostRequest(BaseModel):
     sku_key: str
     product_title: Optional[str] = ""
     unit_cost: float
+    currency: Optional[str] = ""
+    view: Optional[str] = None
 
 
 class ProfitBulkSkuItem(BaseModel):
@@ -7390,6 +7379,8 @@ class ProfitBulkSkuItem(BaseModel):
 class ProfitBulkSkuRequest(BaseModel):
     shop_domain: Optional[str] = ""
     items: List[ProfitBulkSkuItem]
+    currency: Optional[str] = ""
+    view: Optional[str] = None
 
 
 class GoogleAdsConnectRequest(BaseModel):
@@ -7421,6 +7412,33 @@ class DailyDigestSettingsRequest(BaseModel):
 
 
 _store_downloads = read_pool.SingleFlight()
+
+
+def _shopify_domains(db, email: str) -> List[str]:
+    if db is None:
+        return []
+    rows = db.table("users").select("stores").eq("email", email).limit(1).execute().data or []
+    return [s["domain"] for s in connected_shopify_stores((rows[0] if rows else {}).get("stores")) if s.get("domain") and s.get("access_token")]
+
+
+def _cost_scope(shop_domain: Optional[str]) -> str:
+    """Which store a cost is saved for: the one on screen, or all of them when several are."""
+    shop = str(shop_domain or "").strip()
+    return shop if store_view.is_store_name(shop) else (store_view.ALL_STORES if shop else "")
+
+
+def _keep_profit_row(db, email: str, row: Dict[str, Any], known: List[Dict[str, Any]]) -> None:
+    """Two stores may sell the same code at different costs, so one store's cost never replaces the other's."""
+    same = [r for r in known if r.get("sku_key") == row["sku_key"]]
+    old = next((r for r in same if str(r.get("shop_domain") or "") == row["shop_domain"]), None)
+    if old is None and row["shop_domain"] != store_view.ALL_STORES:
+        old = next((r for r in same if str(r.get("shop_domain") or "") != store_view.ALL_STORES and not store_view.is_store_name(r.get("shop_domain"))), None)
+    if old:
+        db.table("profit_sku_configs").update(row).eq("user_email", email).eq("sku_key", row["sku_key"]).eq("shop_domain", str(old.get("shop_domain") or "")).execute()
+        old["shop_domain"] = row["shop_domain"]
+    else:
+        db.table("profit_sku_configs").insert(row).execute()
+        known.append(row)
 
 
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
@@ -7465,6 +7483,7 @@ def _download_shopify_dfs(cache_key: str, shop_domain: str, access_token: str) -
             p_df["channel"] = "shopify"
             report["products_df"] = p_df
         _LIVE_SHOPIFY_PROFIT_CACHE[cache_key] = (now_ts, report)
+        logger.info("SHOPIFY_CUSTOMERS_READ shop=%s outcome=%s records=%d", shop_domain, report.get("customers_read") or "unknown", len(report.get("raw_customers") or []))
         return report.get("orders_df"), report.get("products_df"), ""
     except Exception as exc:
         return None, None, str(exc)
@@ -7507,8 +7526,18 @@ def _download_marketplace_dfs(cache_key: str, ch: str, sid: str, conn_row: dict)
         return None, None, str(exc)
 
 
-def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
+def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False, order_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """The store's figures as far as the account's package shows them. Every screen, e-mail and answer reads them here."""
+    if _rights(email).has("history"):
+        return _full_live_profit(db, email, shop, force_refresh, order_rows)
+    full = _full_live_profit(db, email, shop, force_refresh, recent=True)
+    return plan_rights.basic_view(full) if full.get("connected") else full
+
+
+def _full_live_profit(db, email: str, shop: Optional[str] = None, force_refresh: bool = False, order_rows: Optional[List[Dict[str, Any]]] = None, recent: bool = False) -> Dict[str, Any]:
     req_filter = (shop or "").strip()
+    if req_filter[:3] != "mp:" and not store_view.is_store_name(req_filter):
+        req_filter = ""  # a joined label of several stores means all of them
     filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
     filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
 
@@ -7527,21 +7556,34 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     sku_read = read_pool.submit(rows_of, "profit_sku_configs", "", 300)
     ads_read = read_pool.submit(rows_of, "ad_campaigns_expenses", "created_at", 200)
     daily_read = read_pool.submit(ad_daily.load, db, email)
+    supply_read = read_pool.submit(supply_plan.load, db, email)
     mp_read = read_pool.submit(rows_of, "marketplace_connections", "created_at")
-    first_store = get_connected_shop(email, None)
-    if filter_mp_id:
-        store = None
-    elif filter_shopify:
-        store = get_connected_shop(email, filter_shopify)
-    else:
-        store = first_store
+    domains = _shopify_domains(db, email)
+    sync_errors: List[str] = []
+    stores: List[Dict[str, Any]] = []
+    if len(domains) < 2:
+        first_store = get_connected_shop(email, None)
+        only = None if filter_mp_id else first_store if first_store and filter_shopify in ("", first_store["domain"]) else (get_connected_shop(email, filter_shopify) if filter_shopify else first_store)
+        stores = [only] if only else []
+        domains = [first_store["domain"]] if first_store else []
+    elif not filter_mp_id:
+        for domain in ([filter_shopify] if filter_shopify else domains):
+            try:
+                found = get_connected_shop(email, domain)
+            except HTTPException as exc:
+                if filter_shopify:
+                    raise
+                sync_errors.append(f"Shopify: {domain}: {exc.detail}")  # the other stores still open
+                continue
+            stores += [found] if found else []
+    store = stores[0] if stores else None
     sku_cfg_rows, ad_rows, daily, mp_rows = sku_read.result(), ads_read.result(), daily_read.result(), mp_read.result()
     if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
         threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
 
     connected_channels: List[Dict[str, str]] = []
-    if first_store:
-        connected_channels.append({"key": f"shopify:{first_store['domain']}", "channel": "shopify", "label": f"Shopify · {first_store['domain']}"})
+    for domain in domains:
+        connected_channels.append({"key": f"shopify:{domain}", "channel": "shopify", "label": f"Shopify · {domain}"})
     for mr in mp_rows:
         m_ch = str(mr.get("channel") or "").lower()
         m_lbl = str(mr.get("store_label") or mr.get("store_identifier") or m_ch.title())
@@ -7552,32 +7594,74 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     shopify_raw_customers: List[Dict[str, Any]] = []
     shopify_cust_auth_ok = True
     shopify_cust_auth_error = ""
+    shopify_read: Optional[Dict[str, Any]] = None
     source_labels: List[str] = []
-    sync_errors: List[str] = []
     active_shop_dom = ""
     base_currency, time_zone = "", ""
     channel_currencies: Dict[str, str] = {}
     notes: List[Dict[str, str]] = []
 
-    if store:
-        shop_dom = store["domain"]
-        active_shop_dom = shop_dom
-        s_ord, s_prod, s_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
+    shop_products: Dict[str, Optional[pd.DataFrame]] = {}
+    shop_currencies: Dict[str, str] = {}
+    customers_known: List[bool] = []
+
+    def read_store(one: Dict[str, Any]):
+        return _get_live_shopify_dfs(email, one["domain"], one["access_token"], force_refresh=force_refresh)
+
+    if len(stores) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(stores))) as pool:
+            answers = list(pool.map(read_store, stores))
+    else:
+        answers = [read_store(one) for one in stores]
+    for one, (s_ord, s_prod, s_err) in zip(stores, answers):
+        shop_dom = one["domain"]
+        active_shop_dom = active_shop_dom or shop_dom
+        cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
+        read = cached_entry[1] if cached_entry and isinstance(cached_entry[1], dict) else {}
+        if not s_err and any(w.get("resource") == "orders" for w in (read.get("sync_status") or {}).get("warnings") or []):
+            s_err = "access denied, read_orders"  # orders that could not be read are unknown sales, not zero sales
         if s_err:
-            sync_errors.append(f"Shopify: {s_err}")
-        else:
-            source_labels.append(shop_dom)
-            if s_ord is not None and not s_ord.empty:
-                orders_frames.append(s_ord)
-            if s_prod is not None and not s_prod.empty:
-                products_frames.append(s_prod)
-            cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
-            if cached_entry and isinstance(cached_entry[1], dict):
-                shop_info = cached_entry[1].get("shop") or {}
-                base_currency, time_zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
-                shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
-                shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
-                shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
+            sync_errors.append(f"Shopify: {shop_dom + ': ' if len(stores) > 1 else ''}{s_err}")
+            continue
+        source_labels.append(shop_dom)
+        customers: List[Dict[str, Any]] = []
+        if read:
+            shop_info = read.get("shop") or {}
+            currency, zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
+            customers, auth_ok = list(read.get("raw_customers") or []), bool(read.get("customers_auth_ok", True))
+            customers_known.append(auth_ok)
+            if not auth_ok:
+                shopify_cust_auth_error = shopify_cust_auth_error or str(read.get("customers_auth_error") or "")
+                if len(stores) > 1:
+                    notes.append(data_note("store_customers_unread", channel=shop_dom))
+            if shopify_read is None:
+                shopify_read = {
+                    "domain": shop_dom,
+                    "at": datetime.utcfromtimestamp(cached_entry[0]).isoformat() + "Z",
+                    "customers": read.get("customers_read") or "unknown",
+                    "customers_count": len(customers) if auth_ok else None,
+                }
+            notes += [data_note(f"{cut}_cut", count=len(customers) if cut == "customers" else len(s_ord) if s_ord is not None else 0) for cut in (read.get("sync_status") or {}).get("cut_short") or []]
+            if "read_all_orders" not in str(one.get("scope") or "") and not any(n["code"] == "sixty_days" for n in notes):
+                notes.append(data_note("sixty_days"))
+            base_currency, time_zone = base_currency or currency, time_zone or zone
+            shop_currencies[shop_dom] = currency
+            if currency and currency != base_currency:
+                total = len(s_ord) if s_ord is not None else 0
+                s_ord, s_prod, customers, left_out = store_view.in_currency(s_ord, s_prod, customers, currency, base_currency)
+                if left_out < total:
+                    notes.append(data_note("orders_converted", channel=shop_dom, have=currency, need=base_currency))
+                if left_out:
+                    notes.append(data_note("orders_left_out", count=left_out, channel=shop_dom, have=currency))
+        shopify_raw_customers += customers
+        shop_products[shop_dom] = s_prod
+        if s_ord is not None and not s_ord.empty:
+            orders_frames.append(s_ord.assign(store_key=f"shopify:{shop_dom}"))
+    if customers_known:
+        shopify_cust_auth_ok = any(customers_known)
+    if len(shop_products) > 1:
+        shop_products = store_view.tell_apart(shop_products)
+    products_frames += [f for f in shop_products.values() if f is not None and not f.empty]
 
     target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
     for mr in target_mps:
@@ -7606,10 +7690,16 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                     if left_out:
                         notes.append(data_note("orders_left_out", count=left_out, channel=ch_name, have=m_cur))
             if m_ord is not None and not m_ord.empty:
-                orders_frames.append(m_ord)
+                orders_frames.append(m_ord.assign(store_key=f"mp:{mr.get('id')}"))
             if m_prod is not None and not m_prod.empty:
                 products_frames.append(m_prod)
 
+    try:
+        supply = supply_read.result()
+    except Exception as exc:  # the profit figures do not depend on it
+        logger.warning("Supplier read failed: %s", type(exc).__name__)
+        supply = None
+        notes.append(data_note("suppliers_unread"))
     now_iso = datetime.utcnow().isoformat() + "Z"
     if not store and not target_mps:
         payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="", customers_auth_ok=False)
@@ -7619,12 +7709,18 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         payload["customers_auth_ok"] = False
         payload["customers_auth_error"] = ""
         payload["connected_channels"] = connected_channels
-        payload["sync_error"] = ""
+        payload["sync_error"] = " · ".join(sync_errors)
         return payload
 
     merged_orders = pd.concat(orders_frames, ignore_index=True) if orders_frames else None
+    if recent:
+        merged_orders = plan_rights.recent_orders(merged_orders, time_zone)
     merged_products = pd.concat(products_frames, ignore_index=True) if products_frames else None
-    filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or not active_shop_dom or r.get("shop_domain") == active_shop_dom]
+    if req_filter and len(connected_channels) > 1 and (ad_rows or daily):
+        notes.append(data_note("ads_all_stores"))
+    if not shop_products and active_shop_dom:
+        shop_products, shop_currencies = {active_shop_dom: None}, {active_shop_dom: base_currency}  # a marketplace, or a store that did not answer
+    filtered_cfg = store_view.costs(sku_cfg_rows, shop_products, shop_currencies, base_currency) if shop_products else sku_cfg_rows
     display_dom = " + ".join(source_labels) if source_labels else active_shop_dom
     payload = compute_live_profit_and_cohorts(
         merged_orders,
@@ -7639,7 +7735,11 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         time_zone=time_zone,
         channel_currencies=channel_currencies,
         notes=notes,
+        supply=supply,
+        order_rows=order_rows,
     )
+    names = {c["key"]: c["label"] for c in connected_channels}
+    payload["store_breakdown"] = [{**b, "label": names.get(b["key"], b["key"])} for b in payload.get("store_breakdown") or []] if len(connected_channels) > 1 else []
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
     payload["connected"] = len(source_labels) > 0
@@ -7649,6 +7749,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     payload["freshness_at"] = now_iso
     payload["customers_auth_ok"] = bool(shopify_cust_auth_ok)
     payload["customers_auth_error"] = shopify_cust_auth_error
+    payload["shopify_read"] = shopify_read  # the last real read, not the permission that was granted
     payload["connected_channels"] = connected_channels
     payload["sync_error"] = " · ".join(sync_errors)
     return payload
@@ -7833,7 +7934,8 @@ def revoke_team_member(member_email: str, payload: dict = Depends(verify_token))
 async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    # One set of defaults per workspace: with several stores it counts for all of them, whichever store is on screen.
+    shop_dom = store_view.ALL_STORES if len(_shopify_domains(db, email)) > 1 else _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     row_data = {
         "user_email": email,
@@ -7856,7 +7958,7 @@ async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depen
             db.table("profit_sku_configs").insert(row_data).execute()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Kâr ayarları kaydedilemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     return make_json_safe(out)
 
@@ -7867,12 +7969,11 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     updated_count = 0
     try:
-        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
-        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        existing_rows = db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).limit(500).execute().data or []
         for item in req.items[:500]:
             s_key = (item.sku_key or "").strip()[:120]
             if not s_key or s_key == "__STORE_DEFAULTS__":
@@ -7885,15 +7986,13 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
                 "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
                 "updated_at": now_iso,
             }
-            if s_key in existing_keys:
-                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-            else:
-                db.table("profit_sku_configs").insert(row_data).execute()
-                existing_keys.add(s_key)
+            if shop_dom == store_view.ALL_STORES:
+                row_data["currency"] = fx_rates.code(req.currency)
+            _keep_profit_row(db, email, row_data, existing_rows)
             updated_count += 1
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     out["updated_count"] = updated_count
     return make_json_safe(out)
@@ -7906,7 +8005,7 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
     if not s_key or s_key == "__STORE_DEFAULTS__":
         raise HTTPException(status_code=400, detail="Geçerli bir SKU anahtarı girin.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     row_data = {
         "user_email": email,
@@ -7917,14 +8016,12 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
         "updated_at": now_iso,
     }
     try:
-        existing = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", s_key).limit(1).execute().data or []
-        if existing:
-            db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-        else:
-            db.table("profit_sku_configs").insert(row_data).execute()
+        if shop_dom == store_view.ALL_STORES:
+            row_data["currency"] = fx_rates.code(req.currency)
+        _keep_profit_row(db, email, row_data, db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).eq("sku_key", s_key).execute().data or [])
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"SKU maliyeti kaydedilemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     return make_json_safe(out)
 
@@ -7935,12 +8032,11 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     updated_count = 0
     try:
-        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
-        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        existing_rows = db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).limit(500).execute().data or []
         for item in req.items[:500]:
             s_key = (item.sku_key or "").strip()[:120]
             if not s_key or s_key == "__STORE_DEFAULTS__":
@@ -7953,15 +8049,13 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
                 "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
                 "updated_at": now_iso,
             }
-            if s_key in existing_keys:
-                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-            else:
-                db.table("profit_sku_configs").insert(row_data).execute()
-                existing_keys.add(s_key)
+            if shop_dom == store_view.ALL_STORES:
+                row_data["currency"] = fx_rates.code(req.currency)
+            _keep_profit_row(db, email, row_data, existing_rows)
             updated_count += 1
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     out["updated_count"] = updated_count
     return make_json_safe(out)
@@ -8303,6 +8397,8 @@ def save_daily_digest_settings(req: DailyDigestSettingsRequest, payload: dict = 
     recip = (req.recipient_email or email).strip().lower()
     if "@" not in recip:
         raise HTTPException(status_code=400, detail="Geçerli bir alıcı e-posta adresi girin.")
+    if req.enabled and not _rights(email).has("daily_mail"):  # switching it off always works
+        raise PlanRequired("daily_mail")
     hour_utc = max(0, min(23, int(req.send_hour_utc)))
     now_iso = datetime.utcnow().isoformat() + "Z"
     db = get_supabase()
@@ -8475,6 +8571,8 @@ async def run_due_daily_digests(request: Request):
             continue
         if now_utc.hour < int(row.get("send_hour_utc") or 6):
             continue
+        if not await run_in_threadpool(lambda: _rights(row.get("user_email")).has("daily_mail")):
+            continue
         checked += 1
         res = await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""), settings_row=row)
         if res.get("email_sent") or res.get("telegram_sent") or res.get("slack_sent"):
@@ -8493,7 +8591,7 @@ async def _daily_digest_scheduler_loop():
             for row in rows:
                 if str(row.get("last_sent_date") or "") == today_str:
                     continue
-                if now_utc.hour >= int(row.get("send_hour_utc") or 6):
+                if now_utc.hour >= int(row.get("send_hour_utc") or 6) and await run_in_threadpool(lambda: _rights(row.get("user_email")).has("daily_mail")):
                     await _send_digest_for_email(db, str(row.get("user_email") or ""), recipient_override=str(row.get("recipient_email") or ""), settings_row=row)
         except asyncio.CancelledError:
             break
@@ -8523,6 +8621,7 @@ class MarketplaceConnectRequest(BaseModel):
 class MarketplaceAnalyzeRequest(BaseModel):
     language: str = "tr"
     fast_ai: bool = False
+    request_id: str = ""
 
 
 def _mask_secret(val: Any) -> str:
@@ -8704,6 +8803,12 @@ async def connect_marketplace_store(req: MarketplaceConnectRequest, payload: dic
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} bağlantısı kurulamadı: {exc}")
 
+    # Said only now, after the credentials have proven whose store it is. An Amazon entry without a seller ID names a country, not a store.
+    if not ex_existing and not (ch == "amazon" and not clean_creds["seller_id"]):
+        twins = get_supabase().table("marketplace_connections").select("user_email").eq("channel", ch).eq("store_identifier", store_identifier).execute().data or []
+        if any(str(r.get("user_email") or "").lower() != email for r in twins):
+            raise HTTPException(status_code=409, detail=f"Bu {SUPPORTED_MARKETPLACES[ch]['name']} mağazası başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Önce diğer hesaptaki bağlantıyı kes, sonra burada yeniden bağla.")
+
     now_iso = datetime.utcnow().isoformat() + "Z"
     _LIVE_MARKETPLACE_CACHE[f"{email}::{ch}::{store_identifier}"] = (time.time(), report)
     db = get_supabase()
@@ -8747,6 +8852,15 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
     if not rows:
         raise HTTPException(status_code=404, detail="Bağlı pazaryeri bulunamadı.")
     conn = rows[0]
+    user_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
+    plan_key = user_row.get("plan") if user_row.get("plan") in PLANS else "free"
+    plan = PLANS[plan_key]
+    return await _with_analysis_right(db, email, plan_key, plan, "marketplace", req.request_id, req.language,
+                                      lambda: _marketplace_analysis_work(db, email, conn, plan, req))
+
+
+async def _marketplace_analysis_work(db: Any, email: str, conn: dict, plan: dict, req: "MarketplaceAnalyzeRequest") -> dict:
+    connection_id = conn["id"]
     ch = str(conn.get("channel") or "").lower()
     sid = str(conn.get("store_identifier") or "")
     label = str(conn.get("store_label") or sid)
@@ -8778,21 +8892,8 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
         "updated_at": now_iso,
     }).eq("id", connection_id).execute()
 
-    user_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
-    plan_info = PLANS.get(user_row.get("plan", "free"), PLANS["free"])
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if req.fast_ai:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-    elif openai_key and plan_info.get("ai"):
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=req.language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=req.language)).analyze(report)
-    extended = run_extended_analysis(report)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, req.language, email, paid=not req.fast_ai)
+    extended = await _timed("extra", run_extended_analysis, report)
 
     return make_json_safe({
         "success": True,
@@ -8802,6 +8903,7 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
         "metrics": build_metrics_payload(report),
         "extended": extended,
         "series": {"daily_revenue": build_daily_revenue_points(report)},
+        "ai_failed": ai_failed,
     })
 
 
@@ -8822,7 +8924,7 @@ def disconnect_marketplace_store(connection_id: str, payload: dict = Depends(ver
 # CANLI KÂR ERİMESİ / STOK ALARMI & AI FATURA TARAMA
 # ─────────────────────────────────────────────
 
-def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
+def _load_live_alerts_for_user(db, email: str, lang: str = "tr") -> Dict[str, Any]:
     min_roas = 2.5
     target_margin = 20.0
     try:
@@ -8844,14 +8946,13 @@ def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
     except Exception:
         ad_rows = []
 
-    country = "TR"
+    tax_dates = []  # no tax profile: the country is unknown, so no date is claimed
     try:
-        tx_rows = db.table("tax_profiles").select("country").eq("user_email", email).limit(1).execute().data or []
+        tx_rows = db.table("tax_profiles").select("country,business_type").eq("user_email", email).limit(1).execute().data or []
         if tx_rows and tx_rows[0].get("country"):
-            country = str(tx_rows[0]["country"]).upper()
+            tax_dates = _upcoming_tax_dates(str(tx_rows[0]["country"]).upper(), str(tx_rows[0].get("business_type") or "sole"), lang)
     except Exception:
         pass
-    tax_dates = _upcoming_tax_dates(country)
 
     return oah.compute_live_alerts(
         profit_data,
@@ -8859,22 +8960,25 @@ def _load_live_alerts_for_user(db, email: str) -> Dict[str, Any]:
         tax_dates=tax_dates,
         min_roas=min_roas,
         target_margin=target_margin,
+        lang=lang,
+        muted=(ops_hq_v2.get_my_ops(db, email) or {}).get("muted") or (),
     )
 
 
 @app.get("/alerts/live")
-def get_live_alerts(payload: dict = Depends(verify_module_access("overview", write=False))):
+def get_live_alerts(lang: str = "tr", payload: dict = Depends(verify_module_access("overview", write=False))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    return make_json_safe(_load_live_alerts_for_user(db, email))
+    return make_json_safe(_load_live_alerts_for_user(db, email, shopify_home.pick_lang(lang)))
 
 
 @app.post("/alerts/dispatch")
-async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("overview", write=True))):
+async def dispatch_live_alerts(lang: str = "tr", payload: dict = Depends(verify_module_access("overview", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    alerts_data = await run_in_threadpool(_load_live_alerts_for_user, db, email)
-    summary_txt = oah.format_alerts_digest_text(alerts_data)
+    lang = shopify_home.pick_lang(lang)
+    alerts_data = await run_in_threadpool(_load_live_alerts_for_user, db, email, lang)
+    summary_txt = oah.format_alerts_digest_text(alerts_data, lang)
 
     settings_row: Dict[str, Any] = {}
     try:
@@ -8890,7 +8994,7 @@ async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("ove
     ch_slack = bool(settings_row.get("channel_slack", False))
 
     html_alerts = "<pre style='font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.6'>" + summary_txt.replace("<", "&lt;") + "</pre>"
-    email_sent = await send_email(recip, "OPS Intelligence · Canlı Kâr Erimesi & Risk Alarmı", html_alerts) if ch_email else False
+    email_sent = await send_email(recip, {"en": "OPS Intelligence: your alerts", "de": "OPS Intelligence: Ihre Hinweise"}.get(lang, "OPS Intelligence: uyarıların"), html_alerts) if ch_email else False
     tg_sent = False
     if ch_tg and settings_row.get("telegram_bot_token") and settings_row.get("telegram_chat_id"):
         tg_sent = await run_in_threadpool(send_telegram_message, settings_row["telegram_bot_token"], settings_row["telegram_chat_id"], summary_txt)
@@ -8910,6 +9014,7 @@ async def dispatch_live_alerts(payload: dict = Depends(verify_module_access("ove
 
 @app.post("/finance/scan-invoice")
 async def scan_finance_invoice(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     raw_text: str = Form(""),
     payload: dict = Depends(verify_token),
@@ -8929,6 +9034,10 @@ async def scan_finance_invoice(
         raise HTTPException(status_code=400, detail="Lütfen fatura/fiş dosyası yükleyin veya metin yapıştırın.")
 
     openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if openai_key and await run_in_threadpool(_paid_ai_open, payload["sub"]):
+        await run_in_threadpool(_guard_ai_usage, request, payload["sub"])
+    else:
+        openai_key = ""  # OPS reads what it can without AI
     extracted = await run_in_threadpool(
         oah.scan_invoice_document,
         file_bytes,
@@ -9235,6 +9344,18 @@ def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = 
     return {"success": True, "scenario": res}
 
 
+@app.get("/account/export")
+def export_account_endpoint(payload: dict = Depends(verify_token)):
+    """The owner's own records. Costs no analysis and is open on every plan."""
+    email = payload["sub"].lower().strip()
+    db = _effective_db(email)
+    if db is None:
+        raise HTTPException(status_code=503, detail="Kayıtlar şu anda okunamıyor.")
+    if not ops_demo.is_demo_email(email) and not ops_hq_v2.take_usage_slots(_limits_db(), [(f"account-export:{email}", 10)]):
+        raise HTTPException(status_code=429, detail="Bir saatte en fazla 10 kez indirebilirsin.")
+    return JSONResponse(account_export.build(db, email), headers={"Cache-Control": "no-store"})
+
+
 @app.delete("/v2/coo/memory/{memory_id}")
 def delete_v2_coo_memory_endpoint(memory_id: str, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
@@ -9415,6 +9536,20 @@ class FounderInputsRequest(BaseModel):
     monthly_marketing_usd: Optional[float] = None
     monthly_fixed_cost_usd: Optional[float] = None
     cash_usd: Optional[float] = None
+    monthly_service_cost_usd: Optional[float] = None
+
+
+@app.post("/ops-hq/records/{kind}")
+def save_founder_record(kind: str, req: Dict[str, Any], admin_payload: dict = Depends(require_admin)):
+    """The founder's own notes: goal, risks, campaign trials and market size (ops_hq_records)."""
+    db = _effective_db(str(admin_payload.get("sub") or ""))
+    try:
+        history = ops_hq_v2.state_get(db, ops_hq_v2.HQ_STATE_OWNER, ops_hq_founder.MRR_HISTORY_KEY, {}) if kind == "goal" else None
+        return {"success": True, **ops_hq_records.save(db, kind, req, mrr_history=history)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Bu kayıt bulunamadı.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/ops-hq/inputs")
@@ -9609,7 +9744,7 @@ class Exp2PrefsRequest(BaseModel):
     my_ops: Optional[Dict[str, Any]] = None
 
 
-def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
+def _collect_exp2_context_sync(email: str, lang: str = "tr", shop: Optional[str] = None) -> Dict[str, Any]:
     db = _effective_db(email)
     user_name = ""
     shopify_stores: List[Dict[str, Any]] = []
@@ -9634,7 +9769,7 @@ def _collect_exp2_context_sync(email: str, lang: str = "tr") -> Dict[str, Any]:
         except Exception as exc:
             raise ops_hq_v2.DurablePersistenceError(f"Workspace read failed: {exc}") from exc
         try:
-            live_profit = _compute_user_live_profit_sync(db, email, None, False)
+            live_profit = _compute_user_live_profit_sync(db, email, shop, False)
         except Exception as exc:
             logger.exception("Live profit failed: %s", type(exc).__name__)
             sync_error = "live_profit"
@@ -9693,15 +9828,46 @@ def _touch_activity(email: str) -> None:
 # Plain `def`: these read the database while they build the answer, and FastAPI runs them in a worker thread. As
 # `async def` they stopped the whole server, so one merchant's screen waited for another's.
 @app.get("/exp2/bundle")
-def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_bundle(lang: str = "en", shop: str = "", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     _usage_writer.submit(_touch_activity, email)
     with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
-        return _build_exp2_bundle(email, lang)
+        full = _build_exp2_bundle(email, lang)
+        if not shop:
+            return full
+        # One store on screen: its own sales figures. Goals, actions, notes and tax stay those of the whole business.
+        one = _build_exp2_bundle(email, lang, shop=shop)
+        return {**full, **{k: one[k] for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error", "top_product", "refunds", "missing_costs")}, "shop": shop,
+                # The sentence above the figures must speak of the same store as the figures.
+                "store_headline": ((one["daily_brief"].get("items") or [{}])[0].get("what_happened") or one["daily_brief"].get("headline") or "")}
 
 
-def _build_exp2_bundle(email: str, lang: str) -> Dict[str, Any]:
-    ctx = _collect_exp2_context_sync(email, lang)
+def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
+    """What OPS has read from the open store. A figure that was not read stays None, which the page shows as unknown."""
+    if not lp.get("connected"):
+        return {}
+    low, out = lp.get("critical_stock_skus"), lp.get("out_of_stock_skus")
+    return {
+        "products": lp.get("catalogue_products"),  # counted like Shopify's own product list
+        "cost_items": lp.get("cost_item_count"),
+        "estimated_costs": lp.get("estimated_sku_count"),
+        "stock_out": out,
+        "stock_low": None if low is None or out is None else max(0, int(low) - int(out)),
+        "stock_unknown": (lp.get("stock_watch") or {}).get("unknown"),
+        "orders": (lp.get("pnl") or {}).get("total_orders", (lp.get("pnl") or {}).get("orders")),  # all that were read, as Shopify counts them
+        "customers": (lp.get("ltv_summary") or {}).get("total_unique_customers") if lp.get("customers_auth_ok") else None,
+        "read_at": lp.get("freshness_at"),
+    }
+
+
+def _refunds(lp: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    pnl = (lp or {}).get("pnl") or {}
+    return {"amount": pnl.get("refunded_amount"), "orders": pnl.get("refunded_orders")} if (lp or {}).get("connected") else None
+
+
+def _build_exp2_bundle(email: str, lang: str, shop: Optional[str] = None) -> Dict[str, Any]:
+    """`shop` limits the sales figures to one store: Shopify Admin shows the store that is open, not the account's first one."""
+    ctx = _collect_exp2_context_sync(email, lang, shop) if shop else _collect_exp2_context_sync(email, lang)
     bundle = ops_hq_v2.build_experience_2_bundle(
         ctx["db"],
         email=email,
@@ -9709,12 +9875,13 @@ def _build_exp2_bundle(email: str, lang: str) -> Dict[str, Any]:
         live_profit=ctx["live_profit"],
         tax_summary=ctx["tax_summary"],
         ads_summary=ctx["ads_summary"],
-        ledger_items=ctx["ledger_items"],
+        ledger_items=[] if shop else ctx["ledger_items"],  # hand-entered records belong to no store
         shopify_stores=ctx["shopify_stores"],
         upcoming_tax_dates=ctx["upcoming_dates"],
         lang=lang,
+        learn=not shop,
     )
-    return make_json_safe({"success": True, **bundle, "own_ratios": ops_circle.own_ratios(ctx), "sync_error": ctx.get("sync_error", "")})
+    return make_json_safe({"success": True, **bundle, "rights": _rights(email).public(), "top_product": (ctx["live_profit"] or {}).get("top_product"), "refunds": _refunds(ctx["live_profit"]), "missing_costs": (ctx["live_profit"] or {}).get("estimated_sku_count") if ctx["live_profit"].get("connected") else None, "own_ratios": ops_circle.own_ratios(ctx), "sync_error": ctx.get("sync_error", ""), **({"ads_summary": ctx["ads_summary"], "store_facts": _store_facts(ctx["live_profit"])} if shop else {})})
 
 
 @app.post("/exp2/ask")
@@ -9741,9 +9908,9 @@ def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
 
 
 @app.get("/exp2/insights/{domain}")
-def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_insight(domain: str, lang: str = "en", shop: Optional[str] = None, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = _collect_exp2_context_sync(email, lang)
+    ctx = _collect_exp2_context_sync(email, lang, shop) if shop else _collect_exp2_context_sync(email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],
@@ -9753,6 +9920,186 @@ def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(veri
         lang=lang,
     )
     return make_json_safe({"success": True, "insight": res})
+
+
+class ProductPlanRequest(BaseModel):
+    sku_key: str
+    plan: Dict[str, Any] = {}
+    name: str = ""
+    id: str = ""
+
+
+def _product_plan(email: str, req: ProductPlanRequest) -> Dict[str, Any]:
+    """Today's side always comes from the account's own figures, never from the request."""
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    lp = ctx["live_profit"] or {}
+    sku = next((s for s in lp.get("skus") or [] if str(s.get("sku_key")) == req.sku_key), None)
+    if sku is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    try:
+        return analytics_ie_engine.compute_product_plan(sku, window_days=lp.get("sales_window_days") or 0, currency=lp.get("currency") or "", plan=req.plan)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/exp2/plan")
+def post_exp2_plan(req: ProductPlanRequest, payload: dict = Depends(verify_token)):
+    """Works a plan out. Nothing is stored, ordered or changed in the store."""
+    return make_json_safe({"success": True, "result": _product_plan(payload["sub"].lower().strip(), req)})
+
+
+@app.get("/exp2/scenarios")
+def get_exp2_scenarios(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    items = ops_hq_v2.list_scenarios(_effective_db(email), email)
+    if items:
+        lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+        skus = {str(x.get("sku_key")): x for x in lp.get("skus") or []}
+        try:
+            today = datetime.now(ZoneInfo(lp.get("time_zone") or "UTC")).date()
+        except (KeyError, ValueError):
+            today = datetime.now(timezone.utc).date()
+        items = [{**x, "outcome": analytics_ie_engine.plan_outcome(x, skus.get(str(x.get("sku_key"))), currency=lp.get("currency") or "", window_days=lp.get("sales_window_days") or 0, today=today)} for x in items]
+    return make_json_safe({"success": True, "scenarios": items})
+
+
+@app.post("/exp2/scenarios")
+def post_exp2_scenario(req: ProductPlanRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    res = _product_plan(email, req)
+    seen = {"currency": res["currency"], "today_profit": res["today"]["profit"], "planned_profit": res["planned"]["profit"], "planned_units": res["planned"]["units"], "profit_delta": res["profit_delta"]}
+    try:
+        item = ops_hq_v2.save_scenario(_effective_db(email), email, scenario_id=req.id, name=req.name, sku_key=req.sku_key, title=res["title"] or "", plan=res["plan"], seen=seen)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return make_json_safe({"success": True, "scenario": item, "result": res})
+
+
+@app.delete("/exp2/scenarios/{scenario_id}")
+def delete_exp2_scenario(scenario_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_scenario(_effective_db(email), email, scenario_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    return {"success": True, "deleted": scenario_id}
+
+
+class FixedCostRequest(BaseModel):
+    name: str
+    amount: float
+    every: str = "month"
+    id: str = ""
+
+
+def _profit_statement(email: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    items = ops_hq_v2.list_fixed_costs(ctx["db"], email)
+    return {"statement": analytics_ie_engine.build_profit_statement(ctx["live_profit"], items), "fixed_costs": items}
+
+
+@app.get("/exp2/profit-statement")
+def get_exp2_profit_statement(payload: dict = Depends(verify_token)):
+    return make_json_safe({"success": True, **_profit_statement(payload["sub"].lower().strip())})
+
+
+@app.get("/exp2/order-report")
+def get_exp2_order_report(show: str = "all", page: int = 1, size: int = order_report.PAGE, payload: dict = Depends(verify_token)):
+    """The orders behind the profit statement. Holds order numbers and amounts, nothing about a buyer."""
+    email = payload["sub"].lower().strip()
+    rows: List[Dict[str, Any]] = []
+    try:
+        live = _compute_user_live_profit_sync(_effective_db(email), email, None, False, order_rows=rows)
+    except Exception as exc:
+        logger.exception("Order report failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    return make_json_safe({"success": True, "report": order_report.build(rows, live, show=show, page=page, size=size)})
+
+
+@app.post("/exp2/fixed-costs")
+def post_exp2_fixed_cost(req: FixedCostRequest, payload: dict = Depends(verify_token)):
+    """The amount is in the store's own currency, so the statement never mixes two."""
+    email = payload["sub"].lower().strip()
+    before = _profit_statement(email)["statement"]
+    if not before["available"]:
+        raise HTTPException(status_code=409, detail="Connect a store first")
+    try:
+        ops_hq_v2.save_fixed_cost(_effective_db(email), email, name=req.name, amount=req.amount, every=req.every, currency=before["currency"], cost_id=req.id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Fixed cost not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409 if str(e) == "fixed_cost_limit" else 400, detail=str(e))
+    return make_json_safe({"success": True, **_profit_statement(email)})
+
+
+@app.delete("/exp2/fixed-costs/{cost_id}")
+def delete_exp2_fixed_cost(cost_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        ops_hq_v2.delete_fixed_cost(_effective_db(email), email, cost_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Fixed cost not found")
+    return make_json_safe({"success": True, **_profit_statement(email)})
+
+
+def _supply(email: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    state = supply_plan.load(ctx["db"], email)
+    return {"supply": state, "plan": supply_plan.build(ctx["live_profit"] or {}, state)}
+
+
+def _supply_change(email: str, change: Callable[[Any, str], Any]) -> Dict[str, Any]:
+    """Amounts are in the store's own currency, taken from its figures and never from the request."""
+    lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+    if not lp.get("connected"):
+        raise HTTPException(status_code=409, detail="Connect a store first")
+    try:
+        change(_effective_db(email), str(lp.get("currency") or ""))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409 if str(e).endswith("_limit") else 400, detail=str(e))
+    return make_json_safe({"success": True, **_supply(email)})
+
+
+@app.get("/exp2/supply")
+def get_exp2_supply(payload: dict = Depends(verify_token)):
+    return make_json_safe({"success": True, **_supply(payload["sub"].lower().strip())})
+
+
+@app.post("/exp2/supply/suppliers")
+def post_exp2_supplier(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, currency: supply_plan.save_supplier(db, email, req, currency))
+
+
+@app.delete("/exp2/supply/suppliers/{supplier_id}")
+def delete_exp2_supplier(supplier_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, _: supply_plan.delete_supplier(db, email, supplier_id))
+
+
+@app.post("/exp2/supply/products")
+def post_exp2_supply_product(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email, key = payload["sub"].lower().strip(), str(req.get("sku_key") or "")
+    lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+    if not any(str(s.get("sku_key")) == key for s in lp.get("skus") or []):
+        raise HTTPException(status_code=404, detail="Product not found")
+    return _supply_change(email, lambda db, _: supply_plan.save_product(db, email, key, req, datetime.now(timezone.utc).date()))
+
+
+@app.post("/exp2/supply/settings")
+def post_exp2_supply_settings(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, currency: supply_plan.save_settings(db, email, req, currency))
 
 
 @app.post("/exp2/actions")
@@ -9792,12 +10139,40 @@ def delete_exp2_timeline(entry_id: str, payload: dict = Depends(verify_token)):
     return {"success": True, "deleted": entry_id}
 
 
+class LogoRequest(BaseModel):
+    data: str = Field("", max_length=140_000)
+
+
+@app.get("/exp2/logo")
+def get_exp2_logo(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return ops_hq_v2.get_logo(_effective_db(email), email)
+
+
+@app.put("/exp2/logo")
+def put_exp2_logo(req: LogoRequest, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    try:
+        return {"success": True, "my_ops": ops_hq_v2.save_logo(_effective_db(email), email, req.data)}
+    except ValueError as e:
+        raise HTTPException(status_code=413 if str(e) == "logo_size" else 415, detail=str(e))
+
+
+@app.delete("/exp2/logo")
+def delete_exp2_logo(payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return {"success": True, "my_ops": ops_hq_v2.remove_logo(_effective_db(email), email)}
+
+
 @app.post("/exp2/preferences")
 def post_exp2_preferences(req: Exp2PrefsRequest, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
     updates = req.model_dump(exclude_none=True) if hasattr(req, "model_dump") else req.dict(exclude_none=True)
     layout = updates.pop("my_ops", None)
+    # What the business is called and which notices are quiet belong to everybody; how the panel is arranged comes with a package.
+    if (set(layout or {}) - {"name", "muted", "focus"} or "pinned_modules_json" in updates) and not _rights(email).has("layout"):
+        raise PlanRequired("layout", req.preferred_language or "tr")
     mine = ops_hq_v2.update_my_ops(db, email, layout) if layout else ops_hq_v2.get_my_ops(db, email)
     prefs = ops_hq_v2.update_notification_prefs(db, email, updates) if updates or not layout else ops_hq_v2.get_notification_prefs(db, email)
     return make_json_safe({"success": True, "preferences": {**prefs, "my_ops": mine}})
@@ -9856,7 +10231,7 @@ def get_v2_coo_journal_endpoint(
 ):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
+    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, limit=5000)
     rems = ops_hq_v2.get_journal_due_reminders(notes)
     comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes)
     if comparisons and db is not None:  # without a decision to compare, nobody needs the store's figures
@@ -9930,10 +10305,12 @@ def create_demo_session_endpoint(request: Request):
         if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"demo:{caller}", MAX_DEMO_STARTS_PER_HOUR)]):
             raise HTTPException(status_code=429, detail="Kısa sürede çok fazla demo başlatıldı. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
         demo_email = ops_demo.new_demo_email()
-        ops_demo.seed_demo_workspace(demo_email)
+        ops_demo.reader_language(demo_email, _request_lang(request.scope))
         ops_demo.flush(demo_email)
         _purge_expired_demos()
     name = ops_demo.db_for(demo_email).table("users").select("name").execute().data[0]["name"]
+    if not resumed:
+        name = ops_demo.in_reader_language(name, _request_lang(request.scope))  # the token that names the visitor comes with this answer
     return {
         "success": True, "demo": True, "resumed": resumed, "token": create_token(demo_email, "scale"),
         "user": {"email": demo_email, "name": name, "plan": "demo", "is_demo": True, "is_admin": False},
@@ -9945,7 +10322,9 @@ def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     if not ops_demo.is_demo_email(email):
         raise HTTPException(status_code=403, detail="Reset is available only inside the isolated Demo workspace.")
+    lang = ops_demo.reader_language(email)
     ops_demo.seed_demo_workspace(email, reset=True)
+    ops_demo.reader_language(email, lang)
     return {"success": True, "demo": True, "reset": True, "demo_email": email}
 
 

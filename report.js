@@ -259,7 +259,7 @@
           <div><span>${l.income}</span><strong>${fmt(s.income)}</strong></div>
           <div><span>${l.expense}</span><strong>${fmt(s.expense)}</strong></div>
           <div><span>${profitName(s)}</span><strong style="color:${Number(s.profit || 0) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(s.profit)} (%${marginPct})</strong></div>
-          <div><span>${l.adSpend} · ${l.roasLbl}</span><strong>${Number(s.adsSummary.roas || 0).toFixed(2)}×</strong></div>
+          <div><span>${l.adSpend} · ${l.roasLbl}</span><strong>${Number(s.adsSummary.roas) > 0 ? Number(s.adsSummary.roas).toFixed(2) + '×' : '—'}</strong></div>
           <div><span>${l.skuCountLbl}</span><strong>${s.skus.length}</strong></div>
         </div>
         <p class="report-note">${x(s.rate)}</p>
@@ -496,7 +496,7 @@
           Number(c.spend || 0).toFixed(2),
           Number(c.revenue || 0).toFixed(2),
           Number(c.cpc || 0).toFixed(2),
-          `${Number(c.roas || 0).toFixed(2)}x`,
+          Number(c.spend) > 0 ? `${Number(c.roas || 0).toFixed(2)}x` : '-',
         ]);
         drawTable([said('Kanal', 'Channel', 'Kanal'), `${said('Harcama', 'Spend', 'Ausgaben')} (${s.adsCurrency})`, `${said('Gelir', 'Revenue', 'Umsatz')} (${s.adsCurrency})`, 'CPC', 'ROAS'], [143, 100, 100, 90, 90], adRows);
       }
@@ -626,7 +626,7 @@
         [{ v: l.expense, s: 9 }, s.expense === null ? { v: '—', s: 0 } : { v: Number(s.expense), s: 8 }],
         [{ v: profitName(s), s: 9 }, s.profit === null ? { v: '—', s: 0 } : { f: 'B4-B5', s: Number(s.profit) >= 0 ? 7 : 8 }],
         [{ v: l.adSpend, s: 2 }, s.adSpendTotal === null ? { v: '—', s: 0 } : { v: Number(s.adSpendTotal), s: 5 }],
-        [{ v: l.roasLbl, s: 2 }, { v: Number(s.adsSummary.roas || 0), s: 5 }],
+        [{ v: l.roasLbl, s: 2 }, Number(s.adsSummary.roas) > 0 ? { v: Number(s.adsSummary.roas), s: 5 } : { v: '—', s: 2 }],
         [{ v: l.skuCountLbl, s: 2 }, { v: s.skus.length, s: 0 }],
         [{ v: s.rate, s: 4 }, { v: s.hasLiveStore ? l.liveMode : l.demo, s: 4 }],
       ];
@@ -663,7 +663,7 @@
         return [
           { v: sk.sku || '-', s: zeb ? 4 : 0 },
           { v: sk.title || '', s: zeb ? 4 : 0 },
-          { v: Number(sk.inventory || 0), s: zeb ? 4 : 0 },
+          { v: sk.inventory === null || sk.inventory === undefined ? '-' : Number(sk.inventory), s: zeb ? 4 : 0 },
           { v: Number(sk.units_sold || 0), s: zeb ? 4 : 0 },
           { v: Number(sk.price || 0), s: zeb ? 6 : 5 },
           { v: Number(sk.unit_cost || 0), s: zeb ? 6 : 5 },
@@ -688,7 +688,7 @@
           { v: Number(c.impressions || 0), s: zeb ? 4 : 0 },
           { v: Number(c.cpc || 0), s: zeb ? 6 : 5 },
           { v: Number(c.ctr || 0), s: zeb ? 6 : 5 },
-          { v: Number(c.roas || 0), s: Number(c.roas || 0) >= 2 ? 7 : 8 },
+          Number(c.spend) > 0 ? { v: Number(c.roas || 0), s: Number(c.roas || 0) >= 2 ? 7 : 8 } : { v: '—', s: 2 },
           { v: c.currency || s.adsCurrency, s: zeb ? 4 : 0 },
         ];
       });

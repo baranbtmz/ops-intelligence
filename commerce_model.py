@@ -300,6 +300,21 @@ def fmt_num(v: Any, lang: str, digits: Optional[int] = None) -> str:
     return _num(v, lang, digits)
 
 
+def fmt_sum(v: Any, lang: str) -> str:
+    """A measured amount for a sentence, with its cents. The screen converts it into the shown currency: a figure
+    rounded to whole dollars first would differ from the card beside it by up to half a dollar at that rate."""
+    n = round(float(v or 0), 2)
+    return _num(n, lang, 0 if n == int(n) else 2)
+
+
 def _num(v: Any, lang: str, digits: int = 0) -> str:
     s = f"{float(v or 0):,.{digits}f}"
     return s if lang == "en" else s.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def order_count(pnl: Dict[str, Any], lang: str) -> str:
+    """'3' while every order counts as a sale, otherwise '3 (2 not refunded)': all orders the store holds, then those in the sales."""
+    kept = int((pnl or {}).get("orders") or 0)
+    total = int((pnl or {}).get("total_orders") or kept)
+    word = {"en": "not refunded", "de": "nicht erstattet"}.get(lang, "iade edilmemiş")
+    return fmt_num(total, lang) if total <= kept else f"{fmt_num(total, lang)} ({fmt_num(kept, lang)} {word})"

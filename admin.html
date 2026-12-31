@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>OPS HQ</title>
-  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="icon" type="image/png" href="/assets/ops-pwa-192.png" />
   <link rel="preconnect" href="https://ops-intelligence-production.up.railway.app" crossorigin />
   <script>
     (function () {
@@ -14,8 +14,8 @@
     })();
   </script>
   <link rel="stylesheet" href="design-system.css?v=20261230-20" /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="ops-design.css?v=20261230-30" />
-  <link rel="stylesheet" href="ops-hq.css?v=20261230-3" />
+  <link rel="stylesheet" href="ops-design.css?v=20261231-8" />
+  <link rel="stylesheet" href="ops-hq.css?v=20261230-4" />
 </head>
 <body class="exp2-active hq hq-locked">
 
@@ -94,7 +94,7 @@
         <button id="exportCsvBtn" class="exp2-btn" type="button">CSV indir</button></div>
       <div class="hq-filters">
         <input id="searchInput" class="exp2-input" type="search" placeholder="İsim, e-posta veya mağaza" aria-label="Müşteri ara" />
-        <select id="segmentFilter" class="exp2-select" aria-label="Hesap türü"><option value="real">Gerçek müşteriler</option><option value="all">Tüm hesaplar</option><option value="test">Test hesapları</option><option value="demo">Demo</option><option value="internal">Kurucu hesabı</option></select>
+        <select id="segmentFilter" class="exp2-select" aria-label="Hesap türü"><option value="real">Gerçek müşteriler</option><option value="all">Tüm hesaplar</option><option value="test">Test hesapları</option><option value="demo">Demo</option><option value="internal">Kurucu hesabı</option><option value="linked">Mağazası başka hesaba bağlı</option></select>
         <select id="planFilter" class="exp2-select" aria-label="Paket"><option value="all">Tüm paketler</option><option value="scale">Scale</option><option value="growth">Growth</option><option value="starter">Starter</option><option value="free">Ücretsiz</option></select>
         <select id="channelFilter" class="exp2-select" aria-label="Ödeme"><option value="all">Tüm ödemeler</option><option value="shopify">Shopify</option><option value="stripe">Stripe</option><option value="unverified">Ödeme kaydı yok</option><option value="free">Ücretsiz</option></select>
         <select id="statusFilter" class="exp2-select" aria-label="Hesap durumu"><option value="all">Tüm durumlar</option><option value="active">Açık</option><option value="inactive">Askıda</option></select>
@@ -166,7 +166,7 @@
       <div class="od-btns"><button value="yes" class="exp2-btn exp2-btn-primary" id="confirmYes"></button><button value="no" class="exp2-btn" formnovalidate>Vazgeç</button></div></form>
   </dialog>
 
-  <script src="ops-design.js?v=20261230-30"></script>
-  <script src="ops-hq.js?v=20261230-3"></script>
+  <script src="ops-design.js?v=20261230-51"></script>
+  <script src="ops-hq.js?v=20261231-1"></script>
 </body>
 </html>

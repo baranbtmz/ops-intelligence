@@ -1,36 +1,49 @@
 # OPS Intelligence — Shopify Compliance Matrix
 
-**Updated Date:** 2026-12-23  
-**Baseline Restored From:** `archive/chatgpt-v1-design-001:docs/SHOPIFY_COMPLIANCE_MATRIX.md`  
-**App Name / Handle:** `OPS Intelligence` / `ops-intelligence-aurellia`  
-**Current App Store Status:** `Paused` until **January 2, 2027** (Partner Reference `116838`, `2.1.4` customer sync issue).  
-**Honesty Rule:** Shopify App Store approval, Protected Customer Data final approval, and Built for Shopify certification are **NOT granted**.
+**Checked:** 2026-12-30, against Shopify's App Store requirements, submission page, IP allowlist page and security deadlines as published that day.
+**App:** `OPS Intelligence` / `ops-intelligence-aurellia`
+**App Store status:** not published. The last submission was rejected for 2.1.4 (customer sync). According to our own notes the pause ends on **2 January 2027**; the date shown in the Partner Dashboard decides.
+**Honesty rule:** App Store approval, protected customer data approval, `read_all_orders` and Built for Shopify are **not granted**. "In code" means covered by automated tests with synthetic data; it does not mean seen working in a real Shopify Admin.
 
-## Official Sources
-1. `https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements`
-2. `https://shopify.dev/docs/apps/build/app-quality`
-3. `https://shopify.dev/docs/apps/launch/protected-customer-data`
-4. `https://shopify.dev/docs/apps/build/authentication-authorization`
-5. `https://shopify.dev/docs/apps/build/billing`
-6. `https://shopify.dev/docs/apps/build/webhooks`
-7. `https://shopify.dev/docs/apps/launch/built-for-shopify`
+## Must be closed before submitting
+| # | What | Who | Rule |
+|---|---|---|---|
+| 1 | Done on the development store on 31 December 2026: `read_customers` approved, 3 customers and all orders read as in Shopify Admin. Left: a store that is not a development store, where Shopify's approval of protected customer data counts | After the data protection form is approved | 2.1.4 |
+| 2 | Compare a taxed, a discounted, a refunded and a gift card order with Shopify Admin | Founder adds test orders | 2.1.4 |
+| 3 | Send the protected customer data form and wait for the answer | Founder | Protected customer data |
+| 4 | `shopify app deploy` with the right app, once | Founder approves | Webhook version and fields |
+| 5 | Listing pictures and texts of the present design, one screencast | Draft on `claude/project-thread-t70v7w`; screencast open | 4.3, 4.4, 4.5.3 |
+| 6 | Emergency contact with e-mail and phone; app icon 1200 x 1200; automated checks green | Founder, Partner Dashboard | 4.5.6, submission page |
+| 7 | One full walk through `SHOPIFY_REVIEWER_INSTRUCTIONS.md` in a real Shopify Admin | Founder with Claude | 2.1.1, 4.5.5 |
 
-## Mandatory Requirements Summary
+Do not submit before all seven are closed. Two exchanges without solving the reviewer's points, or repeated submissions with new problems, start a pause, and each pause is longer than the last.
 
-| Req ID | Area | Current Implementation & Audit #002 Status | Status | Verified Date |
-| :--- | :--- | :--- | :--- | :--- |
-| `SHOP-01` | Embedded OAuth & App Bridge | App Bridge v4 `<script>` + `<meta name="shopify-api-key">`, OAuth `/shopify/install` -> `/shopify/callback`, memory session fallback | Implemented & Tested | 2026-12-23 |
-| `SHOP-02` | Expiring Offline Tokens | Server-side refresh token persistence + `SHOPIFY_TOKEN_LOCK` (single replica) | Implemented | 2026-12-23 |
-| `SHOP-03` | GraphQL Admin API | `SHOPIFY_API_VERSION = "2026-01"`, GraphQL Admin queries in `data_layer.py` | Implemented & Tested | 2026-12-23 |
-| `SHOP-04` | Least-Privilege Scopes | `read_customers,read_fulfillments,read_inventory,read_locations,read_orders,read_products` | Implemented | 2026-12-23 |
-| `SHOP-05` | Protected Customer Data | `fetch_orders()` degrades gracefully (`full -> id_only -> none`); PCD form completed as `Draft` (`Taslak`) awaiting Jan 2, 2027 resubmission | Pending External Review | 2026-12-23 |
-| `SHOP-06` | Data Protection Controls | 45s PII cache TTL, hashed PII audit logs, strong password validation, DPA in `legal.html` | Implemented & Tested | 2026-12-23 |
-| `SHOP-07` | Mandatory Privacy Webhooks | `/shopify/webhooks/privacy` verifies HMAC (`customers/data_request`, `customers/redact`, `shop/redact`) | Implemented & Tested | 2026-12-23 |
-| `SHOP-08` | Webhook Replay & Uninstall | HMAC signature check + `X-Shopify-Webhook-Id` deduplication + `app/uninstalled` cleanup | Implemented & Tested | 2026-12-23 |
-| `SHOP-09` | `2.1.4` Data Sync Accuracy | Phantom hardcoded customers removed; `needs_reauth` / `read_customers` gaps surface `<100%` connection health and withhold unverified cohorts; Exp 2.0 `grounding` labels sample vs live explicitly (`#14`) | Implemented & Tested (Awaiting Jan 2 Re-review) | 2026-12-23 |
-| `SHOP-10` | Shopify App Billing | App Pricing GraphQL billing enforced for Shopify merchants | Implemented & Tested | 2026-12-23 |
-| `SHOP-11` | Rate Limits & Retry | Bounded backoff respecting `Retry-After` on HTTP `429/5xx` | Implemented & Tested | 2026-12-23 |
-| `SHOP-12` | Legal & Support Contact | Privacy Policy, Terms, DPA, Support page live on `opsintelligence.org` | Implemented | 2026-12-23 |
-| `SHOP-13` | Responsive UI & Experience 2.0 | Redesigned UX verified across `1440`/`1280`/`768`/`390` + Light/Dark + TR/EN/DE via Playwright QA suite (`#11`, `#12`, `#15`) | Implemented & Tested on `audit-002-remediation` | 2026-12-23 |
-| `SHOP-14` | Listing & Resubmission | App submission paused until **2027-01-02**; screencast & production promotion require founder review after Audit #002 merges | External Blocker (Date Gate) | 2026-12-23 |
-| `BFS-01/02` | Built for Shopify (Optional) | App Bridge v4 head ordering present; certification **Not granted** | Not Granted | 2026-12-23 |
+## Requirements
+| Rule | What Shopify asks | OPS today | State |
+|---|---|---|---|
+| 1.1.1 | Works inside the Admin without third-party cookies or local storage | The page in the Admin signs in with Shopify's session token | In code; private window not tried in a real Admin |
+| 1.1.4, 4.3.3 | Facts only, no statistics or superlatives | Sample figures are labelled; missing data reads "unknown" | In code |
+| 1.2.1-1.2.3 | Charges through Shopify, plan changes without reinstalling | Shopify App Pricing; other checkout closed to Shopify stores (`test_shopify_review_billing.py`) | In code; approval in a real Admin open |
+| 2.1.1, 2.1.2 | No errors or dead pages | Full test run before each release | In code |
+| 2.1.4 | Same figures as the Admin | Sales matched a test store on 2026-12-30; stock counts were wrong and were fixed; tax, discounts, refunds, gift cards and shipping covered by tests (`test_shopify_reconciliation.py`) | **Open**: items 1 and 2 |
+| 2.2.3 | Current App Bridge, loaded first | First script of the page | In code |
+| 2.2.4 | GraphQL Admin API only | GraphQL, version `2026-10` | In code |
+| 2.3.1 | Installation starts at Shopify, no typed store address | Never asked inside Shopify. The form on opsintelligence.org for existing customers still asks | **Open** until the listing address exists (`SHOPIFY_APP_LISTING_URL`) |
+| 2.3.2-2.3.4 | Permission right after (re)install, then the app | `/shopify/install`, `/shopify/callback`, `/shopify/app` | In code; reinstall in a real Admin open |
+| 3.1.2 | Expiring offline tokens; public apps without them are delisted from 1 January 2027 | Requested at install and exchange, refreshed before use | In code |
+| 3.1.3 | Enforced IP allowlist; public apps without one lose API access on 15 January 2027 | Set by the founder on 2026-12-30, queries work | Done; check again when hosting changes |
+| 3.2, 3.2.1 | Only needed permissions; `read_all_orders` must be justified | Six read permissions; `read_all_orders` requested on 2026-12-30, not used | Waiting for Shopify |
+| Protected customer data | Minimum data, deletion, transparency | No address, phone or country; no customer names to the AI; caches cleared within 45 s; privacy webhooks (`test_protected_customer_data.py`, `test_shopify_review_readiness.py`) | In code; form open |
+| Identity check | Verified partner | Confirmed on 2026-12-30 | Done |
+| 4.3.2 | Only languages the app fully speaks | Turkish, English, German; the sample store answers in the reader's language | In code |
+| 4.5.3-4.5.5 | Screencast in English or with English subtitles; test access without 2FA that keeps working | `SHOPIFY_REVIEWER_INSTRUCTIONS.md`; no password needed for the app or the sample store | Instructions ready; screencast and test store open |
+| Script tags, network access | Storefront apps only (1 January and 1 March 2027) | OPS has no storefront part | Does not apply |
+
+Sections 4.4 and 4.5 were read as an extract, not word for word. Read them again on the day of the submission.
+
+## Sources
+1. https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements
+2. https://shopify.dev/docs/apps/launch/app-store-review/submit-app-for-review
+3. https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist
+4. https://shopify.dev/docs/apps/build/security
+5. https://shopify.dev/docs/apps/launch/protected-customer-data

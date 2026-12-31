@@ -16,18 +16,20 @@ table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e0d8cc;
 <main>
   <a href="/">OPS Intelligence</a>
   <h1>Privacy Policy</h1>
-  <p class="muted">Last updated: May 24, 2026</p>
+  <p class="muted">Last updated: December 30, 2026</p>
 
   <div class="card">
-    <h2>1. Data Controller</h2>
-    <p>OPS Intelligence LLC operates OPS Intelligence and is responsible for the processing of merchant account, store, and usage data described in this policy.</p>
+    <h2>1. Who We Are</h2>
+    <p>Aurellia LLC operates OPS Intelligence. It is the controller of merchant account and usage data. For the data of a store's customers the merchant is the controller and Aurellia LLC is the processor, under the <a href="/legal.html#dpa-en">Data Processing Addendum</a>.</p>
 
     <h2>2. Data We Collect</h2>
     <table>
       <tr><th>Data type</th><th>Purpose</th><th>Retention</th></tr>
       <tr><td>Account name and email</td><td>Account creation, login, support, billing status</td><td>Until account deletion or legal retention expires</td></tr>
       <tr><td>Shop domain and Shopify access token</td><td>Connect the merchant store and run requested operational analysis</td><td>Until the app is uninstalled or the store is disconnected</td></tr>
-      <tr><td>Orders, products, inventory, fulfillment, customer email, and customer country data</td><td>Generate KPI summaries, inventory insights, fulfillment analysis, churn signals, pricing ideas, forecasts, and reports</td><td>Used for analysis and retained only as needed to provide the service</td></tr>
+      <tr><td>Orders, products, inventory, and fulfillment</td><td>Generate KPI summaries, inventory insights, fulfillment analysis, pricing ideas, forecasts, and reports</td><td>Order records: in server memory for up to 45 seconds, never in the database. Results without customer identity stay in the account until it or the store is deleted</td></tr>
+      <tr><td>Customer email</td><td>Match orders of the same customer for repeat purchase and cohort analysis, and let the merchant recognise the customer in their own list</td><td>In server memory for up to 45 seconds, never in the database</td></tr>
+      <tr><td>Customer first and last name</td><td>Let the merchant recognise a customer who has no email</td><td>In server memory for up to 45 seconds, never in the database</td></tr>
       <tr><td>Payment and subscription status</td><td>Manage plan access through Shopify Billing or Stripe for non-Shopify accounts</td><td>Per payment provider and tax/legal requirements</td></tr>
       <tr><td>Usage and diagnostic data</td><td>Improve reliability, security, and product quality</td><td>Up to 12 months unless needed for security or legal reasons</td></tr>
     </table>
@@ -36,10 +38,19 @@ table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e0d8cc;
     <p>We use merchant and store data to provide OPS Intelligence features, including store connection, operations analysis, PDF-ready reports, revenue and inventory summaries, churn risk views, pricing opportunities, forecasts, and support.</p>
 
     <h2>4. Third-Party Services</h2>
-    <p>OPS Intelligence uses infrastructure and service providers such as hosting, database, payment, email, and AI providers. These providers process data only as needed to deliver the service.</p>
+    <p>OPS Intelligence uses infrastructure and service providers such as hosting, database, payment, email, and AI providers. These providers process data only as needed to deliver the service. AI features send the provider aggregate store figures and the text the merchant writes; the customer list, customer names and customer emails are not sent.</p>
+    <p>We do not request customer phone numbers, addresses, or countries from Shopify.</p>
 
     <h2>5. Shopify Privacy Webhooks</h2>
-    <p>OPS Intelligence supports Shopify's required privacy webhooks for customer data requests, customer redaction, and shop redaction. When Shopify sends a verified redaction webhook, related stored Shopify connection data is removed or redacted.</p>
+    <p>OPS Intelligence supports Shopify's required privacy webhooks for customer data requests, customer redaction, and shop redaction. Each request is verified and written to an audit log.</p>
+    <ul>
+      <li><strong>Customer data request:</strong> we store no customer records, so there is no data to hand to the merchant.</li>
+      <li><strong>Customer redaction:</strong> the store's records in server memory are deleted at once.</li>
+      <li><strong>App uninstalled:</strong> records in server memory and the store's access tokens are deleted at once.</li>
+      <li><strong>Shop redaction (48 hours after uninstall):</strong> the business data kept for the store is deleted. In an account opened with the merchant's own address, the notes, goals and entries they wrote stay, as do payment refund records.</li>
+    </ul>
+    <p>Data deleted from our database stays in our encrypted backups, normally for up to 7 days: one copy is made a day, only the newest 7 daily copies are kept, and they are used only to recover the service. Customer records are never in the database, so they are not in its backups.</p>
+    <p>Questions about a request can be sent to the address below.</p>
 
     <h2>6. Your Rights</h2>
     <p>Depending on your location, you may request access, correction, export, deletion, or restriction of your personal data. Merchants can also uninstall the app to revoke Shopify access.</p>

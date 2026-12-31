@@ -253,7 +253,9 @@
     try {
       const k = 'ops_funnel_sid';
       let v = sessionStorage.getItem(k);
-      if (!v) { v = 's-' + Math.random().toString(16).slice(2, 10); sessionStorage.setItem(k, v); }
+      // A campaign link (?k=CAM-101) names the campaign, not the visitor. Every later step of this visit carries it.
+      const camp = (/^CAM-\d{3,6}$/.exec(new URLSearchParams(location.search).get('k') || '') || ['s'])[0];
+      if (!v) { v = camp + '-' + Math.random().toString(16).slice(2, 10); sessionStorage.setItem(k, v); }
       return v;
     } catch { return 'anon'; }
   })();

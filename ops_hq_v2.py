@@ -5,23 +5,28 @@ Preserve existing architecture: Enhance, do not replace.
 """
 from __future__ import annotations
 
+import base64
 import calendar
 from concurrent.futures import Future
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
 import json
+import os
 import logging
 import re
+import uuid
 import secrets
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 from zoneinfo import ZoneInfo
 
 import analytics_ie_engine
 import ask_ops_answers
+import decision_effect
 import read_pool
-from commerce_model import fmt_num
+from commerce_model import fmt_num, fmt_sum, order_count
 
 logger = logging.getLogger(__name__)
 
@@ -268,6 +273,103 @@ def _lang_pick(lang: str, tr: str, en: str, de: str) -> str:
     return tr if l == "tr" else (de if l == "de" else en)
 
 
+def _stock_brief(lp: Dict[str, Any], crit_stock: int, lang: str) -> Dict[str, Any]:
+    """The shelf in the daily brief: what sells and runs low, apart from what stands at 0 without a sale."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    watch = lp.get("stock_watch") or {}
+    sold_out = int(lp.get("out_of_stock_skus") or 0)
+    if not watch:  # figures from before the split
+        never_sold = int((lp.get("pnl") or {}).get("orders") or 0) == 0
+        watch = {"low": 0 if never_sold else max(0, crit_stock - sold_out), "out_selling": 0 if never_sold else min(crit_stock, sold_out), "out_idle": crit_stock if never_sold else 0,
+                 "revenue_share_pct": analytics_ie_engine.revenue_share_pct([x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")], lp.get("skus") or [])}
+    low, out, idle = int(watch.get("low") or 0), int(watch.get("out_selling") or 0), int(watch.get("out_idle") or 0)
+    variants = int(lp.get("sku_count") or 0) > int(lp.get("product_count") or lp.get("sku_count") or 0)  # Shopify keeps stock per variant
+
+    def count(n: int, dative: bool = False) -> str:
+        if variants:
+            return pick(f"{n} varyant", f"{n} variant{'' if n == 1 else 's'}", f"{n} Variante{'' if n == 1 else 'n'}")
+        return pick(f"{n} ürün", f"{n} product{'' if n == 1 else 's'}", f"{n} Produkt" + ("" if n == 1 else "en" if dative else "e"))
+
+    base = {"id": "brief-stock", "category": pick("Stok Riski", "Inventory Risk", "Bestandsrisiko"), "source": "live_sync", "target_page": "inventory", "as_of": lp.get("freshness_at")}
+    if low + out == 0:  # nothing that sells is short: no sales pace, so no order advice
+        one = idle == 1
+        return {
+            **base, "confidence": "High",
+            "action_title": pick(f"{count(idle)}ün stok adedini kontrol et" if not variants else f"{count(idle)}ın stok adedini kontrol et", f"Check the stock of {count(idle)}", f"Bestand von {count(idle, True)} prüfen"),
+            "impact_text": pick("Shopify’da stokları 0 görünüyor", "Shopify shows 0 in stock", "Shopify zeigt 0 auf Lager"),
+            "title": pick(f"{count(idle)}{'ın' if variants else 'ün'} stoğu 0 görünüyor", f"{count(idle)} {'shows' if one else 'show'} 0 in stock", f"{count(idle)} {'zeigt' if one else 'zeigen'} Bestand 0"),
+            "what_happened": pick(f"Shopify’da {count(idle)}{'ın' if variants else 'ün'} stok adedi 0. Henüz satışı olmadığı için ne kadar sipariş gerektiği hesaplanamıyor.", f"Shopify shows 0 in stock for {count(idle)}. There are no sales yet, so how much to order cannot be worked out.", f"Shopify zeigt für {count(idle)} den Bestand 0. Ohne Verkäufe lässt sich keine Bestellmenge berechnen."),
+            "why_it_matters": pick("Stoğu 0 görünen ürün, mağaza ayarına göre satın alınamayabilir.", "Depending on your store settings, a product with 0 in stock may not be for sale.", "Je nach Shop-Einstellung ist ein Produkt mit Bestand 0 nicht kaufbar."),
+            "next_action": pick("Elinde ürün varsa adedi Shopify’da gir.", "If you do have them, enter the quantity in Shopify.", "Falls vorhanden, tragen Sie die Menge in Shopify ein."),
+        }
+
+    days = round(float(lp.get("sales_window_days") or 0))
+    share = watch.get("revenue_share_pct")
+    weak = int(watch.get("weak_history") or 0)
+    n = low + out
+    if not out:
+        action = pick(f"{count(n)} tükenmeden siparişi değerlendir", f"Consider reordering {count(n)} before {'it runs' if n == 1 else 'they run'} out", f"Nachbestellung für {count(n)} rechtzeitig prüfen")
+        title = pick(f"{count(n)} için 14 günden az stok kaldı", f"{count(n)} {'has' if n == 1 else 'have'} less than 14 days of stock", f"{count(n)} {'reicht' if n == 1 else 'reichen'} keine 14 Tage mehr")
+        what = pick(f"Son satış hızıyla {count(n)} 14 günden önce bitebilir.", f"At the recent sales pace, {count(n)} may run out within 14 days.", f"Beim letzten Absatz {'könnte' if n == 1 else 'könnten'} {count(n)} in 14 Tagen ausgehen.")
+    else:
+        action = pick(f"Satılan {count(n)} için siparişi değerlendir", f"Consider reordering {count(n)} that sell{'s' if n == 1 else ''}", f"Nachbestellung für {count(n)} prüfen")
+        title = pick(f"Satılan {count(out)} tükendi", f"{count(out)} that sell{'s' if out == 1 else ''} {'is' if out == 1 else 'are'} out of stock", f"{count(out)} mit Verkäufen {'ist' if out == 1 else 'sind'} ausverkauft")
+        what = pick(f"Satışı olan {count(out)} stokta kalmadı.", f"{count(out)} with sales {'has' if out == 1 else 'have'} no stock left.", f"{count(out)} mit Verkäufen {'hat' if out == 1 else 'haben'} keinen Bestand mehr.")
+        if low:
+            what += pick(f" {count(low)} de 14 günden önce bitebilir.", f" {count(low)} more may run out within 14 days.", f" {count(low)} {'könnte' if low == 1 else 'könnten'} in 14 Tagen ausgehen.")
+    if weak:
+        what += pick(" Az sipariş olduğu için bu kaba bir tahmin; adet önermek için yeterli geçmiş yok.", " With so few orders this is a rough estimate; there is not enough history to suggest a quantity.", " Bei so wenigen Bestellungen ist das eine grobe Schätzung; für eine Mengenempfehlung fehlt der Verlauf.") if weak == n else pick(f" {weak} tanesinde sipariş az, oradaki tahmin kaba.", f" For {weak} of them there are few orders, so that estimate is rough.", f" Bei {weak} davon gibt es wenige Bestellungen, dort ist die Schätzung grob.")
+    if idle:
+        what += pick(f" Hiç satışı olmayan {count(idle)} de 0 stokta görünüyor.", f" {count(idle)} without any sale also {'shows' if idle == 1 else 'show'} 0 in stock.", f" {count(idle)} ohne Verkäufe {'steht' if idle == 1 else 'stehen'} ebenfalls auf 0.")
+    pct = None if share is None else fmt_num(share, lang, 0)
+    return {
+        **base, "confidence": "High" if not weak else ("Low" if weak == n else "Medium"), "products": watch.get("rows") or [],
+        "action_title": action, "title": title, "what_happened": what,
+        "impact_text": "" if pct is None else (pick(f"Son {days} günde ürün satışlarının %{pct} kadarı bunlardan geldi", f"They made {pct}% of product sales in the last {days} days", f"Sie brachten {pct} % des Produktumsatzes der letzten {days} Tage") if days else pick(f"Ürün satışlarının %{pct} kadarı bunlardan geldi", f"They made {pct}% of product sales", f"Sie brachten {pct} % des Produktumsatzes")),
+        "why_it_matters": pick("Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
+        "next_action": pick("Ürünü seç, tedarik süreni yaz; ne zaman ve kaç adet gerektiğini gör.", "Pick the product and enter your delivery time to see when and how many to order.", "Produkt wählen und Lieferzeit eingeben, um Zeitpunkt und Menge zu sehen."),
+    }
+
+
+def _order_time_brief(due: Dict[str, Any], lp: Dict[str, Any], lang: str) -> Dict[str, Any]:
+    """Products that look fine by the two-week line but not by their own supplier's delivery time."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    n, top = int(due["count"]), due["rows"][0]
+    left, lead, qty = fmt_num(top["days_of_stock_left"], lang, 0), fmt_num(top["delivery_days"], lang, 0), fmt_num(top["suggested_reorder_qty"], lang)
+    return {
+        "id": "brief-order-time", "category": pick("Stok Riski", "Inventory Risk", "Bestandsrisiko"), "source": "live_sync", "target_page": "inventory", "as_of": lp.get("freshness_at"), "confidence": "Medium",
+        "action_title": pick(f"{top['title']} için şimdi {qty} adet sipariş ver", f"Order {qty} of {top['title']} now", f"Jetzt {qty} Stück {top['title']} bestellen"),
+        "impact_text": pick(f"Teslimat {lead} gün sürüyor", f"Delivery takes {lead} days", f"Die Lieferung dauert {lead} Tage"),
+        "title": pick(f"{n} {'üründe' if n == 1 else 'ürün için'} sipariş zamanı geldi", f"{n} {'product needs' if n == 1 else 'products need'} ordering now", f"{n} {'Produkt muss' if n == 1 else 'Produkte müssen'} jetzt bestellt werden"),
+        "what_happened": pick(f"{top['title']} stokta yaklaşık {left} gün yeter, tedarikçin {lead} günde getiriyor.", f"{top['title']} lasts about {left} days and your supplier needs {lead} days.", f"{top['title']} reicht etwa {left} Tage, Ihr Lieferant braucht {lead} Tage."),
+        "why_it_matters": pick("Güvenlik payı da hesaba katıldığında daha fazla beklemek, mal gelmeden stokun bitmesi demek olabilir.", "With a safety reserve counted in, waiting longer may mean running out before the goods arrive.", "Mit Sicherheitsreserve gerechnet kann längeres Warten bedeuten, dass der Bestand vor der Lieferung ausgeht."),
+        "next_action": pick("Stok sayfasındaki sipariş planını aç.", "Open the purchase plan on the Stock page.", "Öffnen Sie den Bestellplan auf der Bestandsseite."),
+    }
+
+
+def _sales_brief(lp: Dict[str, Any], pnl: Dict[str, Any], cur: str, lang: str) -> Dict[str, Any]:
+    """The first line of the summary when the profit is not known: sales only, and never a profit of zero."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    days, sales, orders = lp.get("plan_window_days"), fmt_sum(pnl.get("net_sales"), lang), order_count(pnl, lang)
+    back, best = float(pnl.get("refunded_amount") or 0), lp.get("top_product") or {}
+    told = pick(f"{orders} siparişten {sales} {cur} net satış geldi", f"{orders} orders brought {sales} {cur} in net sales", f"{orders} Bestellungen brachten {sales} {cur} Nettoumsatz")
+    if back > 0:
+        told += pick(f"; {fmt_sum(back, lang)} {cur} iade edildi", f"; {fmt_sum(back, lang)} {cur} was refunded", f"; {fmt_sum(back, lang)} {cur} wurden erstattet")
+    span = pick(f"Son {days} günde ", f"In the last {days} days, ", f"In den letzten {days} Tagen: ") if days else ""
+    return {
+        "id": "brief-sales",
+        "category": pick("Satış", "Sales", "Umsatz"),
+        "title": pick(f"Net satış: {sales} {cur}", f"Net sales: {sales} {cur}", f"Nettoumsatz: {sales} {cur}"),
+        "what_happened": f"{span}{told}.",
+        "why_it_matters": (pick(f"En çok satan ürünün {best['title']}, {best['units']} adet.", f"Your best seller is {best['title']}, {best['units']} sold.", f"Ihr Bestseller ist {best['title']}, {best['units']} verkauft.") if best.get("title") else "")
+        if days else pick("Kâr bu dönem için hesaplanamıyor, bu yüzden gösterilmiyor.", "Profit cannot be worked out for this period, so it is not shown.", "Der Gewinn lässt sich für diesen Zeitraum nicht berechnen und wird deshalb nicht gezeigt."),
+        "next_action": "",
+        "confidence": "High",
+        "source": "live_sync",
+        "target_page": "finance",
+    }
+
+
 def build_daily_brief(
     email: str,
     live_profit: Optional[Dict[str, Any]] = None,
@@ -284,7 +386,7 @@ def build_daily_brief(
     needs_reauth = any(bool(s.get("needs_reauth")) for s in stores)
 
     items: List[Dict[str, Any]] = []
-    if needs_reauth:
+    if needs_reauth and not lp.get("plan_window_days"):  # the package shows no customers, so their permission is no news
         items.append({
             "id": "brief-reauth",
             "category": _lang_pick(lang, "Veri Güvenilirliği", "Data Trust", "Datenzuverlässigkeit"),
@@ -303,9 +405,9 @@ def build_daily_brief(
         est_skus = int(lp.get("estimated_sku_count") or 0)
         crit_stock = int(lp.get("critical_stock_skus") or 0)
         cur = lp.get("currency", "USD")
-        profit_txt, sales_txt = fmt_num(net_profit, lang), fmt_num(pnl.get("net_sales"), lang)
+        profit_txt, sales_txt = fmt_sum(net_profit, lang), fmt_sum(pnl.get("net_sales"), lang)
         margin_txt = "–" if margin_pct is None else fmt_num(margin_pct, lang, 1)
-        items.append({
+        items.append(_sales_brief(lp, pnl, cur, lang) if net_profit is None else {
             "id": "brief-profit",
             "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
             "title": _lang_pick(
@@ -316,9 +418,9 @@ def build_daily_brief(
             ),
             "what_happened": _lang_pick(
                 lang,
-                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
-                f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
-                f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
+                f"{order_count(pnl, lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
+                f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {order_count(pnl, lang)} synced orders.",
+                f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {order_count(pnl, lang)} Bestellungen berechnet.",
             ),
             "why_it_matters": _lang_pick(lang, "Ürün maliyeti, kargo ve ödeme kesintileri düşülmüştür.", "Product cost, shipping, discounts, refunds and payment fees are already taken out.", "Produktkosten, Versand, Rabatte, Retouren und Zahlungsgebühren sind bereits abgezogen."),
             "action_title": _lang_pick(
@@ -327,7 +429,7 @@ def build_daily_brief(
                 f"Enter the real cost of {est_skus} {'product' if est_skus == 1 else 'products'}" if est_skus > 0 else "Protect ads on your best earners",
                 f"Echte Kosten für {est_skus} {'Produkt' if est_skus == 1 else 'Produkte'} eintragen" if est_skus > 0 else "Werbung für die besten Produkte halten",
             ),
-            "impact_text": _lang_pick(lang, "Kâr hesabı tahminden gerçeğe döner", "Your profit moves from an estimate to a real figure", "Der Gewinn wird von der Schätzung zum echten Wert") if est_skus > 0 else "",
+            "impact_text": _lang_pick(lang, "Kâr hesabın daha güvenilir olur", "Your profit figure becomes more reliable", "Ihre Gewinnrechnung wird verlässlicher") if est_skus > 0 else "",
             "next_action": _lang_pick(
                 lang,
                 f"{est_skus} ürünün maliyeti tahmini. Gerçek maliyeti Analizler › Ürün Kârlılığı ekranına gir." if est_skus > 0 else "En kârlı ürünlerinde reklam bütçesini koru.",
@@ -339,21 +441,9 @@ def build_daily_brief(
             "target_page": "sku-profit",
         })
         if crit_stock > 0:
-            low_skus = [x for x in lp.get("skus") or [] if x.get("reorder_status") in ("critical", "out_of_stock")]
-            low_share = analytics_ie_engine.revenue_share_pct(low_skus, lp.get("skus") or [])
-            items.append({
-                "id": "brief-stock",
-                "action_title": _lang_pick(lang, f"{crit_stock} ürün tükenmeden sipariş ver", f"Reorder {crit_stock} {'product before it runs' if crit_stock == 1 else 'products before they run'} out", f"{crit_stock} {'Produkt' if crit_stock == 1 else 'Produkte'} rechtzeitig nachbestellen"),
-                "impact_text": "" if low_share is None else _lang_pick(lang, f"Bu ürünler satışlarının %{fmt_num(low_share, lang, 0)} kadarını getiriyor", f"These products bring in {fmt_num(low_share, lang, 0)}% of your sales", f"Diese Produkte bringen {fmt_num(low_share, lang, 0)}% Ihres Umsatzes"),
-                "category": _lang_pick(lang, "Stok Riski", "Inventory Risk", "Bestandsrisiko"),
-                "title": _lang_pick(lang, f"{crit_stock} üründe 14 gün altı stok riski", f"{crit_stock} {'product has' if crit_stock == 1 else 'products have'} less than 14 days of stock", f"{crit_stock} {'Produkt reicht' if crit_stock == 1 else 'Produkte reichen'} keine 14 Tage mehr"),
-                "what_happened": _lang_pick(lang, f"Bugünkü satış hızıyla {crit_stock} ürünün stoku 14 günden önce bitiyor.", f"At today's sales pace, stock of {crit_stock} {'product' if crit_stock == 1 else 'products'} runs out within 14 days.", f"Beim aktuellen Absatz reicht der Bestand von {crit_stock} {'Produkt' if crit_stock == 1 else 'Produkten'} keine 14 Tage."),
-                "why_it_matters": _lang_pick(lang, "Stoku biten ürün satış getirmez, ona harcanan reklam parası da boşa gider.", "A product that is out of stock brings no sales, and the ad money behind it is wasted.", "Ein ausverkauftes Produkt bringt keinen Umsatz, und das Werbegeld dafür ist verloren."),
-                "next_action": _lang_pick(lang, "Analizler › Stok ekranındaki sıraya göre sipariş ver.", "Reorder in the order shown under Insights › Inventory.", "Nach der Reihenfolge unter Analysen › Bestand nachbestellen."),
-                "confidence": "High",
-                "source": "live_sync",
-                "target_page": "inventory",
-            })
+            items.append(_stock_brief(lp, crit_stock, lang))
+        if int(((lp.get("stock_watch") or {}).get("order_now") or {}).get("count") or 0):
+            items.append(_order_time_brief(lp["stock_watch"]["order_now"], lp, lang))
     else:
         items.append({
             "id": "brief-unconnected",
@@ -400,15 +490,15 @@ def build_daily_brief(
             if connected
             else _lang_pick(lang, "Canlı mağaza bağlantısı bekleniyor (Manuel Mod).", "Awaiting live store connection (Manual Mode).", "Warte auf Live-Shop-Verbindung (Manueller Modus).")
         ),
-        "items": items[:4],
+        "items": items[:5],
     }
 
 
 def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, Any]]:
     actions = []
-    for idx, b in enumerate(brief.get("items") or []):
+    for idx, b in enumerate(i for i in brief.get("items") or [] if i["id"] != "brief-sales"):  # a report of sales asks for nothing
         impact = 90 if idx == 0 else 78
-        urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock") else 68
+        urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock", "brief-order-time") else 68
         conf = 90 if b["confidence"] == "High" else 70
         ease = 80
         actions.append({
@@ -439,6 +529,7 @@ def get_coo_v2_state(
     tax_summary: Optional[Dict[str, Any]] = None,
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
     lang: str = "tr",
+    learn: bool = True,
 ) -> Dict[str, Any]:
     brief = build_daily_brief(email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
 
@@ -489,7 +580,8 @@ def get_coo_v2_state(
             _MEM_MEMORY[email] = raw_mem
 
     auto_learn_on = is_auto_learn_enabled(db, email, raw_mem=raw_mem)
-    if auto_learn_on:
+    # One store of several is not what OPS learns about the business, so a single-store view stores nothing (`learn=False`).
+    if auto_learn_on and learn:
         raw_mem = sync_living_memory_from_context(
             db,
             email,
@@ -533,6 +625,12 @@ def get_coo_v2_state(
                 goals[i] = {**g, "user_email": email, "status": "completed", "evidence_type": "observed", "measurement_source": "live_sync", "updated_at": _now_iso()}
                 _safe_db_upsert(db, "ops_momentum_goals", goals[i])
 
+    # A step that was finished before Monday belongs to its own week; an open step stays until it is done.
+    zone = _store_zone(live_profit)
+    today = datetime.now(zone).date()
+    monday = (today - timedelta(days=today.weekday())).isoformat()
+    earlier = [g for g in goals if g.get("status") == "completed" and "" < _day_in(g.get("updated_at"), zone) < monday]
+    goals = [g for g in goals if g not in earlier]
     eligible = [g for g in goals if g.get("status") in ("active", "completed")]
     completed = [g for g in eligible if g.get("status") == "completed"]
     verified_eligible = [g for g in eligible if g.get("evidence_type") in ("observed", "verified")]
@@ -556,6 +654,8 @@ def get_coo_v2_state(
             "verified_progress_pct": verified_progress_pct,
             "self_reported_completed": sum(1 for g in completed if g.get("evidence_type") == "self_reported"),
             "goals": list(goals),
+            "week_start": monday,
+            "earlier_goals": sorted(earlier, key=lambda g: str(g.get("updated_at")), reverse=True),
             "attribution_note": _lang_pick(lang, "Ölçülen ilerleme ile OPS aksiyonuna bağlı nedensel etki ayrı takip edilir.", "Observed progress is tracked separately from causal attribution.", "Beobachteter Fortschritt wird getrennt von Kausalitätsbehauptungen geführt."),
         },
     }
@@ -591,6 +691,19 @@ def _parse_snooze_dt(val: str) -> Optional[datetime]:
         return dt
     except Exception:
         return None
+
+
+def _store_zone(live_profit: Optional[Dict[str, Any]]) -> Any:
+    try:
+        return ZoneInfo(str((live_profit or {}).get("time_zone") or "UTC"))
+    except Exception:
+        return timezone.utc
+
+
+def _day_in(moment: Any, zone: Any) -> str:
+    """The calendar day of a stored moment in that time zone; empty when it was not stored."""
+    dt = _parse_snooze_dt(str(moment or ""))
+    return dt.astimezone(zone).date().isoformat() if dt else ""
 
 
 def _reactivate_expired_snoozes(email: str, actions: List[Dict[str, Any]], *, db: Any = None) -> None:
@@ -672,8 +785,45 @@ def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: 
     return f"{label} {fmt_num(before, lang, 0)} → {fmt_num(after, lang, 0)}{unit} ({sign}{fmt_num(diff, lang, 0)})"
 
 
+_MONTH_NAMES = {
+    "tr": ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"),
+    "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
+    "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"),
+}
+
+
+def _day_words(iso: str, lang: str) -> str:
+    y, m, d = (int(x) for x in iso.split("-"))
+    name = _MONTH_NAMES.get(lang, _MONTH_NAMES["en"])[m - 1]
+    return f"{d}. {name} {y}" if lang == "de" else f"{d} {name} {y}"
+
+
+def _sales_effect(row: Dict[str, Any], baseline: Dict[str, Any], live_profit: Dict[str, Any]) -> Dict[str, Any]:
+    """Equal whole weeks of sales before and after the day the work was done, not the growing total of the period."""
+    done = (_metrics_entry(row, "done") or {}).get("at") or (row.get("updated_at") if row.get("status") in ("Completed", "Measuring") else None) or baseline.get("at")
+    return decision_effect.compare(_day_in(done, _store_zone(live_profit)), (live_profit.get("demand_forecast") or {}).get("daily_actuals") or [])
+
+
+def _effect_text(e: Dict[str, Any], currency: str, lang: str) -> str:
+    n, b, a = e["days"], e["before"], e["after"]
+    up = (e["change_pct"] or 0) > 0
+    pct = fmt_num(abs(e["change_pct"] or 0), lang, 1)
+    sales = f"{fmt_num(b['sales'], lang, 0)} → {fmt_num(a['sales'], lang, 0)} {currency}".strip()
+    if e["clear"] and e["change_pct"] is not None:
+        verdict = _lang_pick(lang, f"Satış %{pct} {'arttı' if up else 'azaldı'}, bu fark günlük iniş çıkıştan büyük. Tek sebebi bu iş olmayabilir.",
+                             f"Sales went {'up' if up else 'down'} {pct}%, more than ordinary ups and downs. This work may not be the only cause.",
+                             f"Der Umsatz {'stieg' if up else 'sank'} um {pct} %, mehr als die üblichen Schwankungen. Diese Arbeit ist vielleicht nicht die einzige Ursache.")
+    else:
+        verdict = _lang_pick(lang, "Fark günlük iniş çıkıştan büyük değil, bir sonuç çıkarma.", "The difference is no larger than ordinary ups and downs, so do not read a result into it.",
+                             "Der Unterschied ist nicht größer als die üblichen Schwankungen, ein Ergebnis lässt sich nicht ablesen.")
+    return _lang_pick(lang, f"Önceki ve sonraki {n} gün: satış {sales}, sipariş {b['orders']} → {a['orders']}. ", f"{n} days before and after: sales {sales}, orders {b['orders']} → {a['orders']}. ",
+                      f"{n} Tage davor und danach: Umsatz {sales}, Bestellungen {b['orders']} → {a['orders']}. ") + verdict
+
+
 def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[Dict[str, Any]], *, lang: str = "tr") -> Dict[str, Any]:
-    """Compare the stored baseline with the current figures. Raises when either side is missing."""
+    """What changed around the day the work was done. Raises when it cannot be measured, or not yet.
+
+    The totals of the period grow by themselves, so they are never a result: only sales over equal whole weeks can be."""
     if source not in AUTHORITATIVE_MEASUREMENT_SOURCES:
         raise MeasurementUnavailable(_lang_pick(
             lang,
@@ -710,21 +860,44 @@ def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[D
         for m in metrics
         if baseline.get(m) is not None and current.get(m) is not None
     ]
-    lead = changes[0]["delta"] if changes else 0.0
     started = _parse_snooze_dt(str(baseline.get("at") or "")) or datetime.now(timezone.utc)
     days = max(0, (datetime.now(timezone.utc) - started).days)
     period = _lang_pick(lang, f"{days} gün", f"{days} day(s)", f"{days} Tag(e)") if days else _lang_pick(lang, "aynı gün", "same day", "gleicher Tag")
     sample = bool((context or {}).get("live_profit", {}).get("demo"))
-    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
+    lp = (context or {}).get("live_profit") or {}
+    effect = _sales_effect(row, baseline, lp) if source == "live_sync" else {"status": "no_data"}
+    if effect["status"] == "too_early" and not sample:
+        day = _day_words(effect["ready_on"], lang)
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            f"Sonuç {day} günü ölçülebilir. Bitirdiğin günün öncesinden ve sonrasından en az yedişer gün gerekiyor. O güne kadar 'Tamamlandı' olarak kalır.",
+            f"The result can be measured from {day}. It takes at least seven days before and after the day you finished. Until then it stays 'Completed'.",
+            f"Das Ergebnis ist ab {day} messbar. Nötig sind mindestens sieben Tage vor und nach dem Abschluss. Bis dahin bleibt es 'Abgeschlossen'.",
+        ))
+    if effect["status"] == "no_before" and not sample:
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Bu işi bitirmeden önceki günlerin satışı okunamıyor, bu yüzden sonucu ölçülemiyor. 'Tamamlandı' olarak kalır.",
+            "Sales from the days before you finished this cannot be read, so the result cannot be measured. It stays 'Completed'.",
+            "Der Umsatz der Tage vor dem Abschluss ist nicht lesbar, daher ist das Ergebnis nicht messbar. Es bleibt 'Abgeschlossen'.",
+        ))
+    measured = effect["status"] == "ok"
+    result = "totals_only"
+    if measured:
+        result = "unclear" if not effect["clear"] or effect["change_pct"] is None else ("improved" if effect["change_pct"] > 0 else "declined")
+    totals_note = (_lang_pick(lang, "Dönem toplamı: ", "Period totals: ", "Summen des Zeitraums: ") if source == "live_sync"
+                   else _lang_pick(lang, "Defterindeki değişim: ", "Change in your ledger: ", "Änderung im Kontobuch: "))
+    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + (_effect_text(effect, str(current.get("currency") or ""), lang) if measured else totals_note + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period]))
     return {
         "source": source,
         "is_sample": sample,
         "at": _now_iso(),
         "days_elapsed": days,
-        "result": "improved" if lead > 0 else ("declined" if lead < 0 else "unchanged"),
+        "result": result,
+        "effect": effect if measured else None,
         "changes": changes,
         "currency": current.get("currency") or "",
-        "text": text[:300],
+        "text": text[:400],
         "causal_attribution": "observed_only",
     }
 
@@ -746,6 +919,10 @@ def _apply_action_evidence(
 ) -> None:
     if new_status in _BASELINE_STATUSES:
         _capture_baseline(row, context)
+    finished = ("Completed", "Measuring", "Verified")
+    if new_status in ("Completed", "Measuring") and (cur_status not in finished or not _metrics_entry(row, "done")):
+        # The day the work was done. Saving a note later must not move it.
+        _set_metrics_entry(row, "done", {"at": str(row.get("updated_at") or _now_iso()) if cur_status in finished else _now_iso()})
     if new_status == "Verified":
         if cur_status == "Verified":
             return
@@ -917,35 +1094,16 @@ _REMINDER_LABELS = {
     "weekly": ("Haftalık hatırlatıcı", "Weekly reminder", "Wöchentliche Erinnerung"),
     "monthly": ("Aylık hatırlatıcı", "Monthly reminder", "Monatliche Erinnerung"),
 }
+# What a record does today, no more: nothing in here changes a calculation by itself.
 _MEMORY_BENEFITS = {
-    "financial_targets": ("Kâr marjı ve indirim uyarılarını koyduğun hedeflere göre ayarlar.", "Tunes margin and discount alerts to the thresholds you set.", "Passt Margen- und Rabattwarnungen an Ihre Zielwerte an."),
-    "supplier_lead_times": ("Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürene göre zamanlar.", "Times stockout and reorder advice to your real supplier lead time.", "Richtet Nachbestellungen nach Ihrer echten Lieferzeit aus."),
-    "campaign_history": ("Reklam bütçesi önerilerinde geçmiş reklam getirini ölçü alır.", "Uses your past ROAS as the reference for ad budget advice.", "Nutzt Ihren bisherigen ROAS als Maßstab für Budgetempfehlungen."),
-    "seasonal_patterns": ("Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.", "Adjusts demand and cash planning to your seasonal pattern.", "Passt Nachfrage- und Liquiditätsplanung an Ihre Saison an."),
-    "decision_history": ("Geçmiş kararlarını gerçekleşen sonuçlarla yan yana gösterir.", "Lets you compare past decisions with what actually happened.", "Stellt frühere Entscheidungen den tatsächlichen Ergebnissen gegenüber."),
-    "action_history": ("Aynı öneriyi tekrar etmeden öncelikleri iyileştirir.", "Improves priorities without repeating similar advice.", "Verbessert die Priorisierung, ohne ähnliche Tipps zu wiederholen."),
-    "verified_outcomes": ("Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.", "Moves proven actions to the top of future advice.", "Setzt bewährte Maßnahmen bei künftigen Empfehlungen nach oben."),
-    "operational_constraints": ("Günlük özeti ve önerileri çalışma kurallarının içinde tutar.", "Keeps the daily brief and assistant advice within your operating rules.", "Hält Briefing und Empfehlungen innerhalb Ihrer Arbeitsregeln."),
-    "business_goals": ("Haftalık başarı özetini odaklandığın hedeflere göre hazırlar.", "Aligns the weekly summary with the goals you focus on.", "Richtet die Wochenübersicht an Ihren Zielen aus."),
+    "financial_targets": ("Kâr sınırın karar verirken elinin altında olur. Hesapları kendiliğinden değiştirmez.", "Keeps your profit limit at hand when you decide. It changes no calculation by itself.", "Hält Ihre Gewinngrenze bei Entscheidungen bereit. Berechnungen ändert sie nicht von selbst."),
+    "supplier_lead_times": ("Teslim süreni not olarak saklar. Sipariş önerileri Stok ekranındaki tedarikçi listeni kullanır.", "Keeps your lead time as a note. Order advice uses the supplier list on the Stock screen.", "Merkt sich Ihre Lieferzeit. Bestellvorschläge nutzen die Lieferantenliste unter Bestand."),
+    "verified_outcomes": ("Ölçülmüş sonuçları saklar, sonraki kararında bakabilirsin.", "Keeps measured results for your next decision.", "Bewahrt gemessene Ergebnisse für die nächste Entscheidung."),
+    "decision_history": ("Geçmiş kararlarını tarihiyle bir arada tutar.", "Keeps your past decisions together with their dates.", "Hält frühere Entscheidungen mit Datum zusammen."),
 }
-_MEMORY_BENEFIT_DEFAULT = ("Günlük özet ve karar önerilerini işletmene özel yapar.", "Makes the daily summary and advice specific to your business.", "Macht Tagesübersicht und Empfehlungen passend für Ihr Unternehmen.")
-_MEMORY_SURFACES = {
-    "brief": ("Günlük özet", "Daily Brief", "Tagesbriefing"),
-    "ask": ("OPS'a Sor", "Ask OPS", "Ask OPS"),
-    "actions": ("Aksiyon Merkezi", "Action Center", "Aktionszentrum"),
-    "whatif": ("Senaryo Simülatörü", "Scenario simulator", "Szenario-Simulator"),
-    "inventory": ("Stok önerileri", "Stock advice", "Bestandstipps"),
-    "journal": ("İşletme Günlüğü", "Business Journal", "Business Journal"),
-    "ads": ("Reklam önerileri", "Ad advice", "Werbetipps"),
-    "marketing": ("Pazarlama önerileri", "Marketing advice", "Marketing-Empfehlungen"),
-    "progress": ("Gelişimim", "My Progress", "Mein Fortschritt"),
-}
-_MEMORY_AFFECTS = {
-    "financial_targets": ["ask", "whatif", "actions"],
-    "supplier_lead_times": ["inventory", "brief", "journal"],
-    "campaign_history": ["ads", "ask", "marketing"],
-    "decision_history": ["journal", "progress", "ask"],
-}
+_MEMORY_BENEFIT_DEFAULT = ("İşletmenle ilgili bilgiyi tek yerde, tarihiyle saklar.", "Keeps what matters about your business in one place, with its date.", "Bewahrt Wichtiges über Ihr Geschäft an einem Ort, mit Datum.")
+# Where an approved record is shown.
+_MEMORY_SURFACES = (("OPS'a Sor yanıtının kaynakları", "Sources of an Ask OPS answer", "Quellen einer Ask-OPS-Antwort"), ("İşletme Günlüğü", "Business Journal", "Business Journal"))
 _MEMORY_SOURCES = {
     "merchant_provided": ("Bunu sen söyledin", "You told OPS", "Von Ihnen mitgeteilt"),
     "observed": ("Verinde görüldü", "Seen in your data", "In Ihren Daten gesehen"),
@@ -967,7 +1125,7 @@ def _decorate_memory_record(row: Dict[str, Any], lang: str = "tr") -> Dict[str, 
         "source_label": _tag_get(tags, "source", "auto" if "auto_learned" in tags else "manual"),
         "source_friendly": _lang_pick(lang, *_MEMORY_SOURCES.get(prov, _MEMORY_SOURCES["inferred"])),
         "benefit_summary": _lang_pick(lang, *_MEMORY_BENEFITS.get(cat, _MEMORY_BENEFIT_DEFAULT)),
-        "affects_recommendations": [_lang_pick(lang, *_MEMORY_SURFACES[s]) for s in _MEMORY_AFFECTS.get(cat, ["brief", "ask", "actions"])],
+        "affects_recommendations": [_lang_pick(lang, *where) for where in _MEMORY_SURFACES],
         "auto_learned": "auto_learned" in tags,
     }
 
@@ -1012,6 +1170,42 @@ def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]
     return {"auto_learn_enabled": bool(enabled), "updated_at": item["updated_at"]}
 
 
+MARGIN_REVIEW_POINTS = 5.0  # a change of this many points is a new statement the merchant has not seen
+
+
+def margin_evidence(live_profit: Dict[str, Any]) -> Dict[str, Any]:
+    """What the contribution margin rests on. `basis`: "measured", "estimated" or "unknown" when the statement does not say."""
+    pnl = live_profit.get("pnl") or {}
+    if "cogs_estimated" not in pnl:
+        return {"basis": "unknown", "confidence": "low" if live_profit.get("estimated_sku_count") else "medium", "parts": []}
+    checks = (("costs", pnl.get("cogs_estimated")), ("restock", pnl.get("restock_unknown_orders")), ("shipping", (pnl.get("shipping_assumed") or 0) + (pnl.get("shipping_unknown_orders") or 0)), ("fees", pnl.get("fees_assumed")))
+    parts = [key for key, amount in checks if float(amount or 0) > 0]
+    return {"basis": "estimated" if parts else "measured", "confidence": "low" if {"costs", "restock"} & set(parts) else "medium" if parts else "high", "parts": parts}
+
+
+_MARGIN_PARTS = {
+    "costs": ("ürün maliyeti", "product costs", "Warenkosten"),
+    "restock": ("iade edilen ürünlerin stoğa dönüşü", "whether refunded goods came back", "der Rücklauf erstatteter Ware"),
+    "shipping": ("kargo maliyeti", "shipping costs", "Versandkosten"),
+    "fees": ("ödeme komisyonu", "payment fees", "Zahlungsgebühren"),
+}
+
+
+def _needs_new_review(tags: List[str], cand: Dict[str, Any], same_text: bool) -> bool:
+    """An approval holds for what the merchant saw. Small moves keep it; another basis or a clear change asks again."""
+    basis, seen = _tag_get(tags, "basis", ""), _tag_get(tags, "measure", "")
+    if not basis:
+        return "measure" in cand or not same_text  # stored before OPS kept what an approval was based on
+    if basis != cand.get("basis", ""):
+        return True
+    if "measure" not in cand:
+        return not same_text
+    try:
+        return abs(float(cand["measure"]) - float(seen)) >= MARGIN_REVIEW_POINTS
+    except ValueError:
+        return True
+
+
 def sync_living_memory_from_context(
     db: Any,
     email: str,
@@ -1041,18 +1235,25 @@ def sync_living_memory_from_context(
         margin = pnl.get("net_margin_pct")
         sales = float(pnl.get("net_sales") or 0)
         if sales > 0 and margin is not None:
+            proof = margin_evidence(lp)
+            sure = proof["basis"] == "measured"
+            why = [_lang_pick(lang, *_MARGIN_PARTS[p]) for p in proof["parts"]]
             candidates.append({
+                "confidence": proof["confidence"],
+                "basis": f"{proof['basis']}-{cur}",
+                "measure": round(float(margin), 1),
                 "fact_key": "obs_store_margin_baseline",
                 "category": "financial_targets",
                 "provenance": "observed",
                 "source": "live_store",
-                "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
+                "title": _lang_pick(lang, "Mağaza katkı marjı", "Store contribution margin", "Deckungsbeitragsmarge des Shops") if sure
+                else _lang_pick(lang, "Tahmini katkı marjı", "Estimated contribution margin", "Geschätzte Deckungsbeitragsmarge"),
                 "value_text": _lang_pick(
                     lang,
-                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
-                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
-                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
-                ),
+                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_sum(sales, lang)} {cur} ciro üzerinden).",
+                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_sum(sales, lang)} {cur}.",
+                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_sum(sales, lang)} {cur}.",
+                ) + (" " + _lang_pick(lang, f"Kesin değil, tahmin içeren kısım: {', '.join(why)}.", f"Not final, it contains estimates for: {', '.join(why)}.", f"Nicht endgültig, geschätzt sind: {', '.join(why)}.") if why else ""),
             })
 
     tx = tax_summary or {}
@@ -1063,6 +1264,8 @@ def sync_living_memory_from_context(
         res_pct = tx_calc.get("reserve_progress_pct")
         candidates.append({
             "fact_key": "obs_tax_reserve_posture",
+            "basis": juris,
+            "measure": round(float(res_pct), 1),
             "category": "operational_constraints",
             "provenance": "inferred",
             "source": "tax_vault",
@@ -1076,7 +1279,9 @@ def sync_living_memory_from_context(
         })
 
     for act in (actions or [])[:5]:
-        if act.get("status") == "Verified":
+        # Only a clear change that OPS measured itself is an outcome worth remembering.
+        measured = act.get("measurement") or _metrics_entry(act, "measurement") or {}
+        if act.get("status") == "Verified" and measured.get("effect") and measured.get("result") in ("improved", "declined"):
             aid = str(act.get("id") or "")
             if aid:
                 candidates.append({
@@ -1085,7 +1290,7 @@ def sync_living_memory_from_context(
                     "provenance": "observed",
                     "source": "action_center",
                     "title": str(act.get("title") or "Verified Outcome")[:120],
-                    "value_text": str(act.get("actual_outcome") or act.get("estimated_impact") or "Verified improvement")[:500],
+                    "value_text": str(measured.get("text") or "")[:500],
                 })
 
     for cand in candidates:
@@ -1096,15 +1301,23 @@ def sync_living_memory_from_context(
         if existing:
             if existing["approval_status"] == "rejected" or existing.get("provenance") == "merchant_provided":
                 continue  # the owner said no, or wrote the correct value: data never overrules that
-            if existing.get("value_text") == cand["value_text"]:
+            same_text = existing.get("value_text") == cand["value_text"]
+            confidence = cand.get("confidence") or ("medium" if cand["provenance"] == "inferred" else "high")
+            if existing["approval_status"] == "approved":
+                if not _needs_new_review(existing["tags"], cand, same_text):
+                    continue  # the approved wording stays as the merchant saw it
+            elif same_text and existing.get("confidence") == confidence:
                 continue
-            # Preserve existing approval_status cleanly if already approved
-            tags = _tag_set(list(existing["tags"]), "status", existing["approval_status"])
+            tags = _tag_set(list(existing["tags"]), "status", "pending_review")
             tags = _tag_set(tags, "source", cand["source"])
+            for key in ("basis", "measure"):
+                if key in cand:
+                    tags = _tag_set(tags, key, str(cand[key]))
             updated = {
                 **{k: v for k, v in existing.items() if k not in ("fact_key", "approval_status", "source_label", "auto_learned")},
                 "title": cand["title"],
                 "value_text": cand["value_text"],
+                "confidence": confidence,
                 "tags": tags,
                 "updated_at": _now_iso(),
             }
@@ -1120,8 +1333,8 @@ def sync_living_memory_from_context(
                 "title": cand["title"],
                 "value_text": cand["value_text"],
                 "provenance": cand["provenance"],
-                "confidence": "medium" if cand["provenance"] == "inferred" else "high",
-                "tags": ["auto_learned", f"fact_key:{fk}", f"source:{cand['source']}", "status:pending_review"],
+                "confidence": cand.get("confidence") or ("medium" if cand["provenance"] == "inferred" else "high"),
+                "tags": ["auto_learned", f"fact_key:{fk}", f"source:{cand['source']}", "status:pending_review", *(f"{key}:{cand[key]}" for key in ("basis", "measure") if key in cand)],
                 "updated_at": _now_iso(),
             }
             if db is not None:
@@ -1229,7 +1442,8 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         "title": (title or target.get("title") or "")[:120],
         "value_text": (value_text or target.get("value_text") or "")[:1000],
         "provenance": "merchant_provided" if dec == "edit" else (target.get("provenance") or "observed"),
-        "confidence": "high" if dec in ("approve", "edit") else (target.get("confidence") or "medium"),
+        # Approving says "use this", not "the figure is exact"; only the merchant's own words are taken as they are.
+        "confidence": "high" if dec == "edit" else (target.get("confidence") or "medium"),
         "tags": tags,
         "updated_at": _now_iso(),
     }
@@ -1517,7 +1731,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) ->
         merged = {**t, **ov}
         tasks.append(merged)
 
-    risks = [{**r, "risk_score": int(r["probability"]) * int(r["impact"]), "status": "Active"} for r in DEFAULT_RISKS]
+    import ops_hq_records  # it builds on this module
     arpus = [19, 29, 49, 79, 99]
     counts = [10, 25, 50, 100, 250, 500, 1000]
     scenarios = [{"customers": c, "mrr": {f"plan_{a}": c * a for a in arpus}} for c in counts]
@@ -1539,13 +1753,9 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) ->
             "latest_run": _MEM_QA_RUNS[0] if _MEM_QA_RUNS else None,
         },
         "tasks": tasks,
-        "risks": risks,
+        "risks": ops_hq_records.risks(db),
         "competitors": real_metrics.get("competitors") or [],
-        "campaigns": [
-            {"id": "CAM-001", "name": "Your First AI COO", "status": "Planned"},
-            {"id": "CAM-002", "name": "Hidden Profit Leaks", "status": "Planned"},
-            {"id": "CAM-003", "name": "Stop Guessing", "status": "Planned"},
-        ],
+        "campaigns": ops_hq_records.campaigns(db),
         "financial_scenarios": {"note": "Modeling scenarios only — not guaranteed income", "matrix": scenarios},
     }
 
@@ -1616,6 +1826,7 @@ MY_OPS_KEY = "my_ops"
 MY_OPS_SECTIONS = ["kpis", "city", "parts", "week", "loop"]
 MY_OPS_KPIS = ["revenue", "profit", "margin", "orders", "basket", "tax_reserve"]
 MY_OPS_BRIEF = ["week", "totals", "dates"]
+MY_OPS_TOPICS = ["profit", "stock", "ads", "tax", "channels"]  # what the bell may speak about
 MY_OPS_FOCUS = ["profit", "stock", "cash", "customers", "growth"]
 
 
@@ -1634,6 +1845,8 @@ def clean_my_ops(raw: Any) -> Dict[str, Any]:
         "kpis": _known(raw.get("kpis"), MY_OPS_KPIS)[:4] or MY_OPS_KPIS[:4],
         "brief_hidden": _known(raw.get("brief_hidden"), MY_OPS_BRIEF),
         "focus": focus if focus in MY_OPS_FOCUS else "",
+        "muted": _known(raw.get("muted"), MY_OPS_TOPICS),
+        "logo": raw["logo"] if re.fullmatch(r"[0-9a-f]{16}", str(raw.get("logo") or "")) else "",  # which picture; the picture itself is kept apart
         "name": " ".join("".join(c if c.isprintable() else " " for c in str(raw.get("name") or "")).split())[:40],
         "rev": int(raw["rev"]) if isinstance(raw.get("rev"), int) else 0,
     }
@@ -1648,13 +1861,122 @@ def get_my_ops(db: Any, email: str) -> Optional[Dict[str, Any]]:
 
 
 def update_my_ops(db: Any, email: str, patch: Dict[str, Any]) -> Dict[str, Any]:
-    """Only the named fields change, so two devices editing different things do not undo each other. "reset" restores the layout and keeps name and focus."""
+    """Only the named fields change, so two devices editing different things do not undo each other. "reset" restores the layout and keeps who the business is: name, logo, focus and topics."""
     cur = clean_my_ops(state_get(db, email, MY_OPS_KEY))
     if patch.get("reset") is True:
-        cur = {**clean_my_ops({}), "name": cur["name"], "focus": cur["focus"], "rev": cur["rev"]}
-    new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name") if k in patch}, "rev": cur["rev"] + 1})
+        cur = {**clean_my_ops({}), **{k: cur[k] for k in ("name", "logo", "focus", "muted", "rev")}}
+    new = clean_my_ops({**cur, **{k: patch[k] for k in ("sections", "hidden", "kpis", "brief_hidden", "focus", "name", "muted") if k in patch}, "rev": cur["rev"] + 1})
     state_put(db, email, MY_OPS_KEY, new)
     return new
+
+
+# The owner's own logo. The browser sends it already drawn small; nothing but a real picture is kept.
+LOGO_KEY = "my_logo"
+LOGO_MAX = 100_000
+_LOGO_KINDS = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF"}
+
+
+def save_logo(db: Any, email: str, data: str) -> Dict[str, Any]:
+    kind, _, body = str(data or "").partition(";base64,")
+    kind = kind.removeprefix("data:")
+    try:
+        raw = base64.b64decode(body, validate=True)
+    except ValueError:
+        raw = b""
+    if kind not in _LOGO_KINDS or not raw.startswith(_LOGO_KINDS[kind]) or (kind == "image/webp" and raw[8:12] != b"WEBP"):
+        raise ValueError("logo_type")
+    if len(raw) > LOGO_MAX:
+        raise ValueError("logo_size")
+    mark = hashlib.sha256(raw).hexdigest()[:16]
+    state_put(db, email, LOGO_KEY, {"mark": mark, "data": f"data:{kind};base64,{base64.b64encode(raw).decode()}"})
+    return _point_to_logo(db, email, mark)
+
+
+def remove_logo(db: Any, email: str) -> Dict[str, Any]:
+    state_put(db, email, LOGO_KEY, {})
+    return _point_to_logo(db, email, "")
+
+
+def get_logo(db: Any, email: str) -> Dict[str, str]:
+    kept = state_get(db, email, LOGO_KEY)
+    return {"mark": str(kept.get("mark") or ""), "data": str(kept.get("data") or "")}
+
+
+def _point_to_logo(db: Any, email: str, mark: str) -> Dict[str, Any]:
+    cur = clean_my_ops(state_get(db, email, MY_OPS_KEY))
+    new = clean_my_ops({**cur, "logo": mark, "rev": cur["rev"] + 1})
+    state_put(db, email, MY_OPS_KEY, new)
+    return new
+
+
+# Plans the owner saved. Only the owner's own choices are kept: opening one works it out again on that day's figures.
+SCENARIOS_KEY = "scenarios"
+MAX_SCENARIOS = 20
+
+
+def list_scenarios(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, SCENARIOS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_scenario(db: Any, email: str, *, scenario_id: str, name: str, sku_key: str, title: str, plan: Dict[str, Any], seen: Dict[str, Any]) -> Dict[str, Any]:
+    items = list_scenarios(db, email)
+    old = next((x for x in items if x["id"] == scenario_id), None) if scenario_id else None
+    if scenario_id and old is None:
+        raise KeyError("Scenario not found")
+    if old is None and len(items) >= MAX_SCENARIOS:
+        raise ValueError("scenario_limit")
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    item = {
+        "id": old["id"] if old else "sc_" + uuid.uuid4().hex[:12], "name": clean_name or str(title or sku_key)[:60], "sku_key": sku_key, "title": str(title or "")[:160],
+        "plan": plan, "seen": seen, "created_at": old["created_at"] if old else _now_iso(), "updated_at": _now_iso(),
+    }
+    state_put(db, email, SCENARIOS_KEY, {"items": [item] + [x for x in items if x is not old]})
+    return item
+
+
+def delete_scenario(db: Any, email: str, scenario_id: str) -> None:
+    items = list_scenarios(db, email)
+    kept = [x for x in items if x["id"] != scenario_id]
+    if len(kept) == len(items):
+        raise KeyError("Scenario not found")
+    state_put(db, email, SCENARIOS_KEY, {"items": kept})
+
+
+# Rent, salaries, subscriptions: costs that come back whether or not anything is sold.
+FIXED_COSTS_KEY = "fixed_costs"
+MAX_FIXED_COSTS = 40
+
+
+def list_fixed_costs(db: Any, email: str) -> List[Dict[str, Any]]:
+    items = state_get(db, email, FIXED_COSTS_KEY).get("items")
+    return [x for x in items if isinstance(x, dict) and x.get("id")] if isinstance(items, list) else []
+
+
+def save_fixed_cost(db: Any, email: str, *, name: str, amount: Any, every: str, currency: str, cost_id: str = "") -> Dict[str, Any]:
+    clean_name = " ".join("".join(c if c.isprintable() else " " for c in str(name or "")).split())[:60]
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        raise ValueError("amount must be a number")
+    if not clean_name or not 0 < value <= 1e10 or every not in analytics_ie_engine.FIXED_COST_YEARLY or not re.fullmatch(r"[A-Z]{3}", currency or ""):
+        raise ValueError("name, amount, period and currency are needed")
+    items = list_fixed_costs(db, email)
+    if cost_id and not any(x["id"] == cost_id for x in items):
+        raise KeyError("Fixed cost not found")
+    if not cost_id and len(items) >= MAX_FIXED_COSTS:
+        raise ValueError("fixed_cost_limit")
+    item = {"id": cost_id or "fc_" + uuid.uuid4().hex[:12], "name": clean_name, "amount": round(value, 2), "every": every, "currency": currency, "updated_at": _now_iso()}
+    state_put(db, email, FIXED_COSTS_KEY, {"items": [item if x["id"] == cost_id else x for x in items] if cost_id else items + [item]})
+    return item
+
+
+def delete_fixed_cost(db: Any, email: str, cost_id: str) -> None:
+    items = list_fixed_costs(db, email)
+    kept = [x for x in items if x["id"] != cost_id]
+    if len(kept) == len(items):
+        raise KeyError("Fixed cost not found")
+    state_put(db, email, FIXED_COSTS_KEY, {"items": kept})
 
 
 def update_notification_prefs(db: Any, email: str, updates: Dict[str, Any]) -> Dict[str, Any]:
@@ -1812,12 +2134,15 @@ def run_ask_ops_turn(
     net_sales = pnl.get("net_sales")
     net_profit = pnl.get("net_profit")
     margin_pct = pnl.get("net_margin_pct")
-    orders_cnt = pnl.get("orders")
+    orders_said = order_count(pnl, lang)
     ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, manual_cur, _ = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    if not (is_live_sync or (is_demo_or_sample and bool(net_sales))) and summed:
+        cur = manual_cur
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     missing_inputs: List[str] = []
     if not is_live_sync:
@@ -1836,12 +2161,12 @@ def run_ask_ops_turn(
     inline_metrics = [
         {
             "label": pick("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
-            "value": f"{fmt_num(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_sum(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
-            "value": f"{fmt_num(net_sales if store_figs else manual_inc, lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_sum(net_sales if store_figs else manual_inc, lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
@@ -1851,7 +2176,7 @@ def run_ask_ops_turn(
         },
         {
             "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
-            "value": f"{fmt_num(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
+            "value": f"{fmt_sum(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
             "source": fig_source if (store_figs and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
         },
     ]
@@ -1859,9 +2184,9 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
-            f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {int(orders_cnt or 0)} synced orders.",
-            f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
+            f"Senkronize edilen {orders_said} siparişten {fmt_sum(net_sales, lang)} {cur} net satış ve {fmt_sum(net_profit, lang)} {cur} katkı kârı ölçüldü.",
+            f"Measured {fmt_sum(net_sales, lang)} {cur} net sales and {fmt_sum(net_profit, lang)} {cur} profit across {orders_said} synced orders.",
+            f"Über {orders_said} Live-Bestellungen wurden {fmt_sum(net_sales, lang)} {cur} Nettoumsatz und {fmt_sum(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
         if est_skus > 0:
             findings.append(pick(
@@ -1922,7 +2247,7 @@ def run_ask_ops_turn(
         )
         summary = pick(
             f"Şu anda {crit_skus} ürün kritik stokta görünüyor." if (is_live_sync or is_demo_or_sample) else "Canlı envanter akışı olmadan hangi ürünün tükeneceğini tahmin etmiyorum; Ayarlar › Mağaza Bağlantıları ekranından mağazanı bağla.",
-            f"Detected {crit_skus} SKU(s) approaching critical stock threshold based on current sell-through." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
+            f"Detected {crit_skus} SKU(s) with low or no stock at the current sales pace." if (is_live_sync or is_demo_or_sample) else "I will not guess SKU stockouts without synced inventory levels. Connect Shopify in Settings › Store Connections first.",
             f"Aktuell nähern sich {crit_skus} SKUs der kritischen Bestandsgrenze." if (is_live_sync or is_demo_or_sample) else "Ohne synchronisierte Bestände rate ich keine Nachbestellungen. Verbinden Sie zuerst Shopify.",
         )
     elif not is_live_sync and not is_demo_or_sample and not ledger:
@@ -2161,9 +2486,10 @@ def build_experience_2_bundle(
     shopify_stores: Optional[List[Dict[str, Any]]] = None,
     upcoming_tax_dates: Optional[List[Dict[str, Any]]] = None,
     lang: str = "en",
+    learn: bool = True,
 ) -> Dict[str, Any]:
     """Unified Experience 2.0 payload powering Overview, Daily Brief, Momentum, Timeline & Onboarding."""
-    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang)
+    base = get_coo_v2_state(db, email, live_profit=live_profit, tax_summary=tax_summary, shopify_stores=shopify_stores, lang=lang, learn=learn)
     prefs = get_notification_prefs(db, email)
     lp = live_profit or {}
     pnl = lp.get("pnl") or {}
@@ -2176,8 +2502,11 @@ def build_experience_2_bundle(
     cur = str(lp.get("currency") or tx_prof.get("currency") or "TRY")
     display_name = (user_name or email.split("@")[0] or "Founder").strip().split(" ")[0]
 
-    manual_inc = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "income"), 2)
-    manual_exp = round(sum(float(x.get("amount") or 0) for x in ledger if x.get("type") == "expense"), 2)
+    summed, left_out = ledger, 0
+    if not connected and ledger:
+        summed, cur, left_out = analytics_ie_engine.ledger_one_currency(ledger, cur)
+    manual_inc = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "income"), 2)
+    manual_exp = round(sum(float(x.get("amount") or 0) for x in summed if x.get("type") == "expense"), 2)
 
     # Upcoming verified events ONLY from real sources (never invented team meetings!)
     upcoming_events: List[Dict[str, Any]] = []
@@ -2232,7 +2561,7 @@ def build_experience_2_bundle(
             "note_id": top_rem.get("id"),
             "source": "journal_reminder",
         })
-        brief_block["items"] = brief_items[:5]
+        brief_block["items"] = brief_items[:6]
 
     bm_bundle: Dict[str, Any] = {}
     try:
@@ -2272,10 +2601,13 @@ def build_experience_2_bundle(
             "net_profit": prof_cur,
             "margin_pct": pnl.get("net_margin_pct") if connected else (round(((manual_inc - manual_exp) / manual_inc) * 100, 1) if manual_inc > 0 else None),
             "orders": pnl.get("orders") if connected else None,
+            "gift_card_orders": pnl.get("gift_card_orders") if connected else None,
+            "total_orders": pnl.get("total_orders", pnl.get("orders")) if connected else None,  # with refunded and cancelled ones, as the store counts
             "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
             "tax_currency": tx_prof.get("currency") or cur,
             "profit_basis": pnl.get("profit_basis", "contribution") if connected else "ledger",
+            "records_left_out": left_out,
             "source": "demo" if is_demo else ("live" if connected else ("manual" if ledger else "unavailable")),
             "period_comparison_available": has_prev,
             "revenue_delta_pct": rev_delta,
@@ -2501,7 +2833,7 @@ def list_journal_notes(
                 continue
         out.append(n)
     out.sort(key=lambda x: (1 if x.get("pinned") else 0, str(x.get("target_date") or ""), str(x.get("created_at") or "")), reverse=True)
-    return out[: max(1, min(int(limit or 250), 500))]
+    return out[: max(1, min(int(limit or 250), 5000))]
 
 
 def upsert_journal_note(db: Any, email: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -2674,8 +3006,11 @@ def compare_journal_decisions_with_outcomes(
     pnl = lp.get("pnl") or {}
     cur = str(lp.get("currency") or "TRY")
     out: List[Dict[str, Any]] = []
+    kinds = ("decision", "finance", "marketing", "product")
+    daily = (lp.get("demand_forecast") or {}).get("daily_actuals") or [] if lp.get("connected") else []
+    days = {n.get("id"): str(n.get("target_date") or "")[:10] for n in notes or [] if n.get("category") in kinds}
     for n in (notes or []):
-        if n.get("category") not in ("decision", "finance", "marketing", "product"):
+        if n.get("category") not in kinds:
             continue
         td = str(n.get("target_date") or "")[:10]
         if td and td <= today:
@@ -2685,6 +3020,7 @@ def compare_journal_decisions_with_outcomes(
                 "decision_date": td,
                 "category": n.get("category"),
                 "linked_entity": n.get("linked_entity_label") or "",
+                "effect": decision_effect.compare(td, daily, [d for i, d in days.items() if i != n.get("id")]) if daily else None,
                 "realized_snapshot": {
                     "connected": bool(lp.get("connected")),
                     "currency": cur,
@@ -2703,7 +3039,9 @@ def compare_journal_decisions_with_outcomes(
 # ─────────────────────────────────────────────
 
 def _member_code(email: str) -> str:
-    return hashlib.sha256(f"ops-circle:{(email or '').lower().strip()}".encode()).hexdigest()[:8]
+    """Keyed with the server's secret: with a plain hash, anyone who knows an address could work out who a member is.
+    Stored names stay when that secret is replaced; only names not stored yet change."""
+    return hmac.new(os.environ.get("JWT_SECRET", "").encode(), f"ops-circle:{(email or '').lower().strip()}".encode(), hashlib.sha256).hexdigest()[:8]
 
 
 def __getattr__(name: str) -> Any:

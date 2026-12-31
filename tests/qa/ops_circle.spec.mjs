@@ -113,6 +113,34 @@ test('Reading and joining in: cards, like, save, comment, reply, solution badge,
   await close(page);
 });
 
+test('Figures that arrive in the middle of a press do not swallow it, and are drawn after it', async ({ browser }) => {
+  const page = await open(browser);
+  const win = page.locator('.oc-start [data-kind="win"]');
+  // This test sends its own redraw, so the first load has to be over: its late figures replaced the button while it was measured.
+  await page.waitForFunction(() => Boolean(window.opsGetLiveProfitSnapshot?.()?.pnl));
+  await page.waitForLoadState('networkidle');
+  await win.scrollIntoViewIfNeeded();
+  await page.evaluate(() => { document.querySelector('#exp2-root .oc').dataset.old = '1'; });
+  const at = await win.boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ops-fx-change'))); // the shell draws the whole page again
+  await page.mouse.up();
+  await expect(page.locator('#exp2-c-title')).toBeVisible();
+  await expect(page.locator('#exp2-root .oc[data-old]')).toHaveCount(0);
+  await expect(page.locator('#exp2-c-title')).toBeVisible();
+  // A press that ends elsewhere holds nothing back.
+  await page.click('#ops-circle-sheet [data-oc="sheet-close"]');
+  await page.evaluate(() => { document.querySelector('#exp2-root .oc').dataset.old = '1'; });
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ops-fx-change')));
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(page.locator('#exp2-root .oc[data-old]')).toHaveCount(0);
+  await close(page);
+});
+
 test('Sharing a result: OPS supplies the figure, money stays out unless the member allows it', async ({ browser }) => {
   const page = await open(browser);
   await page.click('.oc-start [data-kind="win"]');
@@ -270,7 +298,7 @@ test('Sector comparison: looking shares nothing, joining needs consent, leaving 
   await expect(page.locator('#oc-j-ad_spend_ratio')).toHaveValue('70');
   await page.fill('#oc-j-ad_spend_ratio', '12');
   await page.click('.oc-join [type="submit"]');
-  await expect(page.locator('.oc-pact.joined')).toContainText('5 üyeye ulaşınca');
+  await expect(page.locator('.oc-pact.joined')).toContainText('senden başka 5 üyeye ulaşınca');
   await expect(page.locator('.oc-note')).toContainText('+5');
   await page.click('.oc-pact [data-oc="withdraw"]');
   await page.click('.oc-pact [data-oc="withdraw"]');

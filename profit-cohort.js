@@ -217,6 +217,9 @@
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
     profitTab: 'skus',
     shopFilter: '',
+    shopOf: '',       // the account the choice belongs to
+    channels: [],     // the last list of stores, kept while one store's figures load
+    parts: null,      // what each store added when all of them were read
     skuView: 'table',
     skuFilter: 'all',
     skuQuery: '',
@@ -450,7 +453,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${esc(window.OPS_DESIGN.orders(pnl.total_orders, pnl.orders || 0))} · ${esc(tr3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -601,8 +604,8 @@
         </div>
         <div class="ops-at-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">
           <div class="ops-at-kpi"><span>${esc(w().uniqCust)}</span><strong>${uniqCust}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(w().repeatRate)}</span><strong>%${Number(ltv.repeat_rate_pct || 0).toFixed(1)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(w().avgLtv)}</span><strong>${fmt(ltv.avg_ltv || 0)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(w().repeatRate)}</span><strong>${ltv.data_available && ltv.repeat_rate_pct != null ? '%' + Number(ltv.repeat_rate_pct).toFixed(1) : '—'}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(w().avgLtv)}</span><strong>${ltv.data_available && ltv.avg_ltv != null ? fmt(ltv.avg_ltv) : '—'}</strong></div>
         </div>
         ${cohs.length ? `
           <div style="overflow-x:auto;margin-top:14px">
@@ -653,7 +656,7 @@
                 </div>
                 <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(c.net_profit)}</div>
                 <div style="font-size:12px;color:var(--ops-muted,#6f685d);display:grid;gap:3px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:8px">
-                  <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Best.'))})</div>
+                  <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${esc(window.OPS_DESIGN.orders(c.total_orders, c.orders || 0))})</div>
                   <div>COGS + ${esc(tr3('Kargo:', 'Shipping:', 'Versand:'))} <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
                   <div>${esc(tr3('Komisyon + Stopaj:', 'Fees + Tax:', 'Gebühren + Steuer:'))} <b>${fmt(c.total_fees)}</b></div>
                   <div>${esc(tr3('İade Oranı:', 'Return Rate:', 'Retourenquote:'))} <b style="color:${Number(c.return_rate_pct) >= 10 ? 'var(--ops-negative,#9e2a2b)' : 'inherit'}">${Number(c.return_rate_pct || 0).toFixed(1)}%</b></div>
@@ -780,6 +783,29 @@
     `;
   }
 
+  const stockText = (n) => (n === null || n === undefined ? tr3('bilinmiyor', 'unknown', 'unbekannt') : Number(n));
+  // How the pace was chosen, in plain words. Without past weeks to compare, it says so.
+  const paceName = (m) => ({
+    last_week: tr3('son 7 günün ortalaması', 'the average of the last 7 days', 'Durchschnitt der letzten 7 Tage'),
+    last_4_weeks: tr3('son 4 haftanın ortalaması', 'the average of the last 4 weeks', 'Durchschnitt der letzten 4 Wochen'),
+    all_days: tr3('son 90 güne kadar tüm günlerin ortalaması', 'the average of all days, up to the last 90', 'Durchschnitt aller Tage, höchstens der letzten 90'),
+    smoothed: tr3('yeni günlere daha çok ağırlık veren ortalama', 'an average that gives newer days more weight', 'Durchschnitt mit mehr Gewicht auf neueren Tagen'),
+    trend: tr3('artış veya düşüş eğilimi', 'the upward or downward trend', 'Auf- oder Abwärtstrend'),
+  })[m] || '';
+  function forecastBasis(df) {
+    if (df.status !== 'ok' || !paceName(df.method)) return '';
+    const num = (v) => Number(v).toLocaleString(tr3('tr-TR', 'en-US', 'de-DE'));
+    const way = paceName(df.method), w = df.tested_weeks, e = df.error_pct == null ? null : num(df.error_pct), b = num(df.baseline_error_pct);
+    if (!w || e == null) return tr3(`Yöntem: ${way}. Geçmiş, tahmini sınamak için henüz kısa ya da satış az.`, `Method: ${way}. The history is still too short, or sales too few, to test the forecast.`, `Methode: ${way}. Für eine Prüfung der Prognose ist der Verlauf noch zu kurz oder es gibt zu wenige Verkäufe.`);
+    if (df.method === 'last_week') return tr3(`Yöntem: ${way}. Geçmiş ${w} haftada denendi; haftalık sapma ortalama %${e}. Diğer yöntemler daha iyi sonuç vermedi.`, `Method: ${way}. Tried on ${w} past weeks; it was off by ${e}% a week on average. No other method did better.`, `Methode: ${way}. An ${w} vergangenen Wochen erprobt; mittlere Abweichung ${e} % pro Woche. Keine andere Methode war besser.`);
+    return tr3(`Yöntem: ${way}. Geçmiş ${w} haftada denendi; haftalık sapma ortalama %${e}. “Geçen haftanın aynısı” demek %${b} saptırıyordu.`, `Method: ${way}. Tried on ${w} past weeks; it was off by ${e}% a week on average. Simply repeating last week was off by ${b}%.`, `Methode: ${way}. An ${w} vergangenen Wochen erprobt; mittlere Abweichung ${e} % pro Woche. „Wie letzte Woche“ lag ${b} % daneben.`);
+  }
+  function skuForecastNote(s) {
+    if (s.forecast_30d_high == null) return '';
+    const conf = ({ high: tr3('güven yüksek', 'high confidence', 'hohe Konfidenz'), medium: tr3('güven orta', 'medium confidence', 'mittlere Konfidenz'), low: tr3('güven düşük', 'low confidence', 'geringe Konfidenz') })[s.forecast_confidence] || '';
+    const gone = Number(s.sold_out_days_left_out || 0);
+    return `<div style="font-size:11.5px;color:var(--ops-muted,#786f60)">${Math.floor(s.forecast_30d_low)}–${Math.ceil(s.forecast_30d_high)} · ${esc(conf)}</div>` + (gone ? `<div style="font-size:11.5px;color:var(--ops-muted,#786f60)">${tr3(`Stoksuz görünen son ${gone} gün sayılmadı`, `Last ${gone} days, probably without stock, not counted`, `Letzte ${gone} Tage, vermutlich ohne Bestand, nicht gezählt`)}</div>` : '');
+  }
   function renderForecastTab(p, fmt) {
     const df = p.demand_forecast || {};
     const horizons = Array.isArray(df.horizons) ? df.horizons : [];
@@ -791,7 +817,8 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
             <h3 style="margin:0">${tr3('Talebe Göre Satış &amp; Stok İhtiyaç Tahmini', 'Sales &amp; Stock Needs Forecast', 'Absatz- &amp; Bestandsprognose')}</h3>
-            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Geçmiş sipariş hızı, talep ivmesi ve yoğun günlere göre gelecek 30 / 60 / 90 günlük beklenen ciro, katkı kârı ve ürün stok ihtiyacınız.', 'Expected revenue, contribution profit and stock needs for the next 30 / 60 / 90 days, based on order pace, demand momentum and peak days.', 'Erwarteter Umsatz, Deckungsbeitrag und Bestandsbedarf für 30 / 60 / 90 Tage nach Bestelltempo, Nachfrage und starken Tagen.')}</p>
+            <p class="ops-cb-muted" style="margin:4px 0 0">${tr3('Son 90 günlük satışına göre gelecek 30 / 60 / 90 günde beklenen ciro, katkı kârı ve ürün ihtiyacı. Bunlar tahmindir; sezon, kampanya ve fiyat değişikliği hesaba katılmaz.', 'Expected revenue, contribution profit and stock needs for the next 30 / 60 / 90 days, from your last 90 days of sales. These are estimates; season, campaigns and price changes are not included.', 'Erwarteter Umsatz, Deckungsbeitrag und Bedarf für 30 / 60 / 90 Tage aus Ihren letzten 90 Verkaufstagen. Es sind Schätzungen; Saison, Kampagnen und Preisänderungen sind nicht enthalten.')}</p>
+            <p class="ops-cb-muted" data-forecast-basis style="margin:4px 0 0">${esc(forecastBasis(df))}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <span class="ops-at-badge ${mom >= 0 ? 'live' : 'manual'}">${tr3('Talep İvmesi:', 'Demand momentum:', 'Nachfragetrend:')} <b style="color:${momColor}">${mom >= 0 ? '+' : ''}${mom.toFixed(1)}%</b></span>
@@ -800,10 +827,12 @@
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px">
+          ${horizons.length ? '' : `<p class="ops-cb-muted" style="margin:0">${tr3('Tahmin için en az 3 sipariş ve 2 haftalık geçmiş gerekiyor.', 'A forecast needs at least 3 orders and 2 weeks of history.', 'Eine Prognose braucht mindestens 3 Bestellungen und 2 Wochen Verlauf.')}</p>`}
           ${horizons.map((h) => `
             <div style="border:1px solid var(--od-line,#e4ddd2);border-radius:14px;padding:15px;background:var(--od-well,#fcfbf8)">
               <div style="font-size:11.5px;font-weight:700;color:var(--od-accent-text,#9a702a);text-transform:uppercase;letter-spacing:.06em">${tr3(`Gelecek ${h.days} Gün Tahmini`, `Next ${h.days} Days`, `Nächste ${h.days} Tage`)}</div>
               <div style="font-size:24px;font-weight:800;margin:6px 0;color:var(--ops-ink,#171510)">${fmt(h.projected_revenue)}</div>
+              ${h.revenue_high != null ? `<div data-forecast-range style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Beklenen aralık:', 'Expected range:', 'Erwartete Spanne:')} <b>${fmt(h.revenue_low)} – ${fmt(h.revenue_high)}</b></div>` : ''}
               <div style="font-size:12.5px;color:var(--ops-muted,#5a5245)">${tr3('Tahmini katkı kârı:', 'Est. contribution profit:', 'Erw. Deckungsbeitrag:')} <b style="color:${Number(h.projected_net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(h.projected_net_profit)}</b></div>
               <div style="font-size:12px;color:var(--ops-muted,#786f60);margin-top:3px">${tr3('Beklenen Sipariş:', 'Expected orders:', 'Erwartete Bestellungen:')} <b>${Number(h.projected_orders || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}div>
             </div>
@@ -827,12 +856,12 @@
                         <div><strong>${esc(s.title)}</strong><div style="font-size:11px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)}</div></div>
                       </div>
                     </td>
-                    <td><b>${Number(s.inventory || 0)}</b></td>
+                    <td><b>${stockText(s.inventory)}</b></td>
                     <td>${Number(s.daily_velocity || 0).toFixed(2)} ${tr3('/ gün</td', '/ day</td', '/ Tag</td')}>
-                    <td><b>${Number(s.forecast_30d_units || 0)} ${tr3('adet</b></', 'units</b></', 'Stk.</b></')}td>
-                    <td>${fmt(s.forecast_30d_revenue || 0)}</td>
+                    <td><b>${s.forecast_30d_units === null ? '—' : Number(s.forecast_30d_units || 0) + ' ' + tr3('adet', 'units', 'Stk.')}</b>${skuForecastNote(s)}</td>
+                    <td>${s.forecast_30d_revenue === null ? '—' : fmt(s.forecast_30d_revenue || 0)}</td>
                     <td>${s.stock_coverage_days != null ? `${s.stock_coverage_days} ${tr3('gün', 'days', 'Tage')}` : '—'}</td>
-                    <td>${Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
+                    <td>${s.pace_basis !== 'ok' || s.inventory === null ? `<span class="ops-at-badge manual">${s.inventory === null ? tr3('Stok bilinmiyor', 'Stock unknown', 'Bestand unbekannt') : s.pace_basis === 'no_sales' ? tr3('Satış yok', 'No sales', 'Keine Verkäufe') : tr3('Geçmiş yetersiz', 'Too little history', 'Zu wenig Verlauf')}</span>` : Number(s.recommended_buy_qty || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">+${s.recommended_buy_qty} ${tr3('adet al</span', 'to buy</span', 'einkaufen</span')}>` : `<span class="ops-at-badge live">${tr3('Yeterli', 'Enough', 'Ausreichend')}</span>`}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -923,6 +952,7 @@
           <div class="ops-cb-msg" id="ops-profit-basis" style="margin-top:0;background:var(--od-well,#fbf6e9);color:var(--od-accent-text,#6d572e);border:1px solid var(--od-line,#e5d3ad)">
             <div>${esc(tr3('Katkı kârı; ürün, kargo, ödeme ve reklam giderlerinden sonra kalan tutardır. Kira, maaş, yazılım ve vergi dahil değildir.', 'Contribution profit is what is left after product, shipping, payment and ad costs. Rent, salaries, software and tax are not included.', 'Der Deckungsbeitrag bleibt nach Produkt-, Versand-, Zahlungs- und Werbekosten. Miete, Gehälter, Software und Steuern sind nicht enthalten.'))}</div>
             ${(p.data_notes || []).map((n) => `<div style="margin-top:6px">${esc(tr3(n.tr, n.en, n.de))}</div>`).join('')}
+            ${Number(pnl.shipping_unknown_orders || 0) > 0 ? `<div style="margin-top:6px" id="ops-ship-unknown">${esc(tr3(`${pnl.shipping_unknown_orders} siparişte kargo maliyeti yok ve kârdan düşülmedi. Kargoyu siz ödüyorsanız gerçek kâr daha düşüktür; maliyeti ayarlardan girebilirsiniz.`, `${pnl.shipping_unknown_orders} orders have no shipping cost and none was deducted. If you pay for shipping, your real profit is lower; you can enter the cost in the settings.`, `Bei ${pnl.shipping_unknown_orders} Bestellungen fehlen Versandkosten, abgezogen wurde nichts. Zahlen Sie den Versand, ist Ihr Gewinn niedriger; die Kosten tragen Sie in den Einstellungen ein.`))}</div>` : ''}
           </div>` : ''}
 
         ${!p.connected ? `
@@ -936,7 +966,7 @@
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${yesterdayText})</span>
+            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${esc(window.OPS_DESIGN.orders(pnl.total_orders, pnl.orders || 0))} · ${yesterdayText})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
                 <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid var(--od-line,#dcd3c4);border-radius:8px;font-size:12.5px;background:var(--ops-surface,#fff)">
@@ -950,7 +980,7 @@
         `}
 
         ${Number(p.estimated_sku_count || 0) > 0 ? `<div class="ops-cb-msg" style="background:var(--od-well,#fbf6e9);border:1px solid var(--od-line,#e5d3ad);color:var(--od-accent-text,#6d572e);margin-top:0">${p.estimated_sku_count} ${esc(l.estWarn)}</div>` : ''}
-        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">${Number(p.critical_stock_skus)} ${tr3('ürünün stoku 14 günden az', 'products have under 14 days of stock', 'Produkte mit weniger als 14 Tagen Bestand')}</div>` : ''}
+        ${Number(p.critical_stock_skus || 0) > 0 ? `<div class="ops-cb-msg err" style="margin-top:0">${Number(p.critical_stock_skus)} ${tr3('üründe stok bitti ya da 14 günden az kaldı', 'products are out of stock or have under 14 days left', 'Produkte sind ausverkauft oder reichen keine 14 Tage')}</div>` : ''}
         ${Number(p.total_return_bleed || 0) > 0 || (Array.isArray(p.return_bleed_skus) && p.return_bleed_skus.length > 0) ? `
           <div class="ops-cb-msg err" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <span><b>${tr3('İade &amp; Kargo Zararı Radarı:', 'Return &amp; Shipping Loss Radar:', 'Retouren- &amp; Versandverlust-Radar:')}</b> ${(p.return_bleed_skus || []).length} ${tr3('üründe iade / gidiş-dönüş kargo erimesi tespit edildi (Boşa kargo yükü: ', 'products lose margin to returns and round-trip shipping (wasted shipping: ', 'Produkte verlieren Marge durch Retouren und doppelten Versand (vergeblicher Versand: ')}<b>${fmt(p.total_return_bleed || 0)}</b>).</span>
@@ -1066,8 +1096,12 @@
                 return true;
               });
               const stockBadge = (s) => {
-                if (s.reorder_status === 'out_of_stock') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('Tükendi · +', 'Sold out · +', 'Ausverkauft · +')}${Number(s.suggested_reorder_qty || 15)} ${tr3('sipariş</span', 'to order</span', 'bestellen</span')}>`;
-                if (s.reorder_status === 'critical') return `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')} · +${s.suggested_reorder_qty} ${tr3('öneri</span', 'suggested</span', 'empfohlen</span')}>`;
+                const qty = Number(s.suggested_reorder_qty || 0), bad = (text) => `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${text}</span>`;
+                const more = qty > 0 ? ` · +${qty} ${tr3('öneri', 'suggested', 'empfohlen')}` : '';
+                if (s.reorder_status === 'not_needed') return `<span class="ops-at-badge manual">${s.stock_basis === 'gift_card' ? tr3('Hediye kartı', 'Gift card', 'Geschenkkarte') : tr3('Satışta değil', 'Not on sale', 'Nicht im Verkauf')}</span>`;
+                if (s.reorder_status === 'unknown') return `<span class="ops-at-badge manual">${tr3('Stok takibi kapalı', 'Stock not tracked', 'Bestand nicht erfasst')}</span>`;
+                if (s.reorder_status === 'out_of_stock') return bad(tr3('Stokta yok', 'Out of stock', 'Ausverkauft') + more);
+                if (s.reorder_status === 'critical') return bad(`${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}${more}`);
                 if (s.reorder_status === 'warning') return `<span class="ops-at-badge manual">${s.days_of_stock_left} ${tr3('gün kaldı', 'days left', 'Tage übrig')}</span>`;
                 return `<span class="ops-at-badge live">${s.days_of_stock_left ? `${s.days_of_stock_left} ${tr3('gün stok', 'days of stock', 'Tage Bestand')}` : tr3('Yeterli stok', 'Enough stock', 'Genug Bestand')}</span>`;
               };
@@ -1081,7 +1115,7 @@
                           ${thumbHtml(s.image_url, s.title, 64)}
                           <div style="min-width:0">
                             <strong style="display:block;font-size:13.5px;line-height:1.35">${esc(s.title)}</strong>
-                            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}</div>
+                            <div style="font-size:11.5px;color:var(--ops-muted,#786f60);margin-top:3px">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${stockText(s.inventory)}</div>
                             <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${stockBadge(s)}${Number(s.refunded_units || 0) > 0 ? `<span class="ops-at-badge" style="background:var(--od-wash-negative,#fdecec);color:var(--ops-negative,#9e2a2b)">${tr3('İade %', 'Returns %', 'Retouren %')}${Number(s.return_rate_pct || 0)} · ${tr3('Kargo Kayıp ', 'Shipping loss ', 'Versandverlust ')}${fmt(s.wasted_shipping || 0)}</span>` : ''}</div>
                           </div>
                         </div>
@@ -1115,7 +1149,7 @@
                               ${thumbHtml(s.image_url, s.title, 46)}
                               <div>
                                 <strong>${esc(s.title)}</strong>
-                                <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${Number(s.inventory || 0)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:var(--ops-negative,#9e2a2b);font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
+                                <div style="font-size:11.5px;color:var(--ops-muted,#786f60)">SKU: ${esc(s.sku)} · ${tr3('Stok: ', 'Stock: ', 'Bestand: ')}${stockText(s.inventory)}${Number(s.refunded_units || 0) > 0 ? ` · <span style="color:var(--ops-negative,#9e2a2b);font-weight:700">${tr3('İade: %', 'Returns: %', 'Retouren: %')}${Number(s.return_rate_pct || 0)} (-${fmt(s.wasted_shipping || 0)})</span>` : ''}</div>
                               </div>
                             </div>
                           </td>
@@ -1172,7 +1206,7 @@
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };
     const stFilterSel = sec.querySelector('#ops-pr-store-filter');
-    if (stFilterSel) stFilterSel.onchange = async () => { st.shopFilter = stFilterSel.value || ''; st.refreshPromise = null; await refreshProfit(false); };
+    if (stFilterSel) stFilterSel.onchange = () => window.opsSetShop(stFilterSel.value);
 
     const saveCfgBtn = sec.querySelector('#ops-pr-save-cfg');
     if (saveCfgBtn) saveCfgBtn.onclick = async () => {
@@ -1186,6 +1220,7 @@
           gateway_fee_pct: Number(sec.querySelector('#ops-pr-gw-pct').value || 2.9),
           gateway_fee_fixed: Number(sec.querySelector('#ops-pr-gw-fix').value || 0.3),
           currency: sec.querySelector('#ops-pr-cur').value || 'USD',
+          view: shopNow(),
         });
         st.profit = res;
         st.msg = { text: 'Kârlılık ayarları kaydedildi ve tüm SKU kârları yeniden hesaplandı.', ok: true };
@@ -1295,6 +1330,8 @@
             sku_key: sKey,
             product_title: b.getAttribute('data-sku-title') || sKey,
             unit_cost,
+            currency: p.currency || '',
+            view: shopNow(),
           });
           st.profit = res;
           st.msg = { text: `${b.getAttribute('data-sku-title') || sKey} için birim maliyet (${unit_cost}) kaydedildi.`, ok: true };
@@ -1362,7 +1399,7 @@
             }
           });
           if (!items.length) throw new Error(tr3('Geçerli maliyet satırı okunamadı.', 'No valid cost row was found.', 'Keine gültige Kostenzeile gefunden.'));
-          const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items });
+          const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items, currency: p.currency || '', view: shopNow() });
           st.profit = res;
           st.msg = { text: `Toplu Maliyetler yüklendi (${res.updated_count || items.length} SKU güncellendi).`, ok: true };
           hydrateOverviewAndLedgerAndCustomers();
@@ -1424,6 +1461,24 @@
   }
 
   window.opsGetLiveProfitSnapshot = () => st.profit;
+  // One choice of store for the whole app: every screen reads it here and changes it with opsSetShop.
+  const sameOwner = () => !st.shopOf || !window.opsSameAccount || window.opsSameAccount(st.shopOf, getToken());
+  const shopNow = () => (sameOwner() ? st.shopFilter : '');
+  window.opsShopFilter = shopNow;
+  window.opsStoreList = () => (sameOwner() ? { channels: st.channels, parts: st.parts, selected: shopNow() } : { channels: [], parts: null, selected: '' });
+  window.opsSetShop = (key) => {
+    if ((key || '') === shopNow()) return;
+    st.shopFilter = key || ''; st.shopOf = getToken(); st.profit = null; st.refreshPromise = null; // one store's figures never stand under another's name
+    document.dispatchEvent(new CustomEvent('ops-shop-changed'));
+    refreshProfit(false);
+    renderProfit();
+  };
+  function rememberStores(d) {
+    if (!d || !Array.isArray(d.connected_channels)) return;
+    st.channels = d.connected_channels; st.shopOf = getToken();
+    if (!shopNow()) st.parts = { currency: d.currency, rows: Array.isArray(d.store_breakdown) ? d.store_breakdown : [] };
+    else if (!st.channels.some((c) => c.key === shopNow())) window.opsSetShop(''); // that store is no longer connected
+  }
   window.opsProfitLoad = () => ({ loading: st.loading, failed: Boolean(st.loadError) });
   window.opsRefreshProfit = refreshProfit;
 
@@ -1444,11 +1499,11 @@
     st.loadError = '';
     const custSecNow = document.getElementById('customers');
     if (custSecNow) ensureCustomerSyncButton(custSecNow);
-    const qs = `refresh=${forceRefresh ? 1 : 0}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
+    const qs = `refresh=${forceRefresh ? 1 : 0}&lang=${encodeURIComponent(localStorage.getItem('ops-language') || 'tr')}${shopNow() ? `&shop=${encodeURIComponent(shopNow())}` : ''}`;
     const job = (async () => {
       try {
         await Promise.all([
-          apiCall(`/profit/overview?${qs}`, undefined, 'GET', stop.signal).then((d) => { st.profit = d; }).catch((err) => { if (mine() && !(err && err.code === 'cancelled')) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
+          apiCall(`/profit/overview?${qs}`, undefined, 'GET', stop.signal).then((d) => { if (st.refreshPromise !== job) return; st.profit = d; rememberStores(d); }).catch((err) => { if (mine() && !(err && err.code === 'cancelled')) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
           apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
         ]);
       } finally {
@@ -1482,7 +1537,7 @@
     st.loading = false;
     st.refreshPromise = null; // still belongs to the previous account; the next one must ask for itself
     st.loadError = '';
-    st.shopFilter = '';
+    st.shopFilter = ''; st.shopOf = ''; st.channels = []; st.parts = null;
     if (e && e.detail && e.detail.token && getToken()) window.opsAfterSummary('profit', () => refreshProfit(false));
     else renderProfit();
   });
@@ -1490,6 +1545,9 @@
     if (getToken()) refreshProfit(false);
   });
   document.addEventListener('ops-language-change', () => {
+    // The sample store's product names are written by the server in the reader's language.
+    // An answer still on its way is in the old language, so it is not waited for.
+    if (/@ops-demo\.local$/i.test(String(window.OPS_AUTH_EMAIL || ''))) { st.refreshPromise = null; refreshProfit(false); }
     ensureProfitNavAndSection();
     renderOnboardingAndPwa();
     renderProfit();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ops-pwa-v6-exp24-design33-home4-speed2';
+const CACHE_NAME = 'ops-pwa-v6-exp24-design53-doors1-plans3-web1-books3';
 const SHELL_ASSETS = [
   '/app.html',
   '/index.html',
@@ -8,6 +8,9 @@ const SHELL_ASSETS = [
   '/ops-design.js',
   '/ops-circle.css',
   '/ops-circle.js',
+  '/ops-plan.js',
+  '/plans.js',
+  '/plan-doors.js',
   '/home.css',
   '/home-model.js',
   '/home-scene.js',
@@ -20,6 +23,7 @@ const SHELL_ASSETS = [
   '/widget.js',
   '/co-build.js',
   '/auth-gate.js',
+  '/web-handover.js',
   '/ops-trust-layer.js',
   '/manifest.json',
   '/assets/ops-pwa-192.png',

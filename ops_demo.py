@@ -107,11 +107,13 @@ def _orders_of_day(day: date, today: date) -> List[Dict[str, Any]]:
             "order_id": f"demo-{serial}", "order_number": f"#{serial % 1000000}",
             "created_at": datetime(day.year, day.month, day.day, 8 + rng.randrange(13), rng.randrange(60), tzinfo=timezone.utc).isoformat(),
             "financial_status": "refunded" if roll < 0.022 else ("partially_refunded" if roll < 0.03 else "paid"),
-            "fulfillment_status": "fulfilled", "total_price": total, "subtotal_price": total,
+            "fulfillment_status": "fulfilled", "total_price": total, "subtotal_price": total, "total_tax": 0, "current_tax": 0,  # sample prices are before tax
             "refunded_amount": round(total * 0.4, 2) if 0.022 <= roll < 0.03 else 0,
             "line_items": items, "customer_email": f"ornek-musteri-{customer}@example.com", "customer_country": "TR",
             "channel": "trendyol" if rng.random() < 0.28 else "shopify",
         })
+        if out[-1]["channel"] == "shopify" and serial % 9 == 0:  # a few buyers abroad, at a sample rate
+            out[-1].update(paid_currency="EUR", paid_amount=round(total / 50.0, 2))
     return out
 
 
@@ -209,6 +211,13 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
                 ("Atölye kirası", "expense", 18500.0, 4), ("Ambalaj ve kutu alımı", "expense", 9400.0, 9),
                 ("Pop-up stant satışı", "income", 26800.0, 12), ("Muhasebe hizmeti", "expense", 4200.0, 18), ("Kurumsal hediye siparişi", "income", 31500.0, 24)], 1)
         ],
+        # Sample suppliers, so the purchase plan can be tried at once.
+        "ops_user_state": [{"user_email": email, "state_key": "supply", "updated_at": ago(6) + "T10:00:00+00:00", "value_json": {
+            "suppliers": [
+                {"id": "sp_demo_lab", "name": "Örnek Kozmetik Üretim", "lead_days": 14, "default": True, "currency": "TRY", "min_amount": 15000},
+                {"id": "sp_demo_tools", "name": "Örnek Aksesuar Toptan", "lead_days": 21, "default": False, "currency": "TRY"}],
+            "products": {"AUR-GUA-TOOL": {"supplier": "sp_demo_tools"}, "AUR-SERUM-30": {"pack_size": 24}},
+            "settings": {"budget": 45000, "service_level": 95, "currency": "TRY"}}}],
         **_seed_circle(ago),
     }
 
@@ -312,6 +321,63 @@ CIRCLE_TEXT = {
 }
 
 
+# The rest of the sample store: product names, notes and records. Replaced in the answers of a demo visitor who reads English or German.
+SAMPLE_TEXT = {
+    "Peptit Serum 30 ml": ("Peptide Serum 30 ml", "Peptid-Serum 30 ml"),
+    "Seramid Bariyer Kremi": ("Ceramide Barrier Cream", "Ceramid-Barrierecreme"),
+    "Amino Jel Temizleyici": ("Amino Gel Cleanser", "Amino-Reinigungsgel"),
+    "Mineral Güneş Kremi SPF 50": ("Mineral Sunscreen SPF 50", "Mineralische Sonnencreme LSF 50"),
+    "Gül Suyu Tonik": ("Rose Water Toner", "Rosenwasser-Toner"),
+    "Obsidyen Gua Sha": ("Obsidian Gua Sha", "Obsidian-Gua-Sha"),
+    "Gece Maskesi Seti": ("Night Mask Set", "Nachtmasken-Set"),
+    "Shea Dudak Balmı": ("Shea Lip Balm", "Shea-Lippenbalsam"),
+    "Serum · Geniş Kitle": ("Serum · Broad audience", "Serum · Breite Zielgruppe"),
+    "Alışveriş · Marka Dışı": ("Shopping · Non-brand", "Shopping · Ohne Marke"),
+    "Video Denemesi": ("Video test", "Video-Test"),
+    "Demo Kullanıcısı": ("Demo User", "Demo-Nutzer"),
+    DEMO_SHOP_NAME: ("Aurellia Atelier (Sample Store)", "Aurellia Atelier (Beispiel-Shop)"),
+    "Aurellia Trendyol (Örnek)": ("Aurellia Trendyol (Sample)", "Aurellia Trendyol (Beispiel)"),
+    "Örnek Kozmetik Üretim": ("Sample Cosmetics Lab", "Beispiel Kosmetikhersteller"),
+    "Örnek Aksesuar Toptan": ("Sample Accessories Wholesale", "Beispiel Zubehörgroßhandel"),
+    "Atölye kirası": ("Workshop rent", "Werkstattmiete"),
+    "Ambalaj ve kutu alımı": ("Packaging and boxes", "Verpackung und Kartons"),
+    "Pop-up stant satışı": ("Pop-up stand sales", "Verkauf am Pop-up-Stand"),
+    "Muhasebe hizmeti": ("Accounting service", "Buchhaltung"),
+    "Kurumsal hediye siparişi": ("Corporate gift order", "Firmengeschenke"),
+    "Meta serum kampanyasının bütçesi artırıldı": ("Raised the budget of the Meta serum campaign", "Budget der Meta-Kampagne für das Serum erhöht"),
+    "Örnek karar: Bütçe %15 artırıldı. Etkisi ciro ve marj üzerinden izlenecek.": ("Sample decision: Budget raised by 15%. We will watch its effect on revenue and margin.", "Beispielentscheidung: Budget um 15 % erhöht. Wir beobachten die Wirkung auf Umsatz und Marge."),
+    "En çok satanların stok kontrolü": ("Stock check of the best sellers", "Bestandsprüfung der Bestseller"),
+    "Serum ve temizleyici için tedarik süresi 10-14 gün.": ("Serum and cleanser take 10-14 days to arrive.", "Serum und Reiniger brauchen 10-14 Tage Lieferzeit."),
+    "En az %20 net kâr marjı": ("At least 20% net profit margin", "Mindestens 20 % Nettomarge"),
+    "Yeni kampanyalarda net marj %20 altına inmesin.": ("New campaigns must not push net margin below 20%.", "Neue Kampagnen dürfen die Nettomarge nicht unter 20 % drücken."),
+    "Tedarik süresi 10-14 gün": ("Supplier lead time 10-14 days", "Lieferzeit 10-14 Tage"),
+    "Serum ve temizleyici siparişini 14 günlük stok kalmadan ver.": ("Order serum and cleanser before stock falls to 14 days.", "Serum und Reiniger bestellen, bevor der Bestand auf 14 Tage fällt."),
+    "Trendyol mağazası açıldı": ("Trendyol store opened", "Trendyol-Shop eröffnet"),
+    "Örnek kilometre taşı": ("Sample milestone", "Beispiel-Meilenstein"),
+}
+_CATEGORY_TEXT = {"Cilt Bakımı": ("Skin Care", "Hautpflege"), "Güneş": ("Sun Care", "Sonnenschutz"), "Aksesuar": ("Accessories", "Zubehör")}
+_SAMPLE_PATTERN = re.compile("|".join([re.escape(k) for k in sorted(SAMPLE_TEXT, key=len, reverse=True)] + [f'"{k}"' for k in _CATEGORY_TEXT]))
+
+
+def in_reader_language(body: str, lang: str) -> str:
+    """A JSON answer with the sample store's own words in the reader's language. Short category names only as whole values."""
+    if lang not in ("en", "de"):
+        return body
+    pick = 0 if lang == "en" else 1
+    return _SAMPLE_PATTERN.sub(lambda m: f'"{_CATEGORY_TEXT[m[0][1:-1]][pick]}"' if m[0][0] == '"' else SAMPLE_TEXT[m[0]][pick], body)
+
+
+def reader_language(email: str, asked: str = "") -> str:
+    """The language this visitor reads: the one just asked for, or the last one. Not every request names it."""
+    with _LOCK:
+        ws = _DEMO_WORKSPACES.get(email) or seed_demo_workspace(email)
+        row = ws["tables"].setdefault("demo_reader", [])
+        if asked and (not row or row[0]["lang"] != asked):
+            row[:] = [{"id": 1, "lang": asked}]
+            ws["dirty"] = True
+        return row[0]["lang"] if row else "tr"
+
+
 def _seed_story(email: str, db: "DemoDB") -> None:
     """Starter notes and rules, written through the same functions a merchant's clicks use."""
     import ops_hq_v2 as hq
@@ -406,6 +472,7 @@ class DemoQuery:
         self._where: List[Callable[[Dict[str, Any]], bool]] = []
         self._orders: List[tuple] = []
         self._n: Optional[int] = None
+        self._skip = 0
 
     def select(self, *_cols: str, **_kw: Any) -> "DemoQuery":
         return self
@@ -459,6 +526,10 @@ class DemoQuery:
         self._n = int(n)
         return self
 
+    def range(self, start: int, end: int) -> "DemoQuery":
+        self._skip, self._n = int(start), int(end) - int(start) + 1
+        return self
+
     def _insert_one(self, rows: List[Dict[str, Any]], payload: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
         if len(rows) >= (self.max_rows or MAX_ROWS_PER_TABLE):
             raise DemoLimitError(self._table)
@@ -501,4 +572,4 @@ class DemoQuery:
                 rows[:] = [r for r in rows if not any(r is h for h in hits)]
             for col, desc in reversed(self._orders):
                 hits.sort(key=lambda r: (r.get(col) is not None, str(r.get(col) if r.get(col) is not None else "")), reverse=desc)
-            return SimpleNamespace(data=copy.deepcopy(hits[: self._n] if self._n is not None else hits), count=len(hits))
+            return SimpleNamespace(data=copy.deepcopy(hits[self._skip: self._skip + self._n] if self._n is not None else hits), count=len(hits))

@@ -174,7 +174,7 @@
     <!-- TURKISH -->
     <div class="lang active" data-lang="tr">
       <h1>Yasal Bilgiler ve Veri Koruma</h1>
-      <div class="meta">Yürürlük Tarihi: 21 Aralık 2026 · İşletici: Aurellia LLC (OPS Intelligence)</div>
+      <div class="meta">Yürürlük Tarihi: 30 Aralık 2026 · İşletici: Aurellia LLC (OPS Intelligence)</div>
       <nav class="toc">
         <a href="#privacy">Gizlilik ve KVKK</a>
         <a href="#dpa">Veri İşleme Sözleşmesi (DPA)</a>
@@ -189,14 +189,15 @@
         <h3>1.1 Toplanan ve İşlenen Veriler</h3>
         <ul>
           <li><strong>Satıcı Hesap Verileri:</strong> E-posta adresi, parola özeti (bcrypt, en az 8 karakter + harf ve rakam zorunluluğu), abonelik ve çalışma alanı yapılandırması ile bağlı mağaza alan adı.</li>
-          <li><strong>Shopify Mağaza Verileri (Asgari Kapsam):</strong> Yalnızca yetkili satıcı onayıyla <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code> ve <code>read_customers</code> kapsamları üzerinden sipariş toplamları, ürün/SKU kârlılık metrikleri, stok düzeyleri ve müşteri segmentasyonu için gereken ad-soyad, e-posta ve sipariş özeti alanları işlenir. Telefon numarası ve kargo/fatura adresi gibi ek müşteri alanları talep edilmez.</li>
+          <li><strong>Shopify Mağaza Verileri (Asgari Kapsam):</strong> Yalnızca yetkili satıcı onayıyla <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code> ve <code>read_customers</code> kapsamları üzerinden sipariş toplamları, ürün/SKU kârlılık metrikleri, stok düzeyleri ve müşteri segmentasyonu için gereken ad-soyad, e-posta ve sipariş özeti alanları işlenir. E-posta, aynı alıcının siparişlerini eşleştirmek ve satıcının kendi müşteri listesinde alıcıyı tanıması için; ad-soyad, e-postası olmayan müşterinin listede tanınması için kullanılır. Telefon numarası, kargo/fatura adresi ve ülke bilgisi talep edilmez.</li>
           <li><strong>Kullanım Sınırlaması:</strong> Bağlı mağazadan alınan müşteri verileri üçüncü taraflara satılmaz, reklam/pazarlama amaçlı dış ağlarla paylaşılmaz ve yalnızca ilgili satıcının kârlılık, kohort ve operasyon analizi ekranlarını üretmek için kullanılır.</li>
         </ul>
         <h3>1.2 Saklama Süresi, Şifreleme ve Silme</h3>
         <ul>
           <li><strong>Kısa Ömürlü RAM Önbelleği (Maksimum 45 Saniye):</strong> Canlı Shopify sipariş ve müşteri listeleri kalıcı veritabanı tablolarında saklanmaz; yalnızca aktif analitik hesaplama sırasında en fazla 45 saniyelik TTL (Time-To-Live) ile sunucu belleğinde tutulur ve süresi dolan kayıtlar proaktif temizleme mekanizmasıyla bellekten silinir.</li>
-          <li><strong>Şifreleme:</strong> Tüm istemci-sunucu ve Shopify API iletişimleri HTTPS / TLS 1.2+ ile şifrelenir. Yönetilen bulut veritabanı ve yedeklemeler bekleme durumunda (encryption at rest) şifreli tutulur. Test ve demo çalışma alanları ile canlı mağaza verileri birbirinden izoledir.</li>
-          <li><strong>Otomatik Silme ve GDPR Webhook'ları:</strong> Uygulama kaldırıldığında (<code>app/uninstalled</code>) veya Shopify üzerinden <code>customers/data_request</code>, <code>customers/redact</code> ve <code>shop/redact</code> gizlilik web kancaları alındığında ilgili önbellek ve mağaza bağlantısı verileri derhal temizlenir. Ayrıca <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a> adresinden silme ve erişim talebinde bulunabilirsiniz.</li>
+          <li><strong>Şifreleme:</strong> Tüm istemci-sunucu ve Shopify API iletişimleri HTTPS / TLS 1.2+ ile şifrelenir. Yönetilen bulut veritabanı bekleme durumunda (encryption at rest) şifreli tutulur. Mağaza müşterilerine ait kayıtlar veritabanına yazılmadığı için veritabanı yedeklerinde de yer almaz. Test ve demo çalışma alanları ile canlı mağaza verileri birbirinden izoledir.</li>
+          <li><strong>Gizlilik Web Kancaları ve Silme:</strong> <code>customers/data_request</code>: OPS mağaza müşterisine ait kayıt saklamadığı için satıcıya iletilecek veri yoktur; talep denetim günlüğüne yazılır. <code>customers/redact</code>: mağazanın bellekteki kayıtları hemen silinir. <code>app/uninstalled</code>: bellekteki kayıtlar ve mağazanın erişim anahtarları hemen silinir. <code>shop/redact</code> (kaldırmadan 48 saat sonra): mağaza için saklanan işletme verileri silinir. Kendi adresinizle açtığınız OPS hesabında yazdığınız notlar, hedefler ve kayıtlar ile ödeme iade kayıtları kalır. Veritabanımızdan silinen veriler, şifreli yedeklerimizde normalde 7 güne kadar kalır: günde bir kopya alınır, yalnızca en yeni 7 günlük kopya saklanır ve bunlar yalnızca hizmeti kurtarmak için kullanılır. Silme ve erişim talepleri için: <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a>.</li>
+          <li><strong>Tarayıcıda Saklanan Özet:</strong> Son analizin müşteri adı veya e-postası içermeyen özeti, satıcının kendi tarayıcısında tutulur.</li>
         </ul>
         <h3>1.3 Erişim Kontrolleri, Günlükleme ve Güvenlik Olayı Müdahalesi</h3>
         <ul>
@@ -212,7 +213,7 @@
         <p>OPS Intelligence'ı mağazasına kuran her satıcı, veri sorumlusu (Data Controller) sıfatıyla; Aurellia LLC (OPS Intelligence) ise veri işleyen (Data Processor) sıfatıyla hareket eder.</p>
         <ul>
           <li><strong>Talimat Bağlılığı:</strong> Veri işleyen, mağaza müşteri verilerini yalnızca satıcının uygulama içi analitik ve stok/kârlılık raporlama talimatları doğrultusunda işler.</li>
-          <li><strong>Alt İşleyiciler ve Güvenlik:</strong> Barındırma ve veritabanı altyapısı şifreli bulut sağlayıcıları (Railway ve Supabase) üzerinden çalıştırılır ve tüm alt işleyiciler veri koruma standartlarına tabidir.</li>
+          <li><strong>Alt İşleyiciler ve Güvenlik:</strong> Mağaza müşteri verileri yalnızca barındırma sağlayıcısı Railway üzerinde, bellekte işlenir. Hesap ve işletme verileri Supabase veritabanında tutulur; web sitesini Netlify sunar, hesap e-postalarını Resend iletir. Yapay zekâ özelliklerinde OpenAI'a mağazanın toplu rakamları ile satıcının yazdığı metin gönderilir; mağaza müşterilerinin listesi, adı ve e-postası gönderilmez.</li>
           <li><strong>İhlal Bildirimi ve Silme:</strong> Veri işleyen, tespit edilen güvenlik olaylarını 72 saat içinde satıcıya bildirir ve abonelik/kurulum sonlandığında satıcı bağlantılı verileri siler.</li>
         </ul>
       </section>
@@ -243,7 +244,7 @@
     <!-- ENGLISH -->
     <div class="lang" data-lang="en">
       <h1>Legal Information &amp; Data Protection</h1>
-      <div class="meta">Effective Date: December 21, 2026 · Operator: Aurellia LLC (OPS Intelligence)</div>
+      <div class="meta">Effective Date: December 30, 2026 · Operator: Aurellia LLC (OPS Intelligence)</div>
       <nav class="toc">
         <a href="#privacy-en">Privacy Policy</a>
         <a href="#dpa-en">Data Processing Addendum (DPA)</a>
@@ -258,21 +259,22 @@
         <h3>1.1 Data We Process</h3>
         <ul>
           <li><strong>Merchant Account Data:</strong> Account email address, password hash (bcrypt, minimum 8 characters with letters and digits required), workspace settings, and connected Shopify shop domain.</li>
-          <li><strong>Shopify Store Data (Data Minimization):</strong> Only with explicit merchant authorization under <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code>, and <code>read_customers</code> scopes, OPS Intelligence accesses order totals, SKU metrics, and limited customer name, email, and order summary records needed for merchant analytics and customer cohort views. Phone numbers and shipping/billing addresses are not requested.</li>
+          <li><strong>Shopify Store Data (Data Minimization):</strong> Only with explicit merchant authorization under <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code>, and <code>read_customers</code> scopes, OPS Intelligence accesses order totals, SKU metrics, and limited customer name, email, and order summary records needed for merchant analytics and customer cohort views. The email matches orders of the same buyer and lets the merchant recognise the buyer in their own customer list; the name does the same for buyers without an email. Phone numbers, shipping/billing addresses and countries are not requested.</li>
           <li><strong>Purpose Limitation:</strong> Buyer data retrieved from a merchant store is never sold, never shared with ad networks, and used exclusively to render live analytics for that merchant.</li>
         </ul>
         <h3>1.2 Retention, Encryption, and Deletion</h3>
         <ul>
           <li><strong>Short-Lived In-Memory Cache (45-Second Max TTL):</strong> Live Shopify order and customer records are never stored in persistent buyer-PII database tables. Records are held only ephemerally in server memory for up to 45 seconds and proactively purged by an automated TTL sweeper.</li>
-          <li><strong>Encryption &amp; Environment Isolation:</strong> All traffic between browsers, OPS Intelligence servers, and Shopify APIs is encrypted in transit via HTTPS / TLS 1.2+. Cloud databases and backups are encrypted at rest. Test/demo workspaces are isolated from live merchant store data.</li>
-          <li><strong>Compliance Webhooks &amp; Erasure:</strong> Upon receiving <code>app/uninstalled</code>, <code>customers/data_request</code>, <code>customers/redact</code>, or <code>shop/redact</code> webhooks from Shopify, all associated cached entries and merchant session tokens are immediately purged. Requests can also be sent to <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a>.</li>
+          <li><strong>Encryption &amp; Environment Isolation:</strong> All traffic between browsers, OPS Intelligence servers, and Shopify APIs is encrypted in transit via HTTPS / TLS 1.2+. The cloud database is encrypted at rest. Buyer records are never written to it, so they are not part of any database backup. Test/demo workspaces are isolated from live merchant store data.</li>
+          <li><strong>Privacy Webhooks &amp; Erasure:</strong> <code>customers/data_request</code>: OPS stores no buyer records, so there is no data to hand to the merchant; the request is written to the audit log. <code>customers/redact</code>: the store's records in memory are deleted at once. <code>app/uninstalled</code>: records in memory and the store's access tokens are deleted at once. <code>shop/redact</code> (48 hours after uninstall): the business data kept for the store is deleted. In an OPS account opened with your own address, the notes, goals and entries you wrote stay, as do payment refund records. Data deleted from our database stays in our encrypted backups, normally for up to 7 days: one copy is made a day, only the newest 7 daily copies are kept, and they are used only to recover the service. Deletion and access requests: <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a>.</li>
+          <li><strong>Summary Kept in the Browser:</strong> A summary of the last analysis, without customer names or emails, is kept in the merchant's own browser.</li>
         </ul>
         <h3>1.3 Access Controls, Audit Logging, and Incident Response</h3>
         <ul>
           <li>Access to merchant data is restricted via signed Shopify App Bridge session tokens, scoped JWT authentication, and server-side access checks.</li>
           <li>New registrations and password resets enforce strong passwords (at least 8 characters including both letters and numbers).</li>
           <li>Customer synchronization and GDPR webhook executions record structured access audit logs (<code>AUDIT_DATA_ACCESS</code>) using hashed actor identifiers without writing raw buyer PII into log streams.</li>
-          <li><strong>72-Hour Security Incident Response Policy:</strong> In the event of suspected unauthorized access or a security breach, OPS Intelligence immediately revokes affected credentials/tokens, investigates scope, and notifies impacted merchants and applicable authorities within 72 hours.</li>
+          <li><strong>72-Hour Security Incident Response Policy:</strong> In the event of suspected unauthorized access or a security breach, OPS Intelligence revokes affected credentials/tokens, investigates scope, and notifies impacted merchants and applicable authorities within 72 hours.</li>
         </ul>
       </section>
 
@@ -281,7 +283,7 @@
         <p>When a merchant installs OPS Intelligence, the merchant acts as Data Controller and Aurellia LLC (OPS Intelligence) acts as Data Processor with respect to Shopify store personal data.</p>
         <ul>
           <li><strong>Processing on Instructions:</strong> Processor processes store customer data solely to provide the analytics, SKU profitability, and cohort features initiated by the merchant inside the app.</li>
-          <li><strong>Confidentiality &amp; Subprocessors:</strong> Infrastructure relies on encrypted cloud hosting and database subprocessors (Railway and Supabase) bound by confidentiality and security safeguards.</li>
+          <li><strong>Confidentiality &amp; Subprocessors:</strong> Buyer data is processed only in memory at the hosting provider Railway. Account and business data is kept in a Supabase database; Netlify serves the website and Resend delivers account emails. AI features send OpenAI the store's aggregate figures and the text the merchant writes; the customer list, buyer names and buyer emails are not sent.</li>
           <li><strong>Breach Notification &amp; Deletion:</strong> Processor notifies the merchant without undue delay and within 72 hours of any confirmed personal data breach, and removes merchant connections and ephemeral caches upon app uninstallation or redaction requests.</li>
         </ul>
       </section>
@@ -312,7 +314,7 @@
     <!-- GERMAN -->
     <div class="lang" data-lang="de">
       <h1>Rechtliche Informationen &amp; Datenschutz</h1>
-      <div class="meta">Stand: 21. Dezember 2026 · Betreiber: Aurellia LLC (OPS Intelligence)</div>
+      <div class="meta">Stand: 30. Dezember 2026 · Betreiber: Aurellia LLC (OPS Intelligence)</div>
       <nav class="toc">
         <a href="#privacy-de">Datenschutz</a>
         <a href="#dpa-de">Auftragsverarbeitung (AVV/DPA)</a>
@@ -327,14 +329,15 @@
         <h3>1.1 Verarbeitete Daten und Zweckbindung</h3>
         <ul>
           <li><strong>Händlerkontodaten:</strong> E-Mail-Adresse, Passwort-Hash (bcrypt, mindestens 8 Zeichen inkl. Buchstaben und Ziffern), Arbeitsbereichseinstellungen und verbundene Shop-Domain.</li>
-          <li><strong>Shopify-Shopdaten (Datenminimierung):</strong> Mit ausdrücklicher Autorisierung über <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code> und <code>read_customers</code> werden Bestellsummen, SKU-Kennzahlen sowie Name, E-Mail und Bestellzusammenfassung für Händler-Analysen abgerufen. Telefonnummern und Versand-/Rechnungsadressen werden nicht angefordert.</li>
+          <li><strong>Shopify-Shopdaten (Datenminimierung):</strong> Mit ausdrücklicher Autorisierung über <code>read_orders</code>, <code>read_products</code>, <code>read_inventory</code>, <code>read_locations</code>, <code>read_fulfillments</code> und <code>read_customers</code> werden Bestellsummen, SKU-Kennzahlen sowie Name, E-Mail und Bestellzusammenfassung für Händler-Analysen abgerufen. Die E-Mail ordnet Bestellungen derselben Person zu und macht sie in der Kundenliste des Händlers erkennbar; der Name dient demselben Zweck, wenn keine E-Mail vorliegt. Telefonnummern, Versand-/Rechnungsadressen und Länder werden nicht angefordert.</li>
           <li><strong>Kein Datenverkauf:</strong> Kundendaten werden weder verkauft noch für externe Werbung verwendet.</li>
         </ul>
         <h3>1.2 Speicherdauer, Verschlüsselung und Löschung</h3>
         <ul>
           <li><strong>Kurzlebiger RAM-Cache (max. 45 Sekunden):</strong> Live-Kunden- und Bestelldaten werden nicht dauerhaft in Datenbanktabellen gespeichert, sondern höchstens 45 Sekunden flüchtig im Arbeitsspeicher gehalten und automatisch bereinigt.</li>
-          <li><strong>Verschlüsselung:</strong> Alle Übertragungen erfolgen per HTTPS / TLS 1.2+. Datenbanken und Backups sind ruhend (at rest) verschlüsselt. Test- und Produktionsdaten sind strikt getrennt.</li>
-          <li><strong>DSGVO-Webhooks:</strong> Bei <code>app/uninstalled</code>, <code>customers/data_request</code>, <code>customers/redact</code> und <code>shop/redact</code> werden zugehörige Caches und Shop-Verbindungen umgehend gelöscht. Kontakt: <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a>.</li>
+          <li><strong>Verschlüsselung:</strong> Alle Übertragungen erfolgen per HTTPS / TLS 1.2+. Die Cloud-Datenbank ist ruhend (at rest) verschlüsselt. Kundendaten der Shops werden dort nicht gespeichert und sind daher in keinem Datenbank-Backup enthalten. Test- und Produktionsdaten sind strikt getrennt.</li>
+          <li><strong>Datenschutz-Webhooks und Löschung:</strong> <code>customers/data_request</code>: OPS speichert keine Kundendatensätze, daher gibt es keine Daten zu übergeben; die Anfrage wird im Audit-Log vermerkt. <code>customers/redact</code>: Die Datensätze des Shops im Arbeitsspeicher werden sofort gelöscht. <code>app/uninstalled</code>: Arbeitsspeicher und Zugriffstoken des Shops werden sofort gelöscht. <code>shop/redact</code> (48 Stunden nach der Deinstallation): Die für den Shop gespeicherten Geschäftsdaten werden gelöscht. In einem mit eigener Adresse eröffneten OPS-Konto bleiben selbst geschriebene Notizen, Ziele und Buchungen sowie Erstattungsnachweise erhalten. Aus unserer Datenbank gelöschte Daten bleiben in unseren verschlüsselten Backups in der Regel bis zu 7 Tage erhalten: Täglich wird eine Kopie erstellt, nur die neuesten 7 Tageskopien werden aufbewahrt, und sie dienen ausschließlich der Wiederherstellung des Dienstes. Kontakt: <a href="mailto:info@opsintelligence.org">info@opsintelligence.org</a>.</li>
+          <li><strong>Zusammenfassung im Browser:</strong> Eine Zusammenfassung der letzten Analyse ohne Namen oder E-Mail-Adressen von Kunden bleibt im Browser des Händlers gespeichert.</li>
         </ul>
         <h3>1.3 Zugriffskontrolle, Protokollierung und Vorfallsreaktion</h3>
         <ul>
@@ -347,7 +350,7 @@
 
       <section id="dpa-de">
         <h2>2. Vereinbarung zur Auftragsverarbeitung (DPA)</h2>
-        <p>Bei Installation von OPS Intelligence handelt der Händler als Verantwortlicher und Aurellia LLC (OPS Intelligence) als Auftragsverarbeiter gemäß Art. 28 DSGVO. Die Verarbeitung erfolgt ausschließlich auf Weisung des Händlers über verschlüsselte Cloud-Infrastruktur (Railway und Supabase) inklusive 72-Stunden-Meldepflicht bei Datenschutzvorfällen.</p>
+        <p>Bei Installation von OPS Intelligence handelt der Händler als Verantwortlicher und Aurellia LLC (OPS Intelligence) als Auftragsverarbeiter gemäß Art. 28 DSGVO. Die Verarbeitung erfolgt ausschließlich auf Weisung des Händlers über verschlüsselte Cloud-Infrastruktur, inklusive 72-Stunden-Meldepflicht bei Datenschutzvorfällen. Kundendaten der Shops werden nur im Arbeitsspeicher beim Hoster Railway verarbeitet. Konto- und Geschäftsdaten liegen in einer Supabase-Datenbank; Netlify liefert die Website aus, Resend versendet Konto-E-Mails. KI-Funktionen senden an OpenAI die zusammengefassten Zahlen des Shops und den vom Händler geschriebenen Text; Kundenliste, Namen und E-Mail-Adressen der Käufer werden nicht gesendet.</p>
       </section>
 
       <section id="cookies-de">
