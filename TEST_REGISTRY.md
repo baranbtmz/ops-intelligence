@@ -40,6 +40,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | What each package opens, closed screens, package texts | `test_plan_rights.py`, `test_plan_catalog.py`, `test_quota_rules.py` | `plan_doors`, `plan_cards`, `analysis_rights` |
 | Opening OPS in its own tab from Shopify | `test_web_handover.py` | `web_handover` |
 | Downloads, whole-account export, evidence of a margin | `test_memory_evidence_and_export.py`, `test_refund_costs.py` | `downloads_and_memory` |
+| Steps of a running analysis | `test_analysis_rights.py` | `analysis_rights`, `shopify_home` |
 | Written analysis: currency, language, findings | `test_analysis_text.py` | `analysis_rights` |
 | Layout on every width, place of quick note and assistant | none | `responsive_demo`, `dashboard_focus`, `shopify_home` |
 | Release | `test_release_traceability.py` | none |

@@ -934,3 +934,11 @@ body[data-closed~="profit"] :is(#ops-insights-charts, #ops-v2-insights-workspace
 .od-door-box p { margin: 0 0 10px; line-height: 1.5; }
 .od-door-box .od-door-opens { font-weight: 600; }
 .od-door-box .od-btns { margin-top: 16px; }
+
+/* A long analysis: the step the server has reached. */
+.od-steps-run { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; } .od-steps-run li { display: flex; align-items: flex-start; gap: 10px; color: var(--ops-muted); font-size: 14.5px; line-height: 1.45; }
+.od-steps-run i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--od-well); box-shadow: inset 0 0 0 1px var(--od-line); font-style: normal; font-size: 12.5px; } .od-steps-run small { display: block; font-size: 13px; }
+.od-steps-run .done i { background: var(--ops-positive); color: #fff; box-shadow: none; } .od-steps-run .now { color: var(--ops-ink); font-weight: 600; } .od-steps-run .now small { font-weight: 400; color: var(--ops-muted); } .od-steps-run .now i { background: var(--ops-gold); color: var(--od-on-accent); box-shadow: none; animation: od-step-now 1.6s ease-in-out infinite; }
+.od-steps-time { margin: 10px 0 0; font-size: 13px; color: var(--ops-muted); font-variant-numeric: tabular-nums; }
+@keyframes od-step-now { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ops-gold) 24%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .od-steps-run .now i { animation: none; } }

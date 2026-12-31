@@ -102,3 +102,30 @@ def test_joining_the_benchmark_pays_once_also_after_leaving(shop):
     assert shop.db.table("store_benchmarks").select("*").execute().data == []
     assert shop.c.post("/cobuild/benchmark/consent", json=body).json()["bonus_awarded"] == 0
     assert shop.me()["bonus_analyses"] == 5 and ops_credit.check(shop.db) == []
+
+
+def test_the_page_can_ask_which_step_its_own_analysis_reached(shop, monkeypatch):
+    other = {"Authorization": f"Bearer {main.create_token('baskasi@shop.test', 'free')}"}
+    monkeypatch.setattr(main, "get_connected_shop", lambda *a: {"domain": "a.myshopify.com", "access_token": "x"})
+    step = lambda rid="r1", **kw: shop.c.get("/analysis/step", params={"request_id": rid}, **kw).json()["step"]
+    seen = []
+
+    def read(cfg):
+        seen.append((step(), step("r2"), step(headers=other)))
+        return main.run_pipeline(main.ShopifyConfig(shop_domain="a", access_token="", use_mock=True, mock_order_count=50))
+    finish = main.run_extended_analysis
+    monkeypatch.setattr(main, "run_shopify_live_pipeline", read)
+    monkeypatch.setattr(main, "run_extended_analysis", lambda report: (seen.append((step(), step("r2"), step(headers=other))), finish(report))[1])
+    assert step() is None
+    assert shop.c.post("/analysis/run", json={"platform": "shopify", "connected_shop": "a.myshopify.com", "request_id": "r1"}).status_code == 200
+    assert seen == [("read", None, None), ("finish", None, None)]
+    assert step() is None  # nothing is kept once it is done
+    assert TestClient(main.app).get("/analysis/step", params={"request_id": "r1"}).status_code in (401, 403)
+    assert shop.me()["analyses_this_month"] == 1
+
+
+def test_a_failed_analysis_leaves_no_step_behind(shop, monkeypatch):
+    monkeypatch.setattr(main, "get_connected_shop", lambda *a: {"domain": "a.myshopify.com", "access_token": "x"})
+    monkeypatch.setattr(main, "run_shopify_live_pipeline", lambda cfg: (_ for _ in ()).throw(RuntimeError("kapalı")))
+    assert shop.c.post("/analysis/run", json={"platform": "shopify", "connected_shop": "a.myshopify.com", "request_id": "r9"}).status_code == 502
+    assert shop.c.get("/analysis/step", params={"request_id": "r9"}).json() == {"step": None}

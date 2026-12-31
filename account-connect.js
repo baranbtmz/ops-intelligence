@@ -690,6 +690,7 @@
       if(mine===era)setStatus(e.message,true);
       throw e;
     }finally{
+      stopSteps();
       if(mine===era){busy=false;loader.hidden=true;document.dispatchEvent(new CustomEvent('ops-rights-changed'));}
     }
   }
@@ -716,9 +717,15 @@
     if(!await confirmAnalysis('analysis',domain)||busy)return null;
     const t=w();
     const mine=era;
-    busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
+    const id=crypto.randomUUID();
+    busy=true;loader.hidden=false;setStatus('',false);result.textContent='';
+    const steps=status.appendChild(document.createElement('div'));
+    const stopSteps=window.OPS_DESIGN?window.OPS_DESIGN.steps(steps,()=>call('/analysis/step?request_id='+id,{timeout:8000})):()=>{};
+    if(!window.OPS_DESIGN)steps.textContent=t.working;
+    // On a phone the place of the message can be below the button that was pressed.
+    steps.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
     try{
-      const d=await call('/analysis/run',{method:'POST',body:{use_mock:false,platform:'shopify',connected_shop:domain,language:getLang(),request_id:crypto.randomUUID()}});
+      const d=await call('/analysis/run',{method:'POST',body:{use_mock:false,platform:'shopify',connected_shop:domain,language:getLang(),request_id:id}});
       if(d.analysis_mode!=='live'||d.data_source!=='shopify')throw Error(t.notLive);
       const savedPayload={kind:'shopify',shop:domain,data:d,at:new Date().toISOString()};
       saveLastAnalysis(savedPayload);

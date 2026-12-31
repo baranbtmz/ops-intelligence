@@ -73,6 +73,7 @@ import ops_hq_records
 import ops_demo
 import supply_plan
 import plan_rights
+import analysis_steps
 import store_link
 import web_handover
 import store_view
@@ -498,6 +499,7 @@ class ShopifyEmbeddedAnalyzeRequest(BaseModel):
     shop: str
     app_token: str
     lang: str = "en"
+    request_id: Optional[str] = None  # names this click when the page asks which step it has reached
 
 
 class ShopifyBillingRequest(BaseModel):
@@ -2315,6 +2317,7 @@ def _ai_paused_text(lang: str) -> str:
 
 async def _timed(stage: str, work: Callable, *args: Any) -> Any:
     """Run slow work beside the event loop and log how long it took: the stage and the seconds, nothing about the store."""
+    analysis_steps.reached(stage)
     started = time.monotonic()
     try:
         return await run_in_threadpool(work, *args)
@@ -2340,7 +2343,8 @@ async def _with_analysis_right(db: Any, email: str, plan_key: str, plan: dict, k
     """Take the right, do the work, and give the right back when the work or the AI in it fails."""
     right = _reserve_analysis(db, email, plan_key, plan, kind, request_id)
     try:
-        result = await work()
+        with analysis_steps.run(email, request_id):
+            result = await work()
     except Exception:
         ops_credit.finish_analysis(db, email, right["id"], done=False)
         raise
@@ -2963,6 +2967,14 @@ def shopify_embedded_overview(
     }
 
 
+@app.post("/shopify/app/analyze/step")
+async def shopify_embedded_analysis_step(req: ShopifyEmbeddedAnalyzeRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    shop = normalize_shop_domain(req.shop)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    return analysis_steps.of(verify_shopify_embedded_token(req.app_token, shop)["sub"], req.request_id or "")
+
+
 @app.post("/shopify/app/analyze")
 async def shopify_embedded_analyze(
     req: ShopifyEmbeddedAnalyzeRequest,
@@ -2999,7 +3011,8 @@ async def shopify_embedded_analyze(
             f"Die Analysen Ihres Tarifs für diesen Monat sind genutzt ({limit} von {limit}). OPS hat diesen Check ohne KI mit eigenen Regeln erstellt und nicht gezählt.",
         )
     try:
-        result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
+        with analysis_steps.run(payload["sub"], req.request_id):
+            result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
     except Exception:
         ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
         raise
@@ -3630,6 +3643,12 @@ async def shopify_data_sync_webhook(request: Request):
 # ─────────────────────────────────────────────
 # ANALİZ ENDPOINTİ
 # ─────────────────────────────────────────────
+
+@app.get("/analysis/step")
+async def analysis_step(request_id: str, payload: dict = Depends(verify_token)):
+    """The step the caller's own running analysis has reached. Reads nothing from the store and costs nothing."""
+    return analysis_steps.of(payload["sub"], request_id)
+
 
 @app.post("/analysis/run")
 async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_token)):

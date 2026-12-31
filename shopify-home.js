@@ -32,7 +32,7 @@
 
   /* ── What visual-3d.js expects from its page ── */
   const state = { bundle: null, goalElsewhere: true };
-  let ads = null, mode = 'loading', stale = false, overviewRun = 0, checkRun = null, result = { kind: 'idle' };
+  let ads = null, mode = 'loading', stale = false, overviewRun = 0, checkRun = null, stopSteps = () => {}, result = { kind: 'idle' };
   window.opsLanguage = lang;
   window.opsFx = { currency: () => state.bundle?.currency || '', convert: (n, from, to) => (from === to ? n : null), format: (n, c) => money(n, c) };
   window.opsGetAdsSnapshot = () => ads;
@@ -143,12 +143,14 @@
   function paintResult() {
     const box = $('result'), r = result;
     $('sh-check').disabled = r.kind === 'busy';
+    if (r.kind !== 'busy') stopSteps();
     if (r.kind === 'idle') {
       const last = num(S.lastScore), at = when(S.lastCheckAt);
       const list = `<ul class="sh-looks">${[['financial', 'kRevenue'], ['customer', 'aov'], ['inventory', 'critical'], ['shield', 'health']].map(([i, k]) => `<li>${icon(i)}${esc(t(k))}</li>`).join('')}</ul>`;
       box.innerHTML = `${last === null ? `<h4>${esc(t('resTitle'))}</h4>` : score(last, t('health'), mode === 'empty')}${last !== null && at ? `<p>${esc(fill('checkedAt', { t: at }))}</p>` : ''}<p>${esc(t('resCopy'))}</p>${last === null ? list : ''}`;
     } else if (r.kind === 'busy') {
-      box.innerHTML = `<h4>${esc(t('checking'))}</h4><p>${esc(t('checkingCopy'))}</p><div class="sh-wait" style="margin-top:14px"></div>`;
+      box.innerHTML = `<h4>${esc(t('checking'))}</h4><p>${esc(t('checkingCopy'))}</p><div class="sh-steps"></div>`;
+      stopSteps(); stopSteps = window.OPS_DESIGN.steps(box.querySelector('.sh-steps'), () => post('/shopify/app/analyze/step', { request_id: r.id }, 8000), r.at);
     } else if (r.kind === 'failed') {
       box.innerHTML = `<h4>${esc(t('checkFailed'))}</h4><p>${esc(r.message)}</p><p>${esc(t('checkFailedCopy'))}</p>`;
     } else {
@@ -205,9 +207,10 @@
   const toast = (text, isError) => { try { if (window.shopify && shopify.toast) shopify.toast.show(text, { isError }); } catch (_) { /* the result is on the page as well */ } };
   window.runAnalysis = () => {
     if (checkRun) return checkRun;
-    result = { kind: 'busy' }; paintResult();
+    const id = crypto.randomUUID();
+    result = { kind: 'busy', id, at: Date.now() }; paintResult();
     $('sync-card').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    checkRun = post('/shopify/app/analyze', {}, 150000).then((data) => {
+    checkRun = post('/shopify/app/analyze', { request_id: id }, 150000).then((data) => {
       result = { kind: 'done', data }; if (data.counted) { S.used += 1; paintStore(); } toast(t('checkDone'), false); loadOverview();
     }).catch((e) => {
       if (expired(e)) return;
