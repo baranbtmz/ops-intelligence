@@ -134,6 +134,8 @@ TEXTS = {
     "checkedAt": ("Son kontrol: {t}", "Last check: {t}", "Letzter Check: {t}"),
     "noScore": ("Sağlık puanı ilk siparişten sonra", "Health score after the first order", "Gesundheitswert nach der ersten Bestellung"),
     "noScoreCopy": ("Sipariş olmadan verilecek puan yanıltıcı olurdu.", "A score without orders would be misleading.", "Ein Wert ohne Bestellungen wäre irreführend."),
+    "cost": ("Bu kontrol {c} analiz hakkı kullanır. Bu ay {n} hakkın var.", "This check uses {c} of your analyses. You have {n} left this month.", "Dieser Check nutzt {c} Analyse. Sie haben diesen Monat noch {n}."),
+    "costOut": ("Paketinin bu ayki hakları bitti. Kontrol yine çalışır, ama yapay zekâ olmadan ve sayılmadan.", "Your plan's analyses for this month are used. The check still runs, without AI and without being counted.", "Die Analysen Ihres Tarifs sind für diesen Monat genutzt. Der Check läuft weiter, ohne KI und ohne Zählung."),
     "left": ("analiz hakkın kaldı", "analyses left", "Analysen übrig"),
     "manage": ("Planı Shopify’da yönet", "Manage plan in Shopify", "Tarif in Shopify verwalten"),
     "plusStarter": ("Starter’daki her şey", "Everything in Starter", "Alles aus Starter"),
@@ -280,7 +282,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
     share = min(100, round(used / max(limit, 1) * 100))
     options = "".join(f'<option value="{code}"{" selected" if code == lang else ""}>{name}</option>' for code, name in (("en", "English"), ("tr", "Türkçe"), ("de", "Deutsch")))
     state = {
-        "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score, "lastCheckAt": last_check_at, "used": used, "limit": limit,
+        "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score, "lastCheckAt": last_check_at, "used": used, "limit": limit, "checkCost": plans.COSTS["shopify_check"],
         "texts": {code: {k: v[i] for k, v in TEXTS.items()} for code, i in _COL.items()},
     }
     return _head(api_key, "OPS Intelligence", lang, ("design-system.css", "ops-design.css", "shopify-home.css")) + f"""
@@ -302,6 +304,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
           <a class="exp2-btn exp2-btn-tertiary" id="sh-sample" href="https://opsintelligence.org/app.html?demo=1&amp;lang={lang}" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
+        <p class="od-note" data-check-cost></p>
         <div class="sh-path" id="sh-path" hidden></div>
       </div>
       <div class="od-hero-next"><h2 class="exp2-h3" {t("nextHead")}</h2><div id="sh-next"><div class="sh-wait"></div><div class="sh-wait"></div><div class="sh-wait"></div></div>
@@ -326,6 +329,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
         <h3 class="exp2-h3" {t("checkHead")}</h3>
         <div id="result" aria-live="polite"></div>
         <button type="button" class="exp2-btn exp2-btn-primary" id="sh-check" onclick="runAnalysis()" {t("analyzeBtn")}</button>
+        <p class="od-note" data-check-cost></p>
       </div>
     </section>
     <section class="sh-block" id="plans">

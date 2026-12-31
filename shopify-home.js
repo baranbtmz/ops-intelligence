@@ -125,6 +125,7 @@
     $('sh-read-at').textContent = when(f.read_at) ? fill('readAt', { t: when(f.read_at) }) : '';
     document.querySelector('.sh-usage u').style.width = `${Math.min(100, S.used / S.limit * 100)}%`;
     $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
+    document.querySelectorAll('[data-check-cost]').forEach((el) => { el.textContent = S.used < S.limit ? fill('cost', { c: S.checkCost, n: count(S.limit - S.used) }) : t('costOut'); });
     $('sh-used').textContent = fill('usage', { n: count(S.used), m: count(S.limit) });
 
     const path = $('sh-path'), all = n('cost_items'), est = n('estimated_costs'), orders = n('orders');

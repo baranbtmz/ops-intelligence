@@ -2144,6 +2144,84 @@ def _reserve_analysis(db: Any, email: str, plan_key: str, plan: dict, kind: str,
     return right
 
 
+RIGHTS_COLUMNS = "plan,analyses_this_month,usage_period,bonus_used_this_month,last_analysis,bonus_analyses"
+
+
+def analysis_rights(user: dict) -> dict:
+    """This month's analyses of one account: what the plan gives, what is used and what can still start."""
+    plan_key = user.get("plan") if user.get("plan") in PLANS else "free"
+    month, bonus = ops_credit.month_usage(user), int(user.get("bonus_analyses") or 0)
+    plan_limit = analysis_limit_for_plan(PLANS[plan_key])
+    plan_used = max(0, month["used"] - month["bonus_used"])
+    plan_left = max(0, plan_limit - plan_used)
+    return {"plan": plan_key, "plan_name": PLANS[plan_key]["name"], "plan_limit": plan_limit, "plan_used": plan_used, "plan_left": plan_left,
+            "bonus_left": bonus, "bonus_used": month["bonus_used"], "used": month["used"], "left": plan_left + bonus}
+
+
+def _paid_ai_open(email: str) -> bool:
+    """Paid AI helpers cost no analysis, but they pause once every analysis of the month is used.
+    An account that cannot be read stays under the hourly ceiling of _guard_ai_usage."""
+    try:
+        rows = get_supabase().table("users").select(RIGHTS_COLUMNS).eq("email", (email or "").lower().strip()).limit(1).execute().data
+        return not rows or analysis_rights(rows[0])["left"] > 0
+    except Exception as exc:
+        logger.warning("Analysis rights could not be read: %s", type(exc).__name__)
+        return True
+
+
+def _in_language(lang: str, tr: str, en: str, de: str) -> str:
+    code = (lang or "tr").lower()[:2]
+    return {"en": en, "de": de}.get(code, tr)
+
+
+def _ai_paused_text(lang: str) -> str:
+    return _in_language(
+        lang,
+        "Bu ayki analiz hakların bitti. Yapay zekâ yardımcıları ayın 1'inde yeniden açılır; rakamların, verilerin ve raporların açık kalır.",
+        "Your analyses for this month are used up. The AI helpers open again on the 1st; your figures, data and reports stay open.",
+        "Ihre Analysen für diesen Monat sind aufgebraucht. Die KI-Helfer öffnen am 1. wieder; Zahlen, Daten und Berichte bleiben offen.",
+    )
+
+
+async def _analyse_with_ai(report: dict, plan: dict, language: str, email: str, *, paid: bool = True) -> tuple[dict, bool]:
+    """The one way an analysis is written. Answers with the result and with whether the paid AI was due but did not deliver:
+    then OPS's own rules wrote the analysis and the caller gives the right back."""
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if paid and key and plan.get("ai"):
+        # Failed attempts give the right back, so they need a ceiling of their own.
+        if await run_in_threadpool(ops_hq_v2.take_usage_slots, _limits_db(), [(f"analysis:{email}", 60)]):
+            result = await run_in_threadpool(AIAnalysisEngine(AIConfig(api_key=key, use_mock_ai=False, language=language)).analyze, report)
+            if result.get("success") and "analysis" in result:
+                return result, False
+        return await run_in_threadpool(AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze, report), True
+    return await run_in_threadpool(AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze, report), False
+
+
+async def _with_analysis_right(db: Any, email: str, plan_key: str, plan: dict, kind: str, request_id: Optional[str], language: str, work: Callable) -> dict:
+    """Take the right, do the work, and give the right back when the work or the AI in it fails."""
+    right = _reserve_analysis(db, email, plan_key, plan, kind, request_id)
+    try:
+        result = await work()
+    except Exception:
+        ops_credit.finish_analysis(db, email, right["id"], done=False)
+        raise
+    ai_failed = bool(result.pop("ai_failed", False))
+    ops_credit.finish_analysis(db, email, right["id"], done=not ai_failed)
+    result["counted"] = not ai_failed
+    if ai_failed:
+        result["warning"] = _ai_failed_text(language)
+    return result
+
+
+def _ai_failed_text(lang: str) -> str:
+    return _in_language(
+        lang,
+        "Yapay zekâ yanıt vermedi. Bu sonucu OPS kendi kurallarıyla hesapladı, analiz hakkın iade edildi.",
+        "The AI did not answer. OPS calculated this result with its own rules and gave your analysis back.",
+        "Die KI hat nicht geantwortet. OPS hat dieses Ergebnis mit eigenen Regeln berechnet und Ihre Analyse zurückgegeben.",
+    )
+
+
 async def send_subscription_welcome_email(to_email: str, name: str, plan_key: str, ref_code: str = "") -> bool:
     clean_email = (to_email or "").lower().strip()
     if not clean_email or "@" not in clean_email or clean_email.endswith("@ops.local"):
@@ -2391,6 +2469,7 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
     user = result.data[0]
     user = sync_user_shopify_billing(payload["sub"], user) or user
     billing_state = _billing_state_fast(payload["sub"], user)
+    quota_plan = PLANS["pro"] if user.get("plan") == "pro" else None  # an old package keeps its own number of analyses
     user["plan"] = billing_state.get("plan", user.get("plan", "free"))
     user["stores"] = [
         public_store(store)
@@ -2408,7 +2487,7 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
     return {
         "user": user,
         "plan": plan,
-        "analysis_limit": analysis_limit_for_plan(plan) + usage["bonus_used"] + bonus,
+        "analysis_limit": analysis_limit_for_plan(quota_plan or plan) + usage["bonus_used"] + bonus,
         "billing": billing_state,
         "team_access": {
             "is_team_member": is_team,
@@ -2419,6 +2498,29 @@ def me(payload: dict = Depends(verify_read_or_owner_token)):
             "owner_email": payload["sub"].lower().strip(),
         },
     }
+
+
+@app.get("/auth/analysis-rights")
+def my_analysis_rights(payload: dict = Depends(verify_read_or_owner_token)):
+    """What is left this month, what an analysis costs, and where rights and extra credits came from and went. Reading costs nothing."""
+    email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        return {"is_demo": True, "costs": plans.COSTS}
+    db = get_supabase()
+    rows = db.table("users").select(RIGHTS_COLUMNS).eq("email", email).limit(1).execute().data
+    if not rows:
+        raise HTTPException(status_code=404, detail="User not found.")
+    try:
+        used = db.table("ops_usage_ledger").select("kind,source,status,created_at").eq("user_email", email).order("created_at", desc=True).limit(40).execute().data or []
+        earned = db.table("ops_reward_ledger").select("amount,reason,status,created_at").eq("user_email", email).order("created_at", desc=True).limit(40).execute().data or []
+        history = sorted([{"type": "use", **{k: r.get(k) for k in ("kind", "source", "status", "created_at")}} for r in used]
+                         + [{"type": "bonus", **{k: r.get(k) for k in ("amount", "reason", "status", "created_at")}} for r in earned], key=lambda r: str(r["created_at"]), reverse=True)[:40]
+    except Exception as exc:
+        logger.warning("Analysis history could not be read: %s", type(exc).__name__)
+        history = None  # not read, which is not the same as empty
+    now = datetime.now(timezone.utc)
+    renews = datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=timezone.utc)
+    return {**analysis_rights(rows[0]), "costs": plans.COSTS, "renews_on": renews.date().isoformat(), "history": history}
 
 
 class WorkspacePrefsReq(BaseModel):
@@ -2571,7 +2673,7 @@ async def shopify_app_home(request: Request):
         lang=shopify_home.pick_lang(params.get("locale", "")),
         plan_key=plan_key,
         used=month["used"] - month["bonus_used"],  # the plan's own share; bonus analyses are counted apart
-        limit=analysis_limit_for_plan(plan),
+        limit=analysis_limit_for_plan(PLANS["pro"] if user.get("plan") == "pro" else plan),
         scope=store.get("scope") or "",
         billing=billing,
         last_score=last_score,
@@ -2680,24 +2782,29 @@ async def shopify_embedded_analyze(
     plan_key = user_result.data[0].get("plan", "free") if user_result.data else "free"
     plan = PLANS.get(plan_key, PLANS["free"])
     limit = analysis_limit_for_plan(plan)
-    # The quick check inside Shopify never spends one-time credits; past the plan quota it stays open without counting.
+    # The quick check inside Shopify never spends one-time credits. Past the plan quota it stays open, uncounted and without paid AI.
     right = ops_credit.reserve_analysis(db, payload["sub"], limit, "shopify_check", allow_bonus=False)
     usage_warning = ""
     if right["status"] != "reserved":
-        usage_warning = (
-            f"Monthly quick-check limit reached ({limit}/{limit}) for the {plan_key} plan. "
-            "This check was not counted."
+        usage_warning = _in_language(
+            shopify_home.pick_lang(req.lang),
+            f"Paketinin bu ayki {limit} analiz hakkı kullanıldı. Bu kontrolü OPS yapay zekâ olmadan, kendi kurallarıyla yaptı ve saymadı.",
+            f"Your plan's analyses for this month are used ({limit} of {limit}). OPS ran this check with its own rules, without AI, and did not count it.",
+            f"Die Analysen Ihres Tarifs für diesen Monat sind genutzt ({limit} von {limit}). OPS hat diesen Check ohne KI mit eigenen Regeln erstellt und nicht gezählt.",
         )
     try:
         result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
     except Exception:
         ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
         raise
+    ai_failed = bool(result.pop("ai_failed", False))
     if right["status"] == "reserved":
-        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
+        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=not ai_failed)
     else:
         db.table("users").update({"last_analysis": datetime.now(timezone.utc).isoformat()}).eq("email", payload["sub"]).execute()
-    return {**result, "counted": right["status"] == "reserved"}
+    if ai_failed:
+        result["warning"] = f"{result.get('warning', '')}\n{_ai_failed_text(shopify_home.pick_lang(req.lang))}".strip()
+    return {**result, "counted": right["status"] == "reserved" and not ai_failed}
 
 
 async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str, lang: str = "en") -> dict:
@@ -2726,11 +2833,7 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=not (openai_key and plan["ai"]), language=lang)
-    ai_result = await run_in_threadpool(AIAnalysisEngine(ai_cfg).analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=lang)).analyze(report)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, lang, payload["sub"], paid=not usage_warning)
 
     extended = run_extended_analysis(report)
     metrics_payload = build_metrics_payload(report)
@@ -2778,6 +2881,7 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
     if sync_warnings:
         payload["sync_status"] = report.get("sync_status")
         payload["warning"] = " ".join(w.get("message", "") for w in sync_warnings if isinstance(w, dict)).strip()
+    payload["ai_failed"] = ai_failed
     if usage_warning:
         payload["warning"] = f"{payload.get('warning', '')}\n{usage_warning}".strip()
     return make_json_safe(payload)
@@ -3202,15 +3306,11 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
             shop_domain = normalize_store_url(shop_domain)
 
     if req.use_mock:
-        return await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
-    right = _reserve_analysis(db, email, plan_key, plan, "analysis", req.request_id)
-    try:
-        result = await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
-    except Exception:
-        ops_credit.finish_analysis(db, email, right["id"], done=False)
-        raise
-    ops_credit.finish_analysis(db, email, right["id"], done=True)
-    return result
+        sample = await _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token)
+        sample.pop("ai_failed", None)
+        return sample
+    return await _with_analysis_right(db, email, plan_key, plan, "analysis", req.request_id, req.language,
+                                      lambda: _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token))
 
 
 async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key: str, plan: dict, platform: str, shop_domain: str, shop_token: str) -> dict:
@@ -3267,21 +3367,8 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         raise HTTPException(status_code=500, detail=f"Analysis could not be started: {str(e)}")
 
     # AI analiz
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if req.fast_ai:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-    elif openai_key and plan["ai"]:
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=req.language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-
-    # Fallback
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        engine2 = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=req.language))
-        ai_result = engine2.analyze(report)
+    # Sample data costs no right, so it never reaches the paid AI.
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, req.language, email, paid=not req.fast_ai and not req.use_mock)
 
     # Meta Ads (Pro plan)
     meta_data = None
@@ -3347,6 +3434,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         },
         "sync_status": report.get("sync_status", {}),
         "user_plan": plan_key,
+        "ai_failed": ai_failed,
     })
 
 
@@ -3502,22 +3590,23 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
             f"Why it matters: {top.get('description') or top.get('root_cause') or 'it can turn store activity into avoidable margin loss.'} "
             f"Next action: {action}"
         )
+    counts = (ctx or {}).get("record_counts") or {}
     return {
         "success": True,
         "mode": mode,
         "model": "ops-rule-fallback",
         "answer": answer,
-        "confidence": ("Yüksek" if (ctx or {}).get("record_counts", {}).get("orders", 0) >= 100 else "Orta") if lang == "tr" else ("High" if (ctx or {}).get("record_counts", {}).get("orders", 0) >= 100 else "Medium"),
+        "confidence": ("Yüksek" if counts.get("orders", 0) >= 100 else "Orta") if lang == "tr" else ("High" if counts.get("orders", 0) >= 100 else "Medium"),
         "based_on": {
-            "orders": (ctx or {}).get("record_counts", {}).get("orders", 0),
-            "products": (ctx or {}).get("record_counts", {}).get("products", 0),
+            "orders": counts.get("orders", 0),
+            "products": counts.get("products", 0),
         },
         "suggested_actions": quick_wins[:3],
     }
 
 
 @app.post("/ai/ask")
-async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
+async def ask_ops(req: AIAskRequest, request: Request, payload: dict = Depends(verify_token)):
     question = (req.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is required.")
@@ -3525,8 +3614,9 @@ async def ask_ops(req: AIAskRequest, payload: dict = Depends(verify_token)):
     context = compact_ai_context(req.context)
     language = "tr" if (req.language or "").lower().startswith("tr") else "en"
     openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if not openai_key:
+    if not openai_key or not await run_in_threadpool(_paid_ai_open, payload["sub"]):
         return fallback_ops_answer(question, context, req.mode, language)
+    await run_in_threadpool(_guard_ai_usage, request, payload["sub"])
 
     system = (
         "You are OPS, an AI operations analyst for Shopify founders. "
@@ -3598,14 +3688,8 @@ async def upload_analysis(
         raise HTTPException(status_code=404, detail="User not found.")
     plan_key = user_result.data[0].get("plan", payload.get("plan", "free"))
     plan = PLANS.get(plan_key, PLANS["free"])
-    right = _reserve_analysis(db, payload["sub"], plan_key, plan, "upload", request_id)
-    try:
-        result = await _upload_analysis_work(db, payload, plan_key, plan, filename, content, platform, language)
-    except Exception:
-        ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
-        raise
-    ops_credit.finish_analysis(db, payload["sub"], right["id"], done=True)
-    return result
+    return await _with_analysis_right(db, payload["sub"], plan_key, plan, "upload", request_id, language,
+                                      lambda: _upload_analysis_work(db, payload, plan_key, plan, filename, content, platform, language))
 
 
 async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dict, filename: str, content: bytes, platform: str, language: str) -> dict:
@@ -3617,16 +3701,7 @@ async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dic
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Could not parse upload: {str(e)}")
 
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if openai_key and plan["ai"]:
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=language)
-
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze(report)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, language, payload["sub"])
 
     extended = run_extended_analysis(report)
     result_data = make_json_safe({
@@ -3645,6 +3720,7 @@ async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dic
     })
     result_data["user_plan"] = plan_key
     result_data["upload_filename"] = filename
+    result_data["ai_failed"] = ai_failed
     return result_data
 
 
@@ -4284,6 +4360,17 @@ async def get_public_fx_rates():
     raise HTTPException(status_code=503, detail="Exchange rates are temporarily unavailable.")
 
 
+def _member_email(request: Request) -> str:
+    """Who is signed in, or "" for a visitor. The chat answers both."""
+    scheme, _, token = (request.headers.get("authorization") or "").strip().partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return ""
+    try:
+        return str(jwt.decode(token.strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sub") or "").lower().strip()
+    except jwt.PyJWTError:
+        return ""
+
+
 @app.post("/api/chat")
 async def public_assistant_chat(req: PublicChatRequest, request: Request):
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
@@ -4314,7 +4401,10 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
             cleaned.append({"role": role, "content": ai_client.without_emails(text)})
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
-    await run_in_threadpool(_guard_ai_usage, request, "")
+    member = _member_email(request)
+    if member and not await run_in_threadpool(_paid_ai_open, member):
+        raise HTTPException(status_code=429, detail=_ai_paused_text(lang_code))
+    await run_in_threadpool(_guard_ai_usage, request, member)
 
     def _call_openai() -> str:
         from openai import OpenAI
@@ -4483,6 +4573,8 @@ async def workspace_ai_action(req: WorkspaceAIRequest, request: Request):
     # The demo never reaches a paid service; its answers come from the sample store's own figures.
     if not api_key or ops_demo.is_demo_email(u_email):
         return _computed("Yapay zekâ servisi şu anda kullanılamıyor.", 503)
+    if u_email and not await run_in_threadpool(_paid_ai_open, u_email):
+        return {**_computed(_ai_paused_text(lang_code), 429), "ai_paused": True}
     await run_in_threadpool(_guard_ai_usage, request, u_email)
 
     if figures:
@@ -8069,6 +8161,7 @@ class MarketplaceConnectRequest(BaseModel):
 class MarketplaceAnalyzeRequest(BaseModel):
     language: str = "tr"
     fast_ai: bool = False
+    request_id: str = ""
 
 
 def _mask_secret(val: Any) -> str:
@@ -8293,6 +8386,15 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
     if not rows:
         raise HTTPException(status_code=404, detail="Bağlı pazaryeri bulunamadı.")
     conn = rows[0]
+    user_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
+    plan_key = user_row.get("plan") if user_row.get("plan") in PLANS else "free"
+    plan = PLANS[plan_key]
+    return await _with_analysis_right(db, email, plan_key, plan, "marketplace", req.request_id, req.language,
+                                      lambda: _marketplace_analysis_work(db, email, conn, plan, req))
+
+
+async def _marketplace_analysis_work(db: Any, email: str, conn: dict, plan: dict, req: "MarketplaceAnalyzeRequest") -> dict:
+    connection_id = conn["id"]
     ch = str(conn.get("channel") or "").lower()
     sid = str(conn.get("store_identifier") or "")
     label = str(conn.get("store_label") or sid)
@@ -8324,20 +8426,7 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
         "updated_at": now_iso,
     }).eq("id", connection_id).execute()
 
-    user_row = (db.table("users").select("plan").eq("email", email).limit(1).execute().data or [{}])[0]
-    plan_info = PLANS.get(user_row.get("plan", "free"), PLANS["free"])
-    openai_key = os.environ.get("OPENAI_API_KEY", "")
-    if req.fast_ai:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-    elif openai_key and plan_info.get("ai"):
-        ai_cfg = AIConfig(api_key=openai_key, use_mock_ai=False, language=req.language)
-    else:
-        ai_cfg = AIConfig(use_mock_ai=True, language=req.language)
-
-    engine = AIAnalysisEngine(ai_cfg)
-    ai_result = await run_in_threadpool(engine.analyze, report)
-    if not ai_result.get("success") or "analysis" not in ai_result:
-        ai_result = AIAnalysisEngine(AIConfig(use_mock_ai=True, language=req.language)).analyze(report)
+    ai_result, ai_failed = await _analyse_with_ai(report, plan, req.language, email, paid=not req.fast_ai)
     extended = run_extended_analysis(report)
 
     return make_json_safe({
@@ -8348,6 +8437,7 @@ async def analyze_marketplace_store(connection_id: str, req: MarketplaceAnalyzeR
         "metrics": build_metrics_payload(report),
         "extended": extended,
         "series": {"daily_revenue": build_daily_revenue_points(report)},
+        "ai_failed": ai_failed,
     })
 
 
@@ -8458,6 +8548,7 @@ async def dispatch_live_alerts(lang: str = "tr", payload: dict = Depends(verify_
 
 @app.post("/finance/scan-invoice")
 async def scan_finance_invoice(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     raw_text: str = Form(""),
     payload: dict = Depends(verify_token),
@@ -8477,6 +8568,10 @@ async def scan_finance_invoice(
         raise HTTPException(status_code=400, detail="Lütfen fatura/fiş dosyası yükleyin veya metin yapıştırın.")
 
     openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if openai_key and await run_in_threadpool(_paid_ai_open, payload["sub"]):
+        await run_in_threadpool(_guard_ai_usage, request, payload["sub"])
+    else:
+        openai_key = ""  # OPS reads what it can without AI
     extracted = await run_in_threadpool(
         oah.scan_invoice_document,
         file_bytes,

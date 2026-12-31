@@ -623,14 +623,40 @@
     scopeNames:()=>w().scopeNames
   };
 
+  const say=(tr,en,de)=>({en,de})[getLang()]||tr;
+  let rightsAsked=false;
+  // Says what an analysis costs and what is left, before anything is spent. Answers true only when the user starts it.
+  async function confirmAnalysis(kind,name){
+    if(rightsAsked)return false;
+    rightsAsked=true;
+    let r=null;
+    try{r=await call('/auth/analysis-rights');}catch(e){if(e.code==='cancelled'||!token){rightsAsked=false;return false;}}
+    const cost=(r&&r.costs&&r.costs[kind])||window.OPS_PLANS.costs[kind],left=r?Number(r.left):null,none=left!==null&&left<cost;
+    const day=r&&r.renews_on?new Date(r.renews_on+'T12:00:00').toLocaleDateString(({en:'en-US',de:'de-DE'})[getLang()]||'tr-TR',{day:'numeric',month:'long'}):'';
+    const bonusLine=r&&!none&&r.plan_left<cost?say('Paketinin bu ayki hakları bitti, bu analiz bonus haklarından düşer.','Your plan\'s analyses for this month are used, so this one comes from your bonus analyses.','Die Analysen Ihres Tarifs sind genutzt, diese wird vom Bonus abgezogen.'):'';
+    const title=none?say('Bu ayki analiz hakların bitti','Your analyses for this month are used up','Ihre Analysen für diesen Monat sind aufgebraucht'):say(`Bu analiz ${cost} hak kullanır`,cost===1?'This uses 1 analysis':`This uses ${cost} analyses`,cost===1?'Das nutzt 1 Analyse':`Das nutzt ${cost} Analysen`);
+    const body=none?say(`Hakların ${day} tarihinde yenilenir. Rakamların, veri yenileme, finans ve stok ekranların açık kalır.`,`They renew on ${day}. Your figures, data refresh, finance and stock stay open.`,`Sie erneuern sich am ${day}. Zahlen, Aktualisierung, Finanzen und Bestand bleiben offen.`)
+      :left===null?say('Kalan hakkın şu an okunamadı. Hakkın yoksa analiz başlamaz.','What you have left could not be read right now. Without an analysis left, it does not start.','Ihr Restkontingent konnte gerade nicht gelesen werden. Ohne Analyse startet nichts.')
+      :say(`Şu an ${left} hakkın var. Analiz başarısız olursa hakkın iade edilir.`,`You have ${left} left. If the analysis fails, you get it back.`,`Sie haben noch ${left}. Schlägt die Analyse fehl, erhalten Sie sie zurück.`);
+    guideDlg.innerHTML=`<div class="ops-demo-guide" id="ops-right-ask"><h3>${esc(title)}</h3><p><b>${esc(name)}</b></p><p>${esc(body)} ${esc(bonusLine)}</p><div class="ops-account-actions"><button type="button" class="primary" data-right="${none?'plans':'go'}">${esc(none?say('Paketleri gör','See plans','Tarife ansehen'):say('Analizi başlat','Start analysis','Analyse starten'))}</button><button type="button" class="secondary" data-right="no">${esc(say('Vazgeç','Cancel','Abbrechen'))}</button></div></div>`;
+    return new Promise(done=>{
+      let ok=false;
+      guideDlg.querySelectorAll('[data-right]').forEach(b=>{b.onclick=()=>{ok=b.dataset.right==='go';const plans=b.dataset.right==='plans';guideDlg.close();if(plans&&window.OPS_EXP2)window.OPS_EXP2.navigate('settings',{settingTab:'billing'});};});
+      guideDlg.onclick=e=>{if(e.target===guideDlg)guideDlg.close();};
+      guideDlg.addEventListener('close',()=>{rightsAsked=false;done(ok);},{once:true});
+      guideDlg.showModal();
+    });
+  }
+
   async function runMarketplaceAnalysis(mpId,label){
     if(busy||!mpId)return null;
     if(demoGuide())return null;
+    if(!await confirmAnalysis('marketplace',label||'')||busy)return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
     try{
-      const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang()}});
+      const d=await call(`/marketplaces/${encodeURIComponent(mpId)}/analyze`,{method:'POST',body:{language:getLang(),request_id:crypto.randomUUID()}});
       const savedPayload={kind:'shopify',shop:label||d.shop_domain||d.data_source,data:d,at:new Date().toISOString()};
       saveLastAnalysis(savedPayload);
       renderConnectionAnalysisCard(d,savedPayload.shop);
@@ -642,7 +668,7 @@
       if(mine===era)setStatus(e.message,true);
       throw e;
     }finally{
-      if(mine===era){busy=false;loader.hidden=true;}
+      if(mine===era){busy=false;loader.hidden=true;document.dispatchEvent(new CustomEvent('ops-rights-changed'));}
     }
   }
 
@@ -665,6 +691,7 @@
   async function runShopifyLiveAnalysis(domain){
     if(busy||!domain)return null;
     if(demoGuide())return null;
+    if(!await confirmAnalysis('analysis',domain)||busy)return null;
     const t=w();
     const mine=era;
     busy=true;loader.hidden=false;setStatus(t.working,false);result.textContent='';
@@ -680,7 +707,7 @@
       if(mine===era)setStatus(e.message,true,e.code==='SHOPIFY_EXPIRED'?domain:null);
       throw e;
     }finally{
-      if(mine===era){busy=false;loader.hidden=true;}
+      if(mine===era){busy=false;loader.hidden=true;document.dispatchEvent(new CustomEvent('ops-rights-changed'));}
     }
   }
 
@@ -689,7 +716,7 @@
     const counts=d.record_counts||{},metrics=d.metrics||{},rev=metrics.revenue||{},inv=metrics.inventory||{},an=d.analysis||{};
     const locale=({tr:'tr-TR',en:'en-US',de:'de-DE'})[getLang()]||'tr-TR';
     const fmt=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(Number(v)):t.unavailable;
-    const warnings=((d.sync_status||{}).warnings||[]).map(x=>typeof x==='string'?x:(x.message||'')).filter(Boolean);
+    const warnings=((d.sync_status||{}).warnings||[]).map(x=>typeof x==='string'?x:(x.message||'')).concat(d.counted===false?d.warning:[]).filter(Boolean);
     result.innerHTML=`
       <div class="ops-analysis-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -764,7 +791,7 @@
     try{
       const r=await fetch('/api/chat',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
         body:JSON.stringify({messages:[{role:'user',content:prompt}],language:getLang()})
       });
       const d=await r.json().catch(()=>({}));
@@ -824,7 +851,7 @@
       bMp.onclick=async ()=>{
         const stEl=document.getElementById('ops-ins-status');
         if(stEl)stEl.innerHTML='<div class="ops-loading-bar"></div><p class="muted">'+esc(t.working)+'</p>';
-        try{await runMarketplaceAnalysis(firstMp.id,`${firstMp.channel_name||firstMp.channel} · ${firstMp.store_label||firstMp.store_identifier}`);}
+        try{if(!await runMarketplaceAnalysis(firstMp.id,`${firstMp.channel_name||firstMp.channel} · ${firstMp.store_label||firstMp.store_identifier}`)&&stEl)stEl.innerHTML='';}
         catch(e){if(stEl)stEl.innerHTML=`<div class="ops-account-state err">${esc(e.message)}</div>`;}
       };
     }
@@ -834,7 +861,7 @@
       bShop.onclick=async ()=>{
         const st=document.getElementById('ops-ins-status');
         if(st)st.innerHTML='<div class="ops-loading-bar"></div><p class="muted">'+esc(t.working)+'</p>';
-        try{await runShopifyLiveAnalysis(connectedShop);}
+        try{if(!await runShopifyLiveAnalysis(connectedShop)&&st)st.innerHTML='';}
         catch(e){
           if(st){
             st.innerHTML=`<div class="ops-account-state err">${esc(e.message)}</div>`;

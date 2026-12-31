@@ -218,7 +218,7 @@
       const chatPrompt=`Act as OPS Intelligence AI in ${langNames[language]||'Türkçe'} for mode "${mode}". Context: ${JSON.stringify(payload||{})}. Return ONLY raw valid JSON object (no markdown, no explanation) matching exact schema: ${fallbackSchemas[mode]}`;
       const cr=await fetch('/api/chat',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:hdrs,
         body:JSON.stringify({messages:[{role:'user',content:chatPrompt}],language})
       });
       const cd=await cr.json().catch(()=>({}));

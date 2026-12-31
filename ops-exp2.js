@@ -2642,6 +2642,44 @@
     else if (what === 'analyze-mp') A.analyzeMarketplace(ref, name);
   }
 
+  // Analyses of this month: what is left, what one costs, and where rights and bonuses came from and went.
+  function loadRights() {
+    var asked = token();
+    if (!asked || (STATE.rights && STATE.rights.busy)) return;
+    STATE.rights = { of: asked, busy: true, data: STATE.rights && STATE.rights.of === asked ? STATE.rights.data : null };
+    apiGet('/auth/analysis-rights').then(function (d) { STATE.rights = { of: asked, data: d, at: Date.now() }; }, function () { STATE.rights = { of: asked, failed: true, at: Date.now() }; }).then(function () {
+      if (STATE.view === 'settings' && STATE.settingTab === 'billing') renderMain(true);
+    });
+  }
+  function rightsCard() {
+    if (!STATE.rights || STATE.rights.of !== token()) { STATE.rights = null; loadRights(); }
+    else if (STATE.rights.at && Date.now() - STATE.rights.at > 60000) loadRights();
+    var R = STATE.rights || {}, r = R.data, costs = window.OPS_PLANS.costs;
+    var head = function (title, sub) { return '<section class="exp2-card od-rights"><div class="od-section-head"><div class="od-grow"><h2>' + esc(title) + '</h2>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>'; };
+    var free = '<p class="od-note">' + esc(t3('Ana sayfa, veri yenileme, finans ve stok ekranları hak kullanmaz. Bir mağaza analizi ' + costs.analysis + ' hak kullanır. Başarısız analizin hakkı iade edilir.', 'The overview, data refresh, finance and stock use nothing. One store analysis uses ' + costs.analysis + '. A failed analysis is given back.', 'Übersicht, Aktualisierung, Finanzen und Bestand kosten nichts. Eine Shop-Analyse nutzt ' + costs.analysis + '. Fehlgeschlagene Analysen werden zurückgegeben.')) + '</p>';
+    var mine = t3('Analiz hakların', 'Your analyses', 'Ihre Analysen');
+    if (r && r.is_demo) return head(mine, t3('Demoda hak sayılmaz. Kendi hesabında kalan hakkın ve geçmişin burada görünür.', 'Nothing is counted in the demo. In your own account you see what is left and your history here.', 'In der Demo wird nichts gezählt. In Ihrem Konto sehen Sie hier Rest und Verlauf.')) + free + '</section>';
+    if (!r) return head(mine, R.failed ? t3('Hakların şu an okunamadı. Bu, hakkın bitti demek değil.', 'Your analyses could not be read right now. That does not mean they are used up.', 'Ihre Analysen konnten gerade nicht gelesen werden. Das heißt nicht, dass sie aufgebraucht sind.') : loadingText()) + (R.failed ? '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" data-rights-retry>' + esc(t3('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>' : '') + '</section>';
+    var where = lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), day = function (iso, o) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(where, o); };
+    var fig = function (n, label) { return '<div><b>' + Number(n).toLocaleString(where) + '</b><small>' + esc(label) + '</small></div>'; };
+    var kinds = { analysis: t3('Shopify mağaza analizi', 'Shopify store analysis', 'Shopify-Shop-Analyse'), marketplace: t3('Pazaryeri analizi', 'Marketplace analysis', 'Marktplatz-Analyse'), upload: t3('Dosya analizi', 'File analysis', 'Datei-Analyse'), shopify_check: t3('Shopify içinde hızlı kontrol', 'Quick check inside Shopify', 'Schnellcheck in Shopify') };
+    var reasons = { referral: t3('Davet ettiğin işletme katıldı', 'A business you invited joined', 'Ihre Einladung wurde angenommen'), award: t3('Geri bildirimin için', 'For your feedback', 'Für Ihr Feedback'), adjust: t3('OPS ekibinin düzeltmesi', 'Correction by the OPS team', 'Korrektur durch das OPS-Team'), clone: t3('Şablonun kullanıldı', 'Your template was used', 'Ihre Vorlage wurde genutzt'), memory: t3('OPS’a bir kural öğrettin', 'You taught OPS a rule', 'Sie haben OPS eine Regel beigebracht'), answer: t3('Circle’da kabul edilen cevabın', 'Your accepted answer in Circle', 'Ihre akzeptierte Antwort im Circle'), benchmark: t3('Sektör kıyasına katıldın', 'You joined the benchmark', 'Teilnahme am Branchenvergleich'), mission: t3('Tamamlanan görev', 'Completed mission', 'Erledigte Aufgabe'), mission_peer: t3('Görevin onaylandı', 'Your mission was approved', 'Ihre Aufgabe wurde bestätigt'), review: t3('Görev değerlendirdin', 'You reviewed a mission', 'Aufgabe bewertet') };
+    var rows = (r.history || []).map(function (h) {
+      var use = h.type === 'use', n = Number(h.amount) || 0, back = use ? h.status === 'released' : h.status === 'reversed';
+      var text = use ? kinds[h.kind] || t3('Analiz', 'Analysis', 'Analyse') : reasons[h.reason] || t3('Bonus analiz', 'Bonus analyses', 'Bonusanalysen');
+      var note = use ? (back ? t3('Tamamlanmadı, hak iade edildi', 'Not completed, given back', 'Nicht abgeschlossen, zurückgegeben') : h.status === 'reserved' ? t3('Sürüyor', 'Running', 'Läuft') : h.source === 'bonus' ? t3('Bonus hakkından', 'From your bonus', 'Vom Bonus') : t3('Paket hakkından', 'From your plan', 'Vom Tarif'))
+        : back ? t3('Geri alındı', 'Reversed', 'Zurückgenommen') : h.status === 'queued' ? t3('Sırada, limit açılınca eklenir', 'Waiting, added when the limit allows', 'Wartet auf das nächste Limit') : t3('Bonus eklendi', 'Bonus added', 'Bonus gutgeschrieben');
+      return '<li><span class="od-grow"><b>' + esc(text) + '</b><small>' + esc([day(h.created_at, { day: 'numeric', month: 'long' }), note].filter(Boolean).join(' · ')) + '</small></span><b class="od-right-n' + (back ? ' back' : '') + '">' + (use ? (back ? '0' : '−1') : (back ? '0' : (n > 0 ? '+' : '') + n)) + '</b></li>';
+    });
+    var share = r.plan_limit ? Math.min(100, r.plan_used / r.plan_limit * 100) : 0;
+    return head(mine, t3('Hakların ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + ' tarihinde yenilenir. Bonus hakların silinmez.', 'Your plan’s analyses renew on ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + '. Bonus analyses do not expire.', 'Die Analysen Ihres Tarifs erneuern sich am ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + '. Bonusanalysen verfallen nicht.')) +
+      '<div class="od-right-figs">' + fig(r.left, t3('kullanabileceğin hak', 'you can use', 'verfügbar')) + fig(r.plan_left, t3(r.plan_name + ' paketinden, ' + r.plan_limit + ' içinden', 'from ' + r.plan_name + ', of ' + r.plan_limit, 'aus ' + r.plan_name + ', von ' + r.plan_limit)) + fig(r.bonus_left, t3('bonus', 'bonus', 'Bonus')) + '</div>' +
+      '<div class="od-right-bar" role="img" aria-label="' + esc(t3('Paket hakkı: ' + r.plan_used + '/' + r.plan_limit, 'Plan analyses used: ' + r.plan_used + ' of ' + r.plan_limit, 'Tarif: ' + r.plan_used + ' von ' + r.plan_limit)) + '"><i style="width:' + share + '%"></i></div>' + free +
+      (r.left > 0 ? '' : '<p class="od-note"><b>' + esc(t3('Hakların bittiği için yapay zekâ yardımcıları durdu; OPS kendi hesabıyla cevap verir.', 'Your analyses are used up, so the AI helpers pause; OPS answers with its own calculations.', 'Ihre Analysen sind aufgebraucht, die KI-Helfer pausieren; OPS antwortet mit eigenen Berechnungen.')) + '</b></p>') +
+      '<details class="od-right-log" id="od-right-log"' + (rows.length ? ' open' : '') + '><summary>' + esc(t3('Kullanım ve bonus geçmişi', 'Usage and bonus history', 'Nutzung und Bonusverlauf')) + '</summary>' +
+      (r.history === null ? '<p class="od-note">' + esc(t3('Geçmiş şu an okunamadı.', 'The history could not be read right now.', 'Der Verlauf konnte gerade nicht gelesen werden.')) + '</p>' : rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="od-note">' + esc(t3('Henüz analiz veya bonus yok.', 'No analyses or bonuses yet.', 'Noch keine Analysen oder Boni.')) + '</p>') + '</details></section>';
+  }
+
   function renderSettings(b) {
     var tabs = [
       { id: 'connections', icon: 'product', label: t3('Mağaza Bağlantıları', 'Store Connections', 'Shop-Verbindungen'), sub: t3('Mağazaların ve izinler', 'Your stores and permissions', 'Shops und Berechtigungen') },
@@ -2679,6 +2717,8 @@
         '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-mark-onboard-done">' + esc(t3('Kurulumu tamamlandı say', 'Mark setup as complete', 'Einrichtung abschließen')) + '</button></div></section>';
     } else if (STATE.settingTab === 'connections') {
       extra = storeSummary();
+    } else if (STATE.settingTab === 'billing') {
+      extra = rightsCard();
     } else if (STATE.settingTab === 'preferences') {
       var hcOn = window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.isHotCornerEnabled ? window.OPS_QUICK_NOTE.isHotCornerEnabled() : true;
       var saved = Date.now() - (STATE.prefSaid || 0) < 4000;
@@ -2923,6 +2963,7 @@
     var mc = document.getElementById('exp2-msg-close');
     if (mc) mc.onclick = function () { STATE.toast = ''; STATE.lastError = ''; renderMain(); };
 
+    root.querySelectorAll('[data-rights-retry]').forEach(function (el) { el.onclick = function () { STATE.rights = null; renderMain(true); }; });
     root.querySelectorAll('[data-shop-act]').forEach(function (el) { el.onclick = function () { storeAct(el.getAttribute('data-shop-act'), el.getAttribute('data-shop-ref'), el.getAttribute('data-shop-name')); }; });
     root.querySelectorAll('[data-sync-retry]').forEach(function (el) { el.onclick = retrySync; });
     var sc = document.getElementById('exp2-sync-close');
@@ -3759,6 +3800,7 @@
     // The store lists and detailed figures arrive after the summary; draw again only if they change what is said about the store.
     var healthDrawn = '';
     document.addEventListener('ops-auth-changed', function () { healthDrawn = ''; });
+    document.addEventListener('ops-rights-changed', function () { STATE.rights = null; if (STATE.view === 'settings' && STATE.settingTab === 'billing') loadRights(); });
     document.addEventListener('ops-stores-changed', function () { refreshBundle(false, true); });
     function onStoreNews() {
       var h = storeHealth(), key = healthKey(h) + '|' + (h.shops || []).length + '|' + Boolean(liveNumbers().profit.connected_channels);
