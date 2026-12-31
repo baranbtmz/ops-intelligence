@@ -1,0 +1,150 @@
+[
+{
+"id": "a1",
+"text": "OPS Intelligence is an app for Shopify merchants. It shows what is left after product costs, fees and shipping, and what to look at next."
+},
+{
+"id": "a2",
+"text": "The merchant installs it from Shopify and approves the permissions. OPS asks for read access only. It does not change products, orders or prices."
+},
+{
+"id": "a3",
+"text": "It reads orders, products, inventory, fulfillments, locations and customers. Those six permissions feed the figures in this walkthrough."
+},
+{
+"id": "a4",
+"text": "All the data you will see is invented sample data. The screens are the working application."
+},
+{
+"id": "b1",
+"text": "This is the page that opens inside the Shopify admin. OPS recognizes the store by itself. There is no store address to type and no separate password."
+},
+{
+"id": "b2",
+"text": "The first panel guides the merchant through setup. The store is connected, products and orders are read, and one product still needs its real cost."
+},
+{
+"id": "b3",
+"text": "Sales, contribution profit, margin and orders follow, with their source and currency."
+},
+{
+"id": "b4",
+"text": "Under Store connection, the merchant sees each item OPS may read, and when the store was last read. Permissions can be refreshed here at any time."
+},
+{
+"id": "c1",
+"text": "The full workspace opens on the overview. This is our labelled sample store. It greets the merchant with the result of the period and the three steps worth starting with."
+},
+{
+"id": "c2",
+"text": "Below are revenue, contribution profit, margin and orders, each compared with the period before."
+},
+{
+"id": "c3",
+"text": "The business health gauge sums up the condition of the store in one score, next to the margin, cost and return figures it is built from."
+},
+{
+"id": "d1",
+"text": "The three D business view turns the same figures into a building. Each floor is one part of the business, and the lit windows show how far it has come."
+},
+{
+"id": "d2",
+"text": "Selecting a floor shows its figure and what it means. Here is advertising, and here is the money set aside for tax."
+},
+{
+"id": "d3",
+"text": "The mind map shows how the parts of the operation are connected. Moving the slider shows how more expensive ads would travel through to profit."
+},
+{
+"id": "d4",
+"text": "Money towers put sales, profit, ads and tax on one shared scale."
+},
+{
+"id": "e1",
+"text": "In Finance, a flow chart shows where each sale goes: product cost, advertising, shipping, payment fees, and the contribution profit that stays."
+},
+{
+"id": "e2",
+"text": "The profit statement lists the same calculation line by line, and it can be downloaded as a CSV file."
+},
+{
+"id": "e3",
+"text": "Product Profitability breaks down a single sale. We switch to another product, and the split changes to its own price, costs and margin."
+},
+{
+"id": "e4",
+"text": "The map below shows which products carry the revenue."
+},
+{
+"id": "e5",
+"text": "Inventory shows how long each product will last at the current sales pace. Three products need attention, and OPS suggests an order quantity for each."
+},
+{
+"id": "f1",
+"text": "Ask OPS answers questions about the store. We ask which products need restocking."
+},
+{
+"id": "f2",
+"text": "The answer names the products, shows the days of stock left, and offers a next step. If a figure is missing, OPS says so instead of guessing."
+},
+{
+"id": "f3",
+"text": "The sales forecast covers the next thirty days. It shows a range, not a promise, and states how far the method was off on past days."
+},
+{
+"id": "f4",
+"text": "The what-if simulator tests a change before it is made. We try a new selling price, and the effect appears next to today's figures. Nothing changes in the store."
+},
+{
+"id": "g0",
+"text": "The Daily Brief opens the day with what happened yesterday and in the last two weeks, and the one thing to look at first."
+},
+{
+"id": "g1",
+"text": "The Action Center collects the suggested steps in order of impact, urgency and confidence. Each one explains what is happening, why it matters and what to do."
+},
+{
+"id": "g2",
+"text": "The merchant decides. We start this action, and OPS saves today's figures as the starting point, so the result can be measured later."
+},
+{
+"id": "g3",
+"text": "Reports turn the same figures into a file for an accountant or a team. PDF and Excel downloads start with one click."
+},
+{
+"id": "h1",
+"text": "This is a store on the free Standard plan. It sees its sales for the last thirty days and has one analysis a month."
+},
+{
+"id": "h2",
+"text": "Functions that are not part of the plan stay visible. They show a labelled sample, and name the plan that opens them."
+},
+{
+"id": "h3",
+"text": "Subscription and Billing shows how many analyses are left. Standard is free. Starter is nineteen dollars a month with ten analyses, Growth is forty-nine with fifty, and Scale is ninety-nine with five hundred."
+},
+{
+"id": "h4",
+"text": "Before a paid analysis starts, OPS shows what it costs. A failed analysis is given back."
+},
+{
+"id": "h5",
+"text": "Plan changes go through Shopify App Pricing. The button leads to Shopify's own plan page, where the merchant sees the price before approving. OPS never asks for card details."
+},
+{
+"id": "i1",
+"text": "In Settings, the merchant manages store connections, language, currency and appearance. OPS works in English, Turkish and German."
+},
+{
+"id": "i2",
+"text": "Data and Privacy lets the merchant download the account records and the workspace data, and links to the privacy policy and to support."
+},
+{
+"id": "i3",
+"text": "The privacy policy and the support page are public, so they open without signing in."
+},
+{
+"id": "i4",
+"text": "When the app is uninstalled, its access to the store ends. Thank you for reviewing OPS Intelligence."
+}
+]
