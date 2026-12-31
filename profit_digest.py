@@ -201,6 +201,10 @@ _NOTES = {
         "{count} iadeli siparişte ürünün stoğa dönüp dönmediği okunamadı. Ürün maliyeti giderlerde bırakıldı, gerçek kâr daha yüksek olabilir.",
         "For {count} refunded orders it could not be read whether the goods went back into stock. Their cost was left in, so the real profit may be higher.",
         "Bei {count} erstatteten Bestellungen war nicht lesbar, ob die Ware ins Lager zurückkam. Ihre Kosten blieben in den Ausgaben, der echte Gewinn kann höher sein."),
+    "fees_assumed": (
+        "Ödeme komisyonunun {amount} {cur} kadarı tahmindir: Shopify {count} siparişte gerçek kesintiyi bildirmedi, kâr ayarlarındaki oran kullanıldı.",
+        "{amount} {cur} of the payment fees is an estimate: Shopify stated no actual fee for {count} orders, so the rate in the profit settings was used.",
+        "{amount} {cur} der Zahlungsgebühren sind geschätzt: Shopify nannte für {count} Bestellungen keine tatsächliche Gebühr, daher gilt der Satz aus den Gewinneinstellungen."),
     "suppliers_unread": (
         "Tedarikçi bilgilerin şu anda okunamadı. Önerilen adetler teslim süresini içermiyor.",
         "Your supplier details could not be read right now. Suggested quantities leave out the delivery time.",
@@ -494,6 +498,7 @@ def compute_live_profit_and_cohorts(
         return min(back, max(0, int(_safe_float(lost, 0.0)))) if lost is not None else back
 
     lost_units, lost_cost, restock_unknown = 0, 0.0, 0
+    fees_stated, fees_assumed, fees_assumed_orders = 0.0, 0.0, 0
 
     sales_window_days = 30.0
     first_order_day = None
@@ -569,6 +574,8 @@ def compute_live_profit_and_cohorts(
             comm_rate = _safe_float(ch_prof.get("commission_pct"), defaults["gateway_fee_pct"]) / 100.0
             fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"])
             by_card = max(0.0, paid_total - max(0.0, _safe_float(o.get("gift_card_paid"), 0.0)))  # a gift card had its fee when it was sold
+            stated_fee = o.get("payment_fee") if o_ch == "shopify" else None
+            stated_fee = None if stated_fee is None or pd.isna(stated_fee) else max(0.0, _safe_float(stated_fee, 0.0))
             if is_refunded and order_has_date:  # no sale, but an order Shopify counts for this customer
                 customer_rows.append({"key": person[0], "day": order_dt.date(), "sales": 0.0, "kept": 0.0, "sold": False})
                 refunded_by_day[order_dt.date()] = refunded_by_day.get(order_dt.date(), 0) + 1
@@ -608,6 +615,16 @@ def compute_live_profit_and_cohorts(
                         gone_cost += unit_cost * n
                         lost_units += n
                 kept_fee = round(by_card * comm_rate + fixed_f, 2) if o_ch == "shopify" and refund_paid > 0 and by_card > 0 else 0.0
+                if stated_fee is not None:
+                    kept_fee = stated_fee
+                    fees_stated += stated_fee
+                    if row is not None:
+                        row["fees_basis"] = "stated"
+                elif kept_fee > 0:
+                    if row is not None:
+                        row["fees_basis"] = "assumed"
+                    fees_assumed += kept_fee
+                    fees_assumed_orders += 1
                 if gone_cost > 0 or kept_fee > 0:
                     lost_cost += gone_cost
                     total_cogs += gone_cost
@@ -662,6 +679,16 @@ def compute_live_profit_and_cohorts(
             # Shopify keeps the card fee of the sale when money is paid back; a marketplace takes its commission off again.
             fee_base = by_card if o_ch == "shopify" else max(0.0, paid_total - refund_paid)
             order_gw = round((fee_base * comm_rate) + fixed_f + order_withholding, 2)
+            if stated_fee is not None:
+                order_gw = round(stated_fee + order_withholding, 2)
+                fees_stated += stated_fee
+                if row is not None:
+                    row["fees_basis"] = "stated"
+            elif o_ch == "shopify" and order_gw > 0:
+                if row is not None:
+                    row["fees_basis"] = "assumed"
+                fees_assumed += order_gw
+                fees_assumed_orders += 1
             total_shipping += order_ship
             total_gateway += order_gw
 
@@ -795,6 +822,8 @@ def compute_live_profit_and_cohorts(
         data_notes.append(data_note("refund_cost_lost", count=lost_units, amount=f"{lost_cost:,.2f}", cur=currency))
     if restock_unknown:
         data_notes.append(data_note("refund_restock_unknown", count=restock_unknown))
+    if fees_assumed > 0:
+        data_notes.append(data_note("fees_assumed", count=fees_assumed_orders, amount=f"{fees_assumed:,.2f}", cur=currency))
     if sales_tax > 0:
         data_notes.append(data_note("sales_tax", amount=f"{sales_tax:,.2f}", cur=currency))
     if gift_cards > 0:
@@ -1388,6 +1417,8 @@ def compute_live_profit_and_cohorts(
             "shipping_assumed": round(shipping_assumed, 2),  # part of total_shipping that is only what buyers paid
             "shipping_unknown_orders": shipping_unknown,
             "total_gateway": round(total_gateway, 2),
+            "fees_stated": round(fees_stated, 2),
+            "fees_assumed": round(fees_assumed, 2),
             "ad_spend": ad_spend,
             "ad_revenue": ad_revenue,
             "net_profit": net_profit,

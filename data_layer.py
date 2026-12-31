@@ -43,6 +43,7 @@ ORDER_COLUMNS = [
     "gift_card_sales",
     "gift_card_refunded",
     "gift_card_paid",
+    "payment_fee",
     "item_count",
     "line_items",
     "product_titles",
@@ -459,6 +460,46 @@ query FetchOrderDetails($ids: [ID!]!) {
 """
 
 
+# Shopify states a fee only for its own payment service.
+_FETCH_FEES_QUERY = """
+query FetchPaymentFees($first: Int!, $after: String) {
+  orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      legacyResourceId
+      currencyCode
+      transactions(first: 20) {
+        kind
+        status
+        gateway
+        fees {
+          amount {
+            amount
+            currencyCode
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _stated_fee(order: dict) -> Optional[float]:
+    """What Shopify says it kept for this order, or None unless that covers every payment made by card."""
+    done = [t for t in order.get("transactions") or [] if t.get("status") == "SUCCESS"]
+    paid = [t for t in done if t.get("kind") in ("SALE", "CAPTURE") and t.get("gateway") != "gift_card"]
+    fees = [f.get("amount") or {} for t in done for f in t.get("fees") or []]
+    if not paid or any(not t.get("fees") for t in paid) or len(order["transactions"]) >= 20:
+        return None
+    if any(f.get("amount") is None or f.get("currencyCode") != order.get("currencyCode") for f in fees):
+        return None  # paid out in another currency than the store's
+    return round(sum(_money(f["amount"]) for f in fees), 2)
+
+
 _FETCH_ORDERS_QUERY = _build_fetch_orders_query(False)
 
 
@@ -561,6 +602,15 @@ def _gift_card_amounts(items: Any) -> tuple[float, float]:
     return round(sold, 2), round(back, 2)
 
 
+def _throttled(response: Any) -> bool:
+    """Shopify says "too many requests" in a normal answer; waiting is right, reading less is not."""
+    try:
+        errors = response.json().get("errors") or []
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(errors, list) and any(isinstance(e, dict) and (e.get("extensions") or {}).get("code") == "THROTTLED" for e in errors)
+
+
 class ShopifyClient:
     """
     Gerçek Shopify GraphQL Admin API ile iletişim kurar.
@@ -591,7 +641,8 @@ class ShopifyClient:
                 timeout=30,
             )
             if response.status_code not in (429, 502, 503, 504) or attempt == 2:
-                break
+                if attempt == 2 or not _throttled(response):
+                    break
             try:
                 delay = min(5, max(0, float(response.headers.get("Retry-After", 1 + attempt))))
             except ValueError:
@@ -717,6 +768,7 @@ class ShopifyClient:
         cursor = None
         page_size = min(max(int(limit), 1), 100)
         customer_mode = "full"
+        own_payments = False
 
         for _ in range(max_pages):
             while True:
@@ -737,6 +789,7 @@ class ShopifyClient:
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
             self._add_details(nodes)
+            own_payments = own_payments or any("shopify_payments" in ((n or {}).get("paymentGatewayNames") or []) for n in nodes)
             all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
             if any((((n or {}).get("lineItems") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
                 self.cut_short.add("order_lines")
@@ -747,7 +800,27 @@ class ShopifyClient:
         else:
             self.cut_short.add("orders")
 
+        if own_payments:
+            fees = self._fetch_fees(len(all_orders))
+            for order in all_orders:
+                order["payment_fee"] = fees.get(str(order["id"]))
         return all_orders
+
+    def _fetch_fees(self, orders: int) -> dict:
+        """Stated fee per order. An order without an answer keeps the assumed rate, and the profit figures say so."""
+        fees: dict = {}
+        cursor = None
+        for _ in range(orders // 100 + 1):
+            try:
+                page = self._graphql(_FETCH_FEES_QUERY, {"first": 100, "after": cursor}).get("orders") or {}
+            except requests.RequestException:
+                break
+            fees.update({str(n.get("legacyResourceId")): _stated_fee(n) for n in page.get("nodes") or [] if isinstance(n, dict)})
+            info = page.get("pageInfo") or {}
+            cursor = info.get("endCursor")
+            if not info.get("hasNextPage") or not cursor:
+                break
+        return fees
 
     def _add_details(self, nodes: list) -> None:
         """Mark how many refunded units did not go back on the shelf: their cost is lost, the cost of the others is not.
@@ -1057,6 +1130,7 @@ class DataTransformer:
                 "gift_card_sales":    gift_sold,
                 "gift_card_refunded": gift_back,
                 "gift_card_paid":     o.get("gift_card_paid"),
+                "payment_fee":        o.get("payment_fee"),
                 "item_count":         total_qty,
                 "line_items":         items,
                 "product_titles":     ", ".join(product_titles[:2]),
