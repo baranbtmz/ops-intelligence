@@ -298,7 +298,7 @@ test('Sector comparison: looking shares nothing, joining needs consent, leaving 
   await expect(page.locator('#oc-j-ad_spend_ratio')).toHaveValue('70');
   await page.fill('#oc-j-ad_spend_ratio', '12');
   await page.click('.oc-join [type="submit"]');
-  await expect(page.locator('.oc-pact.joined')).toContainText('5 üyeye ulaşınca');
+  await expect(page.locator('.oc-pact.joined')).toContainText('senden başka 5 üyeye ulaşınca');
   await expect(page.locator('.oc-note')).toContainText('+5');
   await page.click('.oc-pact [data-oc="withdraw"]');
   await page.click('.oc-pact [data-oc="withdraw"]');

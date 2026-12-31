@@ -685,7 +685,7 @@ def compare_view(bench: Dict[str, Any], own: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "opted_in": bench["opted_in"], "since": str(bench["consent_given_at"] or "")[:10], "industry": bench["industry"], "revenue_band": bench["revenue_band"],
         "locked": bench["locked_fields"], "sample": own["sample"], "days": own["days"], "min_peers": cmp["min_peer_threshold"],
-        "peers": cmp["peer_count"] if live else None, "same_sector": live and cmp["segment_peer_count"] >= cmp["min_peer_threshold"],
+        "peers": cmp["peer_count"] if live else None, "same_sector": live and cmp["segment_peer_count"] is not None,
         "rank": cmp["percentile_rank"],
         "cards": [{k: c[k] for k in ("key", "ref_avg", "ref_top25", "range_low", "range_high", "peer_avg", "higher_is_better")}
                   | {"shared": c["mine"], "own": own["values"].get(c["key"])} for c in cmp["metric_cards"]],

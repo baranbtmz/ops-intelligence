@@ -5914,12 +5914,22 @@ def _validate_benchmark_inputs(pm: float, rep: float, ref_r: float, ad_r: float,
         raise ops_circle.CircleInput("Gerçek dışı mükemmel kombinasyon algılandı. Lütfen gerçek oranlarınızı girin veya canlı Shopify analizini çalıştırın.", "These figures look too perfect. Please enter your real ones or run the live Shopify analysis.", "Diese Werte wirken zu perfekt. Bitte gib deine echten Werte ein oder starte die Shopify-Analyse.")
 
 
-def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> float:
+def _peer_group(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The members an average may be built from: whole groups of MIN_PEER_GROUP, the longest consenting first.
+
+    If the average moved with every single member who joins, two readings would give away that member's figures."""
+    ordered = sorted(rows, key=lambda r: (str(r.get("consent_given_at") or ""), str(r.get("id") or "")))
+    return ordered[:len(ordered) // MIN_PEER_GROUP * MIN_PEER_GROUP]
+
+
+def _weighted_trimmed_avg(rows: List[Dict[str, Any]], key: str) -> Optional[float]:
     pairs = sorted(
-        (float(r.get(key) or 0.0), 2.0 if r.get("verification_tier") == "shopify_verified" else 1.0)
-        for r in rows
+        (float(r[key]), 2.0 if r.get("verification_tier") == "shopify_verified" else 1.0)
+        for r in rows if r.get(key) is not None
     )
-    if len(pairs) >= 5:
+    if len(pairs) < MIN_PEER_GROUP:
+        return None  # a missing figure is not zero, and fewer figures could be recognised
+    if len(pairs) >= MIN_PEER_GROUP + 2:  # never fewer than MIN_PEER_GROUP left after dropping both ends
         pairs = pairs[1:-1]
     total_w = sum(w for _, w in pairs) or 1.0
     return round(sum(v * w for v, w in pairs) / total_w, 1)
@@ -5950,8 +5960,10 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         active_band = "5k_25k"
 
     ref = INDUSTRY_BENCHMARKS[active_industry]
-    segment_peers = [r for r in all_consented if (r.get("industry") or "general").lower() == active_industry]
-    peer_pool = segment_peers if len(segment_peers) >= MIN_PEER_GROUP else all_consented
+    # Only other members: with the own figures inside, changing them would show what the others entered.
+    others = [r for r in all_consented if r is not my_row]
+    segment_peers = _peer_group([r for r in others if (r.get("industry") or "general").lower() == active_industry])
+    peer_pool = segment_peers or _peer_group(others)
     has_live_peers = len(peer_pool) >= MIN_PEER_GROUP
     comparison_source = "hybrid" if has_live_peers else "industry_reference"
 
@@ -5970,9 +5982,8 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
     my_score = int((my_row or {}).get("benchmark_score") or 0)
     percentile_rank: Optional[int] = None
     if my_row and has_live_peers:
-        scores = sorted(int(r.get("benchmark_score") or 50) for r in peer_pool)
-        beaten = sum(1 for s in scores if s <= my_score)
-        percentile_rank = max(1, min(99, 100 - int(round((beaten / max(1, len(scores))) * 100)) + 1))
+        ahead = sum(1 for r in peer_pool if int(r.get("benchmark_score") or 50) > my_score)
+        percentile_rank = max(1, min(99, round((ahead + 1) / (len(peer_pool) + 1) * 100)))
 
     higher_better = {"profit_margin": True, "repeat_rate": True, "refund_rate": False, "ad_spend_ratio": False}
     metric_cards: List[Dict[str, Any]] = []
@@ -6006,7 +6017,7 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         })
 
     league_counts = {"diamond": 0, "gold": 0, "silver": 0, "starter": 0}
-    for r in all_consented:
+    for r in peer_pool:
         lg = _league_for_score(int(r.get("benchmark_score") or 50))
         league_counts[lg] += 1
 
@@ -6047,8 +6058,8 @@ def _build_benchmark_response(db, email: str, industry: Optional[str] = None, re
         "league": _league_for_score(my_score) if my_row else None,
         "comparison": {
             "source": comparison_source,
-            "peer_count": len(peer_pool),
-            "segment_peer_count": len(segment_peers),
+            "peer_count": len(peer_pool) if has_live_peers else None,
+            "segment_peer_count": len(segment_peers) or None,  # the size of a small sector is not told
             "total_consented": len(all_consented),
             "min_peer_threshold": MIN_PEER_GROUP,
             "percentile_rank": percentile_rank,
