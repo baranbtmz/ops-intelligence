@@ -61,6 +61,7 @@ from meta_ads import MetaConfig, run_meta_analysis
 from pdf_report import generate_pdf_report
 import asyncio
 import ops_automation_helpers as oah
+import account_export
 import ops_hq_v2
 import read_pool
 import ops_circle
@@ -9171,6 +9172,18 @@ def run_v2_macro_scenario_endpoint(req: V2MacroScenarioRequest, payload: dict = 
         currency=req.currency,
     )
     return {"success": True, "scenario": res}
+
+
+@app.get("/account/export")
+def export_account_endpoint(payload: dict = Depends(verify_token)):
+    """The owner's own records. Costs no analysis and is open on every plan."""
+    email = payload["sub"].lower().strip()
+    db = _effective_db(email)
+    if db is None:
+        raise HTTPException(status_code=503, detail="Kayıtlar şu anda okunamıyor.")
+    if not ops_demo.is_demo_email(email) and not ops_hq_v2.take_usage_slots(_limits_db(), [(f"account-export:{email}", 10)]):
+        raise HTTPException(status_code=429, detail="Bir saatte en fazla 10 kez indirebilirsin.")
+    return JSONResponse(account_export.build(db, email), headers={"Cache-Control": "no-store"})
 
 
 @app.delete("/v2/coo/memory/{memory_id}")

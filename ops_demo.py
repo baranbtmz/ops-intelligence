@@ -472,6 +472,7 @@ class DemoQuery:
         self._where: List[Callable[[Dict[str, Any]], bool]] = []
         self._orders: List[tuple] = []
         self._n: Optional[int] = None
+        self._skip = 0
 
     def select(self, *_cols: str, **_kw: Any) -> "DemoQuery":
         return self
@@ -525,6 +526,10 @@ class DemoQuery:
         self._n = int(n)
         return self
 
+    def range(self, start: int, end: int) -> "DemoQuery":
+        self._skip, self._n = int(start), int(end) - int(start) + 1
+        return self
+
     def _insert_one(self, rows: List[Dict[str, Any]], payload: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
         if len(rows) >= (self.max_rows or MAX_ROWS_PER_TABLE):
             raise DemoLimitError(self._table)
@@ -567,4 +572,4 @@ class DemoQuery:
                 rows[:] = [r for r in rows if not any(r is h for h in hits)]
             for col, desc in reversed(self._orders):
                 hits.sort(key=lambda r: (r.get(col) is not None, str(r.get(col) if r.get(col) is not None else "")), reverse=desc)
-            return SimpleNamespace(data=copy.deepcopy(hits[: self._n] if self._n is not None else hits), count=len(hits))
+            return SimpleNamespace(data=copy.deepcopy(hits[self._skip: self._skip + self._n] if self._n is not None else hits), count=len(hits))

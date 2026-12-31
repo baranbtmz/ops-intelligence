@@ -1893,6 +1893,13 @@
     return '<div class="od-mem-edit"><label for="exp2-mem-edit-input">' + esc(t3('Doğrusu ne?', 'What is correct?', 'Was ist richtig?')) + '</label><textarea id="exp2-mem-edit-input" class="exp2-textarea" rows="2">' + esc(m.value_text) + '</textarea>' +
       '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-primary exp2-btn-sm" data-mem-save="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" data-mem-cancel>' + esc(t3('Vazgeç', 'Cancel', 'Abbrechen')) + '</button></div></div>';
   }
+  // Why nothing is approved: each case says its own thing.
+  function memoryEmpty(b, waiting, autoOn) {
+    if (waiting) return t3('Onaylı bilgi yok. Yukarıdaki öneriler senin kararını bekliyor.', 'Nothing approved yet. The suggestions above wait for your decision.', 'Noch nichts bestätigt. Die Vorschläge oben warten auf Ihre Entscheidung.');
+    if (!autoOn) return t3('Onaylı bilgi yok. Otomatik öğrenme kapalı, aşağıdan kendin anlatabilirsin.', 'Nothing approved yet. Automatic learning is off; you can tell OPS something below.', 'Noch nichts bestätigt. Automatisches Lernen ist aus, Sie können unten selbst etwas erzählen.');
+    if (!b.connected) return t3('Onaylı bilgi yok. Mağazanı bağladığında OPS öğrenmeye başlar, istersen aşağıdan sen de anlatabilirsin.', 'Nothing approved yet. OPS starts learning when you connect a store, or tell it something below.', 'Noch nichts bestätigt. OPS lernt, sobald ein Shop verbunden ist, oder Sie erzählen unten etwas.');
+    return t3('Onaylı bilgi yok. Mağazan bağlı, OPS yeni bir şey fark ettiğinde burada sorar. Reddettiğin bir öneriyi yeniden sormaz.', 'Nothing approved yet. Your store is connected and OPS asks here when it notices something new. It does not ask again about what you turned down.', 'Noch nichts bestätigt. Ihr Shop ist verbunden, OPS fragt hier bei Neuem. Abgelehntes wird nicht erneut gefragt.');
+  }
   function renderMemory(b) {
     var lm = b.living_memory || {}, mem = lm.visible_records || b.memory || [];
     var pending = lm.pending_suggestions || mem.filter(function (m) { return m.approval_status === 'pending_review'; });
@@ -1907,7 +1914,7 @@
     var editBtn = function (m) { return '<button type="button" class="exp2-btn exp2-btn-sm" data-mem-edit="' + esc(m.id) + '" data-mem-title="' + esc(m.title) + '" data-mem-val="' + esc(m.value_text) + '">' + esc(t3('Düzelt', 'Correct', 'Korrigieren')) + '</button>'; };
     var affects = function (m) { return (Array.isArray(m.affects_recommendations) ? m.affects_recommendations : []).join(', '); };
 
-    var html = pageHead('memory', 'future', t3('OPS seni ne kadar tanıyor?', 'How well does OPS know you?', 'Wie gut kennt OPS Sie?'), t3('OPS verinden öğrenir, sen onaylarsın. Onayladıkların önerilerini sana göre değiştirir.', 'OPS learns from your data and you approve. What you approve shapes its advice.', 'OPS lernt aus Ihren Daten, Sie bestätigen. Das prägt die Empfehlungen.')) +
+    var html = pageHead('memory', 'future', t3('OPS seni ne kadar tanıyor?', 'How well does OPS know you?', 'Wie gut kennt OPS Sie?'), t3('OPS verinden öğrenir, sen onaylarsın. Onayladıkların burada tarihiyle durur, hesaplarını kendiliğinden değiştirmez.', 'OPS learns from your data and you approve. What you approve is kept here with its date and changes no calculation by itself.', 'OPS lernt aus Ihren Daten, Sie bestätigen. Bestätigtes bleibt hier mit Datum und ändert keine Berechnung von selbst.')) +
     '<section class="exp2-card od-know"><div class="od-know-head"><h2>' + esc(knownN ? t3(MEMORY_TOPICS.length + ' konunun ' + knownN + ' tanesini biliyor', 'Knows ' + knownN + ' of ' + MEMORY_TOPICS.length + ' topics', 'Kennt ' + knownN + ' von ' + MEMORY_TOPICS.length + ' Themen') : t3('Henüz tanışma aşamasında', 'Just getting to know you', 'Lernt Sie gerade kennen')) + '</h2><p>' + esc(t3('Boş bir konuya dokunursan anlatabilirsin.', 'Tap an empty topic to tell OPS about it.', 'Leeres Thema antippen und OPS davon erzählen.')) + '</p></div>' +
       '<ul class="od-topics">' + MEMORY_TOPICS.map(function (x) {
         var on = known[x[0]], sel = on && STATE.memoryCategoryFilter === on;
@@ -1918,7 +1925,7 @@
       var tp = memoryTopic(m.category);
       return '<article data-fam="' + tp[1] + '"><span class="od-badge">' + OD.icon(tp[2]) + '</span><div class="od-grow"><h3>' + esc(humanText(m.title)) + '</h3>' +
         (STATE.memEditId === m.id ? memoryEditor(m) : '<p class="od-say">' + esc(humanText(m.value_text)) + '</p>' +
-        '<p class="od-src">' + esc((m.source_friendly || memoryLabel('source', m.provenance)) + '. ' + memoryLabel('confidence', m.confidence) + '.') + (affects(m) ? ' ' + esc(t3('Onaylarsan şunları etkiler: ', 'If approved it shapes: ', 'Nach Freigabe wirkt es auf: ') + affects(m) + '.') : '') + '</p>' +
+        '<p class="od-src">' + esc((m.source_friendly || memoryLabel('source', m.provenance)) + '. ' + memoryLabel('confidence', m.confidence) + '.') + (affects(m) ? ' ' + esc(t3('Onaylarsan göründüğü yerler: ', 'If approved it appears in: ', 'Nach Freigabe sichtbar in: ') + affects(m) + '.') : '') + '</p>' +
         '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-sm' + (i ? '' : ' exp2-btn-primary') + '" data-mem-dec="approve" data-mem-id="' + esc(m.id) + '">' + OD.icon('check') + esc(t3('Doğru', 'That’s right', 'Stimmt')) + '</button>' + editBtn(m) +
           '<button type="button" class="exp2-btn exp2-btn-sm" data-mem-dec="reject" data-mem-id="' + esc(m.id) + '">' + esc(t3('Doğru değil', 'Not right', 'Stimmt nicht')) + '</button></div>') + '</div></article>';
     }).join('') + '</div></section>' : '');
@@ -1938,15 +1945,15 @@
     uses = Object.keys(uses).sort(function (x, y) { return uses[y] - uses[x]; }).slice(0, 4);
 
     return html + '<div class="od-mem"><section class="od-learned"><div class="od-section-head"><h2 class="od-grow">' + esc(t3('Senin hakkında bildikleri', 'What it knows about you', 'Was OPS über Sie weiß')) + '</h2><select aria-label="' + esc(t3('Konuya göre göster', 'Show by topic', 'Nach Thema')) + '" id="exp2-mem-filter" class="exp2-select">' + cats.map(function (c) { return '<option value="' + c + '"' + (STATE.memoryCategoryFilter === c ? ' selected' : '') + '>' + esc(memoryLabel('category', c)) + '</option>'; }).join('') + '</select></div>' +
-        (trail || '<p class="od-empty">' + esc(STATE.memoryCategoryFilter !== 'all' ? t3('Bu konuda onaylı bilgi yok.', 'Nothing approved on this topic yet.', 'Zu diesem Thema ist nichts bestätigt.') : t3('Onaylı bilgi yok. Mağazanı bağladığında OPS öğrenmeye başlar, istersen aşağıdan sen de anlatabilirsin.', 'Nothing approved yet. OPS starts learning when you connect a store, or tell it something below.', 'Noch nichts bestätigt. OPS lernt, sobald ein Shop verbunden ist, oder Sie erzählen unten etwas.')) + '</p>') +
+        (trail || '<p class="od-empty">' + esc(STATE.memoryCategoryFilter !== 'all' ? t3('Bu konuda onaylı bilgi yok.', 'Nothing approved on this topic yet.', 'Zu diesem Thema ist nichts bestätigt.') : memoryEmpty(b, pending.length, autoOn)) + '</p>') +
         '<details id="exp2-mem-teach" class="exp2-card"><summary>' + esc(t3('OPS’a kendin anlat', 'Tell OPS yourself', 'OPS selbst etwas erzählen')) + '</summary><div class="od-teach"><label>' + esc(t3('Konu', 'Topic', 'Thema')) + '<select id="exp2-mem-cat" class="exp2-select">' + cats.filter(function (c) { return c !== 'all'; }).map(function (c) { return '<option value="' + c + '">' + esc(memoryLabel('category', c)) + '</option>'; }).join('') + '</select></label><label>' + esc(t3('Başlık', 'Title', 'Titel')) + '<input id="exp2-mem-title" class="exp2-input" placeholder="' + esc(t3('En düşük kâr marjım', 'My lowest margin', 'Meine Mindestmarge')) + '"></label><label>' + esc(t3('Bilgi', 'Information', 'Information')) + '<input id="exp2-mem-val" class="exp2-input" placeholder="' + esc(t3('En az %25', 'At least 25%', 'Mindestens 25 %')) + '"></label><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-mem-add-btn">' + esc(t3('Kaydet', 'Save', 'Speichern')) + '</button></div></details>' +
       '</section>' +
       '<aside class="exp2-mem-q-grid">' +
         '<div class="exp2-mem-q-card"><strong>' + esc(t3('OPS ne öğrendi?', 'What has OPS learned?', 'Was hat OPS gelernt?')) + '</strong><p>' + esc(facts.length ? t3(facts.length + ' bilgi. ' + (mine === facts.length ? 'Hepsini sen anlattın.' : !mine ? 'Hepsini verinden öğrendi.' : (facts.length - mine) + ' tanesini verinden öğrendi, ' + mine + ' tanesini sen anlattın.'), facts.length + ' facts: ' + (facts.length - mine) + ' from your data, ' + mine + ' from you.', facts.length + ' Fakten: ' + (facts.length - mine) + ' aus Daten, ' + mine + ' von Ihnen.') : t3('Onayladığın bir bilgi henüz yok.', 'You have not approved anything yet.', 'Sie haben noch nichts bestätigt.')) + '</p></div>' +
-        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Bana ne faydası var?', 'How does it help me?', 'Was habe ich davon?')) + '</strong><p>' + esc((shown[0] && shown[0].benefit_summary) || t3('İlk bilgiyi onayladığında öneriler genel kurallara göre değil, senin işletmene göre hazırlanır.', 'Once you approve something, advice follows your business instead of general rules.', 'Nach der ersten Bestätigung richten sich Tipps nach Ihrem Geschäft.')) + '</p></div>' +
-        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Hangi öneriler değişecek?', 'Which advice will change?', 'Welche Tipps ändern sich?')) + '</strong><p>' + esc(uses.length ? uses.join(', ') + '.' : t3('Onayladıkça burada yazacak.', 'Listed here as you approve.', 'Erscheint hier nach Bestätigung.')) + '</p></div>' +
+        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Bana ne faydası var?', 'How does it help me?', 'Was habe ich davon?')) + '</strong><p>' + esc((shown[0] && shown[0].benefit_summary) || t3('İşletmenle ilgili bilgiler tek yerde, tarihiyle durur.', 'What matters about your business stays in one place, with its date.', 'Wichtiges über Ihr Geschäft bleibt an einem Ort, mit Datum.')) + '</p></div>' +
+        '<div class="exp2-mem-q-card"><strong>' + esc(t3('Nerede görünür?', 'Where does it appear?', 'Wo erscheint es?')) + '</strong><p>' + esc(uses.length ? uses.join(', ') + '.' : t3('Onayladıkça burada yazacak.', 'Listed here as you approve.', 'Erscheint hier nach Bestätigung.')) + '</p></div>' +
         '<div class="od-mem-ctrl"><button type="button" role="switch" aria-checked="' + (autoOn ? 'true' : 'false') + '" class="od-switch" id="exp2-autolearn-toggle"><span class="od-grow"><b>' + esc(t3('Verimden öğrensin', 'Learn from my data', 'Aus meinen Daten lernen')) + '</b><small>' + esc(autoOn ? t3('Açık. Yeni şeyler fark ettiğinde sana sorar.', 'On. It asks you when it notices something.', 'An. Bei Neuem werden Sie gefragt.') : t3('Kapalı. Onayladıkların kalır, yeni bir şey öğrenmez.', 'Off. Approved facts stay, nothing new is learned.', 'Aus. Bestätigtes bleibt, Neues kommt nicht dazu.')) + '</small></span><i></i></button>' +
-          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-mem-sync-btn">' + esc(t3('Verime şimdi bak', 'Check my data now', 'Daten jetzt prüfen')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-mem-btn">' + esc(t3('Bilgilerimi indir', 'Download my data', 'Daten herunterladen')) + '</button></div>' +
+          '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-mem-sync-btn"' + (autoOn ? '' : ' disabled title="' + esc(t3('Önce “Verimden öğrensin” seçeneğini aç.', 'Turn on “Learn from my data” first.', 'Zuerst „Aus meinen Daten lernen“ einschalten.')) + '"') + '>' + esc(t3('Verime şimdi bak', 'Check my data now', 'Daten jetzt prüfen')) + '</button><button type="button" class="exp2-btn exp2-btn-sm" id="exp2-export-mem-btn">' + esc(t3('Bilgilerimi indir', 'Download my data', 'Daten herunterladen')) + '</button></div>' +
         (changes.length ? '<details class="od-mem-log" id="exp2-mem-log"><summary>' + esc(t3('Son değişiklikler', 'Recent changes', 'Letzte Änderungen')) + '</summary><ul>' + changes.slice(0, 8).map(function (ch) { return '<li><b>' + esc(verb[ch.action] || t3('Değişti', 'Changed', 'Geändert')) + '</b> ' + esc(humanText(ch.title || '')) + ' <time>' + esc(shortDate(ch.at)) + '</time></li>'; }).join('') + '</ul></details>' : '') +
       '</aside></div>';
   }
@@ -2514,6 +2521,13 @@
     var vm = hc.validation_metrics || {}, rows = '', cur = liveNumbers().profit.currency;
     var add = function (k, v) { if (v !== null && v !== undefined && v !== '') rows += '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>'; };
     add(t3('Hesap', 'Calculation', 'Berechnung'), hc.formula && humanText(hc.formula));
+    var lineName = { gross_revenue: t3('Brüt satış', 'Gross sales', 'Bruttoumsatz'), refunds: t3('İadeler', 'Refunds', 'Erstattungen'), net_sales: t3('Net satış', 'Net sales', 'Nettoumsatz'), product_costs: t3('Ürün maliyeti', 'Product costs', 'Warenkosten'), shipping: t3('Kargo', 'Shipping', 'Versand'), payment_fees: t3('Ödeme ve pazaryeri kesintisi', 'Payment and marketplace fees', 'Zahlungs- und Marktplatzgebühren'), ads: t3('Reklam', 'Ads', 'Werbung'), contribution: t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag') };
+    var basisName = { estimated: t3('tahmini', 'estimated', 'geschätzt'), partly_estimated: t3('kısmen tahmini', 'partly estimated', 'teils geschätzt'), unknown: t3('kaynağı bilinmiyor', 'source unknown', 'Herkunft unbekannt') };
+    var exact = function (v, c) { return Number(v).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + c; };
+    (hc.lines || []).forEach(function (l) {
+      var known = l.amount !== null && l.amount !== undefined;
+      add(lineName[l.key] || l.key, (known ? exact(l.amount, hc.currency) : t3('Bilinmiyor', 'Unknown', 'Unbekannt')) + (known && basisName[l.basis] && l.key !== 'ads' ? ' (' + basisName[l.basis] + ')' : '') + (l.notes && l.notes.length ? '. ' + l.notes.join(' ') : ''));
+    });
     if (hc.methodology) add(t3('Yöntem', 'Method', 'Methode'), t3('Son 7 günün ortalaması alınır, geçmişteki her gün için ayrı ayrı sınanır.', 'The average of the last 7 days, tested against each past day.', 'Durchschnitt der letzten 7 Tage, an jedem vergangenen Tag geprüft.'));
     add(t3('Öncelik grupları', 'Priority groups', 'Prioritätsgruppen'), hc.abc_note);
     add(t3('Maliyetler', 'Costs', 'Kosten'), hc.cogs_note);
@@ -2522,7 +2536,7 @@
     add(t3('Kapsanan gün', 'Days covered', 'Erfasste Tage'), hc.sales_window_days ? Math.round(hc.sales_window_days) : hc.days_available);
     if (OD.num(vm.mae) !== null) add(t3('Günlük ortalama sapma', 'Average daily miss', 'Mittlere Tagesabweichung'), fmtMoney(vm.mae, cur));
     add(t3('Sınırı', 'Limitation', 'Einschränkung'), hc.limitation);
-    return (rows ? '<dl class="od-method">' + rows + '</dl><a class="od-method-file" download="ops-hesap.json" href="data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(hc, null, 2)) + '">' + esc(t3('Hesabın tüm verisini indir', 'Download the full calculation data', 'Alle Rechendaten herunterladen')) + '</a>' : '');
+    return (rows ? '<dl class="od-method">' + rows + '</dl><button type="button" class="exp2-btn exp2-btn-sm od-method-file" data-method-file>' + OD.icon('down') + esc(t3('Bu hesabı indir (JSON)', 'Download this calculation (JSON)', 'Diese Berechnung laden (JSON)')) + '</button>' : '');
   }
 
   // ── OPS CIRCLE 2.0: SOCIAL FOUNDERS COMMUNITY + OPT-IN CHALLENGES ──
@@ -2776,7 +2790,7 @@
       extra = '<section class="exp2-card od-prefs"><h2>' + esc(t3('Verilerin sana ait', 'Your data is yours', 'Ihre Daten gehören Ihnen')) + '</h2>' +
         '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('Kim görebilir?', 'Who can see it?', 'Wer sieht sie?')) + '</b><small>' + esc(t3('Kayıtların yalnızca senin hesabına açıktır. OPS Circle’da bir rakam paylaşmadıkça başka işletmeler hiçbirini göremez.', 'Your records are open to your account only. Other businesses see nothing unless you share a figure in OPS Circle.', 'Ihre Daten sind nur für Ihr Konto sichtbar. Andere sehen nur, was Sie im OPS Circle teilen.')) + '</small></div></div>' +
         '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('OPS senin hakkında ne biliyor?', 'What does OPS know about you?', 'Was weiß OPS über Sie?')) + '</b><small>' + esc(t3('Öğrendiklerini tek tek görebilir, düzeltebilir veya unutturabilirsin.', 'See each thing it learned, correct it or make it forget.', 'Sehen, korrigieren oder löschen Sie alles Gelernte.')) + '</small></div><button type="button" class="exp2-btn exp2-btn-secondary" data-nav="memory">' + esc(t3('İşletme Hafızasını aç', 'Open Business Memory', 'Business Memory öffnen')) + '</button></div>' +
-        '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('Verini yanında götür', 'Take your data with you', 'Daten mitnehmen')) + '</b><small>' + esc(t3('Hafıza, aksiyon, günlük ve hedeflerin tek dosyada iner.', 'Memory, actions, journal and goals in one file.', 'Memory, Aktionen, Journal und Ziele in einer Datei.')) + '</small></div><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-export-all-btn">' + OD.icon('down') + esc(t3('Tüm verimi indir', 'Download all my data', 'Alle Daten laden')) + '</button></div>' +
+        '<div class="od-pref"><div class="od-grow"><b>' + esc(t3('Verini yanında götür', 'Take your data with you', 'Daten mitnehmen')) + '</b><small>' + esc(t3('Çalışma alanı dosyasında ekranda gördüğün özet, hafıza, aksiyon, günlük ve hedefler var. Hesap dosyasında OPS’un senin için sakladığı bütün kayıtlar var. Shopify’dan yalnız okunan sipariş, ürün ve alıcı kayıtları OPS’ta saklanmadığı için ikisinde de yok.', 'The workspace file holds the summary on screen, memory, actions, journal and goals. The account file holds every record OPS keeps for you. Orders, products and buyers are only read from Shopify and not kept, so neither file has them.', 'Die Arbeitsbereich-Datei enthält die Übersicht, Memory, Aktionen, Journal und Ziele. Die Konto-Datei enthält alles, was OPS für Sie speichert. Bestellungen, Produkte und Käufer werden nur gelesen und fehlen daher in beiden.')) + '</small></div><button type="button" class="exp2-btn exp2-btn-primary" id="exp2-export-account-btn">' + OD.icon('down') + esc(t3('Hesap kayıtlarımı indir (JSON)', 'Download my account records (JSON)', 'Kontodaten laden (JSON)')) + '</button><button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-export-all-btn">' + OD.icon('down') + esc(t3('Çalışma alanı verilerini indir (JSON)', 'Download workspace data (JSON)', 'Arbeitsbereich laden (JSON)')) + '</button></div>' +
         '<div class="od-btns"><a href="legal.html#privacy" class="exp2-btn exp2-btn-secondary">' + esc(t3('Gizlilik politikası', 'Privacy policy', 'Datenschutzerklärung')) + '</a><a href="support.html" class="exp2-btn exp2-btn-secondary">' + esc(t3('Destek', 'Support', 'Support')) + '</a></div></section>';
     }
 
@@ -2988,7 +3002,9 @@
     renderMain(true);
   }
 
+  // Shopify Admin shows OPS in a frame that blocks data: links; a file made here from memory works in both places.
   function downloadJson(filename, obj) {
+    if (!obj || (!Array.isArray(obj) && !Object.keys(obj).length)) throw new Error(t3('İndirilecek veri henüz yüklenmedi. Sayfayı yenileyip tekrar dene.', 'There is nothing loaded to download yet. Refresh the page and try again.', 'Es ist noch nichts geladen. Bitte Seite neu laden und erneut versuchen.'));
     var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -3303,7 +3319,7 @@
       safeRun(async function () {
         await apiSend('POST', '/v2/coo/memory/sync', {});
         await refreshBundle();
-      }, t3('Hafıza mağaza verisinden güncellendi.', 'Memory synced from store context.', 'Memory aktualisiert.'));
+      }, t3('Mağaza verisine bakıldı. Yeni bir şey varsa yukarıda sorulur.', 'Your store data was checked. Anything new is asked above.', 'Ihre Shop-Daten wurden geprüft. Neues erscheint oben als Frage.'));
     };
     root.querySelectorAll('[data-mem-dec]').forEach(function (btn) {
       btn.onclick = function () {
@@ -3411,7 +3427,26 @@
       }, t3('Kurulum tamamlandı.', 'Onboarding completed.', 'Onboarding abgeschlossen.'));
     };
     var expAll = document.getElementById('exp2-export-all-btn');
-    if (expAll) expAll.onclick = function () { downloadJson('ops-intelligence-workspace-export.json', STATE.bundle || {}); };
+    if (expAll) expAll.onclick = function () { safeRun(async function () { downloadJson('ops-intelligence-workspace-export.json', STATE.bundle); }); };
+    var expAccount = document.getElementById('exp2-export-account-btn');
+    if (expAccount) expAccount.onclick = function () {
+      expAccount.disabled = true;
+      safeRun(async function () {
+        // The answer is dropped when the account changes meanwhile, so a file never holds another account.
+        var file = await apiGet('/account/export').catch(function (err) {
+          if (!err || !err.status) throw err;
+          throw new Error(err.status === 429 ? t3('Bir saatte en fazla 10 dosya indirebilirsin. Biraz sonra yeniden dene.', 'You can download up to 10 files an hour. Try again a little later.', 'Höchstens 10 Dateien pro Stunde. Bitte später erneut versuchen.') : t3('Kayıtların şu anda tam okunamadı, bu yüzden eksik bir dosya indirilmedi. Yeniden dene.', 'Your records could not be read in full, so no incomplete file was saved. Try again.', 'Ihre Daten konnten nicht vollständig gelesen werden, deshalb wurde keine unvollständige Datei gespeichert. Bitte erneut versuchen.'));
+        });
+        if (!file || file.format !== 'ops-account-export-1') throw new Error(t3('Dosya eksik geldi, indirilmedi. Yeniden dene.', 'The file arrived incomplete and was not saved. Try again.', 'Die Datei kam unvollständig an und wurde nicht gespeichert.'));
+        downloadJson('ops-hesap-kayitlari-' + jrnFmtIso(new Date()) + '.json', file);
+      }, t3('Dosya hazır, indirme başladı.', 'The file is ready, the download has started.', 'Die Datei ist fertig, der Download läuft.'));
+    };
+    root.querySelectorAll('[data-method-file]').forEach(function (btn) {
+      btn.onclick = function () { safeRun(async function () {
+        var dom = STATE.insightDomain, d = STATE.insightCache[dom];
+        downloadJson('ops-hesap-' + dom + '.json', d && { domain: dom, as_of: new Date().toISOString(), data_state: d.data_state, metrics: d.metrics, calculation: d.how_calculated });
+      }); };
+    });
 
     // Journal & Quick Note event handlers
     document.querySelectorAll('[data-jrn-mode]').forEach(function (el) {
