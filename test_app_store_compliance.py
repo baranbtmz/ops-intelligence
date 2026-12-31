@@ -1300,8 +1300,8 @@ def test_anonymous_benchmark_consent_reference_and_k_anonymity(monkeypatch):
     assert body1["comparison"]["metric_cards"][0]["peer_avg"] is None
     assert body1["league_counts"] is None
 
-    # Once 5+ peers opt in, hybrid live peer pool + league counts activate without leaking emails
-    for i in range(2, 6):
+    # Once 5 others opt in, hybrid live peer pool + league counts activate without leaking emails
+    for i in range(2, 7):
         tables["store_benchmarks"].append({
             "id": i, "user_email": f"secret{i}@example.com", "consent_given": True, "industry": "fashion",
             "revenue_band": "5k_25k", "profit_margin": 26, "repeat_rate": 30, "refund_rate": 8, "ad_spend_ratio": 20, "benchmark_score": 70,

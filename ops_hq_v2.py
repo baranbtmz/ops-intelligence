@@ -12,7 +12,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
 import json
+import os
 import logging
 import re
 import uuid
@@ -2981,7 +2983,9 @@ def compare_journal_decisions_with_outcomes(
 # ─────────────────────────────────────────────
 
 def _member_code(email: str) -> str:
-    return hashlib.sha256(f"ops-circle:{(email or '').lower().strip()}".encode()).hexdigest()[:8]
+    """Keyed with the server's secret: with a plain hash, anyone who knows an address could work out who a member is.
+    Stored names stay when that secret is replaced; only names not stored yet change."""
+    return hmac.new(os.environ.get("JWT_SECRET", "").encode(), f"ops-circle:{(email or '').lower().strip()}".encode(), hashlib.sha256).hexdigest()[:8]
 
 
 def __getattr__(name: str) -> Any:

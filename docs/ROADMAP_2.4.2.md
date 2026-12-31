@@ -22,7 +22,8 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 14 | 05D Üretim planlama | Başlamadı | | Önce kullanıcı ihtiyacı |
 | 15 | 08A Hafıza ve günlük | Yayında, PR 60 `078477d` | `decision_effect.py`, `test_memory_journal_08a.py`, `journal_effect.spec.mjs` | Karar karşılaştırması son 90 günle sınırlı; gerçek mağazada denenmedi |
 | 16 | 08B Gelişim ve görevler | Yayında, PR 61 `eba9e64` | `ops_hq_v2.py`, `test_progress_08b.py`, `progress_measured.spec.mjs` | Gerçek mağazada denenmedi; yalnızca satış etkisi ölçülüyor |
-| 17 | 08C–E Circle, HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
+| 17 | 08C Circle | PR 62, yayın bekliyor | `main.py`, `ops_hq_v2.py`, `test_ops_circle.py`, `ops_circle.spec.mjs` | Canlıda henüz üye içeriği yok; gerçek üyelerle denenmedi |
+| 18 | 08D–E HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 

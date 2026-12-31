@@ -489,6 +489,46 @@ def test_other_members_appear_only_as_the_average_of_a_large_enough_group(circle
     assert other["peers"] == 5 and other["same_sector"] is False  # the page must say that this group is mixed
 
 
+def test_the_average_gives_nobodys_figure_away(circle):
+    def seen(who, industry="fashion"):
+        return circle.get(who, f"/v2/circle/compare?industry={industry}")["compare"]
+
+    people = [circle.add(f"uye{i}") for i in range(10)]
+    for i, p in enumerate(people[:5]):
+        circle.post(p, "/cobuild/benchmark/consent", {**JOIN, "profit_margin": 10 + i})
+    outside = circle.add("disarida")
+    first = seen(outside)
+    assert first["peers"] == 5 and first["cards"][0]["peer_avg"] == 12.0  # all five count, none is dropped
+    assert seen(people[0])["peers"] is None  # a member needs five others, not four
+    # The average does not move with one new member, only once five more take part.
+    for i, p in enumerate(people[5:]):
+        circle.post(p, "/cobuild/benchmark/consent", {**JOIN, "profit_margin": 40 + i})
+        now = seen(outside)
+        assert (now["peers"], now["cards"][0]["peer_avg"] == 12.0) == ((5, True) if i < 4 else (10, False))
+    # Changing the own figures does not move what a member sees of the others.
+    before = seen(people[9])["cards"][0]["peer_avg"]
+    for margin in (0, 60):
+        circle.post(people[9], "/cobuild/benchmark/consent", {**JOIN, "profit_margin": margin})
+        assert seen(people[9])["cards"][0]["peer_avg"] == before
+    old = circle.c.get("/cobuild/benchmark?industry=food", headers=outside).json()["comparison"]
+    assert old["segment_peer_count"] is None  # that a sector has only one or two shops is not told
+
+
+def test_a_missing_figure_is_not_averaged_as_zero():
+    rows = [{"repeat_rate": 20.0}] * 5
+    assert main._weighted_trimmed_avg(rows + [{"repeat_rate": None}], "repeat_rate") == 20.0
+    assert main._weighted_trimmed_avg(rows[:4] + [{"repeat_rate": None}], "repeat_rate") is None
+
+
+def test_a_member_name_cannot_be_worked_out_from_the_address(monkeypatch):
+    import hashlib
+    mail = "ayse@shop.test"
+    code = ops_hq_v2._member_code(mail)
+    assert code != hashlib.sha256(f"ops-circle:{mail}".encode()).hexdigest()[:8] and code == ops_hq_v2._member_code(" Ayse@shop.test ")
+    monkeypatch.setenv("JWT_SECRET", "another-secret-another-secret-another")
+    assert ops_hq_v2._member_code(mail) != code
+
+
 def test_consent_is_needed_said_in_the_members_language_and_can_be_taken_back(circle):
     a = circle.add("ayse")
     r = circle.c.post("/cobuild/benchmark/consent?lang=en", headers=a, json={**JOIN, "consent_accepted": False})
