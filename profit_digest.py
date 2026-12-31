@@ -11,6 +11,7 @@ import math
 import pandas as pd
 import requests as req_lib
 import ad_daily
+import customer_insights
 import fx_rates
 import order_report
 import supply_plan
@@ -404,6 +405,15 @@ def compute_live_profit_and_cohorts(
     sales_tax, tax_unknown = 0.0, set()
     gift_cards, shipping_income, shipping_assumed, shipping_unknown = 0.0, None, 0.0, 0
     transactions: List[Dict[str, Any]] = []
+    customer_rows: List[Dict[str, Any]] = []
+
+    def _customer(o: Dict[str, Any]) -> tuple[str, str, str]:
+        """(key, label, Shopify id). The id is the same person after a new e-mail address; an order without either has no key."""
+        label, cid = str(o.get("customer_email") or "").strip(), str(o.get("customer_id") or "").strip()
+        cid = "" if cid.lower() in ("nan", "none") else cid
+        if cid:
+            return f"id:{cid}", label, cid
+        return ("" if not label or label.lower().endswith("@unknown.local") else label.lower()), label, ""
 
     def _channel_bucket(ch_key: str) -> Dict[str, Any]:
         return channel_stats.setdefault(ch_key, {
@@ -497,6 +507,9 @@ def compute_live_profit_and_cohorts(
             if order_rows is not None:
                 row = order_report.start(o, ref=_order_ref(o), day=order_dt.date().isoformat() if order_has_date else None, channel=o_ch, currency=currency, paid=paid_total, tax_known=paid_total <= 0 or not (taxed is None or pd.isna(taxed)))
                 order_rows.append(row)
+            person = _customer(o)
+            if is_refunded and order_has_date:  # no sale, but an order Shopify counts for this customer
+                customer_rows.append({"key": person[0], "day": order_dt.date(), "sales": 0.0, "kept": 0.0, "sold": False})
             if is_refunded:
                 if row is not None:
                     row.update(state="refunded", gross=order_total, refund=order_total)
@@ -684,14 +697,15 @@ def compute_live_profit_and_cohorts(
                     "source": o_ch,
                 })
 
-            raw_cust_disp = str(o.get("customer_email") or "").strip()
-            raw_cust_key = raw_cust_disp.lower()
-            cust_key = raw_cust_key if (raw_cust_key and not raw_cust_key.endswith("@unknown.local")) else f"anon_{o.get('order_id')}"
+            if order_has_date:
+                customer_rows.append({"key": person[0], "day": order_dt.date(), "sales": order_total, "kept": order_total - order_cogs - order_ship - order_gw, "sold": True})
+            cust_key = person[0] or f"anon_{o.get('order_id')}"
             customer_orders.setdefault(cust_key, []).append({
                 "dt": order_dt,
                 "amount": order_total,
-                "is_anon": cust_key.startswith("anon_"),
-                "display_name": raw_cust_disp or cust_key,
+                "is_anon": not person[0],
+                "display_name": person[1] or cust_key,
+                "customer_id": person[2],
             })
 
     if sales_tax > 0:
@@ -1031,6 +1045,7 @@ def compute_live_profit_and_cohorts(
         display_name = "Misafir Müşteri" if c_ords[0]["is_anon"] else (c_ords[0].get("display_name") or cust_key)
         if not c_ords[0]["is_anon"]:
             customers_list.append({
+                "_id": c_ords[0]["customer_id"],
                 "email": display_name,
                 "orders": cnt,
                 "total_spent": spent,
@@ -1082,7 +1097,8 @@ def compute_live_profit_and_cohorts(
             matched = next(
                 (
                     c for c in customers_list
-                    if str(c.get("email") or "").strip().lower() == rc_label.lower()
+                    if (rc_id and c.get("_id") == rc_id)
+                    or str(c.get("email") or "").strip().lower() == rc_label.lower()
                     or (rc_email and str(c.get("email") or "").strip().lower() == rc_email.lower())
                     or (id_tag and id_tag.lower() in str(c.get("email") or "").lower())
                     or (id_fallback and str(c.get("email") or "").strip().lower() == id_fallback)
@@ -1092,6 +1108,10 @@ def compute_live_profit_and_cohorts(
             if matched is not None:
                 if rc_email or rc_name:
                     matched["email"] = rc_label
+                ever = int(_safe_float(rc.get("orders_count"), 0))
+                if ever > matched["orders"]:  # orders from before the period that can be read
+                    spent = round(max(matched["total_spent"], _safe_float(rc.get("total_spent"), 0.0)), 2)
+                    matched.update(orders=ever, total_spent=spent, aov=round(spent / ever, 2), segment="Sadık müşteri" if ever >= 3 else "Aktif")
                 continue
             cnt = max(0, int(_safe_float(rc.get("orders_count"), 0)))
             spent = round(max(0.0, _safe_float(rc.get("total_spent"), 0.0)), 2)
@@ -1106,25 +1126,17 @@ def compute_live_profit_and_cohorts(
                 "last_order": created_s,
                 "segment": seg,
             })
+            # No cohort for them: the day they registered is not the day they bought, and their orders cannot be read.
             known_emails.add(rc_label.lower())
-            if cnt >= 1 and len(created_s) >= 7:
-                c_month = created_s[:7]
-                bucket = cohort_buckets.setdefault(c_month, {
-                    "cohort_month": c_month,
-                    "customers": 0,
-                    "repeat_customers": 0,
-                    "m0_rev": 0.0,
-                    "m1_rev": 0.0,
-                    "m2_rev": 0.0,
-                    "total_rev": 0.0,
-                })
-                bucket["customers"] += 1
-                if cnt >= 2:
-                    bucket["repeat_customers"] += 1
-                bucket["m0_rev"] += spent
-                bucket["total_rev"] += spent
 
     customers_list.sort(key=lambda x: (x["total_spent"], x["orders"]), reverse=True)
+    for c in customers_list:
+        c.pop("_id", None)
+    buyers = [c for c in customers_list if c["orders"] > 0]  # someone who only registered cannot "come back"
+    insights = customer_insights.build(
+        customer_rows, today=today, history_start=first_order_day, ads_known=lambda a, b: _ads_known(a, b), ads_between=lambda a, b: _ads_between(a, b),
+        lifetime={f"id:{c['id']}": int(_safe_float(c.get("orders_count"), 0)) for c in raw_customers or [] if isinstance(c, dict) and c.get("id")},
+    ) if customers_auth_ok else {"available": False, "reason": "no_permission"}
     cohorts_list: List[Dict[str, Any]] = []
     for c_month in sorted(cohort_buckets.keys(), reverse=True)[:8]:
         b = cohort_buckets[c_month]
@@ -1147,8 +1159,8 @@ def compute_live_profit_and_cohorts(
     net_profit = None if ad_spend is None else round(profit_before_ads - ad_spend, 2)
     net_margin_pct = None if net_profit is None else (round((net_profit / net_sales) * 100.0, 1) if net_sales > 0 else 0.0)
     # Marketing efficiency ratio: all sales over ad spend. ROAS counts only the sales the ad platform reports.
-    mer = None if ad_spend is None else (round(net_sales / ad_spend, 2) if ad_spend > 0 else 0.0)
-    channel_roas = None if ad_spend is None else (round(ad_revenue / ad_spend, 2) if ad_spend > 0 else 0.0)
+    mer = None if ad_spend is None else (round(net_sales / ad_spend, 2) if ad_spend > 0 else None)
+    channel_roas = None if ad_spend is None else (round(ad_revenue / ad_spend, 2) if ad_spend > 0 else None)
 
     # A typed-in or period row does not say what was spent yesterday, so one such row makes yesterday unknown.
     y_before_ads = round(y_gross - y_cogs - y_ship - y_gw, 2)
@@ -1292,6 +1304,7 @@ def compute_live_profit_and_cohorts(
             "mer": mer,
             "blended_roas": mer,
             "channel_roas": channel_roas,
+            "ads_start": first_order_day.isoformat() if first_order_day else None,
         },
         "current_period_pnl": history["current_period_pnl"],
         "previous_pnl": history["previous_pnl"],
@@ -1322,9 +1335,10 @@ def compute_live_profit_and_cohorts(
             "total_unique_customers": len(customers_list),
             "data_available": bool(customers_list and customers_auth_ok),
             "customers_auth_ok": bool(customers_auth_ok),
-            "repeat_rate_pct": round(sum(1 for c in customers_list if c["orders"] >= 2) / max(1, len(customers_list)) * 100.0, 1) if (customers_list and customers_auth_ok) else None,
-            "avg_ltv": round(sum(c["total_spent"] for c in customers_list) / max(1, len(customers_list)), 2) if (customers_list and customers_auth_ok) else None,
+            "repeat_rate_pct": round(sum(1 for c in buyers if c["orders"] >= 2) / len(buyers) * 100.0, 1) if (buyers and customers_auth_ok) else None,
+            "avg_ltv": round(sum(c["total_spent"] for c in buyers) / len(buyers), 2) if (buyers and customers_auth_ok) else None,
         },
+        "customer_insights": insights,
         "transactions": transactions[:40],
     }
 

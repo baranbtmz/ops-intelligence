@@ -6215,7 +6215,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     total_impr = 0
     by_channel: Dict[str, Dict[str, Any]] = {}
     for ch in ("meta", "google", "tiktok", "organic", "influencer", "other"):
-        by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": 0.0, "cpc": 0.0}
+        by_channel[ch] = {"channel": ch, "spend": 0.0, "revenue": 0.0, "clicks": 0, "impressions": 0, "roas": None, "cpc": 0.0}
 
     # Totals need one currency: the one most spend is in. Other rows are converted at the rate of their day.
     spent: Dict[str, float] = {}
@@ -6249,7 +6249,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     for ch, item in by_channel.items():
         item["spend"] = round(item["spend"], 2)
         item["revenue"] = round(item["revenue"], 2)
-        item["roas"] = round(item["revenue"] / item["spend"], 2) if item["spend"] > 0 else 0.0
+        item["roas"] = round(item["revenue"] / item["spend"], 2) if item["spend"] > 0 else None  # no spend, no return to speak of
         item["cpc"] = round(item["spend"] / item["clicks"], 2) if item["clicks"] > 0 else 0.0
 
     return {
@@ -6260,7 +6260,7 @@ def _build_ads_overview(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "total_revenue": round(total_rev, 2),
             "total_clicks": total_clicks,
             "total_impressions": total_impr,
-            "roas": round(total_rev / total_spend, 2) if total_spend > 0 else 0.0,
+            "roas": round(total_rev / total_spend, 2) if total_spend > 0 else None,
             "cpc": round(total_spend / total_clicks, 2) if total_clicks > 0 else 0.0,
             "ctr": round((total_clicks / total_impr) * 100.0, 2) if total_impr > 0 else 0.0,
             "currency": currency,

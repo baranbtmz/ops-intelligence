@@ -712,3 +712,98 @@
   document.addEventListener('ops-stores-changed', () => { S.stale = true; if (X) bind(); });
   window.OPS_ORDERS = { render, bind };
 })();
+
+// What customers bring over time and what a new one costs (Customers page); where the ad return comes from (Ads page).
+(function () {
+  'use strict';
+  let X = null;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const N = (n, d) => Number(n).toLocaleString(locale(), { maximumFractionDigits: d || 0 });
+  const pct = (n) => (Number(n) / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 });
+  const money = (n, c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', maximumFractionDigits: Math.abs(n) < 100 ? 2 : 0 }).format(n); } catch (_) { return Math.round(n) + ' ' + c; } };
+  const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const month = (m) => new Date(m + '-15T12:00:00Z').toLocaleDateString(locale(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const soon = () => t('Henüz yetersiz veri', 'Not enough data yet', 'Noch zu wenig Daten');
+  const fact = (k, v, s) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>' + (s ? '<dd class="od-cust-sub">' + esc(s) + '</dd>' : '') + '</div>';
+  const people = (n) => t(N(n) + ' müşteriden', 'from ' + N(n) + ' customers', 'von ' + N(n) + ' Kunden');
+  const card = (id, title, sub, inner) => '<section class="exp2-card od-plan od-st od-cust" id="' + id + '" aria-labelledby="' + id + '-h"><div class="od-section-head"><div class="od-grow"><h2 id="' + id + '-h">' + esc(title) + '</h2><p>' + esc(sub) + '</p></div></div>' + inner + '</section>';
+
+  function costText(i, c) {
+    const a = i.cac;
+    if (a.value !== null) return [money(a.value, c), day(a.start) + ' – ' + day(a.end)];
+    return [t('Bilinmiyor', 'Unknown', 'Unbekannt'), {
+      spend_unknown: t('Reklam harcaması bu günlere ayrılamıyor.', 'Ad spend cannot be assigned to these days.', 'Werbeausgaben lassen sich diesen Tagen nicht zuordnen.'),
+      no_spend: t('Bu dönemde reklam harcaması yok.', 'No ad spend in this period.', 'Keine Werbeausgaben in diesem Zeitraum.'),
+      few_customers: t('En az ' + i.min_group + ' yeni müşteri gerekir.', 'It takes at least ' + i.min_group + ' new customers.', 'Es braucht mindestens ' + i.min_group + ' neue Kunden.'),
+    }[a.reason] || ''];
+  }
+  function payText(i) {
+    const p = i.payback;
+    if (!p) return [t('Bilinmiyor', 'Unknown', 'Unbekannt'), ''];
+    if (p.days === 0) return [t('İlk siparişte', 'With the first order', 'Mit der ersten Bestellung'), ''];
+    if (p.days) return [t(p.days + ' gün içinde', 'Within ' + p.days + ' days', 'Innerhalb von ' + p.days + ' Tagen'), ''];
+    return [t('İzlenen ' + p.watched_days + ' günde çıkmadı', 'Not within the ' + p.watched_days + ' days watched', 'Nicht in den beobachteten ' + p.watched_days + ' Tagen'), ''];
+  }
+
+  function customers(x) {
+    X = x;
+    const lp = x.live || {}, i = lp.customer_insights, c = lp.currency;
+    if (!i) return '';
+    const title = t('Bir müşteri zamanla ne getiriyor?', 'What does a customer bring over time?', 'Was bringt ein Kunde mit der Zeit?'), sub = t('İlk siparişten sonra gerçekten gözlenen günlerle.', 'Based on days really observed after the first order.', 'Auf Basis der wirklich beobachteten Tage nach der ersten Bestellung.');
+    if (!i.available) {
+      return card('od-cust', title, sub, '<p class="od-note">' + esc(i.reason === 'no_permission' ? t('Shopify müşteri izni olmadan aynı müşterinin tekrar gelip gelmediği görülemez.', 'Without Shopify’s customer permission, OPS cannot see whether the same customer came back.', 'Ohne die Kundenberechtigung von Shopify ist nicht erkennbar, ob derselbe Kunde wiederkam.')
+        : i.reason === 'no_customers' ? t('Siparişlerde müşteri bilgisi yok, bu yüzden müşteri değeri bilinmiyor.', 'The orders name no customer, so customer value is unknown.', 'Die Bestellungen nennen keine Kunden, daher ist der Kundenwert unbekannt.') : t('Henüz sipariş yok.', 'No orders yet.', 'Noch keine Bestellungen.')) + '</p>');
+    }
+    const at = (list, d) => list.find((r) => r.days === d) || {}, r90 = at(i.repeat, 90), v90 = at(i.value, 90), cost = costText(i, c), pay = payText(i);
+    const facts = '<dl class="od-sup-facts od-cust-facts">' +
+      fact(t('90 gün içinde yeniden alan', 'Bought again within 90 days', 'Kaufte innerhalb von 90 Tagen erneut'), r90.pct === null ? soon() : pct(r90.pct), people(r90.customers)) +
+      fact(t('Müşteri başına satış, ilk 90 gün', 'Sales per customer, first 90 days', 'Umsatz pro Kunde, erste 90 Tage'), v90.sales === null ? soon() : money(v90.sales, c), people(v90.customers)) +
+      fact(t('Bundan kalan, reklamdan önce', 'What is left of it, before ads', 'Davon bleibt, vor Werbung'), v90.kept === null ? soon() : money(v90.kept, c), '') +
+      fact(t('Yeni müşteri kazanma maliyeti', 'Cost of a new customer', 'Kosten pro Neukunde'), cost[0], cost[1]) +
+      fact(t('Bu maliyet ne zaman çıkıyor?', 'When is that cost earned back?', 'Wann ist das wieder verdient?'), pay[0], pay[1]) + '</dl>';
+    const e = i.estimate;
+    const est = e ? '<p class="od-cust-est"><span class="od-state">' + esc(t('Tahmin', 'Estimate', 'Schätzung')) + '</span> ' + esc(t(
+      'Son 90 günün yeni müşterileri, öncekiler gibi davranırsa ' + e.days + ' günde kişi başı ' + money(e.sales, c) + ' satış getirir. İlk siparişleri ortalama ' + money(e.first_order, c) + '.',
+      'If the new customers of the last 90 days behave like earlier ones, each brings ' + money(e.sales, c) + ' of sales in ' + e.days + ' days. Their first order averages ' + money(e.first_order, c) + '.',
+      'Verhalten sich die Neukunden der letzten 90 Tage wie frühere, bringt jeder ' + money(e.sales, c) + ' Umsatz in ' + e.days + ' Tagen. Die erste Bestellung liegt im Schnitt bei ' + money(e.first_order, c) + '.')) + '</p>' : '';
+    const time = '<table class="od-plan-table od-cust-time"><thead><tr><th scope="col">' + esc(t('İlk siparişten sonra', 'After the first order', 'Nach der ersten Bestellung')) + '</th><th scope="col">' + esc(t('Yeniden alan', 'Bought again', 'Erneut gekauft')) + '</th><th scope="col">' + esc(t('Satış', 'Sales', 'Umsatz')) + '</th><th scope="col">' + esc(t('Kalan', 'Left', 'Bleibt')) + '</th></tr></thead><tbody>' + i.value.map((v) => {
+      const r = at(i.repeat, v.days), few = v.sales === null;
+      return '<tr><th scope="row">' + esc(v.days ? t(v.days + ' gün', v.days + ' days', v.days + ' Tage') : t('İlk sipariş', 'First order', 'Erste Bestellung')) + (v.customers ? '<small>' + esc(people(v.customers)) + '</small>' : '') + '</th>' + (few ? '<td colspan="3">' + esc(soon()) + '</td>' : '<td>' + esc(v.days ? pct(r.pct) : '') + '</td><td>' + esc(money(v.sales, c)) + '</td><td>' + esc(money(v.kept, c)) + '</td>') + '</tr>';
+    }).join('') + '</tbody></table>';
+    const wide = Math.max(1, ...i.cohorts.map((g) => g.again_pct.length)), top = Math.max(1, ...i.cohorts.flatMap((g) => g.again_pct.map((v) => v || 0)));
+    const heat = '<details class="od-plan-why"><summary>' + esc(t('Aylara göre müşteri grupları', 'Customer groups by month', 'Kundengruppen nach Monat')) + '</summary><p class="od-note">' + esc(t('İlk siparişini aynı ay verenlerin yüzde kaçı sonraki aylarda yeniden aldı? Bitmemiş aylar boş kalır.', 'Of those who first ordered in the same month, how many bought again in later months? Months that are not over stay empty.', 'Wie viele der Erstkäufer eines Monats kauften in späteren Monaten erneut? Nicht beendete Monate bleiben leer.')) + '</p><div class="od-cust-scroll" tabindex="0" role="region" aria-label="' + esc(t('Aylara göre müşteri grupları', 'Customer groups by month', 'Kundengruppen nach Monat')) + '"><table class="od-cust-heat"><thead><tr><th scope="col">' + esc(t('İlk sipariş ayı', 'Month of first order', 'Monat der ersten Bestellung')) + '</th><th scope="col">' + esc(t('Müşteri', 'Customers', 'Kunden')) + '</th>' + Array.from({ length: wide }, (_, k) => '<th scope="col">+' + (k + 1) + '</th>').join('') + '</tr></thead><tbody>' +
+      i.cohorts.map((g) => '<tr><th scope="row">' + esc(month(g.month) + (g.partial ? ' *' : '')) + '</th><td>' + esc(N(g.customers)) + '</td>' + Array.from({ length: wide }, (_, k) => { const v = g.again_pct[k]; return v === undefined ? '<td></td>' : v === null ? '<td title="' + esc(soon()) + '">–</td>' : '<td style="--v:' + Math.round(v / top * 55) + '%">' + esc(pct(v)) + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table></div>' +
+      '<p class="od-note">' + esc(t('* Ay tam görülmedi. – işareti, grupta ' + i.min_group + ' kişiden az olduğunu gösterir.', '* The month was not seen in full. A – marks a group of fewer than ' + i.min_group + '.', '* Der Monat ist nicht vollständig. – steht für Gruppen unter ' + i.min_group + '.')) + '</p></details>';
+    const a = i.cac;
+    const notes = [
+      t('Siparişler ' + day(i.history_start) + ' tarihinden beri okunuyor.', 'Orders are read from ' + day(i.history_start) + ' on.', 'Bestellungen werden ab dem ' + day(i.history_start) + ' gelesen.') + (i.first_order_certain ? '' : ' ' + t('Daha önce alışveriş yapmış biri yeni müşteri gibi görünebilir.', 'Someone who bought before that can look like a new customer.', 'Wer davor gekauft hat, kann wie ein Neukunde aussehen.')),
+      i.older_customers && t(N(i.older_customers) + ' müşteri bundan önce de alışveriş yapmış; ilk siparişleri görülemediği için hesaba katılmadı.', N(i.older_customers) + ' customers had bought before that; their first order cannot be seen, so they are left out.', N(i.older_customers) + ' Kunden hatten schon davor gekauft; ihre erste Bestellung ist nicht sichtbar, daher fehlen sie hier.'),
+      i.orders_without_customer && t(N(i.orders) + ' siparişin ' + N(i.orders_without_customer) + ' tanesinde müşteri bilgisi yok, hesaba katılmadı.', N(i.orders_without_customer) + ' of ' + N(i.orders) + ' orders name no customer and are left out.', N(i.orders_without_customer) + ' von ' + N(i.orders) + ' Bestellungen nennen keinen Kunden und fehlen hier.'),
+      a.value !== null && t('Kazanma maliyeti: ' + money(a.spend, c) + ' reklam ÷ ' + N(a.new_customers) + ' yeni müşteri. Reklamsız gelenler de sayılır, bu yüzden reklamın getirdiği bir müşterinin maliyeti daha yüksek olabilir.', 'Cost of a new customer: ' + money(a.spend, c) + ' of ads ÷ ' + N(a.new_customers) + ' new customers. Those who came without an ad count too, so a customer won by ads may cost more.', 'Kosten pro Neukunde: ' + money(a.spend, c) + ' Werbung ÷ ' + N(a.new_customers) + ' Neukunden. Auch Kunden ohne Werbekontakt zählen mit, ein durch Werbung gewonnener Kunde kann also mehr kosten.'),
+      a.value !== null && a.low && t('Müşterisi bilinmeyen siparişlerin hepsi yeni müşteri olsaydı bu maliyet ' + money(a.low, c) + ' olurdu.', 'If every order without a customer came from a new one, it would be ' + money(a.low, c) + '.', 'Kämen alle Bestellungen ohne Kundenangabe von Neukunden, wären es ' + money(a.low, c) + '.'),
+      a.value !== null && a.may_include_old && t('Geçmiş kısa olduğu için eski müşteriler yeni sayılmış olabilir; gerçek maliyet daha yüksek olabilir.', 'The history is short, so old customers may count as new; the real cost may be higher.', 'Die Historie ist kurz, alte Kunden können als neu zählen; die echten Kosten können höher sein.'),
+    ].filter(Boolean);
+    return card('od-cust', title, sub, facts + est + time + heat + '<ul class="od-st-notes">' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>');
+  }
+
+  function ads(x) {
+    X = x;
+    const lp = x.live || {}, p = lp.pnl || {}, c = lp.currency;
+    if (!lp.connected || !c || p.net_sales === null || p.net_sales === undefined || p.ad_spend === 0) return '';
+    const unknown = t('Bilinmiyor', 'Unknown', 'Unbekannt'), ratio = (v) => (v === null || v === undefined ? unknown : N(v, 2) + '×'), known = p.ad_spend !== null && p.ad_spend !== undefined;
+    const share = known && p.net_sales > 0 ? p.ad_revenue / p.net_sales : null;
+    const facts = '<dl class="od-sup-facts od-cust-facts">' +
+      fact(t('Reklam harcaman', 'Your ad spend', 'Ihre Werbeausgaben'), known ? money(p.ad_spend, c) : unknown, p.ads_start ? t(day(p.ads_start) + ' tarihinden beri', 'since ' + day(p.ads_start), 'seit ' + day(p.ads_start)) : '') +
+      fact(t('Platformların kendine yazdığı satış', 'Sales the platforms claim', 'Umsatz laut Plattformen'), known ? money(p.ad_revenue, c) : unknown, t('getiri (ROAS) ', 'return (ROAS) ', 'Rückfluss (ROAS) ') + ratio(p.channel_roas)) +
+      fact(t('Mağazanın tüm satışı', 'All sales of the store', 'Gesamter Umsatz des Shops'), money(p.net_sales, c), t('tüm satış ÷ reklam ', 'all sales ÷ ads ', 'Gesamtumsatz ÷ Werbung ') + ratio(p.mer)) + '</dl>';
+    const notes = [
+      t('Her platform satışı kendi kuralıyla kendine yazar. İki platform aynı siparişi birlikte sayabilir; OPS bunu ayıramaz.', 'Each platform credits sales to itself by its own rules. Two platforms can count the same order; OPS cannot separate that.', 'Jede Plattform schreibt sich Umsatz nach eigenen Regeln zu. Zwei Plattformen können dieselbe Bestellung zählen; OPS kann das nicht trennen.'),
+      share !== null && share > 1 && t('Platformlar mağazanın toplam satışından fazlasını kendine yazıyor. Bu rakamla bütçe artırma.', 'The platforms claim more than the store sold in total. Do not raise a budget on this figure.', 'Die Plattformen beanspruchen mehr, als der Shop insgesamt verkauft hat. Erhöhen Sie damit kein Budget.'),
+      share !== null && share <= 1 && t('Platformların kendine yazdığı satış, toplam satışının ' + pct(share * 100) + ' kadarı.', 'The platforms claim ' + pct(share * 100) + ' of all your sales.', 'Die Plattformen beanspruchen ' + pct(share * 100) + ' Ihres gesamten Umsatzes.'),
+      t('Reklam olmasaydı bu satışın ne kadarının yine geleceği iki rakamdan da anlaşılmaz. Bunu yalnızca reklamı bir süre kapatarak yapılan bir deneme gösterir.', 'Neither figure tells how much would have been sold without ads. Only a test with ads paused shows that.', 'Keine der beiden Zahlen zeigt, was ohne Werbung verkauft worden wäre. Das zeigt nur ein Test mit pausierter Werbung.'),
+    ].filter(Boolean);
+    return card('od-ads-src', t('Bu getiriyi kim söylüyor?', 'Who says so?', 'Wer sagt das?'), t('Aynı dönemin iki farklı ölçüsü.', 'Two different measures of the same period.', 'Zwei verschiedene Maße für denselben Zeitraum.'), facts + '<ul class="od-st-notes">' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>');
+  }
+  window.OPS_CUSTOMER_VALUE = { customers, ads };
+})();
