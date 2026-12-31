@@ -8,7 +8,7 @@
 ## Must be closed before submitting
 | # | What | Who | Rule |
 |---|---|---|---|
-| 1 | Install on a store with orders and customers, approve `read_customers`, and compare customers and orders with Shopify Admin | Founder approves, then checked together | 2.1.4 |
+| 1 | Done on the development store on 31 December 2026: `read_customers` approved, 3 customers and all orders read as in Shopify Admin. Left: a store that is not a development store, where Shopify's approval of protected customer data counts | After the data protection form is approved | 2.1.4 |
 | 2 | Compare a taxed, a discounted, a refunded and a gift card order with Shopify Admin | Founder adds test orders | 2.1.4 |
 | 3 | Send the protected customer data form and wait for the answer | Founder | Protected customer data |
 | 4 | `shopify app deploy` with the right app, once | Founder approves | Webhook version and fields |

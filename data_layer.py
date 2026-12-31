@@ -42,6 +42,7 @@ ORDER_COLUMNS = [
     "shipping_income",
     "gift_card_sales",
     "gift_card_refunded",
+    "gift_card_paid",
     "item_count",
     "line_items",
     "product_titles",
@@ -334,6 +335,7 @@ query FetchOrders($first: Int!, $after: String) {{
       cancelledAt
       displayFinancialStatus
       displayFulfillmentStatus
+      paymentGatewayNames
       tags{customer_block}
       totalPriceSet {{
         shopMoney {{
@@ -388,6 +390,7 @@ query FetchOrders($first: Int!, $after: String) {{
           hasNextPage
         }}
         nodes {{
+          id
           title
           quantity
           currentQuantity
@@ -417,6 +420,42 @@ query FetchOrders($first: Int!, $after: String) {{
     }}
   }}
 }}
+"""
+
+
+# Asked only for orders that gave units back or were paid with a gift card, so the read of all orders does not get heavier.
+_FETCH_DETAILS_QUERY = """
+query FetchOrderDetails($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on Order {
+      id
+      transactions(first: 50) {
+        kind
+        status
+        gateway
+        amountSet {
+          shopMoney {
+            amount
+          }
+        }
+      }
+      refunds(first: 20) {
+        refundLineItems(first: 50) {
+          pageInfo {
+            hasNextPage
+          }
+          nodes {
+            quantity
+            restocked
+            lineItem {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+}
 """
 
 
@@ -492,6 +531,13 @@ def _line_discount(item: dict) -> float:
     return round(max(0.0, (_money(full) - _money(paid)) * _money(item.get("quantity"), 1.0)), 2)
 
 
+def kept_units(item: dict) -> int:
+    """Units of an order line the buyer kept. Channels that do not say how many came back count what was ordered."""
+    ordered = max(1, int(_money(item.get("quantity"), 1.0)))
+    left = item.get("current_quantity")
+    return ordered if left is None else min(ordered, max(0, int(_money(left))))
+
+
 def _shipping_charged(node: dict) -> Any:
     """Shipping the buyer paid after discounts, before any of it was given back: a returned order was still shipped."""
     amount = lambda key: ((node.get(key) or {}).get("shopMoney") or {}).get("amount")
@@ -531,6 +577,7 @@ class ShopifyClient:
         }
         self.customers_auth_ok = True
         self.customers_auth_error = ""
+        self.customers_read = ""  # what Shopify answered: "named", "counts_only" (no name or e-mail) or "refused"
         self.cut_short: set = set()  # reads that stopped at a limit of ours while Shopify had more
 
     def _graphql(self, query: str, variables: Optional[dict] = None) -> dict:
@@ -600,6 +647,7 @@ class ShopifyClient:
                     "amount": _shipping_charged(node),
                 }
             },
+            "gift_card_paid": node.get("giftCardPaid"),
             "shipping_income": ((node.get("currentShippingPriceSet") or {}).get("shopMoney") or {}).get("amount"),
             "tags": tags,
             "line_items": [
@@ -609,6 +657,7 @@ class ShopifyClient:
                     "title": item.get("title", ""),
                     "quantity": item.get("quantity", 1),
                     "current_quantity": item.get("currentQuantity"),
+                    "not_restocked": item.get("notRestocked"),  # refunded units that are gone; None: not known
                     "gift_card": item.get("isGiftCard") is True,
                     "requires_shipping": item.get("requiresShipping"),
                     "price": ((item.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount"),
@@ -687,6 +736,7 @@ class ShopifyClient:
                     raise
             orders_conn = data.get("orders") or {}
             nodes = orders_conn.get("nodes") or []
+            self._add_details(nodes)
             all_orders.extend(self._map_order(n) for n in nodes if isinstance(n, dict))
             if any((((n or {}).get("lineItems") or {}).get("pageInfo") or {}).get("hasNextPage") for n in nodes):
                 self.cut_short.add("order_lines")
@@ -698,6 +748,32 @@ class ShopifyClient:
             self.cut_short.add("orders")
 
         return all_orders
+
+    def _add_details(self, nodes: list) -> None:
+        """Mark how many refunded units did not go back on the shelf: their cost is lost, the cost of the others is not.
+        And how much was paid with a gift card: no card fee is charged on that part, it was charged when the card was sold."""
+        gave_back = lambda n: any((i.get("currentQuantity") if i.get("currentQuantity") is not None else i.get("quantity") or 0) < (i.get("quantity") or 0) for i in (n.get("lineItems") or {}).get("nodes") or [])
+        asked = [n for n in nodes if isinstance(n, dict) and n.get("id") and (gave_back(n) or "gift_card" in (n.get("paymentGatewayNames") or []))]
+        for at in range(0, len(asked), 25):
+            batch = asked[at:at + 25]
+            try:
+                found = {o["id"]: o for o in self._graphql(_FETCH_DETAILS_QUERY, {"ids": [n["id"] for n in batch]}).get("nodes") or [] if isinstance(o, dict) and o.get("id")}
+            except requests.RequestException:
+                found = {}  # the lines stay without an answer, and the profit figures say so
+            for order in batch:
+                if order["id"] in found:
+                    order["giftCardPaid"] = round(sum(_money(((t.get("amountSet") or {}).get("shopMoney") or {}).get("amount")) for t in found[order["id"]].get("transactions") or []
+                                                      if t.get("gateway") == "gift_card" and t.get("status") == "SUCCESS" and t.get("kind") in ("SALE", "CAPTURE")), 2)
+                parts = [r.get("refundLineItems") or {} for r in (found.get(order["id"]) or {}).get("refunds") or []]
+                if order["id"] not in found or any((p.get("pageInfo") or {}).get("hasNextPage") for p in parts):
+                    continue
+                lost: dict = {}
+                for line in (x for p in parts for x in p.get("nodes") or []):
+                    if line.get("restocked") is not True:
+                        key = (line.get("lineItem") or {}).get("id")
+                        lost[key] = lost.get(key, 0) + int(line.get("quantity") or 0)
+                for item in (order.get("lineItems") or {}).get("nodes") or []:
+                    item["notRestocked"] = lost.get(item.get("id"), 0)
 
     def fetch_shop(self) -> dict:
         """Currency and time zone of the store. Every order amount is in that currency."""
@@ -737,6 +813,7 @@ query FetchCustomers($first: Int!, $after: String) {{
         cursor = None
         page_size = min(max(int(limit), 1), 100)
         with_pii = True
+        self.customers_read = "refused"
         for _ in range(max_pages):
             try:
                 data = self._graphql(_query(with_pii), {"first": page_size, "after": cursor})
@@ -754,6 +831,7 @@ query FetchCustomers($first: Int!, $after: String) {{
                     self.customers_auth_ok = False
                     self.customers_auth_error = err_txt
                     return all_customers
+            self.customers_read = "named" if with_pii else "counts_only"
             conn = data.get("customers") or {}
             nodes = conn.get("nodes") or []
             for n in nodes:
@@ -781,6 +859,8 @@ query FetchCustomers($first: Int!, $after: String) {{
             if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
                 break
             cursor = page_info["endCursor"]
+        else:
+            self.cut_short.add("customers")
         return all_customers
 
     def fetch_products(self, max_pages: int = 40) -> list[dict]:
@@ -976,6 +1056,7 @@ class DataTransformer:
                 "shipping_income":    _optional_cost(o.get("shipping_income")),
                 "gift_card_sales":    gift_sold,
                 "gift_card_refunded": gift_back,
+                "gift_card_paid":     o.get("gift_card_paid"),
                 "item_count":         total_qty,
                 "line_items":         items,
                 "product_titles":     ", ".join(product_titles[:2]),
@@ -1203,7 +1284,7 @@ class MetricsEngine:
                     ("title", item.get("title")),
                     ("sku", item.get("sku")),
                 ]
-                qty = int(item.get("quantity", 1) or 1)
+                qty = kept_units(item)
                 for kind, key in keys:
                     if key not in (None, ""):
                         product_sales[(kind, str(key))] = product_sales.get((kind, str(key)), 0) + qty
@@ -1427,6 +1508,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     report["raw_customers"] = raw_customers
     report["customers_auth_ok"] = bool(client.customers_auth_ok)
     report["customers_auth_error"] = str(client.customers_auth_error or "")
+    report["customers_read"] = client.customers_read
     report["source_platform"] = "shopify"
     report["source_mode"] = "live"
     report["record_counts"] = {

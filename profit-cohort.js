@@ -450,7 +450,7 @@
       ovBanner.style.color = '#1b5e20';
       ovBanner.style.padding = '10px 16px';
       ovBanner.style.marginBottom = '12px';
-      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${Number(pnl.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Bestellungen'))} · ${esc(tr3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
+      ovBanner.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(w().liveBadge)} · ${esc(shopLabel)}</b><span style="color:var(--ops-positive,#27582a);font-size:13px">${esc(window.OPS_DESIGN.orders(pnl.total_orders, pnl.orders || 0))} · ${esc(tr3('Katkı kârı:', 'Contribution profit:', 'Deckungsbeitrag:'))} <strong>${fmt(pnl.net_profit)}</strong> (${Number(pnl.net_margin_pct || 0).toFixed(1)}%)</span></div><button type="button" data-go-profit style="background:#171510;color:#fff;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:700;font-size:12.5px">${esc(w().navProfit)} →</button>`;
       const goBtn = ovBanner.querySelector('[data-go-profit]');
       if (goBtn) goBtn.onclick = () => { if (typeof window.go === 'function') window.go('sku-profit'); renderProfit(); };
     }
@@ -653,7 +653,7 @@
                 </div>
                 <div style="font-size:22px;font-weight:800;color:${Number(c.net_profit) >= 0 ? 'var(--ops-positive,#1b5e20)' : 'var(--ops-negative,#9e2a2b)'}">${fmt(c.net_profit)}</div>
                 <div style="font-size:12px;color:var(--ops-muted,#6f685d);display:grid;gap:3px;border-top:1px dashed var(--od-line,#e2dac9);padding-top:8px">
-                  <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${Number(c.orders || 0)} ${esc(tr3('sipariş', 'orders', 'Best.'))})</div>
+                  <div>${esc(tr3('Brüt Ciro:', 'Gross Rev:', 'Bruttoumsatz:'))} <b>${fmt(c.gross_revenue)}</b> (${esc(window.OPS_DESIGN.orders(c.total_orders, c.orders || 0))})</div>
                   <div>COGS + ${esc(tr3('Kargo:', 'Shipping:', 'Versand:'))} <b>${fmt(Number(c.total_cogs || 0) + Number(c.total_shipping || 0))}</b></div>
                   <div>${esc(tr3('Komisyon + Stopaj:', 'Fees + Tax:', 'Gebühren + Steuer:'))} <b>${fmt(c.total_fees)}</b></div>
                   <div>${esc(tr3('İade Oranı:', 'Return Rate:', 'Retourenquote:'))} <b style="color:${Number(c.return_rate_pct) >= 10 ? 'var(--ops-negative,#9e2a2b)' : 'inherit'}">${Number(c.return_rate_pct || 0).toFixed(1)}%</b></div>
@@ -963,7 +963,7 @@
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${Number(pnl.orders || 0)} ${esc(l.colSold)} · ${yesterdayText})</span>
+            <span class="ops-at-badge live">${esc(l.liveBadge)} · ${esc(p.shop_domain)} (${esc(window.OPS_DESIGN.orders(pnl.total_orders, pnl.orders || 0))} · ${yesterdayText})</span>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${Array.isArray(p.connected_channels) && p.connected_channels.length > 1 ? `
                 <select id="ops-pr-store-filter" style="padding:6px 10px;border:1px solid var(--od-line,#dcd3c4);border-radius:8px;font-size:12.5px;background:var(--ops-surface,#fff)">

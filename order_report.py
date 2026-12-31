@@ -40,6 +40,7 @@ def start(order: Dict[str, Any], *, ref: str, day: Optional[str], channel: str, 
         "rate_source": ("ecb" if order.get("rate_source") == "ecb" else "shopify") if foreign else None,
         "tax": 0.0 if tax_known else None, "tax_known": tax_known, "gift_cards": 0.0,
         "gross": 0.0, "refund": 0.0, "cogs": 0.0, "shipping": 0.0, "fees": 0.0, "cost_guessed": False, "shipping_basis": "none",
+        "returned_units": 0, "lost_units": 0,  # units paid back in part, and those of them not back in stock (None: not known)
     }
 
 
@@ -72,7 +73,8 @@ def build(rows: List[Dict[str, Any]], live: Dict[str, Any], *, show: str = "all"
         "rows": [_shown(r) for r in picked[(page - 1) * size:page * size]],
         "totals": {k: total(picked, k) for k in AMOUNTS},
         "matches_statement": all(abs(v) < 0.015 for v in gaps.values()), "gaps": {k: v for k, v in gaps.items() if abs(v) >= 0.015},
-        "fully_refunded": sum(1 for r in done if r["state"] == "refunded"),  # their shipping and fees are not in the statement
+        "fully_refunded": sum(1 for r in done if r["state"] == "refunded"),  # their shipping is not in the statement
+        "partly_refunded": sum(1 for r in done if r["state"] == "partly_refunded"),
         "tax_unknown": sum(1 for r in done if r["tax"] is None),
         "shipping_unknown": sum(1 for r in done if r["shipping_basis"] == "unknown"),
         "undated": sum(1 for r in done if r["day"] is None),

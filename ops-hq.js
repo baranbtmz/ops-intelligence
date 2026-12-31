@@ -168,7 +168,7 @@
     var rows = [];
     (S.customers || []).forEach(function (c) {
       (c.stores || []).forEach(function (s) {
-        rows.push({ ch: s.platform || 'shopify', name: s.domain || 'Adı kayıtlı değil', owner: c.email, kind: c.account_segment, synced: s.last_synced_at, detail: s.billing_plan ? word(PLAN, s.billing_plan) + ' paketi Shopify üzerinden' : '',
+        rows.push({ ch: s.platform || 'shopify', name: s.domain || 'Adı kayıtlı değil', owner: c.email, kind: c.account_segment, synced: s.last_synced_at, linked: s.updated_at || s.connected_at, detail: s.billing_plan ? word(PLAN, s.billing_plan) + ' paketi Shopify üzerinden' : '',
           problem: s.status !== 'connected' ? 'Bağlantı kopuk' : s.needs_reauth ? 'Yeniden izin gerekiyor' : '' });
       });
     });
@@ -476,7 +476,7 @@
     var q = $('globalSearchInput').value.trim().toLocaleLowerCase('tr'), rows = stores(), chs = rows.map(function (r) { return r.ch; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
     $('storeChannelChips').innerHTML = ['all'].concat(chs).map(function (c) { return '<button type="button" class="exp2-subtab' + (storeCh === c ? ' active' : '') + '" data-act="channel" data-ch="' + esc(c) + '">' + (c === 'all' ? 'Tümü' : esc(word(CHANNEL, c))) + ' ' + n(c === 'all' ? rows.length : rows.filter(function (r) { return r.ch === c; }).length) + '</button>'; }).join('');
     $('storesBody').innerHTML = table([['Mağaza'], ['Kanal'], ['Sahibi'], ['Son eşitleme'], ['Durum']], rows.filter(function (r) { return (storeCh === 'all' || r.ch === storeCh) && (!q || (r.name + ' ' + r.owner).toLocaleLowerCase('tr').indexOf(q) > -1); }).sort(function (a, b) { return !!b.problem - !!a.problem; }).map(function (r) {
-      return ['<b>' + esc(r.name) + '</b><small>' + esc(r.detail) + '</small>', esc(word(CHANNEL, r.ch)), '<button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" data-act="open" data-email="' + esc(r.owner) + '">' + esc(r.owner) + '</button>' + (r.kind === 'real' ? '' : pill(word(KIND, r.kind), 'info')), r.synced ? date(r.synced, 1) : none(), r.problem ? pill('Sorunlu', 'critical') + '<small>' + esc(r.problem) + '</small>' : pill('Bağlı', 'live')];
+      return ['<b>' + esc(r.name) + '</b><small>' + esc(r.detail) + '</small>', esc(word(CHANNEL, r.ch)), '<button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" data-act="open" data-email="' + esc(r.owner) + '">' + esc(r.owner) + '</button>' + (r.kind === 'real' ? '' : pill(word(KIND, r.kind), 'info')), r.synced ? date(r.synced, 1) : r.linked ? '<small>Bağlantı kaydı ' + date(r.linked, 1) + '</small>' : none(), r.problem ? pill('Sorunlu', 'critical') + '<small>' + esc(r.problem) + '</small>' : pill('Bağlı', 'live')];
     }), 'Bağlı mağaza yok.');
   };
 

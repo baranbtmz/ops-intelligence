@@ -68,7 +68,7 @@
       if (mine !== overviewRun) return;
       state.bundle = d.bundle; ads = d.ads || null; stale = false;
       if (num(d.bundle.kpis?.orders) === 0) d.bundle.kpis.margin_pct = null; // a share of no sales is unknown, not 0%
-      mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
+      mode = d.bundle.sync_error || !d.bundle.connected ? 'error' : (num(d.bundle.kpis?.total_orders ?? d.bundle.kpis?.orders) === 0 ? 'empty' : 'live');
     } catch (e) {
       if (mine !== overviewRun || expired(e)) return;
       if (window.OPS_LEAVING && !e.status && !e.message) return; // cancelled because a module is opening: no error on the way out
@@ -83,7 +83,7 @@
   function kpi(o) {
     const has = o.value !== null, up = o.delta > 0;
     const delta = has && o.delta ? `<span class="od-delta ${up ? 'up' : 'down'}">${icon(up ? 'up' : 'down')}${esc(o.points ? `${Math.abs(o.delta).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${t('points')}` : window.OPS_DESIGN.pct(Math.abs(o.delta)))}</span>${esc(t('vsPrevious'))}` : '';
-    return `<button type="button" class="od-kpi${has ? '' : ' na'}" data-fam="${o.fam}" data-open="${o.open}"><span class="od-kpi-top">${esc(o.label)}</span><span class="exp2-kpi-val">${esc(has ? o.text : t('noData'))}</span><span class="od-kpi-foot"><span>${delta}</span></span></button>`;
+    return `<button type="button" class="od-kpi${has ? '' : ' na'}" data-fam="${o.fam}" data-open="${o.open}"><span class="od-kpi-top">${esc(o.label)}</span><span class="exp2-kpi-val">${esc(has ? o.text : t('noData'))}</span><span class="od-kpi-foot"><span>${delta || esc(o.note || '')}</span></span></button>`;
   }
   function paint() {
     const b = state.bundle, k = b?.connected ? b.kpis || {} : {}, cur = b?.currency, pct = window.OPS_DESIGN.pct;
@@ -96,7 +96,7 @@
       kpi({ label: t('kRevenue'), value: num(k.revenue), text: money(k.revenue, cur), delta: num(k.revenue_delta_pct), fam: 'products', open: 'finance' }),
       kpi({ label: t('kProfit'), value: num(k.net_profit), text: money(k.net_profit, cur), delta: num(k.profit_delta_pct), fam: 'finance', open: 'finance' }),
       kpi({ label: t('kMargin'), value: num(k.margin_pct), text: pct(k.margin_pct), delta: num(k.margin_delta_pp), points: true, fam: 'finance', open: 'finance' }),
-      kpi({ label: t('kOrders'), value: num(k.orders), text: count(k.orders), fam: 'customers', open: 'customers' }),
+      kpi({ label: t('kOrders'), value: num(k.orders), text: count(k.total_orders ?? k.orders), note: num(k.total_orders) > num(k.orders) ? `${t('notRefunded')}: ${count(k.orders)}` : '', fam: 'customers', open: 'customers' }),
     ].join('');
     $('sh-kpi-note').hidden = !(b?.connected && cur); $('sh-kpi-note').textContent = t('kpiNote').replace('{cur}', cur || '');
 
