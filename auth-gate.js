@@ -664,13 +664,16 @@
     gate.classList.remove('is-closing');
     if(requestedSection){
       const jump=()=>{
-        if(handover&&window.OPS_EXP2){window.go(requestedSection);return true;}
+        // The old menu buttons are still in the page but no longer lead anywhere: the workspace's own way comes first.
+        if(window.OPS_EXP2&&typeof window.go==='function'){window.go(requestedSection);return true;}
         const navTarget=document.querySelector(`aside .nav button[data-page="${requestedSection}"]`);
         if(navTarget){navTarget.click();return true;}
         if(typeof window.go==='function'&&document.getElementById(requestedSection)){window.go(requestedSection);return true;}
         return false;
       };
-      if(!jump())setTimeout(jump,120);
+      // A quick sign-in can be ready before the workspace has drawn itself; jumping then would be forgotten a moment later.
+      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{if(!jump())setTimeout(jump,120);},0),{once:true});
+      else if(!jump())setTimeout(jump,120);
     }else if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
     window.OPS_AUTH_EMAIL=(currentUser&&currentUser.email)||'';
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
@@ -1119,7 +1122,7 @@
     const same=mine&&!mine.web_shop&&String(mine.sub||'').toLowerCase()===d.user.email.toLowerCase()&&mine.exp*1000>Date.now()+12*3600000;
     sessionCheckSeq++;
     if(!same){token=d.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);}
-    if(/^https:\/\/admin\.shopify\.com\/store\/[a-z0-9-]+(\/apps\/[a-z0-9]+)?$/.test(d.shopify_url||''))safeSet(sessionStorage,returnKey,d.shopify_url);
+    if(/^https:\/\/admin\.shopify\.com\/store\/[a-z0-9-]+(\/apps\/[a-z0-9-]+)?$/.test(d.shopify_url||''))safeSet(sessionStorage,returnKey,d.shopify_url);
     unlockDashboard(d.user);
   }
   window.opsShopifyReturn=()=>isEmbeddedShopify?'':safeGet(sessionStorage,returnKey);
