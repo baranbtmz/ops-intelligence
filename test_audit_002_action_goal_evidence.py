@@ -124,7 +124,8 @@ def test_action_lifecycle_transitions_and_verified_evidence_gate(tmp_path, monke
     assert act["verified_at"]
     assert "99" not in act["verified_measurement"]
     assert "Margin 30.0% → 34.2% (+4.2 pp)" in act["verified_measurement"]
-    assert act["measurement"]["result"] == "improved"
+    # A higher total on the same day is no result: OPS has not compared the weeks around the action.
+    assert act["measurement"]["result"] == "totals_only" and act["measurement"]["effect"] is None
     assert act["actual_outcome"] == "Packaging change lifted the margin"
 
     # Reopening the measurement removes the verified badge.

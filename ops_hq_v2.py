@@ -600,6 +600,12 @@ def get_coo_v2_state(
                 goals[i] = {**g, "user_email": email, "status": "completed", "evidence_type": "observed", "measurement_source": "live_sync", "updated_at": _now_iso()}
                 _safe_db_upsert(db, "ops_momentum_goals", goals[i])
 
+    # A step that was finished before Monday belongs to its own week; an open step stays until it is done.
+    zone = _store_zone(live_profit)
+    today = datetime.now(zone).date()
+    monday = (today - timedelta(days=today.weekday())).isoformat()
+    earlier = [g for g in goals if g.get("status") == "completed" and "" < _day_in(g.get("updated_at"), zone) < monday]
+    goals = [g for g in goals if g not in earlier]
     eligible = [g for g in goals if g.get("status") in ("active", "completed")]
     completed = [g for g in eligible if g.get("status") == "completed"]
     verified_eligible = [g for g in eligible if g.get("evidence_type") in ("observed", "verified")]
@@ -623,6 +629,8 @@ def get_coo_v2_state(
             "verified_progress_pct": verified_progress_pct,
             "self_reported_completed": sum(1 for g in completed if g.get("evidence_type") == "self_reported"),
             "goals": list(goals),
+            "week_start": monday,
+            "earlier_goals": sorted(earlier, key=lambda g: str(g.get("updated_at")), reverse=True),
             "attribution_note": _lang_pick(lang, "Ölçülen ilerleme ile OPS aksiyonuna bağlı nedensel etki ayrı takip edilir.", "Observed progress is tracked separately from causal attribution.", "Beobachteter Fortschritt wird getrennt von Kausalitätsbehauptungen geführt."),
         },
     }
@@ -658,6 +666,19 @@ def _parse_snooze_dt(val: str) -> Optional[datetime]:
         return dt
     except Exception:
         return None
+
+
+def _store_zone(live_profit: Optional[Dict[str, Any]]) -> Any:
+    try:
+        return ZoneInfo(str((live_profit or {}).get("time_zone") or "UTC"))
+    except Exception:
+        return timezone.utc
+
+
+def _day_in(moment: Any, zone: Any) -> str:
+    """The calendar day of a stored moment in that time zone; empty when it was not stored."""
+    dt = _parse_snooze_dt(str(moment or ""))
+    return dt.astimezone(zone).date().isoformat() if dt else ""
 
 
 def _reactivate_expired_snoozes(email: str, actions: List[Dict[str, Any]], *, db: Any = None) -> None:
@@ -739,8 +760,45 @@ def _fmt_measure(metric: str, before: float, after: float, currency: str, lang: 
     return f"{label} {fmt_num(before, lang, 0)} → {fmt_num(after, lang, 0)}{unit} ({sign}{fmt_num(diff, lang, 0)})"
 
 
+_MONTH_NAMES = {
+    "tr": ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"),
+    "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
+    "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"),
+}
+
+
+def _day_words(iso: str, lang: str) -> str:
+    y, m, d = (int(x) for x in iso.split("-"))
+    name = _MONTH_NAMES.get(lang, _MONTH_NAMES["en"])[m - 1]
+    return f"{d}. {name} {y}" if lang == "de" else f"{d} {name} {y}"
+
+
+def _sales_effect(row: Dict[str, Any], baseline: Dict[str, Any], live_profit: Dict[str, Any]) -> Dict[str, Any]:
+    """Equal whole weeks of sales before and after the day the work was done, not the growing total of the period."""
+    done = (_metrics_entry(row, "done") or {}).get("at") or (row.get("updated_at") if row.get("status") in ("Completed", "Measuring") else None) or baseline.get("at")
+    return decision_effect.compare(_day_in(done, _store_zone(live_profit)), (live_profit.get("demand_forecast") or {}).get("daily_actuals") or [])
+
+
+def _effect_text(e: Dict[str, Any], currency: str, lang: str) -> str:
+    n, b, a = e["days"], e["before"], e["after"]
+    up = (e["change_pct"] or 0) > 0
+    pct = fmt_num(abs(e["change_pct"] or 0), lang, 1)
+    sales = f"{fmt_num(b['sales'], lang, 0)} → {fmt_num(a['sales'], lang, 0)} {currency}".strip()
+    if e["clear"] and e["change_pct"] is not None:
+        verdict = _lang_pick(lang, f"Satış %{pct} {'arttı' if up else 'azaldı'}, bu fark günlük iniş çıkıştan büyük. Tek sebebi bu iş olmayabilir.",
+                             f"Sales went {'up' if up else 'down'} {pct}%, more than ordinary ups and downs. This work may not be the only cause.",
+                             f"Der Umsatz {'stieg' if up else 'sank'} um {pct} %, mehr als die üblichen Schwankungen. Diese Arbeit ist vielleicht nicht die einzige Ursache.")
+    else:
+        verdict = _lang_pick(lang, "Fark günlük iniş çıkıştan büyük değil, bir sonuç çıkarma.", "The difference is no larger than ordinary ups and downs, so do not read a result into it.",
+                             "Der Unterschied ist nicht größer als die üblichen Schwankungen, ein Ergebnis lässt sich nicht ablesen.")
+    return _lang_pick(lang, f"Önceki ve sonraki {n} gün: satış {sales}, sipariş {b['orders']} → {a['orders']}. ", f"{n} days before and after: sales {sales}, orders {b['orders']} → {a['orders']}. ",
+                      f"{n} Tage davor und danach: Umsatz {sales}, Bestellungen {b['orders']} → {a['orders']}. ") + verdict
+
+
 def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[Dict[str, Any]], *, lang: str = "tr") -> Dict[str, Any]:
-    """Compare the stored baseline with the current figures. Raises when either side is missing."""
+    """What changed around the day the work was done. Raises when it cannot be measured, or not yet.
+
+    The totals of the period grow by themselves, so they are never a result: only sales over equal whole weeks can be."""
     if source not in AUTHORITATIVE_MEASUREMENT_SOURCES:
         raise MeasurementUnavailable(_lang_pick(
             lang,
@@ -777,21 +835,44 @@ def measure_action_outcome(row: Dict[str, Any], source: str, context: Optional[D
         for m in metrics
         if baseline.get(m) is not None and current.get(m) is not None
     ]
-    lead = changes[0]["delta"] if changes else 0.0
     started = _parse_snooze_dt(str(baseline.get("at") or "")) or datetime.now(timezone.utc)
     days = max(0, (datetime.now(timezone.utc) - started).days)
     period = _lang_pick(lang, f"{days} gün", f"{days} day(s)", f"{days} Tag(e)") if days else _lang_pick(lang, "aynı gün", "same day", "gleicher Tag")
     sample = bool((context or {}).get("live_profit", {}).get("demo"))
-    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period])
+    lp = (context or {}).get("live_profit") or {}
+    effect = _sales_effect(row, baseline, lp) if source == "live_sync" else {"status": "no_data"}
+    if effect["status"] == "too_early" and not sample:
+        day = _day_words(effect["ready_on"], lang)
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            f"Sonuç {day} günü ölçülebilir. Bitirdiğin günün öncesinden ve sonrasından en az yedişer gün gerekiyor. O güne kadar 'Tamamlandı' olarak kalır.",
+            f"The result can be measured from {day}. It takes at least seven days before and after the day you finished. Until then it stays 'Completed'.",
+            f"Das Ergebnis ist ab {day} messbar. Nötig sind mindestens sieben Tage vor und nach dem Abschluss. Bis dahin bleibt es 'Abgeschlossen'.",
+        ))
+    if effect["status"] == "no_before" and not sample:
+        raise MeasurementUnavailable(_lang_pick(
+            lang,
+            "Bu işi bitirmeden önceki günlerin satışı okunamıyor, bu yüzden sonucu ölçülemiyor. 'Tamamlandı' olarak kalır.",
+            "Sales from the days before you finished this cannot be read, so the result cannot be measured. It stays 'Completed'.",
+            "Der Umsatz der Tage vor dem Abschluss ist nicht lesbar, daher ist das Ergebnis nicht messbar. Es bleibt 'Abgeschlossen'.",
+        ))
+    measured = effect["status"] == "ok"
+    result = "totals_only"
+    if measured:
+        result = "unclear" if not effect["clear"] or effect["change_pct"] is None else ("improved" if effect["change_pct"] > 0 else "declined")
+    totals_note = (_lang_pick(lang, "Dönem toplamı: ", "Period totals: ", "Summen des Zeitraums: ") if source == "live_sync"
+                   else _lang_pick(lang, "Defterindeki değişim: ", "Change in your ledger: ", "Änderung im Kontobuch: "))
+    text = (_lang_pick(lang, "Örnek veri: ", "Sample data: ", "Beispieldaten: ") if sample else "") + (_effect_text(effect, str(current.get("currency") or ""), lang) if measured else totals_note + " · ".join([_fmt_measure(c["metric"], c["before"], c["after"], str(current.get("currency") or ""), lang) for c in changes] + [period]))
     return {
         "source": source,
         "is_sample": sample,
         "at": _now_iso(),
         "days_elapsed": days,
-        "result": "improved" if lead > 0 else ("declined" if lead < 0 else "unchanged"),
+        "result": result,
+        "effect": effect if measured else None,
         "changes": changes,
         "currency": current.get("currency") or "",
-        "text": text[:300],
+        "text": text[:400],
         "causal_attribution": "observed_only",
     }
 
@@ -813,6 +894,10 @@ def _apply_action_evidence(
 ) -> None:
     if new_status in _BASELINE_STATUSES:
         _capture_baseline(row, context)
+    finished = ("Completed", "Measuring", "Verified")
+    if new_status in ("Completed", "Measuring") and (cur_status not in finished or not _metrics_entry(row, "done")):
+        # The day the work was done. Saving a note later must not move it.
+        _set_metrics_entry(row, "done", {"at": str(row.get("updated_at") or _now_iso()) if cur_status in finished else _now_iso()})
     if new_status == "Verified":
         if cur_status == "Verified":
             return
@@ -1143,7 +1228,9 @@ def sync_living_memory_from_context(
         })
 
     for act in (actions or [])[:5]:
-        if act.get("status") == "Verified":
+        # Only a clear change that OPS measured itself is an outcome worth remembering.
+        measured = act.get("measurement") or _metrics_entry(act, "measurement") or {}
+        if act.get("status") == "Verified" and measured.get("effect") and measured.get("result") in ("improved", "declined"):
             aid = str(act.get("id") or "")
             if aid:
                 candidates.append({
@@ -1152,7 +1239,7 @@ def sync_living_memory_from_context(
                     "provenance": "observed",
                     "source": "action_center",
                     "title": str(act.get("title") or "Verified Outcome")[:120],
-                    "value_text": str(act.get("actual_outcome") or act.get("estimated_impact") or "Verified improvement")[:500],
+                    "value_text": str(measured.get("text") or "")[:500],
                 })
 
     for cand in candidates:
