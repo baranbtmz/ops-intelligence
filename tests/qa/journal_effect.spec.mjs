@@ -28,7 +28,8 @@ for (const [width, lang, theme, days] of [[1440, 'tr', 'light', 'Önceki ve sonr
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
     const button = page.locator('#exp2-jrn-file');
-    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    // A redraw may remove the element between finding and measuring it; one that is too small still fails.
+    await expect.poll(async () => (await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
     const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
     const text = await readFile(await file.path(), 'utf8');
     const notes = await page.evaluate(() => window.OPS_EXP2.state.bundle.journal.notes.map((x) => x.title));
