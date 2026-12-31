@@ -40,6 +40,7 @@ def start(order: Dict[str, Any], *, ref: str, day: Optional[str], channel: str, 
         "rate_source": ("ecb" if order.get("rate_source") == "ecb" else "shopify") if foreign else None,
         "tax": 0.0 if tax_known else None, "tax_known": tax_known, "gift_cards": 0.0,
         "gross": 0.0, "refund": 0.0, "cogs": 0.0, "shipping": 0.0, "fees": 0.0, "cost_guessed": False, "shipping_basis": "none",
+        "fees_basis": "none",  # "stated" by Shopify, or "assumed" from the rate in the profit settings
         "returned_units": 0, "lost_units": 0,  # units paid back in part, and those of them not back in stock (None: not known)
     }
 
