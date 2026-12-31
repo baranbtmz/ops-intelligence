@@ -249,3 +249,45 @@ test('without the visitor table the panel says its counter resets', async ({ pag
   await open(page, 'growth');
   await expect(page.locator('#tab-growth')).toContainText('Kalıcı sayaç tablosu veritabanına henüz eklenmedi');
 });
+
+test('goal, risks and campaigns can be recorded, and the page says what is missing', async ({ page }) => {
+  await signIn(page);
+  const posts = await capture(page, '/ops-hq/records/goal', { success: true, durable: true, record: {} });
+  await open(page, 'scenarios');
+  const goal = page.locator('form[data-record="goal"]');
+  await goal.locator('[name="target_mrr_usd"]').fill('900'); await goal.locator('[name="by"]').fill('2027-06-30');
+  await goal.getByRole('button').click();
+  await expect(page.locator('#globalNotice')).toHaveText('Kaydedildi.');
+  expect(posts).toEqual([{ target_mrr_usd: '900', by: '2027-06-30' }]);
+  await expect(page.locator('#tab-scenarios')).toContainText('Brüt marj');
+
+  await open(page, 'risks');
+  const risk = page.locator('#risk-R-003');
+  await risk.locator('summary').click();
+  await risk.locator('[name="next_step"]').fill('Vergi ekranını <b>öne</b> çıkar');
+  await risk.locator('[name="review_on"]').fill('2026-01-05');
+  await risk.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(risk).toContainText('Sıradaki adım: Vergi ekranını <b>öne</b> çıkar');
+  await expect(page.locator('#tab-risks .od-next')).toContainText('1 riskin kontrol günü geldi');
+
+  await open(page, 'notify');
+  const camp = page.locator('#camp-CAM-002');
+  await camp.locator('summary').click();
+  await camp.locator('[name="status"]').selectOption('Running');
+  await camp.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(camp.locator('form [role="status"]')).toContainText('bütçe üst sınırı');
+  for (const [name, text] of [['audience', 'Küçük Shopify mağazaları'], ['channel', 'Instagram'], ['hypothesis', 'Yirmi kişiden biri kayıt olur'], ['measure', 'Kayıt sayısı'], ['stop_rule', 'Üç kayıttan az'], ['budget_cap_usd', '50'], ['spent_usd', '60']]) await camp.locator(`[name="${name}"]`).fill(text);
+  await camp.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(camp).toContainText('Bütçe sınırı aşıldı');
+  await expect(camp).toContainText('Sürüyor');
+  await open(page, 'overview');
+  await expect(page.locator('#tab-overview')).toContainText('1 kampanya bütçe sınırını aştı');
+});
+
+test('the market page tells what a vendor page states from what is not there', async ({ page }) => {
+  await signIn(page);
+  await open(page, 'market');
+  const row = page.locator('#tab-market tr', { hasText: 'Vergi için ayrılacak tutar' });
+  await expect(row.locator('td')).toHaveText([/Vergi/, 'Var', 'Sayfasında yok', 'Kısmen', 'Sayfasında yok', 'Sayfasında yok', 'Sayfasında yok']);
+  await expect(page.locator('#tab-market')).toContainText('Pazardaki mağaza sayısı kaynağıyla girilmedi');
+});

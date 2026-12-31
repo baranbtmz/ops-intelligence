@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 import ops_circle
 import ops_credit
+import ops_hq_records
 import ops_hq_v2
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ MRR_HISTORY_KEY = "hq_mrr_history"
 INPUTS_KEY = "hq_founder_inputs"
 ACTIVITY_KEY = "activity_days"
 _SEEN_TODAY: Dict[str, str] = {}
-INPUT_FIELDS = ("monthly_marketing_usd", "monthly_fixed_cost_usd", "cash_usd")
+INPUT_FIELDS = ("monthly_marketing_usd", "monthly_fixed_cost_usd", "cash_usd", "monthly_service_cost_usd")
 
 # Read from the vendors' public pages on the date given. Prices change: re-check before quoting them.
 COMPETITORS: List[Dict[str, Any]] = [
@@ -37,10 +38,38 @@ COMPETITORS: List[Dict[str, Any]] = [
      "source_url": "https://apps.shopify.com/trueprofit", "checked_at": "2026-12-19", "status": "verified", "weighted_score": None},
     {"name": "Lifetimely", "entry_price_usd": 49, "price_note": "500 siparişe kadar; ücretsiz planı var, üst planlar 149 ve 299 $", "rating": 4.9, "reviews": 677,
      "source_url": "https://apps.shopify.com/lifetimely-lifetime-value-and-profit-analytics", "checked_at": "2026-12-20", "status": "verified", "weighted_score": None},
-    {"name": "Triple Whale", "entry_price_usd": None, "price_note": "Ücretsiz planı var. Ücretli planın fiyatını kendisi yayınlamıyor; iki bağımsız kaynak birbiriyle çelişiyor", "rating": None, "reviews": None,
-     "source_url": "https://getkanal.com/blog/triple-whale-pricing", "checked_at": "2026-12-29", "status": "conflicting", "weighted_score": None},
+    {"name": "Triple Whale", "entry_price_usd": None, "price_note": "Ücretsiz planı var. Ücretli paketlerin fiyatını yayınlamıyor; yıllık ciroya ve pakete göre belirliyor", "rating": None, "reviews": None,
+     "source_url": "https://www.triplewhale.com/pricing", "checked_at": "2026-12-30", "status": "verified", "weighted_score": None},
     {"name": "Polar Analytics", "entry_price_usd": 750, "price_note": "Başlangıç fiyatı; mağazanın cirosuna göre artıyor", "rating": 4.9, "reviews": 116,
      "source_url": "https://apps.shopify.com/polar-analytics", "checked_at": "2026-12-12", "status": "verified", "weighted_score": None},
+]
+
+# What each vendor's own page says, read on the date given. "not_stated" means the page does not mention it, not that the product lacks it.
+# The OPS column is our own judgement of the live product, with what is still missing.
+FEATURE_SOURCES = [
+    {"key": "sidekick", "name": "Shopify Sidekick", "urls": ["https://www.shopify.com/sidekick"], "checked_at": "2026-12-20"},
+    {"key": "trueprofit", "name": "TrueProfit", "urls": ["https://apps.shopify.com/trueprofit"], "checked_at": "2026-12-19"},
+    {"key": "lifetimely", "name": "Lifetimely", "urls": ["https://apps.shopify.com/lifetimely-lifetime-value-and-profit-analytics"], "checked_at": "2026-12-20"},
+    {"key": "triplewhale", "name": "Triple Whale", "urls": ["https://www.triplewhale.com/pricing", "https://www.triplewhale.com/scale-operations"], "checked_at": "2026-12-30"},
+    {"key": "polar", "name": "Polar Analytics", "urls": ["https://apps.shopify.com/polar-analytics"], "checked_at": "2026-12-12"},
+]
+
+
+def _feature(label: str, ops: str, ops_note: str, *vendors: str) -> Dict[str, Any]:
+    return {"label": label, "ops": ops, "ops_note": ops_note, "vendors": dict(zip((v["key"] for v in FEATURE_SOURCES), vendors))}
+
+
+FEATURES = [
+    _feature("Maliyet, kargo ve ücretlerden sonra net kâr", "yes", "", "not_stated", "yes", "partly", "partly", "partly"),
+    _feature("Müşteri değeri ve aylık müşteri grupları", "partly", "Mağazanın müşteri verisine izin vermesi gerekiyor", "not_stated", "yes", "yes", "yes", "yes"),
+    _feature("Stok beklentisi ve sipariş önerisi", "yes", "", "partly", "not_stated", "partly", "yes", "partly"),
+    _feature("Reklam harcaması ve satışın kaynağı", "partly", "Platformun bildirdiği sonuç mağaza satışıyla yan yana; kaynak ataması yok", "partly", "yes", "yes", "yes", "yes"),
+    _feature("Vergi için ayrılacak tutar", "yes", "", "not_stated", "partly", "not_stated", "not_stated", "not_stated"),
+    _feature("Mağaza verisiyle konuşan yapay zekâ", "yes", "", "yes", "partly", "yes", "yes", "yes"),
+    _feature("Shopify dışı satış kanalları", "partly", "Bağlantılar gerçek bir satıcı hesabıyla henüz denenmedi", "not_stated", "partly", "yes", "yes", "yes"),
+    _feature("Kararın öncesi ve sonrası ya da deney", "yes", "", "partly", "not_stated", "not_stated", "yes", "not_stated"),
+    _feature("Benzer mağazalarla karşılaştırma", "partly", "Beş başka üye katılınca açılıyor", "not_stated", "not_stated", "yes", "yes", "partly"),
+    _feature("Türkçe arayüz", "yes", "", "not_stated", "not_stated", "not_stated", "not_stated", "not_stated"),
 ]
 
 # USD per 1M tokens, standard tier (input, cached input, output).
@@ -480,7 +509,7 @@ def build_lifetime(revenue: Dict[str, Any], churn_pct: Optional[float], cac: Opt
 
 
 def build_unit_economics(inputs: Dict[str, Any], revenue: Dict[str, Any], new_paying_30d: Optional[int], ai_cost_30d: Optional[float]) -> Dict[str, Any]:
-    marketing, fixed, cash = (inputs.get(k) for k in INPUT_FIELDS)
+    marketing, fixed, cash = (inputs.get(k) for k in INPUT_FIELDS[:3])
     mrr = revenue["mrr_usd"]
     cac = round(marketing / new_paying_30d, 2) if marketing is not None and new_paying_30d else None
     costs = marketing + fixed + (ai_cost_30d or 0) if marketing is not None and fixed is not None else None
@@ -491,6 +520,17 @@ def build_unit_economics(inputs: Dict[str, Any], revenue: Dict[str, Any], new_pa
         "runway_months": round(cash / -net, 1) if cash is not None and net is not None and net < 0 else None,
         "self_sustaining": net >= 0 if net is not None else None,
     }
+
+
+def build_gross_margin(service: Optional[float], mrr: Optional[float], ai_cost_30d: Optional[float]) -> Dict[str, Any]:
+    """Share of revenue left after running the service. Payment fees are not measured, so they are not in it."""
+    if not mrr:
+        return {"pct": None, "reason": "Ödeyen müşteri geliri yok ya da okunamadı"}
+    if service is None:
+        return {"pct": None, "reason": "Aylık sunucu ve servis gideri girilmedi"}
+    if ai_cost_30d is None:
+        return {"pct": None, "reason": "Yapay zekâ maliyeti ölçülmüyor"}
+    return {"pct": round((mrr - service - ai_cost_30d) / mrr * 100, 1), "reason": ""}
 
 
 def clean_inputs(payload: Dict[str, Any], now: datetime) -> Dict[str, Any]:
@@ -504,6 +544,8 @@ def clean_inputs(payload: Dict[str, Any], now: datetime) -> Dict[str, Any]:
         if not 0 <= value <= 1e9:
             raise ValueError("Tutar 0 ile 1 milyar arasında olmalı.")
         out[key] = round(value, 2)
+    if None not in (out["monthly_service_cost_usd"], out["monthly_fixed_cost_usd"]) and out["monthly_service_cost_usd"] > out["monthly_fixed_cost_usd"]:
+        raise ValueError("Sunucu ve servis gideri sabit giderin içindedir, ondan büyük olamaz.")
     out["updated_at"] = now.isoformat()
     return out
 
@@ -597,7 +639,7 @@ def build_ai_cost(db: Any, now: datetime) -> Dict[str, Any]:
 
 def load_reads(db: Any, now: datetime) -> Dict[str, Any]:
     """What the pulse needs from the database besides the customers; none of it depends on the payment records."""
-    return {"ai_cost": build_ai_cost(db, now), "inputs": _state(db, INPUTS_KEY), "activity": read_activity(db)}
+    return {"ai_cost": build_ai_cost(db, now), "inputs": _state(db, INPUTS_KEY), "activity": read_activity(db), "goal": _state(db, ops_hq_records.KEYS["goal"]), "market": _state(db, ops_hq_records.KEYS["market"])}
 
 
 def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_readable: bool, canceled_last_30d: Optional[int], now: Optional[datetime] = None, reads: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -612,11 +654,16 @@ def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_re
     if payments_readable:
         new_paying = sum(1 for c in real if payment_state(c) in ("active", "canceling") and (_days_ago(c.get("purchased_at"), now) or 0) < 30 and c.get("purchased_at"))
     unit = build_unit_economics(inputs or {}, revenue, new_paying, ai_cost["cost_usd"])
+    history = record_mrr_point(db, revenue, len(real), now)
     return {
         "generated_at": now.isoformat(),
+        "goal": ops_hq_records.goal_progress(reads["goal"], revenue["mrr_usd"] if revenue["complete"] else None, history, now),
+        "market_share": ops_hq_records.market_share(reads["market"], revenue["paying"] if revenue["complete"] else None),
+        "features": FEATURES,
+        "feature_sources": FEATURE_SOURCES,
         "accounts": {kind: sum(1 for c in customers if c.get("account_segment") == kind) for kind in ("real", "test", "demo", "internal")},
         "revenue": revenue,
-        "mrr_history": record_mrr_point(db, revenue, len(real), now),
+        "mrr_history": history,
         "acquisition": acquisition,
         "activation": build_activation(real, now),
         "retention": retention,
@@ -626,6 +673,7 @@ def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_re
         "ai_cost": ai_cost,
         "inputs": inputs,
         "unit_economics": unit,
+        "gross_margin": build_gross_margin((inputs or {}).get("monthly_service_cost_usd"), revenue["mrr_usd"], ai_cost["cost_usd"]),
         "lifetime": build_lifetime(revenue, retention["churn_pct"], unit["cac_usd"], ai_cost["cost_usd"]),
         "competitors": COMPETITORS,
         "plan_prices": PLAN_PRICES,
