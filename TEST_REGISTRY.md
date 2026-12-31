@@ -51,6 +51,7 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-31 | `downloads_and_memory` switch not covered (1024 px), passed on retry in PR 68 | Wrong test scenario | Job 163971955736: all nine points met an element without a class. Reproduced: a redraw between finding and measuring leaves the removed button at 0,0, where the side panel lies | 1: find it again when it was removed; a covered button still fails | Solved locally |
 | 2026-12-31 | `dashboard_focus` side panel folds (1440, 1280 px) | Product defect, before release | The two new helper buttons used the class of a destination: at 1440 px they were hidden and measured 0, at 1280 px they led nowhere | 1: a class of their own | Solved locally |
 | 2026-12-31 | `test_daily_brief_reads_like_a_sentence` | Product defect, before release | Cents were also added to the tax gap, which is an estimate | 1: estimates stay whole, measured amounts keep cents | Solved |
 | 2026-12-31 | `order_report` (new), rate of the sample order | Wrong sample data | 380 TRY at a rate of 48 rounds to 7.92 EUR, so the rate read back was 47.98; also a Trendyol order was paid in EUR | 1: a rate that divides the sample prices, Shopify orders only | Solved |

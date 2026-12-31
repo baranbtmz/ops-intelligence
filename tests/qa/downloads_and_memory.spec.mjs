@@ -75,10 +75,13 @@ for (const width of [1440, 1024, 390]) {
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(600);
     for (const id of ['exp2-autolearn-toggle', 'exp2-mem-sync-btn']) {
-      const covered = await page.locator('#' + id).evaluate((el) => {
+      // A redraw between finding the button and measuring it leaves a removed button without a place: find it again.
+      let covered = null;
+      await expect.poll(async () => (covered = await page.locator('#' + id).evaluate((el) => {
+        if (!el.isConnected) return null;
         const b = el.getBoundingClientRect();
         return [.03, .5, .97].flatMap((x) => [.1, .5, .9].map((y) => document.elementFromPoint(b.left + b.width * x, b.top + b.height * y))).filter((n) => n && !el.contains(n)).map((n) => n.className);
-      });
+      }))).not.toBeNull();
       expect(covered, id).toEqual([]);
     }
     await toggle.click();
