@@ -1,0 +1,9 @@
+const L=require('./lib.cjs');const O=process.env.O;const w=process.argv[2];
+const at=(p,t,off)=>p.evaluate(([t,off])=>{if(!t)return scrollTo(0,0);const all=[...document.querySelectorAll('body *')].filter(e=>e.offsetParent&&(e.innerText||'').trim()===t);let e=all[all.length-1];scrollTo(0,scrollY+e.getBoundingClientRect().top-off)},[t,off]);
+(async()=>{const b=await L.chromium.launch();const W=+(process.argv[3]||1440);const p=await L.open(b,{viewport:{width:W,height:W*9/16},deviceScaleFactor:1600/W});
+await p.locator('[data-tip="Collapse side panel"]').click().catch(()=>{});await p.waitForTimeout(500);
+const shot=async(n,t,off=24)=>{await L.tidy(p);await p.evaluate(()=>{document.activeElement?.blur();document.querySelectorAll('[data-tip]').forEach(e=>e.removeAttribute('data-tip'));document.querySelectorAll('.od-tip,[role=tooltip]').forEach(e=>e.remove())});await at(p,t,off);await p.waitForTimeout(500);await p.screenshot({path:`${O}/${n}.png`});console.log(n)};
+const J={async a(){await shot('03-dashboard');await L.go(p,'actions');await shot('08-action-center')},
+async b(){await L.ins(p,'financial');await shot('05-financial-analysis','Finance',34);await L.ins(p,'product');await shot('06-product-profitability','Product Profitability',40);},
+async c(){await L.ins(p,'inventory');await shot('07-inventory','How long will each product last?',50);await L.ins(p,'stage3d');await p.getByRole('button',{name:'Mind map',exact:true}).or(p.getByRole('tab',{name:'Mind map',exact:true})).first().click();await p.waitForTimeout(1200);await shot('mm','3D Business',40);await p.getByRole('button',{name:'Building',exact:true}).or(p.getByRole('tab',{name:'Building',exact:true})).first().click();await p.waitForTimeout(1200);await shot('04-business-map','Your business at a glance',52)}};
+await J[w]();await b.close()})().catch(e=>{console.error(e.message);process.exit(1)});

@@ -43,7 +43,7 @@ for (const [width, lang, theme, all, note] of [[1440, 'tr', 'light', 'Tüm mağa
     await expect(pick).toHaveCount(3);
     await expect(pick.nth(0)).toContainText(all);
     await expect(pick.nth(0)).toHaveAttribute('aria-pressed', 'true');
-    const total = await revenue(page), actions = await jobs(page);
+    const total = await revenue(page), actions = await jobs(page), allOrders = await page.evaluate(() => window.OPS_EXP2.state.bundle.kpis.total_orders);
     await noOverflow(page);
     await shot(page, `stores-all-${width}-${lang}`);
 
@@ -57,7 +57,11 @@ for (const [width, lang, theme, all, note] of [[1440, 'tr', 'light', 'Tüm mağa
     }
     expect(parts[0]).toBeGreaterThan(parts[1]);
     expect(Math.abs(parts[0] + parts[1] - total)).toBeLessThan(0.05); // the parts are the whole
-    await expect(page.locator('.od-hero-main .exp2-subtitle')).toContainText('528'); // the sentence speaks of the same store
+    // The sentence speaks of the same store. The sample store takes orders during the day, so the number is read, not written here.
+    const count = await page.evaluate(() => window.OPS_EXP2.state.bundle.kpis.total_orders);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(allOrders / 3); // a quarter of the orders of the first store
+    await expect(page.locator('.od-hero-main .exp2-subtitle')).toContainText(new RegExp(`(^|\\D)${count}\\D`));
     expect(await page.evaluate(() => { const r = document.querySelector('.od-stores-row').getBoundingClientRect(), c = document.querySelector('.od-stores [aria-pressed="true"]').getBoundingClientRect(); return c.left >= r.left - 1 && c.left < r.right - 60; })).toBe(true);
     // What belongs to the whole business stays.
     expect(await jobs(page)).toEqual(actions);
