@@ -7,17 +7,28 @@ the comparison is None with a reason as long as one side is unknown.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+import logging
 import math
 import re
 from typing import Any, Dict, List, Optional
 
 import ops_hq_v2
 
+logger = logging.getLogger(__name__)
 KEYS = {"goal": "hq_goal", "risks": "hq_risk_records", "campaigns": "hq_campaign_records", "market": "hq_market_size"}
 RISK_STATUS = ("Active", "Reduced", "Closed")
 RISK_CATEGORIES = ("Compliance", "Security", "Competition", "Trust", "Conversion", "Finance", "Operations")
 CAMPAIGN_STATUS = ("Planned", "Running", "Finished", "Stopped")
-DEFAULT_CAMPAIGNS = (("CAM-001", "Your First AI COO"), ("CAM-002", "Hidden Profit Leaks"), ("CAM-003", "Stop Guessing"))
+# Proposed trials. They stay proposals until the founder saves them, and the budget is the founder's to set.
+_AUDIENCE = "Shopify'da satan, ayda 50 ile 500 sipariş alan mağaza sahipleri"
+DEFAULT_CAMPAIGNS = {
+    "CAM-001": {"name": "Your First AI COO", "audience": _AUDIENCE, "channel": "Instagram ve LinkedIn, kurucunun anlatımı", "hypothesis": "“Bugün ne yapmalıyım” sorusunu yanıtlayan kısa anlatım, örnek mağazayı açtırır",
+                "measure": "Ziyaret edenlerin yüzde kaçı örnek mağazayı denedi", "stop_rule": "300 ziyaret sonunda deneyen %10'un altındaysa"},
+    "CAM-002": {"name": "Hidden Profit Leaks", "audience": _AUDIENCE, "channel": "Ücretsiz hesaplayıcılar ve arama", "hypothesis": "Kendi ürününde kârın nereye gittiğini gören kişi hesap açar",
+                "measure": "Ziyaret edenlerin yüzde kaçı kaydoldu", "stop_rule": "300 ziyaret sonunda kaydolan %2'nin altındaysa"},
+    "CAM-003": {"name": "Stop Guessing", "audience": _AUDIENCE, "channel": "Shopify toplulukları ve kısa video", "hypothesis": "Bir kararın öncesini ve sonrasını gösteren örnek, özellik listesinden daha çok kayıt getirir",
+                "measure": "Bir kaydın maliyeti", "stop_rule": "Bütçe üst sınırına gelindiğinde 5 kayıttan azsa"},
+}
 MAX_RECORDS = 100
 PACE_DAYS = 14  # a shorter stretch of revenue history says nothing about a monthly pace
 
@@ -120,7 +131,7 @@ def clean_risk(raw: Dict[str, Any], now: datetime, saved: Dict[str, Any]) -> Dic
 
 def clean_campaign(raw: Dict[str, Any], now: datetime, saved: Dict[str, Any]) -> Dict[str, Any]:
     cid = _text(raw, "id", 20)
-    defaults = dict(DEFAULT_CAMPAIGNS)
+    defaults = {k: c["name"] for k, c in DEFAULT_CAMPAIGNS.items()}
     if cid and cid not in defaults and cid not in saved:
         raise KeyError(cid)
     before = saved.get(cid) or {}
@@ -204,6 +215,37 @@ def risks(db: Any) -> List[Dict[str, Any]]:
 def campaigns(db: Any) -> List[Dict[str, Any]]:
     saved = ops_hq_v2.state_get(db, ops_hq_v2.HQ_STATE_OWNER, KEYS["campaigns"], {})
     empty = {"audience": "", "channel": "", "hypothesis": "", "measure": "", "stop_rule": "", "result": "", "budget_cap_usd": None, "spent_usd": None, "started_on": None, "ended_on": None, "updated_at": None}
-    base = {cid: {"id": cid, "name": name, "status": "Planned", **empty} for cid, name in DEFAULT_CAMPAIGNS}
+    base = {cid: {**empty, **c, "status": "Planned"} for cid, c in DEFAULT_CAMPAIGNS.items()}
     rows = [{**base.get(cid, empty), **saved.get(cid, {}), "id": cid} for cid in {**base, **saved}]
-    return [{**c, "over_budget": c["spent_usd"] is not None and c["budget_cap_usd"] is not None and c["spent_usd"] > c["budget_cap_usd"]} for c in rows]
+    return [{**c, "over_budget": c["spent_usd"] is not None and c["budget_cap_usd"] is not None and c["spent_usd"] > c["budget_cap_usd"],
+             "proposal": c["id"] not in saved, "visits": None if c["status"] == "Planned" else campaign_visits(db, c)} for c in rows]
+
+
+def campaign_visits(db: Any, campaign: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Steps of the visits that came through the campaign's own link. None when they cannot be counted; it is never filled with zero."""
+    if db is None:
+        return None
+    try:
+        count = lambda event: int(db.table("hq_funnel_events").select("session_id", count="exact", head=True).eq("event", event).like("session_id", campaign["id"] + "-%").execute().count or 0)
+        visits, tried, registered = (count(e) for e in ("homepage_visit", "demo_interaction", "register_completed"))
+    except Exception as exc:
+        logger.info("Campaign visits unavailable: %s", type(exc).__name__)
+        return None
+    spent = campaign["spent_usd"]
+    return {"visits": visits, "tried": tried, "registered": registered, "cost_per_registration_usd": round(spent / registered, 2) if spent is not None and registered else None}
+
+
+EXPANSION_LIMITS = {"activation_pct": 50, "churn_pct": 5}
+
+
+def expansion_gate(analysed_pct: Optional[float], churn_pct: Optional[float], monthly_net: Optional[float], waiting: Optional[int]) -> Dict[str, Any]:
+    """Is it time to open a further platform? An unknown figure never counts as met. The two limits are our proposal, not a market rule."""
+    limit = EXPANSION_LIMITS
+    met = lambda value, test: None if value is None else bool(test(value))
+    checks = [
+        {"key": "activation", "value": analysed_pct, "limit": limit["activation_pct"], "met": met(analysed_pct, lambda v: v >= limit["activation_pct"])},
+        {"key": "churn", "value": churn_pct, "limit": limit["churn_pct"], "met": met(churn_pct, lambda v: v <= limit["churn_pct"])},
+        {"key": "net", "value": monthly_net, "limit": 0, "met": met(monthly_net, lambda v: v >= 0)},
+        {"key": "support", "value": waiting, "limit": 0, "met": met(waiting, lambda v: v == 0)},
+    ]
+    return {"checks": checks, "open": all(c["met"] is True for c in checks)}

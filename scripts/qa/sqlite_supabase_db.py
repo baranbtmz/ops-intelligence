@@ -238,6 +238,10 @@ class SQLiteTableQuery:
         self._filters.append((col, ">=", val))
         return self
 
+    def like(self, col: str, pattern: str):
+        self._filters.append((col, "LIKE", pattern))
+        return self
+
     def in_(self, col: str, vals: Any):
         self._filters.append((col, "IN", list(vals)))
         return self

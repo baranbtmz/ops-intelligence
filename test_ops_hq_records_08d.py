@@ -123,3 +123,21 @@ def test_records_are_founder_only_and_reach_the_panel(client):
     assert client.get("/admin/customers", headers=founder_headers()).json()["founder_pulse"]["goal"]["target_mrr_usd"] == 900
     assert post("goal", {}).status_code == 200
     assert client.get("/admin/customers", headers=founder_headers()).json()["founder_pulse"]["goal"]["state"] == "none"
+
+
+def test_campaign_visits_are_counted_from_its_own_link_only(client, db):
+    c = client.post("/ops-hq/records/campaigns", json={**CAMPAIGN, "spent_usd": 30}, headers=founder_headers()).json()["record"]
+    for sid, steps in ((f"{c['id']}-aa", ("homepage_visit", "demo_interaction", "register_completed")), (f"{c['id']}-bb", ("homepage_visit",)), ("CAM-1011-cc", ("homepage_visit",)), ("s-dd", ("homepage_visit", "register_completed"))):
+        for event in steps:
+            client.post("/telemetry/funnel", json={"event": event, "session_id": sid})
+    rows = {r["id"]: r for r in client.get("/ops-hq/overview", headers=founder_headers()).json()["ops_hq"]["campaigns"]}
+    assert rows[c["id"]]["visits"] == {"visits": 2, "tried": 1, "registered": 1, "cost_per_registration_usd": 30}
+    assert rows["CAM-001"]["visits"] is None and rows["CAM-001"]["proposal"] and rows["CAM-001"]["budget_cap_usd"] is None and not rows[c["id"]]["proposal"]
+    db.fail_reads = True
+    assert records.campaign_visits(db, c) is None
+
+
+def test_expansion_needs_every_condition_and_unknown_is_not_met():
+    assert records.expansion_gate(60, 3, 10, 0)["open"] is True
+    for case in ((None, 3, 10, 0), (60, None, 10, 0), (60, 3, None, 0), (60, 3, 10, None), (49, 3, 10, 0), (60, 6, 10, 0), (60, 3, -1, 0), (60, 3, 10, 2)):
+        assert records.expansion_gate(*case)["open"] is False

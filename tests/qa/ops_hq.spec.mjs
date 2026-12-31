@@ -280,6 +280,7 @@ test('goal, risks and campaigns can be recorded, and the page says what is missi
   await camp.getByRole('button', { name: 'Kaydet' }).click();
   await expect(camp).toContainText('Bütçe sınırı aşıldı');
   await expect(camp).toContainText('Sürüyor');
+  await expect(camp).toContainText('Bağlantıdan gelen: 0 ziyaret');
   await open(page, 'overview');
   await expect(page.locator('#tab-overview')).toContainText('1 kampanya bütçe sınırını aştı');
 });
@@ -289,5 +290,17 @@ test('the market page tells what a vendor page states from what is not there', a
   await open(page, 'market');
   const row = page.locator('#tab-market tr', { hasText: 'Vergi için ayrılacak tutar' });
   await expect(row.locator('td')).toHaveText([/Vergi/, 'Var', 'Sayfasında yok', 'Kısmen', 'Sayfasında yok', 'Sayfasında yok', 'Sayfasında yok']);
+  await expect(page.locator('#tab-market')).toContainText('Shopify dışına açılmaya hazır mıyız');
   await expect(page.locator('#tab-market')).toContainText('Pazardaki mağaza sayısı kaynağıyla girilmedi');
+});
+
+test('a campaign link marks every step of the visit with the campaign, any other text is ignored', async ({ browser }) => {
+  for (const [query, expected] of [['?k=CAM-101', /^CAM-101-[0-9a-f]+$/], ['?k=ali@example.com', /^s-[0-9a-f]+$/]]) {
+    const page = await (await browser.newContext()).newPage();
+    const sent = await capture(page, '/telemetry/funnel', { success: true });
+    await page.goto('/index.html' + query);
+    await expect.poll(() => sent.length).toBeGreaterThan(0);
+    expect(sent[0].session_id).toMatch(expected);
+    await page.context().close();
+  }
 });

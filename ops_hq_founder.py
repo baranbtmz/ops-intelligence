@@ -637,9 +637,20 @@ def build_ai_cost(db: Any, now: datetime) -> Dict[str, Any]:
     }
 
 
+def waiting_requests(db: Any) -> Optional[int]:
+    """Refund requests nobody has answered yet; None when they cannot be read."""
+    if db is None:
+        return None
+    try:
+        return len(db.table("refund_requests").select("id").eq("status", "pending").limit(100).execute().data or [])
+    except Exception as exc:
+        logger.info("Refund requests unreadable: %s", type(exc).__name__)
+        return None
+
+
 def load_reads(db: Any, now: datetime) -> Dict[str, Any]:
     """What the pulse needs from the database besides the customers; none of it depends on the payment records."""
-    return {"ai_cost": build_ai_cost(db, now), "inputs": _state(db, INPUTS_KEY), "activity": read_activity(db), "goal": _state(db, ops_hq_records.KEYS["goal"]), "market": _state(db, ops_hq_records.KEYS["market"])}
+    return {"ai_cost": build_ai_cost(db, now), "inputs": _state(db, INPUTS_KEY), "activity": read_activity(db), "goal": _state(db, ops_hq_records.KEYS["goal"]), "market": _state(db, ops_hq_records.KEYS["market"]), "waiting": waiting_requests(db)}
 
 
 def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_readable: bool, canceled_last_30d: Optional[int], now: Optional[datetime] = None, reads: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -655,8 +666,11 @@ def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_re
         new_paying = sum(1 for c in real if payment_state(c) in ("active", "canceling") and (_days_ago(c.get("purchased_at"), now) or 0) < 30 and c.get("purchased_at"))
     unit = build_unit_economics(inputs or {}, revenue, new_paying, ai_cost["cost_usd"])
     history = record_mrr_point(db, revenue, len(real), now)
+    activation = build_activation(real, now)
+    analysed = next(v["rates_pct"]["analysed"] for v in activation["views"] if v["days"] == 0 and v["group"] == "all")
     return {
         "generated_at": now.isoformat(),
+        "expansion": ops_hq_records.expansion_gate(analysed, retention["churn_pct"], unit["monthly_net_usd"], reads["waiting"]),
         "goal": ops_hq_records.goal_progress(reads["goal"], revenue["mrr_usd"] if revenue["complete"] else None, history, now),
         "market_share": ops_hq_records.market_share(reads["market"], revenue["paying"] if revenue["complete"] else None),
         "features": FEATURES,
@@ -665,7 +679,7 @@ def build_founder_pulse(customers: List[Dict[str, Any]], *, db: Any, payments_re
         "revenue": revenue,
         "mrr_history": history,
         "acquisition": acquisition,
-        "activation": build_activation(real, now),
+        "activation": activation,
         "retention": retention,
         "ideal_customer": build_ideal_customer(real),
         "forecast": build_forecast(revenue, acquisition, canceled_last_30d),
