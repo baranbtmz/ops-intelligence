@@ -604,6 +604,48 @@ def evaluate_model_promotion_gate(
     return {"promote": False, "wape_improvement_pct": round(gain, 2), "reason": "Candidate does not clear minimum validated error improvement threshold."}
 
 
+def profit_lines(lp: Dict[str, Any], cur: str, lang: str, pick: Any) -> List[Dict[str, Any]]:
+    """Each amount of the statement, to the cent, with what it rests on. `basis`: exact, estimated, partly_estimated or unknown."""
+    p, cfg = lp.get("pnl") or {}, lp.get("config") or {}
+    cash = lambda v: f"{fmt_num(v, lang, 2)} {cur}"
+    num = lambda key: float(p.get(key) or 0)
+    cogs, guess, lost = num("total_cogs"), p.get("cogs_estimated"), num("cogs_lost")
+    fees, assumed = num("total_gateway"), p.get("fees_assumed")
+    ship, ship_guess, ship_none = num("total_shipping"), num("shipping_assumed"), int(num("shipping_unknown_orders"))
+    ads = p.get("ad_spend")
+    share = lambda part, whole: "exact" if part <= 0 else "estimated" if part >= whole - 0.01 else "partly_estimated"
+    rate, pct, fixed = fmt_num(cfg.get("default_cogs_pct") or 0, lang, 0), fmt_num(cfg.get("gateway_fee_pct") or 0, lang, 1), fmt_num(cfg.get("gateway_fee_fixed") or 0, lang, 2)
+    say: List[List[str]] = [[], [], [], []]
+    if guess is None:
+        say[0].append(pick("Kaynağı bu özette belirtilmemiş.", "This summary does not state where it comes from.", "Die Herkunft ist hier nicht angegeben."))
+    elif guess > 0:
+        say[0].append(pick(f"{cash(guess)} kadarı tahmin: maliyeti girilmemiş ürünlerde satış fiyatının %{rate} kadarı alındı.", f"{cash(guess)} is an estimate: {rate}% of the price for products without a cost.", f"{cash(guess)} sind geschätzt: {rate} % des Preises bei Produkten ohne Kosten."))
+    if lost > 0:
+        say[0].append(pick(f"{cash(lost)} kadarı iade edilip stoğa dönmeyen ürünlerin maliyeti.", f"{cash(lost)} is the cost of refunded goods that did not come back.", f"{cash(lost)} sind Kosten erstatteter Ware, die nicht zurückkam."))
+    if num("restock_unknown_orders") > 0:
+        say[0].append(pick("Bazı iadelerde ürünün stoğa dönüp dönmediği bilinmiyor.", "For some refunds it is unknown whether the goods came back.", "Bei einigen Erstattungen ist der Rücklauf unbekannt."))
+    if ship_guess > 0:
+        say[1].append(pick(f"{cash(ship_guess)} kadarı tahmin: gerçek kargo maliyetin bilinmediği için müşterinin ödediği ücret alındı.", f"{cash(ship_guess)} is an estimate: what the buyer paid, as your real cost is unknown.", f"{cash(ship_guess)} sind geschätzt: der vom Käufer gezahlte Betrag, da Ihre Kosten unbekannt sind."))
+    if ship_none:
+        say[1].append(pick(f"{ship_none} siparişte kargo maliyeti bilinmiyor ve düşülmedi.", f"For {ship_none} orders the shipping cost is unknown and not deducted.", f"Bei {ship_none} Bestellungen sind die Versandkosten unbekannt und nicht abgezogen."))
+    if assumed is not None and assumed > 0:
+        say[2].append(pick(f"{cash(assumed)} kadarı tahmin: kâr ayarlarındaki oran, %{pct} + sipariş başına {fixed} {cur}.", f"{cash(assumed)} is an estimate at the rate in the profit settings, {pct}% + {fixed} {cur} per order.", f"{cash(assumed)} sind geschätzt, Satz laut Gewinneinstellungen: {pct} % + {fixed} {cur} je Bestellung."))
+    if num("fees_stated") > 0:
+        say[2].append(pick(f"{cash(num('fees_stated'))} Shopify'ın bildirdiği gerçek kesinti.", f"{cash(num('fees_stated'))} is what Shopify says it kept.", f"{cash(num('fees_stated'))} hat Shopify als Gebühr genannt."))
+    if ads is None:
+        say[3].append(pick("Reklam harcamasının bir kısmı okunamadı, bu yüzden katkı kârı da bilinmiyor.", "Part of the ad spend could not be read, so contribution profit is unknown too.", "Ein Teil der Werbekosten war nicht lesbar, daher ist auch der Deckungsbeitrag unbekannt."))
+    elif not ads:
+        say[3].append(pick("Okunan reklam harcaması yok. Bağlı olmayan bir reklam hesabının harcaması burada görünmez.", "No ad spend was read. Spending in an ad account that is not connected is not shown here.", "Keine Werbekosten gelesen. Ausgaben eines nicht verbundenen Kontos erscheinen hier nicht."))
+    out = [("gross_revenue", p.get("gross_revenue"), "exact", []), ("refunds", p.get("refunded_amount"), "exact", []), ("net_sales", p.get("net_sales"), "exact", []),
+           ("product_costs", p.get("total_cogs"), "unknown" if guess is None else "partly_estimated" if num("restock_unknown_orders") and guess <= 0 else share(guess, cogs), say[0]),
+           ("shipping", p.get("total_shipping"), "unknown" if ship_none and ship <= 0 else "partly_estimated" if ship_none else share(ship_guess, ship), say[1]),
+           ("payment_fees", p.get("total_gateway"), "unknown" if assumed is None else share(assumed, fees), say[2]),
+           ("ads", ads, "unknown" if not ads else "exact", say[3])]
+    weak = any(row[2] != "exact" for row in out[3:6])
+    out.append(("contribution", p.get("net_profit"), "unknown" if p.get("net_profit") is None else "estimated" if weak else "exact", []))
+    return [{"key": key, "amount": None if amount is None else round(float(amount), 2), "basis": basis, "notes": notes} for key, amount, basis, notes in out]
+
+
 def build_domain_insight_interpretation(
     domain: str,
     *,
@@ -684,15 +726,17 @@ def build_domain_insight_interpretation(
                 ),
                 "how_calculated": {
                     "formula": pick(
-                        "Katkı kârı = satış − indirim − iade − ürün maliyeti − kargo − ödeme komisyonu − reklam. Kira, maaş ve vergi dahil değildir.",
-                        "Contribution profit = sales − discounts − refunds − product cost − shipping − payment fees − ads. Rent, salaries and tax are not included.",
-                        "Deckungsbeitrag = Umsatz − Rabatte − Retouren − Warenkosten − Versand − Zahlungsgebühren − Werbung. Miete, Gehälter und Steuern sind nicht enthalten.",
+                        "Katkı kârı = net satış − ürün maliyeti − kargo − ödeme komisyonu − reklam. Net satışta indirimler ve iadeler zaten düşülmüştür. Kira, maaş ve vergi dahil değildir.",
+                        "Contribution profit = net sales − product cost − shipping − payment fees − ads. Discounts and refunds are already taken off net sales. Rent, salaries and tax are not included.",
+                        "Deckungsbeitrag = Nettoumsatz − Warenkosten − Versand − Zahlungsgebühren − Werbung. Rabatte und Retouren sind im Nettoumsatz schon abgezogen. Miete, Gehälter und Steuern sind nicht enthalten.",
                     ),
                     "cogs_note": pick(
-                        f"{est_skus} ürünün maliyeti tahmini." if est_skus > 0 else "Tüm ürünlerin maliyeti senin girdiğin veya mağazandan gelen değerdir.",
-                        f"{est_skus} product cost(s) are estimates." if est_skus > 0 else "Every product cost was entered by you or came from your store.",
-                        f"Bei {est_skus} Produkt(en) sind die Kosten geschätzt." if est_skus > 0 else "Alle Produktkosten stammen von Ihnen oder aus Ihrem Shop.",
+                        f"Kataloğundaki {est_skus} ürün ve seçeneğin gerçek maliyeti girilmemiş. Aşağıdaki kalemler yalnız satılanları kapsar." if est_skus > 0 else "Tüm ürünlerin maliyeti senin girdiğin veya mağazandan gelen değerdir.",
+                        f"{est_skus} products and variants in your catalogue have no real cost yet. The lines below cover only what was sold." if est_skus > 0 else "Every product cost was entered by you or came from your store.",
+                        f"Für {est_skus} Produkte und Varianten im Katalog fehlen echte Kosten. Die Posten unten betreffen nur Verkauftes." if est_skus > 0 else "Alle Produktkosten stammen von Ihnen oder aus Ihrem Shop.",
                     ),
+                    "currency": cur, "sales_window_days": lp.get("sales_window_days"), "read_at": lp.get("freshness_at"),
+                    "lines": profit_lines(lp, cur, lang, pick),
                 },
                 "reliability": "High" if est_skus == 0 else "Medium",
                 "metrics": {"net_sales": net_sales, "net_profit": net_profit, "margin_pct": margin_pct, "manual_ledger_entries": len(ledger), "currency": cur},
@@ -1333,7 +1377,7 @@ def compute_business_mind_nodes(
     h_status = (projections or {}).get("status", "insufficient_history")
 
     nodes = [
-        {"id": "finance", "name": p3("Finans", "Finance", "Finanzen"), "route": "insights:financial", "status": "healthy" if (margin or 0) >= 15 else ("warning" if has_live else "neutral"), "summary": p3(f"Satıştan sana kalan para. OPS bu hesapta işletmenden öğrendiği {mem_count} bilgiyi kullanıyor.", f"What you keep from your sales. OPS uses {mem_count} things it learned about your business here.", f"Was Ihnen vom Umsatz bleibt. OPS nutzt hier {mem_count} gelernte Angaben über Ihr Geschäft."), "metric": f"%{round(float(margin), 1)}" if margin is not None else "—"},
+        {"id": "finance", "name": p3("Finans", "Finance", "Finanzen"), "route": "insights:financial", "status": "healthy" if (margin or 0) >= 15 else ("warning" if has_live else "neutral"), "summary": p3(f"Satıştan sana kalan para. İşletme Hafızanda {mem_count} onaylı bilgi var.", f"What you keep from your sales. Your memory holds {mem_count} approved facts.", f"Was Ihnen vom Umsatz bleibt. Ihr Speicher enthält {mem_count} bestätigte Angaben."), "metric": f"%{round(float(margin), 1)}" if margin is not None else "—"},
         {"id": "products", "name": p3("Ürünler", "Products", "Produkte"), "route": "insights:product", "status": "healthy" if has_live else "neutral", "summary": p3("Bir ürün satıldığında ne kazandırdığı ve en çok kazandıran ürünlerin.", "What one sale earns you, and the products that earn the most.", "Was ein Verkauf einbringt und welche Produkte am meisten verdienen."), "metric": p3("Ürün kârı", "Product profit", "Produktgewinn")},
         {"id": "customers", "name": p3("Müşteriler", "Customers", "Kunden"), "route": "insights:customer", "status": "healthy" if buyers else "neutral", "summary": p3("Kimler geri geliyor ve bir müşteri sana zamanla ne kazandırıyor.", "Who comes back, and what a customer is worth over time.", "Wer wiederkommt und was ein Kunde mit der Zeit wert ist."), "metric": "—" if buyers is None else str(buyers)},
         {"id": "marketing", "name": p3("Pazarlama", "Marketing", "Marketing"), "route": "insights:marketing", "status": "neutral", "summary": p3("Reklama verdiğin paranın kaç kat satış getirdiği ve hangi kanalın kazandırdığı.", "How many times your ad money comes back as sales, and which channel earns it.", "Wie oft Werbegeld als Umsatz zurückkommt und welcher Kanal verdient."), "metric": p3("Reklam getirisi", "Ad return", "Werbeertrag")},

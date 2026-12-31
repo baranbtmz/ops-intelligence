@@ -1071,35 +1071,16 @@ _REMINDER_LABELS = {
     "weekly": ("Haftalık hatırlatıcı", "Weekly reminder", "Wöchentliche Erinnerung"),
     "monthly": ("Aylık hatırlatıcı", "Monthly reminder", "Monatliche Erinnerung"),
 }
+# What a record does today, no more: nothing in here changes a calculation by itself.
 _MEMORY_BENEFITS = {
-    "financial_targets": ("Kâr marjı ve indirim uyarılarını koyduğun hedeflere göre ayarlar.", "Tunes margin and discount alerts to the thresholds you set.", "Passt Margen- und Rabattwarnungen an Ihre Zielwerte an."),
-    "supplier_lead_times": ("Stok tükenme ve yeniden sipariş önerilerini gerçek tedarik sürene göre zamanlar.", "Times stockout and reorder advice to your real supplier lead time.", "Richtet Nachbestellungen nach Ihrer echten Lieferzeit aus."),
-    "campaign_history": ("Reklam bütçesi önerilerinde geçmiş reklam getirini ölçü alır.", "Uses your past ROAS as the reference for ad budget advice.", "Nutzt Ihren bisherigen ROAS als Maßstab für Budgetempfehlungen."),
-    "seasonal_patterns": ("Ay sonu talep ve nakit akışı planlarını dönemsel seyre göre uyarlar.", "Adjusts demand and cash planning to your seasonal pattern.", "Passt Nachfrage- und Liquiditätsplanung an Ihre Saison an."),
-    "decision_history": ("Geçmiş kararlarını gerçekleşen sonuçlarla yan yana gösterir.", "Lets you compare past decisions with what actually happened.", "Stellt frühere Entscheidungen den tatsächlichen Ergebnissen gegenüber."),
-    "action_history": ("Aynı öneriyi tekrar etmeden öncelikleri iyileştirir.", "Improves priorities without repeating similar advice.", "Verbessert die Priorisierung, ohne ähnliche Tipps zu wiederholen."),
-    "verified_outcomes": ("Kanıtlanmış aksiyonları gelecekteki önerilerin üstüne taşır.", "Moves proven actions to the top of future advice.", "Setzt bewährte Maßnahmen bei künftigen Empfehlungen nach oben."),
-    "operational_constraints": ("Günlük özeti ve önerileri çalışma kurallarının içinde tutar.", "Keeps the daily brief and assistant advice within your operating rules.", "Hält Briefing und Empfehlungen innerhalb Ihrer Arbeitsregeln."),
-    "business_goals": ("Haftalık başarı özetini odaklandığın hedeflere göre hazırlar.", "Aligns the weekly summary with the goals you focus on.", "Richtet die Wochenübersicht an Ihren Zielen aus."),
+    "financial_targets": ("Kâr sınırın karar verirken elinin altında olur. Hesapları kendiliğinden değiştirmez.", "Keeps your profit limit at hand when you decide. It changes no calculation by itself.", "Hält Ihre Gewinngrenze bei Entscheidungen bereit. Berechnungen ändert sie nicht von selbst."),
+    "supplier_lead_times": ("Teslim süreni not olarak saklar. Sipariş önerileri Stok ekranındaki tedarikçi listeni kullanır.", "Keeps your lead time as a note. Order advice uses the supplier list on the Stock screen.", "Merkt sich Ihre Lieferzeit. Bestellvorschläge nutzen die Lieferantenliste unter Bestand."),
+    "verified_outcomes": ("Ölçülmüş sonuçları saklar, sonraki kararında bakabilirsin.", "Keeps measured results for your next decision.", "Bewahrt gemessene Ergebnisse für die nächste Entscheidung."),
+    "decision_history": ("Geçmiş kararlarını tarihiyle bir arada tutar.", "Keeps your past decisions together with their dates.", "Hält frühere Entscheidungen mit Datum zusammen."),
 }
-_MEMORY_BENEFIT_DEFAULT = ("Günlük özet ve karar önerilerini işletmene özel yapar.", "Makes the daily summary and advice specific to your business.", "Macht Tagesübersicht und Empfehlungen passend für Ihr Unternehmen.")
-_MEMORY_SURFACES = {
-    "brief": ("Günlük özet", "Daily Brief", "Tagesbriefing"),
-    "ask": ("OPS'a Sor", "Ask OPS", "Ask OPS"),
-    "actions": ("Aksiyon Merkezi", "Action Center", "Aktionszentrum"),
-    "whatif": ("Senaryo Simülatörü", "Scenario simulator", "Szenario-Simulator"),
-    "inventory": ("Stok önerileri", "Stock advice", "Bestandstipps"),
-    "journal": ("İşletme Günlüğü", "Business Journal", "Business Journal"),
-    "ads": ("Reklam önerileri", "Ad advice", "Werbetipps"),
-    "marketing": ("Pazarlama önerileri", "Marketing advice", "Marketing-Empfehlungen"),
-    "progress": ("Gelişimim", "My Progress", "Mein Fortschritt"),
-}
-_MEMORY_AFFECTS = {
-    "financial_targets": ["ask", "whatif", "actions"],
-    "supplier_lead_times": ["inventory", "brief", "journal"],
-    "campaign_history": ["ads", "ask", "marketing"],
-    "decision_history": ["journal", "progress", "ask"],
-}
+_MEMORY_BENEFIT_DEFAULT = ("İşletmenle ilgili bilgiyi tek yerde, tarihiyle saklar.", "Keeps what matters about your business in one place, with its date.", "Bewahrt Wichtiges über Ihr Geschäft an einem Ort, mit Datum.")
+# Where an approved record is shown.
+_MEMORY_SURFACES = (("OPS'a Sor yanıtının kaynakları", "Sources of an Ask OPS answer", "Quellen einer Ask-OPS-Antwort"), ("İşletme Günlüğü", "Business Journal", "Business Journal"))
 _MEMORY_SOURCES = {
     "merchant_provided": ("Bunu sen söyledin", "You told OPS", "Von Ihnen mitgeteilt"),
     "observed": ("Verinde görüldü", "Seen in your data", "In Ihren Daten gesehen"),
@@ -1121,7 +1102,7 @@ def _decorate_memory_record(row: Dict[str, Any], lang: str = "tr") -> Dict[str, 
         "source_label": _tag_get(tags, "source", "auto" if "auto_learned" in tags else "manual"),
         "source_friendly": _lang_pick(lang, *_MEMORY_SOURCES.get(prov, _MEMORY_SOURCES["inferred"])),
         "benefit_summary": _lang_pick(lang, *_MEMORY_BENEFITS.get(cat, _MEMORY_BENEFIT_DEFAULT)),
-        "affects_recommendations": [_lang_pick(lang, *_MEMORY_SURFACES[s]) for s in _MEMORY_AFFECTS.get(cat, ["brief", "ask", "actions"])],
+        "affects_recommendations": [_lang_pick(lang, *where) for where in _MEMORY_SURFACES],
         "auto_learned": "auto_learned" in tags,
     }
 
@@ -1166,6 +1147,42 @@ def set_auto_learn_enabled(db: Any, email: str, enabled: bool) -> Dict[str, Any]
     return {"auto_learn_enabled": bool(enabled), "updated_at": item["updated_at"]}
 
 
+MARGIN_REVIEW_POINTS = 5.0  # a change of this many points is a new statement the merchant has not seen
+
+
+def margin_evidence(live_profit: Dict[str, Any]) -> Dict[str, Any]:
+    """What the contribution margin rests on. `basis`: "measured", "estimated" or "unknown" when the statement does not say."""
+    pnl = live_profit.get("pnl") or {}
+    if "cogs_estimated" not in pnl:
+        return {"basis": "unknown", "confidence": "low" if live_profit.get("estimated_sku_count") else "medium", "parts": []}
+    checks = (("costs", pnl.get("cogs_estimated")), ("restock", pnl.get("restock_unknown_orders")), ("shipping", (pnl.get("shipping_assumed") or 0) + (pnl.get("shipping_unknown_orders") or 0)), ("fees", pnl.get("fees_assumed")))
+    parts = [key for key, amount in checks if float(amount or 0) > 0]
+    return {"basis": "estimated" if parts else "measured", "confidence": "low" if {"costs", "restock"} & set(parts) else "medium" if parts else "high", "parts": parts}
+
+
+_MARGIN_PARTS = {
+    "costs": ("ürün maliyeti", "product costs", "Warenkosten"),
+    "restock": ("iade edilen ürünlerin stoğa dönüşü", "whether refunded goods came back", "der Rücklauf erstatteter Ware"),
+    "shipping": ("kargo maliyeti", "shipping costs", "Versandkosten"),
+    "fees": ("ödeme komisyonu", "payment fees", "Zahlungsgebühren"),
+}
+
+
+def _needs_new_review(tags: List[str], cand: Dict[str, Any], same_text: bool) -> bool:
+    """An approval holds for what the merchant saw. Small moves keep it; another basis or a clear change asks again."""
+    basis, seen = _tag_get(tags, "basis", ""), _tag_get(tags, "measure", "")
+    if not basis:
+        return "measure" in cand or not same_text  # stored before OPS kept what an approval was based on
+    if basis != cand.get("basis", ""):
+        return True
+    if "measure" not in cand:
+        return not same_text
+    try:
+        return abs(float(cand["measure"]) - float(seen)) >= MARGIN_REVIEW_POINTS
+    except ValueError:
+        return True
+
+
 def sync_living_memory_from_context(
     db: Any,
     email: str,
@@ -1195,18 +1212,25 @@ def sync_living_memory_from_context(
         margin = pnl.get("net_margin_pct")
         sales = float(pnl.get("net_sales") or 0)
         if sales > 0 and margin is not None:
+            proof = margin_evidence(lp)
+            sure = proof["basis"] == "measured"
+            why = [_lang_pick(lang, *_MARGIN_PARTS[p]) for p in proof["parts"]]
             candidates.append({
+                "confidence": proof["confidence"],
+                "basis": f"{proof['basis']}-{cur}",
+                "measure": round(float(margin), 1),
                 "fact_key": "obs_store_margin_baseline",
                 "category": "financial_targets",
                 "provenance": "observed",
                 "source": "live_store",
-                "title": _lang_pick(lang, "Gözlenen mağaza kâr marjı", "Observed store profit margin", "Beobachtete Gewinnmarge"),
+                "title": _lang_pick(lang, "Mağaza katkı marjı", "Store contribution margin", "Deckungsbeitragsmarge des Shops") if sure
+                else _lang_pick(lang, "Tahmini katkı marjı", "Estimated contribution margin", "Geschätzte Deckungsbeitragsmarge"),
                 "value_text": _lang_pick(
                     lang,
                     f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
                     f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
                     f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
-                ),
+                ) + (" " + _lang_pick(lang, f"Kesin değil, tahmin içeren kısım: {', '.join(why)}.", f"Not final, it contains estimates for: {', '.join(why)}.", f"Nicht endgültig, geschätzt sind: {', '.join(why)}.") if why else ""),
             })
 
     tx = tax_summary or {}
@@ -1217,6 +1241,8 @@ def sync_living_memory_from_context(
         res_pct = tx_calc.get("reserve_progress_pct")
         candidates.append({
             "fact_key": "obs_tax_reserve_posture",
+            "basis": juris,
+            "measure": round(float(res_pct), 1),
             "category": "operational_constraints",
             "provenance": "inferred",
             "source": "tax_vault",
@@ -1252,15 +1278,23 @@ def sync_living_memory_from_context(
         if existing:
             if existing["approval_status"] == "rejected" or existing.get("provenance") == "merchant_provided":
                 continue  # the owner said no, or wrote the correct value: data never overrules that
-            if existing.get("value_text") == cand["value_text"]:
+            same_text = existing.get("value_text") == cand["value_text"]
+            confidence = cand.get("confidence") or ("medium" if cand["provenance"] == "inferred" else "high")
+            if existing["approval_status"] == "approved":
+                if not _needs_new_review(existing["tags"], cand, same_text):
+                    continue  # the approved wording stays as the merchant saw it
+            elif same_text and existing.get("confidence") == confidence:
                 continue
-            # Preserve existing approval_status cleanly if already approved
-            tags = _tag_set(list(existing["tags"]), "status", existing["approval_status"])
+            tags = _tag_set(list(existing["tags"]), "status", "pending_review")
             tags = _tag_set(tags, "source", cand["source"])
+            for key in ("basis", "measure"):
+                if key in cand:
+                    tags = _tag_set(tags, key, str(cand[key]))
             updated = {
                 **{k: v for k, v in existing.items() if k not in ("fact_key", "approval_status", "source_label", "auto_learned")},
                 "title": cand["title"],
                 "value_text": cand["value_text"],
+                "confidence": confidence,
                 "tags": tags,
                 "updated_at": _now_iso(),
             }
@@ -1276,8 +1310,8 @@ def sync_living_memory_from_context(
                 "title": cand["title"],
                 "value_text": cand["value_text"],
                 "provenance": cand["provenance"],
-                "confidence": "medium" if cand["provenance"] == "inferred" else "high",
-                "tags": ["auto_learned", f"fact_key:{fk}", f"source:{cand['source']}", "status:pending_review"],
+                "confidence": cand.get("confidence") or ("medium" if cand["provenance"] == "inferred" else "high"),
+                "tags": ["auto_learned", f"fact_key:{fk}", f"source:{cand['source']}", "status:pending_review", *(f"{key}:{cand[key]}" for key in ("basis", "measure") if key in cand)],
                 "updated_at": _now_iso(),
             }
             if db is not None:
@@ -1385,7 +1419,8 @@ def decide_coo_memory(email: str, memory_id: str, decision: str, *, title: str =
         "title": (title or target.get("title") or "")[:120],
         "value_text": (value_text or target.get("value_text") or "")[:1000],
         "provenance": "merchant_provided" if dec == "edit" else (target.get("provenance") or "observed"),
-        "confidence": "high" if dec in ("approve", "edit") else (target.get("confidence") or "medium"),
+        # Approving says "use this", not "the figure is exact"; only the merchant's own words are taken as they are.
+        "confidence": "high" if dec == "edit" else (target.get("confidence") or "medium"),
         "tags": tags,
         "updated_at": _now_iso(),
     }
