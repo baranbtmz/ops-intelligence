@@ -79,6 +79,26 @@ for (const [width, lang, theme, all, note] of [[1440, 'tr', 'light', 'Tüm mağa
   });
 }
 
+test('the sample store: each of its two shops shows its own sales', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await context.route(/fonts\.g|cdn\.shopify\.com/, (r) => r.abort());
+  await context.route(`${LIVE}/**`, async (route) => { const res = await route.fetch({ url: route.request().url().replace(LIVE, API) }).catch(() => null); if (res) await route.fulfill({ response: res }).catch(() => {}); });
+  const page = await context.newPage();
+  await page.goto('/app.html?demo=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.OPS_EXP2?.state.bundle?.kpis?.revenue, null, { timeout: 30_000 });
+  await expect(page.locator('.od-stores button')).toHaveCount(3);
+  const total = await revenue(page), parts = [];
+  for (const i of [1, 2]) {
+    const key = await page.locator('.od-stores button').nth(i).getAttribute('data-pick-shop');
+    await page.locator('.od-stores button').nth(i).click();
+    await expect.poll(() => page.evaluate(() => window.OPS_EXP2.state.bundle?.shop || '')).toBe(key);
+    expect(await page.evaluate(() => window.OPS_EXP2.state.bundle.connected)).toBe(true);
+    parts.push(await revenue(page));
+  }
+  expect(Math.abs(parts[0] + parts[1] - total)).toBeLessThan(1);
+  await close(context);
+});
+
 test('one store: no store choice on screen', async ({ browser }) => {
   const { context, page } = await open(browser, { email: 'qa-reviewer@ops-verify.local' });
   await expect.poll(() => page.evaluate(() => window.opsStoreList().channels.length)).toBeGreaterThan(0);
