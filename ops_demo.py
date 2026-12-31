@@ -112,6 +112,8 @@ def _orders_of_day(day: date, today: date) -> List[Dict[str, Any]]:
             "line_items": items, "customer_email": f"ornek-musteri-{customer}@example.com", "customer_country": "TR",
             "channel": "trendyol" if rng.random() < 0.28 else "shopify",
         })
+        if out[-1]["channel"] == "shopify" and serial % 9 == 0:  # a few buyers abroad, at a sample rate
+            out[-1].update(paid_currency="EUR", paid_amount=round(total / 50.0, 2))
     return out
 
 

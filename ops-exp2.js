@@ -2466,7 +2466,7 @@
       apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, renderMain: renderMain, live: function () { return liveNumbers().profit; },
       addAction: function (a) { safeRun(async function () { var made = await apiSend('POST', '/exp2/actions', a); await refreshBundle(); navigate('actions', { actionId: made.action && made.action.id }); }, t3('Aksiyon eklendi.', 'Action added.', 'Aktion hinzugefügt.')); },
     }) : '';
-    var statement = dom === 'financial' && window.OPS_STATEMENT ? window.OPS_STATEMENT.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang })
+    var statement = dom === 'financial' && window.OPS_STATEMENT ? window.OPS_STATEMENT.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang }) + (window.OPS_ORDERS ? window.OPS_ORDERS.render({ apiGet: apiGet, t3: t3, esc: esc, lang: lang }) : '')
       : dom === 'inventory' && window.OPS_SUPPLY ? window.OPS_SUPPLY.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, live: liveSkus }) : '';
     return explorerHtml + head + plan + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' + statement +
       (LEGACY_MOUNT_MAP['insights:' + dom] ? '<nav id="exp2-page-parts" class="od-parts" aria-label="' + esc(t3('Bu sayfada', 'On this page', 'Auf dieser Seite')) + '" hidden><h2>' + esc(t3('Ayrıntılar ve araçlar', 'Details and tools', 'Details und Werkzeuge')) + '</h2><div></div></nav>' : '') +
@@ -3564,6 +3564,7 @@
     if (STATE.view === 'community') window.OPS_CIRCLE.bind();
     if (window.OPS_PLAN) window.OPS_PLAN.bind();
     if (window.OPS_STATEMENT) window.OPS_STATEMENT.bind();
+    if (window.OPS_ORDERS) window.OPS_ORDERS.bind();
     if (window.OPS_SUPPLY) window.OPS_SUPPLY.bind();
   }
 

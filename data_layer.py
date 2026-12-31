@@ -32,6 +32,8 @@ ORDER_COLUMNS = [
     "fulfillment_status",
     "total_price",
     "subtotal_price",
+    "paid_amount",
+    "paid_currency",
     "refunded_amount",
     "total_tax",
     "current_tax",
@@ -336,6 +338,10 @@ query FetchOrders($first: Int!, $after: String) {{
         shopMoney {{
           amount
         }}
+        presentmentMoney {{
+          amount
+          currencyCode
+        }}
       }}
       totalRefundedSet {{
         shopMoney {{
@@ -580,6 +586,9 @@ class ShopifyClient:
             "fulfillment_status": (node.get("displayFulfillmentStatus") or "unfulfilled").lower(),
             "fulfillments": [{"created_at": f.get("createdAt")} for f in fulfillments if isinstance(f, dict)],
             "total_price": ((node.get("totalPriceSet") or {}).get("shopMoney") or {}).get("amount"),
+            # What the buyer saw and paid; Shopify turned it into the shop's currency at the rate of the order.
+            "paid_amount": ((node.get("totalPriceSet") or {}).get("presentmentMoney") or {}).get("amount"),
+            "paid_currency": ((node.get("totalPriceSet") or {}).get("presentmentMoney") or {}).get("currencyCode"),
             "refunded_amount": ((node.get("totalRefundedSet") or {}).get("shopMoney") or {}).get("amount"),
             "total_tax": ((node.get("totalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
             "current_tax": ((node.get("currentTotalTaxSet") or {}).get("shopMoney") or {}).get("amount"),
@@ -955,6 +964,8 @@ class DataTransformer:
                 "financial_status":   o.get("financial_status", "unknown"),
                 "fulfillment_status": fulfillment_status,
                 "total_price":        _money(o.get("total_price")),
+                "paid_amount":        _optional_cost(o.get("paid_amount")),
+                "paid_currency":      str(o.get("paid_currency") or ""),
                 "subtotal_price":     _money(o.get("subtotal_price")),
                 "refunded_amount":    _money(o.get("refunded_amount") or 0),
                 "total_tax":          _optional_cost(o.get("total_tax")),

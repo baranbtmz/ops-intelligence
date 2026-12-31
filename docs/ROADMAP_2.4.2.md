@@ -16,15 +16,15 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 8 | 04 Benim OPS'im | Yayında | PR 44 `a26bcdb`, PR 45 `d011a62`, PR 55 `71f7bba` (logo, konu başına uyarı) | Gerçek Safari ve telefon denenmedi |
 | 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi PR 51 `9acc846` | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
 | 10 | 05B1 Talep tahmini | Yayında, PR 56 `411b9a2` | `forecast_demand`, `test_demand_forecast.py`, `forecast.spec.mjs` | Gerçek mağazanın sonraki satışlarıyla karşılaştırma; sezon ve kampanya hesaba katılmıyor |
-| 11 | 05B2 Stok ve tedarik planı | Yayınla birlikte canlı | `supply_plan.py`, `test_supply_plan.py`, `supply_plan.spec.mjs` | Günlük özet uyarısı hâlâ 14 gün; raf ömrü, tedarikçi kapasitesi ve değişken teslim süresi yok |
-| 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı PR 50; kargo geliri ile maliyeti PR 52 | Sipariş bazında izlenebilir rapor |
+| 11 | 05B2 Stok ve tedarik planı | Yayında, PR 57 `2a2d945` | `supply_plan.py`, `test_supply_plan.py`, `supply_plan.spec.mjs` | Günlük özet uyarısı hâlâ 14 gün; raf ömrü, tedarikçi kapasitesi ve değişken teslim süresi yok |
+| 12 | 05C1 Finans içgörüleri | Yayınla birlikte canlı | `order_report.py`; kâr tablosu PR 45; vergi ve indirim PR 50; kargo PR 52 | Vergili, iadeli ve hediye kartlı gerçek sipariş |
 | 13 | 05C2 Müşteri içgörüleri | Kısmi | Tekrar alım, aylık gruplar | CAC ve geri kazanım; müşteri izni gerekir |
 | 14 | 05D Üretim planlama | Başlamadı | | Önce kullanıcı ihtiyacı |
 | 15 | 08A–E Kimlik, Circle, HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 
-**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleri ile `read_customers` izni (Baran). 07'nin kalanı gerçek Shopify panelini ve telefonu gerektiriyor. Beklerken 05C1.
+**Sıradaki:** 06B'nin vergi, indirim ve iade siparişleri ile `read_customers` izni (Baran). 07'nin kalanı gerçek Shopify panelini ve telefonu gerektiriyor. Beklerken 05C2.
 
 Yayın kuralı: güvenli ve doğrulanmış web yayını için onay beklenmez. `shopify app deploy`, App Store başvurusu, üretim veritabanı değişikliği ve Shopify izin değişikliği ayrı onay ister.
 

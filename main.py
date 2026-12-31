@@ -95,6 +95,7 @@ def _database_expected() -> bool:
     return any(os.environ.get(k) for k in ("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_KEY", "RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME"))
 import ad_daily
 import fx_rates
+import order_report
 from commerce_model import fmt_num
 from profit_digest import (
     DEFAULT_PROFIT_CONFIG,
@@ -6792,6 +6793,20 @@ def preview_tax_profile(req: TaxProfileRequest, lang: str = "tr"):
     return _compute_tax_summary(profile, lang)
 
 
+class TaxScenarioRequest(TaxProfileRequest):
+    sales_change_pct: float = 0.0
+    cost_change_pct: float = 0.0
+    fx_change_pct: float = 0.0
+    foreign_cost_share_pct: float = 0.0
+
+
+@app.post("/tax/scenarios")
+def tax_scenarios(req: TaxScenarioRequest):
+    """What the tax reserve would have to be under the reader's own assumptions. Reads and stores nothing."""
+    profile = {**req.model_dump(), "currency": None}
+    return make_json_safe(tax_model.compute_tax_scenarios(profile, req.model_dump(), rate=fx_rates.rate))
+
+
 @app.get("/tax/overview")
 def get_tax_overview(lang: str = "tr", payload: dict = Depends(verify_module_access("tax", write=False))):
     email = payload["sub"].lower().strip()
@@ -6999,7 +7014,7 @@ def _download_marketplace_dfs(cache_key: str, ch: str, sid: str, conn_row: dict)
         return None, None, str(exc)
 
 
-def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False) -> Dict[str, Any]:
+def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False, order_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     req_filter = (shop or "").strip()
     filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
     filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
@@ -7146,6 +7161,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         channel_currencies=channel_currencies,
         notes=notes,
         supply=supply,
+        order_rows=order_rows,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
@@ -9369,6 +9385,19 @@ def _profit_statement(email: str) -> Dict[str, Any]:
 @app.get("/exp2/profit-statement")
 def get_exp2_profit_statement(payload: dict = Depends(verify_token)):
     return make_json_safe({"success": True, **_profit_statement(payload["sub"].lower().strip())})
+
+
+@app.get("/exp2/order-report")
+def get_exp2_order_report(show: str = "all", page: int = 1, size: int = order_report.PAGE, payload: dict = Depends(verify_token)):
+    """The orders behind the profit statement. Holds order numbers and amounts, nothing about a buyer."""
+    email = payload["sub"].lower().strip()
+    rows: List[Dict[str, Any]] = []
+    try:
+        live = _compute_user_live_profit_sync(_effective_db(email), email, None, False, order_rows=rows)
+    except Exception as exc:
+        logger.exception("Order report failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    return make_json_safe({"success": True, "report": order_report.build(rows, live, show=show, page=page, size=size)})
 
 
 @app.post("/exp2/fixed-costs")
