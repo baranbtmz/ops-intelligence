@@ -41,6 +41,7 @@
       aiNeedStore:'Bağlı aktif mağaza yok veya yetkilendirme yenilenmeli; dilerseniz hemen alttaki gelir-gider kayıtlarınızla AI içgörüsü üretebilirsiniz.',
       aiWorking:'Yapay zekâ verilerinizi inceliyor…',
       aiFindings:'Öne Çıkan Bulgular',
+      sevCritical:'Acil',sevWarning:'Dikkat',sevOk:'İyi',nextStep:'Sıradaki adım',
       aiQuickWins:'Bu Hafta Yapılacaklar',
       aiLedgerTag:'Kayıtlı İşlemlere Göre Canlı AI Yorumu',
       aiShopifyTag:'Canlı Mağaza + AI Analizi',
@@ -88,6 +89,7 @@
       aiNeedStore:'Run AI insights on your current numbers right away, or connect Shopify / a marketplace for live store analysis.',
       aiWorking:'AI is analyzing your data…',
       aiFindings:'Top Findings',
+      sevCritical:'Urgent',sevWarning:'Watch',sevOk:'Good',nextStep:'Next step',
       aiQuickWins:'Quick Wins This Week',
       aiLedgerTag:'Live AI Review (Workspace Numbers)',
       aiShopifyTag:'Live Store + AI Analysis',
@@ -135,6 +137,7 @@
       aiNeedStore:'Starten Sie eine KI-Auswertung Ihrer aktuellen Zahlen oder verbinden Sie Shopify / einen Marktplatz.',
       aiWorking:'KI analysiert Ihre Daten…',
       aiFindings:'Wichtigste Erkenntnisse',
+      sevCritical:'Dringend',sevWarning:'Achtung',sevOk:'Gut',nextStep:'Nächster Schritt',
       aiQuickWins:'Empfohlene Schritte',
       aiLedgerTag:'Live-KI-Auswertung (Aktuelle Zahlen)',
       aiShopifyTag:'Live Shop + KI-Analyse',
@@ -222,7 +225,7 @@
     .ops-finding{padding:13px 15px;border-radius:10px;border:1px solid var(--od-line,#ece5d8);background:var(--od-well,#faf8f4);margin-top:10px;border-left:4px solid #c9963a;animation:opsFadeSlide .35s ease both}
     .ops-finding.critical{border-left-color:#b65f5b;background:var(--od-well,#fdf6f5)}
     .ops-finding.warning{border-left-color:#d3a64c;background:var(--od-well,#fcf8ee)}
-    .ops-finding-sev{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--od-accent-text,#8a6a2a);margin-bottom:4px}
+    .ops-finding-sev{font-size:13px;font-weight:700;color:var(--od-accent-text,#8a6a2a);margin-bottom:4px}
     .ops-ins-structured{display:grid;gap:10px;margin-top:14px}
     .ops-ins-item{background:var(--od-well,#faf8f3);border:1px solid var(--od-line,#e8e0d2);border-left:3px solid #c9963a;border-radius:11px;padding:13px 15px;line-height:1.6}
     .ops-ins-item strong{display:block;color:var(--ops-ink,#171510);margin-bottom:4px;font-size:14px}
@@ -816,6 +819,14 @@
     }
   }
 
+  // The analysis calls them `findings`; `top_findings` is the name in older saved results.
+  function analysisFindings(an){return (Array.isArray(an.findings)?an.findings:Array.isArray(an.top_findings)?an.top_findings:[]).filter(f=>f&&f.title);}
+  function findingHtml(f){
+    const t=w(),sev={critical:t.sevCritical,warning:t.sevWarning,ok:t.sevOk}[f.severity]||t.sevWarning;
+    const lines=[f.root_cause||f.description,f.impact].filter(Boolean).map(x=>`<div class="muted" style="margin-top:4px">${esc(cleanPlain(x))}</div>`).join('');
+    return `<div class="ops-finding ${['critical','warning','ok'].includes(f.severity)?f.severity:''}"><div class="ops-finding-sev">${esc(sev)}</div><strong>${esc(cleanPlain(f.title))}</strong>${lines}${f.recommendation?`<div style="margin-top:8px"><b>${esc(t.nextStep)}:</b> ${esc(cleanPlain(f.recommendation))}</div>`:''}</div>`;
+  }
+
   function renderInsights(saved){
     const root=document.getElementById('ops-insights-root');
     if(!root)return;
@@ -827,14 +838,14 @@
 
     let bodyHtml='';
     if(saved&&saved.kind==='shopify'&&saved.data){
-      const d=saved.data,an=d.analysis||{},findings=Array.isArray(an.top_findings)?an.top_findings:[],wins=Array.isArray(an.quick_wins)?an.quick_wins:[];
+      const d=saved.data,an=d.analysis||{},findings=analysisFindings(an),wins=Array.isArray(an.quick_wins)?an.quick_wins:[];
       bodyHtml=`
         <div class="ops-analysis-card" style="margin-top:16px">
           <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#e8b84b;font-weight:700">${esc(t.aiShopifyTag)} · ${esc(saved.shop||'')}</div>
           <h3 style="margin:6px 0 8px;color:#fff;font-size:22px">${esc(t.health)}: ${esc(an.overall_health_score??'—')}/100</h3>
           <p style="margin:0;color:#e0d8c8;line-height:1.65">${esc(an.executive_summary||'')}</p>
         </div>
-        ${findings.length?`<h3 style="margin:20px 0 6px">${esc(t.aiFindings)}</h3>`+findings.map(f=>`<div class="ops-finding ${esc(f.severity||'')}"><div class="ops-finding-sev">${esc(f.severity||'info')}</div><strong>${esc(f.title||'')}</strong><div class="muted" style="margin-top:4px">${esc(f.description||'')}</div></div>`).join(''):''}
+        ${findings.length?`<h3 style="margin:20px 0 6px">${esc(t.aiFindings)}</h3>`+findings.map(findingHtml).join(''):''}
         ${wins.length?`<h3 style="margin:20px 0 8px">${esc(t.aiQuickWins)}</h3><ul style="margin:0;padding-left:20px;line-height:1.75">${wins.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
       `;
     }else if(saved&&saved.kind==='ledger'&&saved.answer){

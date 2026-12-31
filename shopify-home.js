@@ -150,10 +150,12 @@
     } else if (r.kind === 'failed') {
       box.innerHTML = `<h4>${esc(t('checkFailed'))}</h4><p>${esc(r.message)}</p><p>${esc(t('checkFailedCopy'))}</p>`;
     } else {
-      const d = r.data, rev = d.metrics?.revenue || {}, cur = state.bundle?.connected ? state.bundle.currency : '', value = num(d.analysis?.overall_health_score);
+      const d = r.data, rev = d.metrics?.revenue || {}, cur = d.currency || (state.bundle?.connected ? state.bundle.currency : ''), value = num(d.analysis?.overall_health_score);
+      const notes = (Array.isArray(d.analysis?.findings) ? d.analysis.findings : []).filter((f) => f && f.title).slice(0, 3);
       const fig = (label, v) => `<div><span>${esc(label)}</span><b>${esc(v)}</b></div>`;
       box.innerHTML = `${score(value, t('health'), num(rev.orders) === 0)}
         <p>${esc(sentence(d.analysis?.executive_summary))}</p>${d.warning ? `<p class="sh-warn">${esc(d.warning)}</p>` : ''}
+        ${notes.length ? `<ul class="sh-notes">${notes.map((f) => `<li class="${f.severity === 'critical' ? 'bad' : f.severity === 'warning' ? 'warn' : ''}"><b>${esc(sentence(f.title))}</b><span>${esc(sentence(f.recommendation || f.root_cause))}</span></li>`).join('')}</ul>` : ''}
         <div class="sh-figs">${fig(t('kRevenue'), money(rev.total, cur))}${fig(t('kOrders'), count(rev.orders))}${fig(t('products'), count(d.record_counts?.products))}${fig(t('aov'), money(rev.aov, cur))}${fig(t('critical'), count(d.metrics?.inventory?.critical_count))}</div>
         <button type="button" class="exp2-btn exp2-btn-sm" data-open="sku-profit">${esc(t('openProducts'))}</button>`;
       box.querySelector('[data-open]').onclick = () => window.openOpsDashboard('sku-profit');

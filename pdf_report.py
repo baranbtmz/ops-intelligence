@@ -238,6 +238,8 @@ class PDFReportGenerator:
         self.shop_name = shop_name
         self.analysis  = analysis_result.get("analysis", {})
         self.metrics   = analysis_result.get("metrics", {})
+        code = str(analysis_result.get("currency") or "").strip().upper()
+        self.currency  = f"{code} " if code else ""
         self.extended  = analysis_result.get("extended", {})
         self.styles    = make_styles()
         self.W         = A4[0] - 40*mm  # kullanılabilir genişlik
@@ -258,12 +260,12 @@ class PDFReportGenerator:
         except (TypeError, ValueError):
             amount = 0
         if compact and abs(amount) >= 1000:
-            return f"EUR {amount / 1000:.1f}K"
+            return f"{self.currency}{amount / 1000:.1f}K"
         if compact:
-            return f"EUR {amount:,.0f}"
+            return f"{self.currency}{amount:,.0f}"
         if amount == int(amount):
-            return f"EUR {amount:,.0f}"
-        return f"EUR {amount:,.2f}"
+            return f"{self.currency}{amount:,.0f}"
+        return f"{self.currency}{amount:,.2f}"
 
     def _pct(self, value) -> str:
         try:
@@ -377,7 +379,7 @@ class PDFReportGenerator:
 
         kpis = [
             ("TOTAL REVENUE",       self._money(total_revenue, compact=True), f"{total_orders} orders"),
-            ("AVG. BASKET (AOV)",   self._money(rev.get('aov',0)),       "Target: EUR 250"),
+            ("AVG. BASKET (AOV)",   self._money(rev.get('aov',0)),       ""),
             ("CANCELLATION RATE",   self._pct(cancellation_rate),        "Target: <2.5%"),
             ("REFUND RATE",         self._pct(rev.get('refund_rate',0)), "Industry: 5-8%"),
             ("FULFILLMENT MEDIAN",  f"{ft.get('median',0)}h",            "Target: <24h"),
@@ -636,7 +638,7 @@ class PDFReportGenerator:
                 ])
 
             if len(table_data) == 1:
-                table_data.append(["No campaign rows", "EUR 0", "EUR 0", "0x", "EUR 0", "—"])
+                table_data.append(["No campaign rows", self._money(0), self._money(0), "0x", self._money(0), "—"])
 
             camp_table = Table(table_data,
                                colWidths=[65*mm, 22*mm, 22*mm, 18*mm, 18*mm, 25*mm])

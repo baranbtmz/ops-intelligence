@@ -52,7 +52,7 @@ if not logger.handlers:
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from data_layer import ShopifyConfig, WooCommerceConfig, MetricsEngine, run_pipeline, run_shopify_live_pipeline, run_woocommerce_pipeline
-from ai_engine import AIConfig, AIAnalysisEngine, run_extended_analysis
+from ai_engine import AIConfig, AIAnalysisEngine, report_currency, run_extended_analysis
 import ai_client
 from ai_client import create_json_response
 from starlette.concurrency import run_in_threadpool
@@ -172,7 +172,7 @@ async def send_analysis_email(user_email: str, user_name: str, analysis_data: di
         <div style="padding:12px 16px;background:#f8f7f4;border-left:3px solid {'#c0392b' if f.get('severity')=='critical' else '#d4ac0d' if f.get('severity')=='warning' else '#c9963a'};border-radius:4px;margin-bottom:8px">
             <div style="font-size:12px;font-weight:600;color:{'#c0392b' if f.get('severity')=='critical' else '#d4ac0d' if f.get('severity')=='warning' else '#c9963a'};margin-bottom:4px">{f.get('severity','').upper()}</div>
             <div style="font-size:14px;font-weight:500;color:#0d0c0a">{f.get('title','')}</div>
-            <div style="font-size:13px;color:#8a8070;margin-top:4px">{f.get('description','')[:150]}...</div>
+            <div style="font-size:13px;color:#8a8070;margin-top:4px">{html_escape(str(f.get('root_cause') or f.get('description') or ''))} {html_escape(str(f.get('recommendation') or ''))}</div>
         </div>""" for f in findings])
 
     wins_html = "".join([f"""
@@ -457,6 +457,7 @@ def make_analysis_context(report: dict, shop_name: str, data_source: str, model:
         "data_source": data_source,
         "analysis_mode": mode,
         "model": model,
+        "currency": report_currency(report),
         "record_counts": {
             "orders": int(counts.get("orders") or 0),
             "products": int(counts.get("products") or 0),
@@ -2226,6 +2227,15 @@ def _ai_paused_text(lang: str) -> str:
     )
 
 
+async def _timed(stage: str, work: Callable, *args: Any) -> Any:
+    """Run slow work beside the event loop and log how long it took: the stage and the seconds, nothing about the store."""
+    started = time.monotonic()
+    try:
+        return await run_in_threadpool(work, *args)
+    finally:
+        logger.info("ANALYSIS_TIMING stage=%s seconds=%.2f", stage, time.monotonic() - started)
+
+
 async def _analyse_with_ai(report: dict, plan: dict, language: str, email: str, *, paid: bool = True) -> tuple[dict, bool]:
     """The one way an analysis is written. Answers with the result and with whether the paid AI was due but did not deliver:
     then OPS's own rules wrote the analysis and the caller gives the right back."""
@@ -2233,7 +2243,7 @@ async def _analyse_with_ai(report: dict, plan: dict, language: str, email: str, 
     if paid and key and plan.get("ai"):
         # Failed attempts give the right back, so they need a ceiling of their own.
         if await run_in_threadpool(ops_hq_v2.take_usage_slots, _limits_db(), [(f"analysis:{email}", 60)]):
-            result = await run_in_threadpool(AIAnalysisEngine(AIConfig(api_key=key, use_mock_ai=False, language=language)).analyze, report)
+            result = await _timed("ai", AIAnalysisEngine(AIConfig(api_key=key, use_mock_ai=False, language=language)).analyze, report)
             if result.get("success") and "analysis" in result:
                 return result, False
         return await run_in_threadpool(AIAnalysisEngine(AIConfig(use_mock_ai=True, language=language)).analyze, report), True
@@ -2858,7 +2868,7 @@ async def shopify_embedded_analyze(
 
 async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: dict, plan: dict, plan_key: str, usage_warning: str, lang: str = "en") -> dict:
     try:
-        report = run_shopify_live_pipeline(ShopifyConfig(
+        report = await _timed("shop_read", run_shopify_live_pipeline, ShopifyConfig(
             shop_domain=shop,
             access_token=connected["access_token"],
             api_version=SHOPIFY_API_VERSION,
@@ -2884,7 +2894,7 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
 
     ai_result, ai_failed = await _analyse_with_ai(report, plan, lang, payload["sub"], paid=not usage_warning)
 
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
     metrics_payload = build_metrics_payload(report)
     try:
         rev_m = metrics_payload.get("revenue") or {}
@@ -3521,12 +3531,23 @@ async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_toke
                                       lambda: _run_analysis_work(db, email, req, plan_key, plan, platform, shop_domain, shop_token))
 
 
+_MAILS: set = set()  # a task nobody holds can be dropped before it ran
+
+
+async def _mail_analysis(db: Any, email: str, result_data: dict) -> None:
+    try:
+        rows = (await run_in_threadpool(lambda: db.table("users").select("name").eq("email", email).execute())).data
+        await send_analysis_email(email, rows[0]["name"] if rows else email, result_data)
+    except Exception as exc:
+        logger.warning("Analysis e-mail not sent: %s", type(exc).__name__)
+
+
 async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key: str, plan: dict, platform: str, shop_domain: str, shop_token: str) -> dict:
     # Veri çek
     try:
         if platform == "woocommerce":
             consumer_key, consumer_secret = shop_token.split("::", 1)
-            report = run_woocommerce_pipeline(WooCommerceConfig(
+            report = await _timed("shop_read", run_woocommerce_pipeline, WooCommerceConfig(
                 store_url=shop_domain,
                 consumer_key=consumer_key,
                 consumer_secret=consumer_secret,
@@ -3540,7 +3561,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
                 use_mock=req.use_mock,
                 mock_order_count=200,
             )
-            report = run_pipeline(shopify_config) if req.use_mock else run_shopify_live_pipeline(shopify_config)
+            report = await _timed("shop_read", run_pipeline if req.use_mock else run_shopify_live_pipeline, shopify_config)
             if not req.use_mock:
                 _audit_pii_access(email, shop_domain, "live_analysis_customers_sync", len(report.get("raw_customers") or []))
     except requests.exceptions.HTTPError as e:
@@ -3597,7 +3618,7 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
             "campaign_summary": meta_result["campaign_summary"].to_dict("records"),
         }
 
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
 
     # Analiz sonucu
     result_data = make_json_safe({
@@ -3615,14 +3636,9 @@ async def _run_analysis_work(db: Any, email: str, req: AnalysisRequest, plan_key
         },
     })
 
-    # Mail gönder
-    user_info = db.table("users").select("name").eq("email", email).execute()
-    user_name = user_info.data[0]["name"] if user_info.data else email
-    try:
-        mail_sent = await send_analysis_email(email, user_name, result_data)
-        print(f"📧 Analysis email {'sent' if mail_sent else 'not sent'}")
-    except Exception as e:
-        print(f"📧 Analysis email error: {e}")
+    mail = asyncio.create_task(_mail_analysis(db, email, result_data))  # the result does not wait for the e-mail
+    _MAILS.add(mail)
+    mail.add_done_callback(_MAILS.discard)
 
     return make_json_safe({
         "success": True,
@@ -3686,6 +3702,7 @@ def compact_ai_context(ctx: dict) -> dict:
     return make_json_safe({
         "shop_name": ctx.get("shop_name"),
         "data_source": ctx.get("data_source"),
+        "currency": ctx.get("currency"),
         "record_counts": ctx.get("record_counts"),
         "analysis": {
             "overall_health_score": analysis.get("overall_health_score"),
@@ -3735,24 +3752,15 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
         p for p in products
         if float(p.get("current_stock") or p.get("inventory") or 0) <= 10
     ]
-    total = float(revenue.get("total") or revenue.get("total_revenue") or 0)
-    leakage = round(
-        max(
-            1200,
-            (total * 0.08 if cancel_rate > 2.5 else 0)
-            + (total * 0.05 if refund_rate > 5 else 0)
-            + len(critical_products) * 650
-            + (900 if ft_mean > 24 else 0),
-        )
-    )
+    currency = str(ctx.get("currency") or "").strip().upper() if ctx else ""
+    basket = f"{float(revenue.get('aov') or 0):,.2f} {currency}".strip()
     q = (question or "").lower()
     lang = "tr" if (language or "").lower().startswith("tr") else "en"
     if lang == "tr":
         if "iade" in q or "refund" in q or "return" in q:
             answer = (
                 f"OPS iade baskısını %{refund_rate:.1f} seviyesinde görüyor. "
-                f"Muhtemel operasyon nedeni {ft_mean:.1f} saatlik fulfillment gecikmesi ve SKU bazlı ürün riski. "
-                f"Bu baskı sürerse yaklaşık €{leakage:,.0f} aylık gelir risk altında kalabilir."
+                f"Ortalama gönderim süresi {ft_mean:.1f} saat. İadelerin nedenini görmek için en çok iade edilen ürünlere ve iade notlarına bak."
             )
         elif "stok" in q or "stock" in q or "sku" in q or "envanter" in q:
             names = ", ".join((p.get("title") or p.get("name") or "SKU") for p in critical_products[:3]) or "kritik SKU yok"
@@ -3762,7 +3770,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
             )
         elif "aov" in q or "bundle" in q or "sepet" in q:
             answer = (
-                f"AOV yaklaşık €{float(revenue.get('aov') or 0):.0f}. "
+                f"Ortalama sepet {basket}. "
                 "OPS bunu yüksek marjlı ana ürünleri yavaş dönen stoklarla bundle yaparak ve düşük elastikiyetli SKU'larda küçük fiyat artışı test ederek korurdu."
             )
         else:
@@ -3776,8 +3784,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
     elif "refund" in q or "return" in q:
         answer = (
             f"OPS sees refund pressure at {refund_rate:.1f}%. "
-            f"The likely operating driver is fulfillment drag at {ft_mean:.1f}h plus SKU-level product risk. "
-            f"If sustained, this can keep roughly €{leakage:,} of monthly revenue under pressure."
+            f"Average shipping time is {ft_mean:.1f}h. To see why, look at the most refunded products and the refund notes."
         )
     elif "stock" in q or "sku" in q or "inventory" in q:
         names = ", ".join((p.get("title") or p.get("name") or "SKU") for p in critical_products[:3]) or "no critical SKU"
@@ -3787,7 +3794,7 @@ def fallback_ops_answer(question: str, ctx: dict, mode: str, language: str = "en
         )
     elif "aov" in q or "bundle" in q:
         answer = (
-            f"AOV is €{float(revenue.get('aov') or 0):.0f}. "
+            f"The average order is {basket}. "
             "OPS would protect this by bundling high-margin hero products with slower-moving inventory, then testing a small price lift on low-elasticity SKUs."
         )
     else:
@@ -3911,7 +3918,7 @@ async def _upload_analysis_work(db: Any, payload: dict, plan_key: str, plan: dic
 
     ai_result, ai_failed = await _analyse_with_ai(report, plan, language, payload["sub"])
 
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
     result_data = make_json_safe({
         "analysis": ai_result.get("analysis", {}),
         **make_analysis_context(
@@ -8723,7 +8730,7 @@ async def _marketplace_analysis_work(db: Any, email: str, conn: dict, plan: dict
     }).eq("id", connection_id).execute()
 
     ai_result, ai_failed = await _analyse_with_ai(report, plan, req.language, email, paid=not req.fast_ai)
-    extended = run_extended_analysis(report)
+    extended = await _timed("extra", run_extended_analysis, report)
 
     return make_json_safe({
         "success": True,
