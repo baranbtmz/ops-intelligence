@@ -56,6 +56,7 @@
     return 'https://ops-intelligence-production.up.railway.app';
   }
 
+  const general = () => Boolean(window.OPS_DOORS && window.OPS_DOORS.closed('ask'));
   function screenContext() {
     const exp2 = window.OPS_EXP2;
     if (!exp2 || !exp2.state) {
@@ -197,7 +198,7 @@
 
     try {
       let answer = '';
-      if (tok && ctx.isDashboard) {
+      if (tok && ctx.isDashboard && !general()) {
         const res = await fetch(`${apiBase()}/exp2/ask`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
@@ -266,6 +267,8 @@
     applyKbOffset();
     if (q('.opsbot-panel').classList.contains('open')) q('.opsbot-input').focus();
   };
+  // Asked from a screen whose own answers the package does not include: the assistant explains OPS and business in general.
+  window.opsAssistant = (text) => { q('.opsbot-panel').classList.add('open'); syncContextBar(); applyKbOffset(); if (String(text || '').trim()) submitQuestion(text); else q('.opsbot-input').focus(); };
   q('.opsbot-close').onclick = () => { q('.opsbot-panel').classList.remove('open'); applyKbOffset(); };
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { q('.opsbot-panel').classList.remove('open'); applyKbOffset(); }

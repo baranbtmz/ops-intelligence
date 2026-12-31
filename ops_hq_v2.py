@@ -347,6 +347,29 @@ def _order_time_brief(due: Dict[str, Any], lp: Dict[str, Any], lang: str) -> Dic
     }
 
 
+def _sales_brief(lp: Dict[str, Any], pnl: Dict[str, Any], cur: str, lang: str) -> Dict[str, Any]:
+    """The first line of the summary when the profit is not known: sales only, and never a profit of zero."""
+    pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
+    days, sales, orders = lp.get("plan_window_days"), fmt_num(pnl.get("net_sales"), lang), order_count(pnl, lang)
+    back, best = float(pnl.get("refunded_amount") or 0), lp.get("top_product") or {}
+    told = pick(f"{orders} siparişten {sales} {cur} net satış geldi", f"{orders} orders brought {sales} {cur} in net sales", f"{orders} Bestellungen brachten {sales} {cur} Nettoumsatz")
+    if back > 0:
+        told += pick(f"; {fmt_num(back, lang)} {cur} iade edildi", f"; {fmt_num(back, lang)} {cur} was refunded", f"; {fmt_num(back, lang)} {cur} wurden erstattet")
+    span = pick(f"Son {days} günde ", f"In the last {days} days, ", f"In den letzten {days} Tagen: ") if days else ""
+    return {
+        "id": "brief-sales",
+        "category": pick("Satış", "Sales", "Umsatz"),
+        "title": pick(f"Net satış: {sales} {cur}", f"Net sales: {sales} {cur}", f"Nettoumsatz: {sales} {cur}"),
+        "what_happened": f"{span}{told}.",
+        "why_it_matters": (pick(f"En çok satan ürünün {best['title']}, {best['units']} adet.", f"Your best seller is {best['title']}, {best['units']} sold.", f"Ihr Bestseller ist {best['title']}, {best['units']} verkauft.") if best.get("title") else "")
+        if days else pick("Kâr bu dönem için hesaplanamıyor, bu yüzden gösterilmiyor.", "Profit cannot be worked out for this period, so it is not shown.", "Der Gewinn lässt sich für diesen Zeitraum nicht berechnen und wird deshalb nicht gezeigt."),
+        "next_action": "",
+        "confidence": "High",
+        "source": "live_sync",
+        "target_page": "finance",
+    }
+
+
 def build_daily_brief(
     email: str,
     live_profit: Optional[Dict[str, Any]] = None,
@@ -363,7 +386,7 @@ def build_daily_brief(
     needs_reauth = any(bool(s.get("needs_reauth")) for s in stores)
 
     items: List[Dict[str, Any]] = []
-    if needs_reauth:
+    if needs_reauth and not lp.get("plan_window_days"):  # the package shows no customers, so their permission is no news
         items.append({
             "id": "brief-reauth",
             "category": _lang_pick(lang, "Veri Güvenilirliği", "Data Trust", "Datenzuverlässigkeit"),
@@ -384,7 +407,7 @@ def build_daily_brief(
         cur = lp.get("currency", "USD")
         profit_txt, sales_txt = fmt_num(net_profit, lang), fmt_num(pnl.get("net_sales"), lang)
         margin_txt = "–" if margin_pct is None else fmt_num(margin_pct, lang, 1)
-        items.append({
+        items.append(_sales_brief(lp, pnl, cur, lang) if net_profit is None else {
             "id": "brief-profit",
             "category": _lang_pick(lang, "Kârlılık", "Profitability", "Rentabilität"),
             "title": _lang_pick(
@@ -473,7 +496,7 @@ def build_daily_brief(
 
 def _default_actions(email: str, brief: Dict[str, Any], lang: str = "tr") -> List[Dict[str, Any]]:
     actions = []
-    for idx, b in enumerate(brief.get("items") or []):
+    for idx, b in enumerate(i for i in brief.get("items") or [] if i["id"] != "brief-sales"):  # a report of sales asks for nothing
         impact = 90 if idx == 0 else 78
         urgency = 85 if b.get("id") in ("brief-reauth", "brief-stock", "brief-order-time") else 68
         conf = 90 if b["confidence"] == "High" else 70

@@ -14,100 +14,107 @@ window.OPS_PLANS = {
 "costs": {"analysis": 1, "marketplace": 1, "upload": 1, "shopify_check": 1},
 "compare": [
   {"from": "free", "tr": "Örnek çalışma alanı", "en": "Sample workspace", "de": "Beispiel-Arbeitsbereich"},
-  {"from": "free", "tr": "Temel gelir ve gider takibi", "en": "Basic income and expense tracking", "de": "Einnahmen und Ausgaben"},
+  {"from": "free", "tr": "Mağazanın son 30 günlük satış, sipariş ve iade özeti", "en": "Your store’s last 30 days: sales, orders and refunds", "de": "Letzte 30 Tage Ihres Shops: Umsatz, Bestellungen, Erstattungen"},
   {"from": "free", "tr": "OPS Asistanı", "en": "OPS Assistant", "de": "OPS-Assistent"},
-  {"from": "starter", "tr": "Günlük AI özeti", "en": "Daily AI brief", "de": "Tägliches KI-Briefing"},
-  {"from": "starter", "tr": "Müşteri takibi", "en": "Customer tracking", "de": "Kundenübersicht"},
-  {"from": "starter", "tr": "PDF rapor", "en": "PDF report", "de": "PDF-Bericht"},
-  {"from": "growth", "tr": "Kanal kârlılığı karşılaştırması", "en": "Channel profit comparison", "de": "Gewinnvergleich der Kanäle"},
-  {"from": "growth", "tr": "İndirim, komisyon ve başabaş simülatörü", "en": "Discount, fee and break-even simulator", "de": "Rabatt-, Gebühren- und Break-even-Simulator"},
-  {"from": "growth", "tr": "AI Finans Koçu ve nakit akışı denetimi", "en": "AI Finance Coach and cash flow audit", "de": "KI-Finanzcoach und Cashflow-Prüfung"},
-  {"from": "growth", "tr": "AI Müşteri Kampanya Stüdyosu", "en": "AI Customer Campaign Studio", "de": "KI-Kampagnenstudio"},
-  {"from": "growth", "tr": "30 günlük tahmin ve AI rapor özeti", "en": "30-day forecast and AI report summary", "de": "30-Tage-Prognose und KI-Berichtszusammenfassung"},
+  {"from": "starter", "feature": "history", "tr": "Bütün dönem ve dönem karşılaştırması", "en": "The full period and period comparison", "de": "Gesamter Zeitraum mit Vergleich"},
+  {"from": "starter", "feature": "profit", "tr": "Kâr, ürün ve müşteri dökümü", "en": "Profit, product and customer breakdown", "de": "Gewinn-, Produkt- und Kundenübersicht"},
+  {"from": "starter", "feature": "records", "tr": "Gelir, gider, maliyet ve not kaydı", "en": "Adding income, costs and notes", "de": "Einnahmen, Kosten und Notizen erfassen"},
+  {"from": "starter", "feature": "stock", "tr": "Stok ve sipariş önerileri", "en": "Stock and reorder advice", "de": "Bestands- und Bestellberatung"},
+  {"from": "starter", "feature": "tax", "tr": "Vergi kasası", "en": "Tax vault", "de": "Steuertresor"},
+  {"from": "starter", "feature": "ask", "tr": "Kendi rakamlarınla yanıt veren OPS’a Sor", "en": "Ask OPS, answered from your own figures", "de": "OPS fragen, mit Ihren eigenen Zahlen"},
+  {"from": "starter", "feature": "ai_brief", "tr": "AI özeti ve haftalık plan", "en": "AI summary and weekly plan", "de": "KI-Zusammenfassung und Wochenplan"},
+  {"from": "starter", "feature": "daily_mail", "tr": "Günlük özet e-postası", "en": "Daily summary e-mail", "de": "Tägliche Zusammenfassung per E-Mail"},
+  {"from": "starter", "feature": "pdf", "tr": "PDF rapor", "en": "PDF report", "de": "PDF-Bericht"},
+  {"from": "starter", "feature": "layout", "tr": "Kişiselleştirilebilir çalışma alanı", "en": "Customizable workspace", "de": "Anpassbarer Arbeitsbereich"},
+  {"from": "growth", "feature": "channels", "tr": "Kanal kârlılığı karşılaştırması", "en": "Channel profit comparison", "de": "Gewinnvergleich der Kanäle"},
+  {"from": "growth", "feature": "simulator", "tr": "İndirim, komisyon ve başabaş simülatörü", "en": "Discount, fee and break-even simulator", "de": "Rabatt-, Gebühren- und Break-even-Simulator"},
+  {"from": "growth", "feature": "finance_coach", "tr": "AI Finans Koçu ve nakit akışı denetimi", "en": "AI Finance Coach and cash flow audit", "de": "KI-Finanzcoach und Cashflow-Prüfung"},
+  {"from": "growth", "feature": "campaigns", "tr": "AI Müşteri Kampanya Stüdyosu", "en": "AI Customer Campaign Studio", "de": "KI-Kampagnenstudio"},
+  {"from": "growth", "feature": "forecast", "tr": "30 günlük tahmin", "en": "30-day forecast", "de": "30-Tage-Prognose"},
   {"from": "growth", "tr": "Arkadaş davet bonusu (%20 veya +15 analiz)", "en": "Referral reward (20% off or +15 analyses)", "de": "Empfehlungsbonus (20 % oder +15 Analysen)"},
   {"from": "scale", "tr": "Çok ülkeli, birleşik şirket görünümü", "en": "Several countries and brands in one view", "de": "Mehrere Länder und Marken in einer Ansicht"},
   {"from": "scale", "tr": "Mali müşavir ve ekip için salt okunur erişim", "en": "Read-only access for accountant and team", "de": "Lesezugang für Steuerberater und Team"},
-  {"from": "scale", "tr": "İade, kargo zararı ve risk radarı", "en": "Returns, shipping loss and risk radar", "de": "Retouren-, Versandverlust- und Risikoradar"},
-  {"from": "scale", "tr": "AI Reklam Bütçesi, Kanal ve ROAS Koçu", "en": "AI ad budget, channel and ROAS coach", "de": "KI-Werbebudget-, Kanal- und ROAS-Coach"},
-  {"from": "scale", "tr": "Otomasyonlar ve sektör kıyası", "en": "Automations and peer benchmarks", "de": "Automationen und Branchenvergleich"},
-  {"from": "scale", "tr": "Kişiselleştirilebilir çalışma alanı ve katkı ödülleri", "en": "Customizable workspace and co-build rewards", "de": "Anpassbarer Arbeitsbereich und Mitentwickler-Boni"},
+  {"from": "scale", "feature": "risk_radar", "tr": "İade, kargo zararı ve risk radarı", "en": "Returns, shipping loss and risk radar", "de": "Retouren-, Versandverlust- und Risikoradar"},
+  {"from": "scale", "feature": "ad_coach", "tr": "AI Reklam Bütçesi, Kanal ve ROAS Koçu", "en": "AI ad budget, channel and ROAS coach", "de": "KI-Werbebudget-, Kanal- und ROAS-Coach"},
+  {"from": "scale", "feature": "automations", "tr": "Otomasyonlar", "en": "Automations", "de": "Automationen"},
+  {"from": "scale", "feature": "benchmark", "tr": "Sektör kıyası", "en": "Peer benchmark", "de": "Branchenvergleich"},
   {"from": "scale", "tr": "Öncelikli destek ve kurulum yardımı", "en": "Priority support and onboarding help", "de": "Bevorzugter Support und Einrichtungshilfe"}
 ],
 "cards": {
   "tr": {
     "site": {
-      "free": {"name": "Standart", "for": "Ücretsiz tanışmak için", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Temel gelir ve gider takibi", "OPS Asistanı", "Örnek çalışma alanı"]},
-      "starter": {"for": "Yeni başlayan işletmeler için", "items": ["<span class=\"price-strong\">İstediğiniz {stores} Mağaza veya Pazaryeri</span> (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Ayda {analyses} canlı analiz", "Gelir ve gider görünümü + Müşteri takibi", "Temel işletme özeti &amp; günlük AI özeti", "Tek çalışma alanı"]},
+      "free": {"name": "Standart", "for": "Ücretsiz tanışmak için", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Mağazanın son 30 günlük satış özeti", "OPS Asistanı", "Örnek çalışma alanı"]},
+      "starter": {"for": "Yeni başlayan işletmeler için", "items": ["<span class=\"price-strong\">İstediğiniz {stores} Mağaza veya Pazaryeri</span> (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Ayda {analyses} canlı analiz", "Bütün dönem: kâr, ürün ve müşteri dökümü", "Stok önerileri ve vergi kasası", "Günlük özet, kendi rakamlarınla yanıtlar ve PDF rapor"]},
       "growth": {"for": "Büyümeye odaklanan işletmeler için", "items": ["Starter özelliklerinin tümü", "<span class=\"price-strong\">{stores} Mağaza / Pazaryeri</span> (Shopify, Trendyol, Amazon, Etsy, Hepsiburada) ve aylık {analyses} canlı analiz", "<span class=\"price-hl\">Kanal Kârlılık Arbitrajı:</span> aynı ürünün hangi pazaryerinde daha kârlı olduğunu görün", "<span class=\"price-hl\">İndirim &amp; Komisyon Başabaş Simülatörü</span> + kanal stopaj profilleri", "<span class=\"price-hl\">AI Finans Koçu &amp; Müşteri Kampanya Stüdyosu</span>", "<span class=\"price-strong\">30 günlük AI gelir tahmini</span> + <span class=\"price-hl\">Arkadaş davet bonusu (%20 / +15 analiz)</span>"]},
       "scale": {"for": "Daha kapsamlı operasyonlar için", "items": ["Growth özelliklerinin tümü", "<span class=\"price-hl\">{stores} mağaza / pazaryerine kadar</span> çoklu ülke ve konsolide şirket yönetimi", "<span class=\"price-hl\">Muhasebeci / Ekip Salt-Okunur Erişimi</span> (mali müşavire tek tık davet)", "<span class=\"price-strong\">İade &amp; Kargo Zararı Radarı</span> + Yüksek hacimli analiz ({analyses}/ay)", "<span class=\"price-hl\">AI Reklam Bütçesi, Kanal Dağılımı &amp; ROAS Koçu</span>", "<span class=\"price-strong\">Otomasyon Kurucusu, Sektör Kıyaslama</span> &amp; öncelikli canlı destek"]}
     },
     "app": {
-      "free": {"name": "Standart", "items": ["{stores} mağaza", "Ayda {analyses} analiz", "Gelir ve gider takibi", "OPS Asistanı", "Örnek çalışma alanı"]},
-      "starter": {"name": "Starter", "items": ["{stores} mağaza", "Ayda {analyses} analiz", "Günlük AI özeti", "PDF rapor"]},
+      "free": {"name": "Standart", "items": ["{stores} mağaza", "Ayda {analyses} analiz", "Son 30 günün satış özeti", "OPS Asistanı", "Örnek çalışma alanı"]},
+      "starter": {"name": "Starter", "items": ["{stores} mağaza", "Ayda {analyses} analiz", "Kâr, ürün ve müşteri dökümü", "Stok önerileri ve vergi kasası", "Günlük özet ve PDF rapor"]},
       "growth": {"name": "Growth", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "AI Finans Koçu", "Fiyat ve başabaş simülatörü", "30 günlük tahmin"]},
       "scale": {"name": "Scale", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Reklam ve ROAS koçu", "Risk ve iade radarı", "Öncelikli destek"]}
     },
     "marketplaces": {
-      "free": {"name": "Standart", "for": "Ücretsiz tanışmak için", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Temel gelir ve gider takibi", "OPS Asistanı", "Örnek çalışma alanı"]},
+      "free": {"name": "Standart", "for": "Ücretsiz tanışmak için", "items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Mağazanın son 30 günlük satış özeti", "OPS Asistanı", "Örnek çalışma alanı"]},
       "starter": {"for": "Tek pazaryeri ile başlayan satıcılar için", "items": ["{stores} Pazaryeri bağlantısı (Trendyol, Amazon, Etsy, Hepsiburada veya WooCommerce)", "Gelir, komisyon, kargo ve gider görünümü", "Günlük AI yönetici özeti + Müşteri takibi", "Aylık {analyses} canlı mağaza analizi"]},
       "growth": {"for": "Çoklu kanal büyümesine odaklanan markalar için", "items": ["{stores} Pazaryeri bağlantısı ve aylık {analyses} canlı analiz", "Kanal Kârlılık Arbitrajı (aynı ürün hangi pazaryerinde daha kârlı)", "İndirim & Komisyon Başabaş Simülatörü + Stopaj profilleri", "AI Finans Koçu & Müşteri Kampanya Stüdyosu", "30 günlük AI tahminleme & arkadaş davet bonusu"]},
       "scale": {"for": "Yüksek hacimli ve çok markalı ekipler için", "items": ["{stores} Pazaryerine kadar çoklu şirket & ülke yönetimi", "Muhasebeci & ekip salt-okunur erişim linki", "İade & Kargo Zararı Radarı + {analyses} canlı analiz / ay", "AI Reklam Bütçesi, Kanal Dağılımı & ROAS Koçu", "Otomasyon kurucusu, sektör kıyaslama & öncelikli destek"]}
     },
     "shopify": {
-      "free": {"items": ["{stores} mağaza", "Ayda {analyses} analiz", "Örnek çalışma alanı", "Temel kontrol"]},
-      "starter": {"items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Günlük özet", "PDF rapor"]},
+      "free": {"items": ["{stores} mağaza", "Ayda {analyses} analiz", "Son 30 günün satış özeti", "Örnek çalışma alanı"]},
+      "starter": {"items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Kâr ve ürün dökümü", "Günlük özet", "PDF rapor"]},
       "growth": {"items": ["{stores} mağaza veya pazaryeri", "Ayda {analyses} analiz", "Kanal karşılaştırması", "Başabaş simülatörü", "Finans koçu", "30 günlük tahmin"]},
       "scale": {"items": ["{stores} mağazaya kadar", "Ayda {analyses} analiz", "Mali müşavir daveti", "İade radarı", "Reklam koçu", "Sektör kıyası"]}
     }
   },
   "en": {
     "site": {
-      "free": {"name": "Standard", "for": "To get to know OPS for free", "items": ["{stores} store or marketplace", "{analyses} analysis a month", "Basic income and expense tracking", "OPS Assistant", "Sample workspace"]},
-      "starter": {"for": "For businesses getting started", "items": ["<span class=\"price-strong\">Any {stores} Store or Marketplace</span> (Shopify, Amazon, Etsy, Trendyol, WooCommerce)", "{analyses} live analyses / mo", "Income and expense overview + Customer tracking", "Basic business overview &amp; daily AI brief", "One workspace"]},
+      "free": {"name": "Standard", "for": "To get to know OPS for free", "items": ["{stores} store or marketplace", "{analyses} analysis a month", "A sales summary of your last 30 days", "OPS Assistant", "Sample workspace"]},
+      "starter": {"for": "For businesses getting started", "items": ["<span class=\"price-strong\">Any {stores} Store or Marketplace</span> (Shopify, Amazon, Etsy, Trendyol, WooCommerce)", "{analyses} live analyses / mo", "The full period: profit, products and customers", "Stock advice and tax vault", "Daily brief, answers from your own figures and PDF report"]},
       "growth": {"for": "For businesses focused on growth", "items": ["Everything in Starter", "<span class=\"price-strong\">{stores} Stores / Marketplaces</span> (Shopify, Amazon, Etsy, Trendyol &amp; WooCommerce) + {analyses} live analyses / mo", "<span class=\"price-hl\">Channel Profit Arbitrage:</span> compare where each SKU earns higher net margin", "<span class=\"price-hl\">Discount &amp; Fee Break-Even Simulator</span> + custom fee profiles", "<span class=\"price-hl\">AI Finance Coach &amp; Customer Campaign Studio</span>", "<span class=\"price-strong\">30-day AI forecast</span> + <span class=\"price-hl\">Friend Referral Rewards (20% off / +15 analyses)</span>"]},
       "scale": {"for": "For more complex operations", "items": ["Everything in Growth", "<span class=\"price-hl\">Up to {stores} stores &amp; marketplaces</span> across multiple countries &amp; brands", "<span class=\"price-hl\">Read-Only Accountant &amp; Team Invite</span> (share tax &amp; profit reports safely)", "<span class=\"price-strong\">Return &amp; Shipping Bleed Radar</span> + High-volume analytics ({analyses}/mo)", "<span class=\"price-hl\">AI Ad Budget, Channel Split &amp; ROAS Coach</span>", "<span class=\"price-strong\">If-Then Automations, Peer Benchmarks</span> &amp; priority support"]}
     },
     "app": {
-      "free": {"name": "Standard", "items": ["{stores} store", "{analyses} analysis a month", "Income and expense tracking", "OPS Assistant", "Sample workspace"]},
-      "starter": {"name": "Starter", "items": ["{stores} store", "{analyses} analyses a month", "Daily AI brief", "PDF report"]},
+      "free": {"name": "Standard", "items": ["{stores} store", "{analyses} analysis a month", "Sales summary of the last 30 days", "OPS Assistant", "Sample workspace"]},
+      "starter": {"name": "Starter", "items": ["{stores} store", "{analyses} analyses a month", "Profit, product and customer breakdown", "Stock advice and tax vault", "Daily brief and PDF report"]},
       "growth": {"name": "Growth", "items": ["{stores} stores or marketplaces", "{analyses} analyses a month", "AI Finance Coach", "Price and break-even simulator", "30-day forecast"]},
       "scale": {"name": "Scale", "items": ["{stores} stores or marketplaces", "{analyses} analyses a month", "Ad and ROAS coach", "Risk and returns radar", "Priority support"]}
     },
     "marketplaces": {
-      "free": {"name": "Standard", "for": "To get to know OPS for free", "items": ["{stores} store or marketplace", "{analyses} analysis a month", "Basic income and expense tracking", "OPS Assistant", "Sample workspace"]},
+      "free": {"name": "Standard", "for": "To get to know OPS for free", "items": ["{stores} store or marketplace", "{analyses} analysis a month", "A sales summary of your last 30 days", "OPS Assistant", "Sample workspace"]},
       "starter": {"for": "For sellers starting on a single marketplace", "items": ["{stores} Marketplace connection (Amazon, Etsy, Trendyol, Hepsiburada, WooCommerce)", "Revenue, fee, shipping & net margin breakdown", "Daily AI executive brief + Customer tracking", "{analyses} live store analyses / month"]},
       "growth": {"for": "For multi-channel e-commerce brands", "items": ["{stores} Marketplace connections + {analyses} live analyses / month", "Channel Profit Arbitrage across marketplaces", "Discount & Fee Break-Even Simulator", "AI Finance Coach & Customer Campaign Studio", "30-day AI forecast & referral rewards"]},
       "scale": {"for": "For multi-company & high-volume operations", "items": ["Up to {stores} marketplace stores across countries", "Read-only Accountant & Team access invites", "Return & Shipping Bleed Radar + {analyses} analyses / month", "AI Ad Budget, Channel Split & ROAS Coach", "If-Then Automations, Peer Benchmarks & Priority Support"]}
     },
     "shopify": {
-      "free": {"items": ["{stores} store", "{analyses} analysis a month", "Sample workspace", "Basic check"]},
-      "starter": {"items": ["{stores} store or marketplace", "{analyses} analyses a month", "Daily brief", "PDF report"]},
+      "free": {"items": ["{stores} store", "{analyses} analysis a month", "Sales summary of the last 30 days", "Sample workspace"]},
+      "starter": {"items": ["{stores} store or marketplace", "{analyses} analyses a month", "Profit and product breakdown", "Daily brief", "PDF report"]},
       "growth": {"items": ["{stores} stores or marketplaces", "{analyses} analyses a month", "Channel comparison", "Break-even simulator", "Finance coach", "30-day forecast"]},
       "scale": {"items": ["Up to {stores} stores", "{analyses} analyses a month", "Accountant invite", "Returns radar", "Ad coach", "Benchmarks"]}
     }
   },
   "de": {
     "site": {
-      "free": {"name": "Standard", "for": "Zum kostenlosen Kennenlernen", "items": ["{stores} Shop oder Marktplatz", "{analyses} Analyse im Monat", "Einnahmen und Ausgaben im Blick", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
-      "starter": {"for": "Für den Einstieg", "items": ["<span class=\"price-strong\">{stores} beliebiger Shop oder Marktplatz</span> (Shopify, Amazon, Etsy, Trendyol, WooCommerce)", "{analyses} Live-Analysen / Mon.", "Einnahmen- und Ausgabenübersicht + Kundenübersicht", "Grundlegender Geschäftsüberblick", "Ein Arbeitsbereich"]},
+      "free": {"name": "Standard", "for": "Zum kostenlosen Kennenlernen", "items": ["{stores} Shop oder Marktplatz", "{analyses} Analyse im Monat", "Umsatzübersicht der letzten 30 Tage", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
+      "starter": {"for": "Für den Einstieg", "items": ["<span class=\"price-strong\">{stores} beliebiger Shop oder Marktplatz</span> (Shopify, Amazon, Etsy, Trendyol, WooCommerce)", "{analyses} Live-Analysen / Mon.", "Gesamter Zeitraum: Gewinn, Produkte und Kunden", "Bestandsberatung und Steuertresor", "Tagesbriefing, Antworten mit Ihren Zahlen und PDF-Bericht"]},
       "growth": {"for": "Für wachstumsorientierte Unternehmen", "items": ["Alle Starter-Funktionen", "<span class=\"price-strong\">{stores} Shops / Marktplätze</span> (Shopify, Amazon, Etsy, Trendyol &amp; WooCommerce) + {analyses} Live-Analysen / Mon.", "<span class=\"price-hl\">Kanal-Gewinnarbitrage:</span> Netto-Marge pro SKU über alle Kanäle vergleichen", "<span class=\"price-hl\">Rabatt- &amp; Gebühren-Break-Even-Simulator</span>", "<span class=\"price-hl\">KI-Finanzcoach &amp; KI-Kampagnenstudio</span>", "<span class=\"price-strong\">KI-30-Tage-Prognose</span> + <span class=\"price-hl\">Freunde-werben-Bonus (20 % / +15 Analysen)</span>"]},
       "scale": {"for": "Für komplexere Abläufe", "items": ["Alle Growth-Funktionen", "<span class=\"price-hl\">Bis zu {stores} Shops &amp; Marktplätze</span> über mehrere Länder hinweg", "<span class=\"price-hl\">Steuerberater- &amp; Team-Zugang (Leserecht)</span> per Einladungslink", "<span class=\"price-strong\">Retouren- &amp; Versandverlust-Radar</span> + {analyses} Analysen / Monat", "<span class=\"price-hl\">KI-Werbebudget-, Kanal- &amp; ROAS-Coach</span>", "<span class=\"price-strong\">Wenn-Dann-Automation, Branchen-Benchmark</span> &amp; bevorzugter Support"]}
     },
     "app": {
-      "free": {"name": "Standard", "items": ["{stores} Shop", "{analyses} Analyse im Monat", "Einnahmen und Ausgaben", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
-      "starter": {"name": "Starter", "items": ["{stores} Shop", "{analyses} Analysen im Monat", "Tägliches KI-Briefing", "PDF-Bericht"]},
+      "free": {"name": "Standard", "items": ["{stores} Shop", "{analyses} Analyse im Monat", "Umsatz der letzten 30 Tage", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
+      "starter": {"name": "Starter", "items": ["{stores} Shop", "{analyses} Analysen im Monat", "Gewinn-, Produkt- und Kundenübersicht", "Bestandsberatung und Steuertresor", "Tagesbriefing und PDF-Bericht"]},
       "growth": {"name": "Growth", "items": ["{stores} Shops oder Marktplätze", "{analyses} Analysen im Monat", "KI-Finanzcoach", "Preis- und Break-even-Simulator", "30-Tage-Prognose"]},
       "scale": {"name": "Scale", "items": ["{stores} Shops oder Marktplätze", "{analyses} Analysen im Monat", "Werbe- und ROAS-Coach", "Risiko- und Retouren-Radar", "Bevorzugter Support"]}
     },
     "marketplaces": {
-      "free": {"name": "Standard", "for": "Zum kostenlosen Kennenlernen", "items": ["{stores} Shop oder Marktplatz", "{analyses} Analyse im Monat", "Einnahmen und Ausgaben im Blick", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
+      "free": {"name": "Standard", "for": "Zum kostenlosen Kennenlernen", "items": ["{stores} Shop oder Marktplatz", "{analyses} Analyse im Monat", "Umsatzübersicht der letzten 30 Tage", "OPS-Assistent", "Beispiel-Arbeitsbereich"]},
       "starter": {"for": "Für den Start auf einem Marktplatz", "items": ["{stores} Marktplatz-Verbindung (Amazon, Etsy, Trendyol, WooCommerce)", "Einnahmen-, Gebühren- & Netto-Margenübersicht", "Tägliches KI-Briefing + Kundenübersicht", "{analyses} Live-Analysen / Monat"]},
       "growth": {"for": "Für wachsende Mehrkanal-Marken", "items": ["{stores} Marktplätze + {analyses} Live-Analysen / Monat", "Kanal-Gewinnarbitrage über Marktplätze", "Rabatt- & Gebühren-Break-Even-Simulator", "KI-Finanzcoach & Kampagnenstudio", "30-Tage-Prognose & Empfehlungsbonus"]},
       "scale": {"for": "Für komplexe Operationen", "items": ["Bis zu {stores} Marktplätze über Länder hinweg", "Steuerberater- & Team-Leserecht", "Retouren- & Versandverlust-Radar + {analyses} Analysen / Mon.", "KI-Werbebudget- & ROAS-Coach", "Automation, Branchen-Benchmark & bevorzugter Support"]}
     },
     "shopify": {
-      "free": {"items": ["{stores} Shop", "{analyses} Analyse im Monat", "Beispielbereich", "Basis-Check"]},
-      "starter": {"items": ["{stores} Shop oder Marktplatz", "{analyses} Analysen im Monat", "Tagesbriefing", "PDF-Bericht"]},
+      "free": {"items": ["{stores} Shop", "{analyses} Analyse im Monat", "Umsatz der letzten 30 Tage", "Beispielbereich"]},
+      "starter": {"items": ["{stores} Shop oder Marktplatz", "{analyses} Analysen im Monat", "Gewinn- und Produktübersicht", "Tagesbriefing", "PDF-Bericht"]},
       "growth": {"items": ["{stores} Shops oder Marktplätze", "{analyses} Analysen im Monat", "Kanalvergleich", "Break-even-Simulator", "Finanzcoach", "30-Tage-Prognose"]},
       "scale": {"items": ["Bis zu {stores} Shops", "{analyses} Analysen im Monat", "Steuerberater-Zugang", "Retouren-Radar", "Werbecoach", "Branchenvergleich"]}
     }

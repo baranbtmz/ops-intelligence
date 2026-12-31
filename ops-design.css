@@ -900,3 +900,30 @@ html body.exp2-active #exp2-root .od-plan .exp2-btn { min-height: 44px; } .od-pl
 html body.exp2-active header.top #exp2-web-link { white-space: nowrap; text-decoration: none; }
 @media (max-width: 1100px) { html body.exp2-active header.top button#exp2-web-link { display: none; } } /* narrower: Settings > store connections has it */
 .ops-web-open { margin-top: 10px; }
+
+/* What a package does not include: a sample, what it gives and where it opens (plan-doors.js) */
+html body.exp2-active .od-kpi-door .exp2-kpi-val { font-size: 21px; color: var(--ops-muted); }
+.od-door .od-door-sample { flex: none; font-weight: 600; }
+.od-door-art { opacity: .82; pointer-events: none; margin-top: 14px; }
+.od-door-ring { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.od-door-ring .od-ledger { flex: 1 1 220px; }
+.od-door-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.od-door-list li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.od-door-list svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.od-door-keep { margin-top: 14px; }
+.od-door-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.od-door-rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--od-line, #e4ddd2); flex-wrap: wrap; }
+.od-door-rows li:first-child { border-top: 0; }
+.od-door-rows small { display: block; color: var(--ops-muted); }
+.od-door-rows .od-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.od-door-ask { margin-bottom: 14px; }
+.od-door-ask h2 { margin: 0; font-size: 18px; }
+.od-month { margin-top: 12px; }
+[data-needs]::after { content: attr(data-needs); margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, currentColor 14%, transparent); }
+body[data-closed~="profit"] :is(#ops-insights-charts, #ops-v2-insights-workspace) { display: none !important; }
+.od-door-box { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; border: 0; border-radius: 24px; padding: 26px; background: var(--ops-surface, #fff); color: var(--ops-ink, #171510); box-shadow: 0 24px 60px rgba(40, 30, 12, .22); }
+.od-door-box::backdrop { background: rgba(30, 24, 14, .42); }
+.od-door-box h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.25; }
+.od-door-box p { margin: 0 0 10px; line-height: 1.5; }
+.od-door-box .od-door-opens { font-weight: 600; }
+.od-door-box .od-btns { margin-top: 16px; }

@@ -83,6 +83,8 @@ TEXTS = {
     "vsPrevious": ("önceki döneme göre", "vs previous period", "ggü. Vorperiode"),
     "points": ("puan", "pts", "Pkt."),
     "noData": ("Veri yok", "No data", "Keine Daten"),
+    "opensWith": ("Bu paketle açılır", "Opens with this plan", "Ab diesem Tarif"),
+    "kpiNoteMonth": ("Kaynak: Shopify siparişleri, son 30 gün. Para birimi: {cur}. Bütün dönem ve kâr hesabı Starter ile açılır.", "Source: Shopify orders, last 30 days. Currency: {cur}. The full period and the profit figures open with Starter.", "Quelle: Shopify-Bestellungen, letzte 30 Tage. Währung: {cur}. Der gesamte Zeitraum und die Gewinnzahlen öffnen sich mit Starter."),
     "kpiNote": ("Kaynak: Shopify siparişleri. Para birimi: {cur}. Kâr; ürün maliyeti, kargo, ödeme kesintisi ve bilinen reklam giderinden sonra kalandır, sabit giderler dahil değildir.", "Source: Shopify orders. Currency: {cur}. Profit is after product cost, shipping, payment fees and known ad spend; fixed costs are not included.", "Quelle: Shopify-Bestellungen. Währung: {cur}. Gewinn nach Produktkosten, Versand, Zahlungsgebühren und bekannten Werbekosten, ohne Fixkosten."),
     "modHead": ("Nereye bakmak istersin?", "Where would you like to look?", "Was möchten Sie ansehen?"),
     "modSub": ("Seçtiğin bölüm Shopify içinde açılır.", "The part you pick opens inside Shopify.", "Der gewählte Bereich öffnet sich in Shopify."),

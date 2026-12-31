@@ -115,7 +115,7 @@
     var d = {};
     try { d = await r.json(); } catch (_) {}
     if (!stillMine(asked)) throw accountChanged();
-    if (!r.ok) throw Object.assign(new Error(typeof d.detail === 'string' && d.detail ? d.detail : t3('İşlem tamamlanamadı. Yeniden deneyebilirsin.', 'That did not work. You can try again.', 'Das hat nicht geklappt. Sie können es erneut versuchen.')), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(typeof d.detail === 'string' && d.detail ? d.detail : t3('İşlem tamamlanamadı. Yeniden deneyebilirsin.', 'That did not work. You can try again.', 'Das hat nicht geklappt. Sie können es erneut versuchen.')), { status: r.status, feature: d.code === 'plan_required' ? d.feature : '' });
     return d;
   }
 
@@ -632,7 +632,9 @@
     var activeLegacyKey = STATE.view === 'insights'
       ? ('insights:' + STATE.insightDomain)
       : (STATE.view === 'settings' ? ('settings:' + STATE.settingTab) : (STATE.view === 'community' && STATE.circleTab === 'templates' ? 'community' : ''));
-    var mountedLegacyId = LEGACY_MOUNT_MAP[activeLegacyKey] || '';
+    // Behind a closed door no older module is shown: without its figures it would draw zeros. The monthly analysis stays, on the forecast page.
+    var behindDoor = STATE.view === 'insights' && shut(DOOR_OF[STATE.insightDomain]);
+    var mountedLegacyId = behindDoor && STATE.insightDomain !== 'forecasting' ? '' : LEGACY_MOUNT_MAP[activeLegacyKey] || '';
 
     // Older modules load their data when their screen opens instead of all at sign-in.
     if (mountedLegacyId !== openSection) {
@@ -640,7 +642,7 @@
       if (openSection) setTimeout(function () { document.dispatchEvent(new CustomEvent('ops-section-open', { detail: { id: openSection } })); }, 0);
     }
 
-    var adopted = ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
+    var adopted = behindDoor ? [] : ADOPTED_BLOCKS[activeLegacyKey] || ADOPTED_BLOCKS[STATE.view] || [];
     adopted.forEach(function (id) {
       var block = document.getElementById(id);
       if (!block) return;
@@ -841,7 +843,7 @@
     insightFlight = null;
   }
   async function loadInsightDomain(domain) {
-    if (!token() || domain === 'stage3d') return;
+    if (!token() || domain === 'stage3d' || shut(DOOR_OF[domain])) return;
     var key = bundleKey() + '|' + domain;
     if (insightFlight && insightFlight.key === key) return insightFlight.promise;
     dropInsightFlight();
@@ -958,6 +960,7 @@
   async function askOpsSubmit(questionText) {
     var q = (questionText || '').trim();
     if (!q) return;
+    if (shut('ask') && window.opsAssistant) { window.opsAssistant(q); return; }
     STATE.view = 'ask';
     STATE.asking = true;
     STATE.askingText = q;
@@ -1006,6 +1009,14 @@
 
   // One KPI inside the shared strip. A trend line appears only when a real monthly series exists.
   // Change against the previous period. A change the server cannot compute is left out, never written as a number.
+  // What the account's package does not open. The server decides and names the package; '' means open.
+  var DOOR_OF = { financial: 'profit', product: 'profit', customer: 'profit', inventory: 'stock', tax: 'tax', forecasting: 'forecast', simulator: 'simulator', market: 'benchmark' };
+  function shut(feature) { return feature && window.OPS_DOORS ? window.OPS_DOORS.closed(feature) : ''; }
+  function monthOnly() { return Boolean(STATE.bundle && STATE.bundle.rights && STATE.bundle.rights.window_days && !STATE.bundle.is_demo); }
+  // A figure of a closed function: neither "no data" nor a number, but where it opens.
+  function closedCell(feature, fam, go, label) {
+    return '<button type="button" class="od-kpi od-kpi-door" data-fam="' + fam + '" data-go-ins="' + go + '"><span class="od-kpi-top"><span>' + esc(label) + '</span></span><span class="exp2-kpi-val">' + esc(window.OPS_DOORS.planName(shut(feature))) + '</span><span class="od-kpi-foot"><span>' + esc(t3('Bu paketle açılır. Örneği gör', 'Opens with this plan. See a sample', 'Ab diesem Tarif. Beispiel ansehen')) + '</span></span></button>';
+  }
   function periodChange(k) {
     var known = function (v) { return v !== null && v !== undefined; };
     var signed = function (v, text) { return (Number(v) > 0 ? '+' : (Number(v) < 0 ? '−' : '')) + text; };
@@ -1227,6 +1238,17 @@
   }
 
   // ── UX-201: OVERVIEW ──
+  // The free package's own facts besides sales and orders: refunds, the best seller and products without a cost.
+  function monthFacts(b) {
+    if (!monthOnly() || !b.connected) return '';
+    var r = b.refunds || {}, best = b.top_product, miss = OD.num(b.missing_costs), said = function (n) { return Number(n).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')); };
+    var row = function (l, v) { return '<div><dt>' + esc(l) + '</dt><dd>' + esc(v) + '</dd></div>'; };
+    return '<section class="exp2-card od-month"><dl class="od-ledger od-ledger-row">' +
+      row(t3('İade edilen tutar', 'Refunded', 'Erstattet'), OD.num(r.amount) === null ? t3('Bilinmiyor', 'Unknown', 'Unbekannt') : fmtMoney(r.amount) + (Number(r.orders) > 0 ? ' · ' + t3(said(r.orders) + ' sipariş', said(r.orders) + (Number(r.orders) === 1 ? ' order' : ' orders'), said(r.orders) + (Number(r.orders) === 1 ? ' Bestellung' : ' Bestellungen')) : '')) +
+      row(t3('En çok satan', 'Best seller', 'Bestseller'), best && best.title ? best.title + ' · ' + t3(said(best.units) + ' adet', said(best.units) + ' sold', said(best.units) + ' verkauft') : t3('Henüz satış yok', 'No sales yet', 'Noch keine Verkäufe')) +
+      row(t3('Maliyeti girilmemiş ürün', 'Products without a cost', 'Produkte ohne Kosten'), miss === null ? t3('Bilinmiyor', 'Unknown', 'Unbekannt') : said(miss)) +
+      '</dl><p class="od-note">' + esc(t3('Mağazanın son 30 günü. Satışların para birimi ' + (b.currency || 'bilinmiyor') + '. Bütün dönem Starter ile açılır.', 'The last 30 days of your store. Sales currency: ' + (b.currency || 'unknown') + '. The full period opens with Starter.', 'Die letzten 30 Tage Ihres Shops. Umsatzwährung: ' + (b.currency || 'unbekannt') + '. Der gesamte Zeitraum öffnet sich mit Starter.')) + '</p></section>';
+  }
   function renderOverview(b) {
     var name = (b.user && b.user.name) || t3('Kurucu', 'Founder', 'Gründer');
     var k = b.kpis || {};
@@ -1245,7 +1267,8 @@
       t3('%20 indirim yapabilir miyim?', 'Can I run a 20% discount?', 'Kann ich 20% Rabatt geben?'),
     ];
     var my = myOps(), myQuestion = { stock: quickPrompts[1], cash: t3('Vergi için yeterince para ayırdım mı?', 'Have I set enough aside for tax?', 'Habe ich genug für Steuern zurückgelegt?'), customers: t3('Müşterilerim neden geri dönmüyor?', 'Why are customers not coming back?', 'Warum kommen Kunden nicht zurück?'), growth: t3('Reklam harcamam kendini çıkarıyor mu?', 'Is my ad spend paying for itself?', 'Rechnet sich meine Werbung?') }[my.focus];
-    if (myQuestion) quickPrompts = [myQuestion].concat(quickPrompts.filter(function (q) { return q !== myQuestion; })).slice(0, 3);
+    if (shut('ask')) quickPrompts = [t3('Katkı kârı nedir?', 'What is contribution profit?', 'Was ist der Deckungsbeitrag?'), t3('İndirimden önce neye bakmalıyım?', 'What should I check before a discount?', 'Was prüfe ich vor einem Rabatt?')];
+    else if (myQuestion) quickPrompts = [myQuestion].concat(quickPrompts.filter(function (q) { return q !== myQuestion; })).slice(0, 3);
 
     var health = storeHealth().state;
     var demoBtn = !isDemo && health === 'none'
@@ -1261,7 +1284,7 @@
 
     var flowSteps = [
       { label: t3('Veri al', 'Sync data', 'Daten'), val: isDemo ? t3('12 aylık örnek', '12-month sample', '12M-Beispiel') : (b.connected ? t3('Mağaza bağlı', 'Store connected', 'Shop verbunden') : health === 'none' ? t3('Elle giriş', 'Manual entry', 'Manuell') : t3('Mağaza verisi bekleniyor', 'Waiting for store data', 'Wartet auf Shopdaten')), state: (b.connected || isDemo) ? 'done' : 'active' },
-      { label: t3('Analiz et', 'Analyze', 'Analysieren'), val: k.net_profit !== null && k.net_profit !== undefined ? t3('Katkı kârı hesaplandı', 'Contribution profit computed', 'Deckungsbeitrag berechnet') : t3('Veri bekleniyor', 'Waiting for data', 'Wartet auf Daten'), state: k.net_profit !== null && k.net_profit !== undefined ? 'done' : '' },
+      { label: t3('Analiz et', 'Analyze', 'Analysieren'), val: shut('profit') && b.connected ? t3('Satışlar okundu', 'Sales were read', 'Umsätze gelesen') : k.net_profit !== null && k.net_profit !== undefined ? t3('Katkı kârı hesaplandı', 'Contribution profit computed', 'Deckungsbeitrag berechnet') : t3('Veri bekleniyor', 'Waiting for data', 'Wartet auf Daten'), state: k.net_profit !== null && k.net_profit !== undefined ? 'done' : '' },
       { label: t3('Açıkla', 'Explain', 'Erklären'), val: (brief.items || []).length + ' ' + t3('bulgu', 'findings', 'Befunde'), state: (brief.items || []).length ? 'done' : '' },
       { label: t3('Öner', 'Recommend', 'Empfehlen'), val: actions.length + ' ' + t3('öncelik', 'priorities', 'Prioritäten'), state: actions.length ? 'done' : '' },
       { label: t3('Uygula', 'Act', 'Handeln'), val: (b.actions || []).filter(function (a) { return a.status === 'In Progress'; }).length + ' ' + t3('sürüyor', 'in progress', 'laufend'), state: actions.length ? 'active' : '' },
@@ -1275,15 +1298,15 @@
 
     var sold = Number(k.orders || 0) - Number(k.gift_card_orders || 0); // an order that holds only gift cards is no basket
     var figures = {
-      revenue: function () { return kpiCell({ fam: 'finance', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: has(k.revenue) ? fmtMoney(k.revenue) : none, missing: !has(k.revenue), delta: cmp ? k.revenue_delta_pct : null, note: cmp && has(k.revenue_delta_pct) ? vs : t3('Önceki dönem verisi birikiyor', 'Prior period still building', 'Vorperiode baut sich auf'), series: col('revenue') }); },
-      profit: function () { return kpiCell({ fam: 'inventory', go: 'financial', label: profitLabel(k), value: has(k.net_profit) ? fmtMoney(k.net_profit) : none, missing: !has(k.net_profit), delta: cmp ? k.profit_delta_pct : null, note: cmp && has(k.profit_delta_pct) ? vs : profitNote(k), series: col('net_profit') }); },
-      margin: function () { return kpiCell({ fam: 'products', go: 'product', label: t3('Kâr marjı', 'Profit margin', 'Gewinnmarge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : none, missing: !has(k.margin_pct), delta: cmp ? k.margin_delta_pp : null, deltaUnit: 'pp', note: cmp && has(k.margin_delta_pp) ? vs : t3('Her 100 birim satıştan kalan', 'Kept from every 100 sold', 'Bleibt von je 100 Umsatz'), series: col('margin_pct') }); },
+      revenue: function () { return kpiCell({ fam: 'finance', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: has(k.revenue) ? fmtMoney(k.revenue) : none, missing: !has(k.revenue), delta: cmp ? k.revenue_delta_pct : null, note: monthOnly() ? t3('Son 30 gün', 'Last 30 days', 'Letzte 30 Tage') : cmp && has(k.revenue_delta_pct) ? vs : t3('Önceki dönem verisi birikiyor', 'Prior period still building', 'Vorperiode baut sich auf'), series: col('revenue') }); },
+      profit: function () { return shut('profit') ? closedCell('profit', 'inventory', 'financial', profitLabel(k)) : kpiCell({ fam: 'inventory', go: 'financial', label: profitLabel(k), value: has(k.net_profit) ? fmtMoney(k.net_profit) : none, missing: !has(k.net_profit), delta: cmp ? k.profit_delta_pct : null, note: cmp && has(k.profit_delta_pct) ? vs : profitNote(k), series: col('net_profit') }); },
+      margin: function () { return shut('profit') ? closedCell('profit', 'products', 'product', t3('Kâr marjı', 'Profit margin', 'Gewinnmarge')) : kpiCell({ fam: 'products', go: 'product', label: t3('Kâr marjı', 'Profit margin', 'Gewinnmarge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : none, missing: !has(k.margin_pct), delta: cmp ? k.margin_delta_pp : null, deltaUnit: 'pp', note: cmp && has(k.margin_delta_pp) ? vs : t3('Her 100 birim satıştan kalan', 'Kept from every 100 sold', 'Bleibt von je 100 Umsatz'), series: col('margin_pct') }); },
       orders: function () { return kpiCell({ fam: 'customers', go: 'customer', label: t3('Sipariş', 'Orders', 'Bestellungen'), value: has(k.orders) ? Number(has(k.total_orders) ? k.total_orders : k.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) : none, missing: !has(k.orders), delta: null, note: (Number(k.total_orders) > Number(k.orders) ? t3('Toplam. İade edilmemiş: ', 'Total. Not refunded: ', 'Gesamt. Nicht erstattet: ') + Number(k.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')) + '. ' : '') + (Number(k.gift_card_orders) > 0 ? t3('Yalnız hediye kartı: ', 'Gift card only: ', 'Nur Gutschein: ') + Number(k.gift_card_orders).toLocaleString() + '. ' : '') + (has(k.orders) && Number(k.total_orders) > 0 && !(Number(k.orders) > 0) ? '' : has(k.orders) && sold > 0 && has(k.revenue) ? t3('Ortalama sepet ', 'Average basket ', 'Ø Warenkorb ') + fmtMoney(Math.round(k.revenue / sold)) : t3('Mağaza bağlanınca görünür', 'Appears once a store is connected', 'Erscheint nach Shop-Verbindung')), series: col('orders') }); },
       basket: function () { var v = sold > 0 && has(k.revenue) ? k.revenue / sold : null; return kpiCell({ fam: 'customers', go: 'customer', label: myKpiName('basket'), value: v === null ? none : fmtMoney(Math.round(v)), missing: v === null, note: t3('Gelir bölü sipariş', 'Revenue divided by orders', 'Umsatz geteilt durch Bestellungen') }); },
-      tax_reserve: function () { return kpiCell({ fam: 'tax', go: 'tax', label: myKpiName('tax_reserve'), value: has(k.cash_reserve) ? fmtMoney(k.cash_reserve, k.tax_currency) : none, missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') }); },
+      tax_reserve: function () { return shut('tax') ? closedCell('tax', 'tax', 'tax', myKpiName('tax_reserve')) : kpiCell({ fam: 'tax', go: 'tax', label: myKpiName('tax_reserve'), value: has(k.cash_reserve) ? fmtMoney(k.cash_reserve, k.tax_currency) : none, missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') }); },
     };
     var parts = {
-      kpis: function () { return '<div class="od-kpis" style="--n:' + my.kpis.length + '">' + my.kpis.map(function (id) { return figures[id](); }).join('') + '</div>'; },
+      kpis: function () { return '<div class="od-kpis" style="--n:' + my.kpis.length + '">' + my.kpis.map(function (id) { return figures[id](); }).join('') + '</div>' + monthFacts(b); },
       city: function () { return '<div id="exp2-3d-slot"></div>'; },
       parts: function () { return '<section class="od-section">' +
         '<div class="od-section-head"><h2>' + esc(t3('İşletmenin her parçası', 'Every part of your business', 'Jeder Teil Ihres Geschäfts')) + '</h2><p>' + esc(t3('Sık baktıklarını sabitle, menünün başına gelsin.', 'Pin what you check often and it moves to the top of the menu.', 'Angeheftete Bereiche stehen oben im Menü.')) + '</p></div>' +
@@ -1370,7 +1393,7 @@
       var meta = getModuleMeta(id), pinned = pins.indexOf(id) >= 0;
       var pinLbl = pinned ? t3('Sabitlemeyi kaldır', 'Unpin', 'Lösen') : t3('Sabitle', 'Pin', 'Anheften');
       return '<div class="od-dir-item" data-fam="' + OD.family(id) + '">' +
-        '<button type="button" class="od-dir-open" data-go-ins="' + id + '"><span class="od-badge">' + OD.icon(id) + '</span><b>' + esc(meta.title) + '</b><small>' + esc(meta.desc) + '</small>' + (fig[id] ? '<em>' + esc(fig[id]) + '</em>' : '') + '</button>' +
+        '<button type="button" class="od-dir-open" data-go-ins="' + id + '"><span class="od-badge">' + OD.icon(id) + '</span><b>' + esc(meta.title) + '</b><small>' + esc(meta.desc) + '</small>' + (shut(DOOR_OF[id]) ? '<em>' + esc(t3(window.OPS_DOORS.planName(shut(DOOR_OF[id])) + ' ile açılır', 'Opens with ' + window.OPS_DOORS.planName(shut(DOOR_OF[id])), 'Ab ' + window.OPS_DOORS.planName(shut(DOOR_OF[id])))) + '</em>' : fig[id] ? '<em>' + esc(fig[id]) + '</em>' : '') + '</button>' +
         '<button type="button" class="exp2-pin-btn' + (pinned ? ' pinned' : '') + '" data-pin-toggle="' + id + '" aria-pressed="' + pinned + '" aria-label="' + esc(pinLbl + ': ' + meta.title) + '" title="' + esc(pinLbl) + '">' + OD.icon('pin') + '</button>' +
       '</div>';
     }).join('');
@@ -1478,11 +1501,11 @@
 
       (!see('totals') ? '' : '<h2 class="od-brief-h">' + esc(t3('Dönemin toplamı', 'The period so far', 'Der Zeitraum insgesamt')) + '</h2>' +
       '<div class="od-kpis">' +
-        kpiCell({ fam: 'products', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: fmtMoney(k.revenue), missing: !has(k.revenue), note: t3('Bu dönem', 'This period', 'Dieser Zeitraum') }) +
-        kpiCell({ fam: 'finance', go: 'financial', label: profitLabel(k), value: fmtMoney(k.net_profit), missing: !has(k.net_profit), note: profitNote(k) }) +
-        kpiCell({ fam: 'finance', go: 'financial', label: t3('Kâr marjı', 'Profit margin', 'Marge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : t3('Veri yok', 'No data', 'Keine Daten'), missing: !has(k.margin_pct), note: t3('Her 100 birim satıştan kalan', 'Kept from every 100 in sales', 'Von je 100 Umsatz') }) +
-        kpiCell({ fam: 'tax', go: 'tax', label: t3('Vergi için ayrılan', 'Set aside for tax', 'Steuerrücklage'), value: fmtMoney(k.cash_reserve, k.tax_currency), missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') }) +
-      '</div>') +
+        kpiCell({ fam: 'products', go: 'financial', label: t3('Gelir', 'Revenue', 'Umsatz'), value: fmtMoney(k.revenue), missing: !has(k.revenue), note: monthOnly() ? t3('Son 30 gün', 'Last 30 days', 'Letzte 30 Tage') : t3('Bu dönem', 'This period', 'Dieser Zeitraum') }) +
+        (shut('profit') ? closedCell('profit', 'finance', 'financial', profitLabel(k)) + closedCell('profit', 'finance', 'financial', t3('Kâr marjı', 'Profit margin', 'Marge')) : kpiCell({ fam: 'finance', go: 'financial', label: profitLabel(k), value: fmtMoney(k.net_profit), missing: !has(k.net_profit), note: profitNote(k) }) +
+        kpiCell({ fam: 'finance', go: 'financial', label: t3('Kâr marjı', 'Profit margin', 'Marge'), value: has(k.margin_pct) ? OD.pct(k.margin_pct) : t3('Veri yok', 'No data', 'Keine Daten'), missing: !has(k.margin_pct), note: t3('Her 100 birim satıştan kalan', 'Kept from every 100 in sales', 'Von je 100 Umsatz') })) +
+        (shut('tax') ? closedCell('tax', 'tax', 'tax', t3('Vergi için ayrılan', 'Set aside for tax', 'Steuerrücklage')) : kpiCell({ fam: 'tax', go: 'tax', label: t3('Vergi için ayrılan', 'Set aside for tax', 'Steuerrücklage'), value: fmtMoney(k.cash_reserve, k.tax_currency), missing: !has(k.cash_reserve), note: t3('Vergi kasanda', 'In your tax vault', 'Im Steuertresor') })) +
+      '</div>' + monthFacts(b)) +
 
       (!see('dates') ? '' : '<div class="exp2-card exp2-stack-sm">' +
         '<div class="exp2-row"><h3 style="margin:0;font-size:15px">' + esc(t3('Yaklaşan tarihler ve hatırlatıcılar', 'Upcoming dates and reminders', 'Termine und Erinnerungen')) + '</h3>' +
@@ -1581,7 +1604,7 @@
     var active = (STATE.activeConvId === '__NEW__') ? null : (convs.find(function (c) { return c.id === STATE.activeConvId; }) || convs[0] || null);
     if (active && !STATE.activeConvId) STATE.activeConvId = active.id;
     var started = Boolean(active && active.messages && active.messages.length);
-    var name = (b.user && b.user.name) || '';
+    var name = (b.user && b.user.name) || '', noOwn = shut('ask');
     var hour = new Date().getHours();
     var hello = hour < 11 ? t3('Günaydın', 'Good morning', 'Guten Morgen') : (hour < 18 ? t3('Merhaba', 'Hello', 'Hallo') : t3('İyi akşamlar', 'Good evening', 'Guten Abend'));
 
@@ -1590,12 +1613,13 @@
       : (started ? active.messages.map(function (m) {
           return m.role === 'user' ? '<p class="od-asked">' + esc(m.text) + '</p>' : renderAnswer(b, m);
         }).join('')
-      : '<div class="od-asks">' + askSuggestions().map(function (x) {
+      : (noOwn ? '<section class="exp2-card od-door-ask"><h2>' + esc(window.OPS_DOORS.tool('ask')[0]) + '</h2><p>' + esc(window.OPS_DOORS.tool('ask')[1] + ' ' + window.OPS_DOORS.opensWith(shut('ask'))) + '</p><div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" data-door-plans>' + esc(t3('Paketleri gör', 'See the plans', 'Tarife ansehen')) + '</button></div></section>' : '') + '<div class="od-asks">' + (noOwn ? [t3('Katkı kârı nedir, nasıl hesaplanır?', 'What is contribution profit and how is it worked out?', 'Was ist der Deckungsbeitrag?'), t3('İndirim yapmadan önce neye bakmalıyım?', 'What should I check before a discount?', 'Was prüfe ich vor einem Rabatt?'), t3('OPS hangi verilerimi okuyor?', 'Which of my data does OPS read?', 'Welche meiner Daten liest OPS?')].map(function (q) { return { fam: 'finance', q: q }; }) : askSuggestions()).map(function (x) {
           return '<button type="button" data-fam="' + x.fam + '" data-ask-q="' + esc(x.q) + '"><span class="od-badge">' + OD.icon(famIcon(x.fam)) + '</span><span class="od-ask-q">' + esc(x.q) + '</span>' + (x.fig ? '<em' + (x.hot ? ' class="hot"' : '') + '>' + esc(x.fig) + '</em>' : '') + '</button>';
         }).join('') + '</div>');
 
     return pageHead('ask', 'finance', started ? t3('OPS’a sor', 'Ask OPS', 'OPS fragen') : (name ? hello + ', ' + name + '.' : hello + '.'),
         started ? t3('Kendi cümlelerinle sor, rakamlarınla yanıtlasın.', 'Ask in your own words and get an answer from your figures.', 'Fragen Sie in eigenen Worten, die Antwort kommt aus Ihren Zahlen.')
+          : noOwn ? t3('OPS Asistanı, OPS ve e-ticaret hakkındaki genel sorularını yanıtlar.', 'The OPS Assistant answers general questions about OPS and e-commerce.', 'Der OPS-Assistent beantwortet allgemeine Fragen zu OPS und E-Commerce.')
           : t3('Bugün neyi merak ediyorsun? OPS önce verine bakar. Bilmediği bir rakamı uydurmaz, eksik olduğunu söyler.', 'What would you like to know today? OPS checks your data first. It never guesses a missing figure, it tells you it is missing.', 'Was möchten Sie heute wissen? OPS prüft zuerst Ihre Daten. Fehlt eine Zahl, sagt OPS das.')) +
       '<div class="exp2-ask-layout">' +
         '<div class="exp2-conv-sidebar">' +
@@ -2337,7 +2361,7 @@
           body: rs !== null ? '<div class="od-paper"><header><b>' + esc(t3('İşletme özeti', 'Business summary', 'Geschäftsübersicht')) + '</b><span>' + esc(longDate(new Date().toISOString())) + '</span></header><dl class="od-ledger">' +
             line(t3('Toplam sipariş', 'All orders', 'Bestellungen gesamt'), N(m.orders) === null ? '—' : Number(rp.total_orders || m.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'))) + (Number(rp.total_orders) > Number(m.orders) ? line(t3('İade edilmemiş sipariş', 'Orders not refunded', 'Nicht erstattete Bestellungen'), Number(m.orders).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'))) : '') + line(t3('Net satış', 'Net sales', 'Nettoumsatz'), money(rs)) +
             costs.map(function (c) { return line(c[0], '−\u00a0' + money(c[1])); }).join('') +
-            line(t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), rn === null ? t3('Bilinmiyor', 'Unknown', 'Unbekannt') : money(rn), 'strong') + '</dl></div>' : '',
+            line(t3('Katkı kârı', 'Contribution profit', 'Deckungsbeitrag'), shut('profit') ? t3('Starter ile', 'With Starter', 'Mit Starter') : rn === null ? t3('Bilinmiyor', 'Unknown', 'Unbekannt') : money(rn), 'strong') + '</dl></div>' : '',
           empty: t3('Mağazan bağlandığında raporunun özeti burada görünür. Elle girdiğin kayıtların raporu aşağıda hazır.', 'Your report summary appears here once a store is connected. A report of the records you entered is ready below.', 'Die Zusammenfassung erscheint mit verbundenem Shop. Ein Bericht Ihrer eigenen Buchungen steht unten bereit.'),
           side: '<div class="od-btns od-btns-tight">' + ['pdf', 'xlsx'].map(function (k) { return '<button type="button" class="exp2-btn exp2-btn-secondary" data-report-dl="' + k + '">' + OD.icon('down') + (k === 'pdf' ? 'PDF' : 'Excel') + '</button>'; }).join('') + '</div>',
         }),
@@ -2510,6 +2534,10 @@
 
     if (dom === 'stage3d') return explorerHtml + head + insightVisual(dom, null).html + chartMeta(dom, { metrics: {} }) + '<div id="exp2-legacy-slot"></div>';
 
+    if (shut(DOOR_OF[dom])) {
+      setTimeout(function () { if (dom === 'financial') window.OPS_DOORS.records(doorTools(fam, meta)); }, 0);
+      return explorerHtml + head + window.OPS_DOORS.insight(dom, doorTools(fam, meta)) + (dom === 'forecasting' ? '<div id="exp2-legacy-slot" data-fam="' + fam + '"></div>' : '');
+    }
     vizMeta = chartMeta(dom, d);
     var viz = insightVisual(dom, d);
     vizMeta = '';
@@ -2538,6 +2566,10 @@
     return explorerHtml + head + plan + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' + statement +
       (LEGACY_MOUNT_MAP['insights:' + dom] ? '<nav id="exp2-page-parts" class="od-parts" aria-label="' + esc(t3('Bu sayfada', 'On this page', 'Auf dieser Seite')) + '" hidden><h2>' + esc(t3('Ayrıntılar ve araçlar', 'Details and tools', 'Details und Werkzeuge')) + '</h2><div></div></nav>' : '') +
       '<div id="exp2-legacy-slot" data-fam="' + fam + '"></div>';
+  }
+
+  function doorTools(fam, meta) {
+    return { fam: fam, title: meta.title, OD: OD, sampleMoney: typedMoney, money: function (v, c) { return fmtMoney(v, c); }, apiGet: apiGet, apiSend: apiSend };
   }
 
   // Method details in plain words; the full calculation data stays available as a file.
@@ -3022,7 +3054,8 @@
       if (okMsg) say(okMsg);
     } catch (err) {
       if (err && err.code === 'cancelled') return; // the account changed meanwhile; this message is not for the next one
-      STATE.lastError = (err && err.message) ? err.message : t3('İşlem tamamlanamadı.', 'Action failed.', 'Aktion fehlgeschlagen.');
+      if (err && err.feature && window.OPS_DOORS) window.OPS_DOORS.explain(err.feature, err.message);
+      else STATE.lastError = (err && err.message) ? err.message : t3('İşlem tamamlanamadı.', 'Action failed.', 'Aktion fehlgeschlagen.');
     }
     renderMain(true);
   }

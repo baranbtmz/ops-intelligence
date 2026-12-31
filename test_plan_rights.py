@@ -144,3 +144,17 @@ def test_every_guarded_address_exists():
     have = {(m, r.path) for r in main.app.routes if hasattr(r, "methods") for m in r.methods}
     for method, pattern, _ in plan_rights.ROUTES:
         assert any(m == method and pattern.match(p.replace("{", "").replace("}", "")) for m, p in have), pattern.pattern
+
+
+def test_the_comparison_table_promises_what_the_server_opens():
+    rows = {r["feature"]: r["from"] for r in main.plans.CATALOG["compare"] if r.get("feature")}
+    assert rows == plan_rights.NEEDS
+
+
+def test_an_unknown_profit_is_never_told_as_zero(w):
+    for lang in ("tr", "en", "de"):
+        b = w.get(f"/exp2/bundle?lang={lang}").json()
+        said = json.dumps([b["daily_brief"]["items"], b["actions"]], ensure_ascii=False) + w.get(f"/exp2/insights/reports?lang={lang}").text
+        assert "300" in said and "30" in b["daily_brief"]["items"][0]["what_happened"]
+        assert not [x for x in ("katkı kârı", "contribution profit", "Deckungsbeitrag", "Katkı kârı") if x in said]
+        assert b["actions"] == []
