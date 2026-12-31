@@ -9,6 +9,8 @@ import json
 import os
 from html import escape
 
+import plans
+
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = {
     "design-system.css": "text/css", "ops-design.css": "text/css", "shopify-home.css": "text/css",
@@ -141,13 +143,8 @@ TEXTS = {
     "planGrowthFor": ("Büyüyen mağaza için", "For a growing store", "Für wachsende Shops"),
     "planScaleFor": ("Birden çok kanal ve ekip için", "For several channels and a team", "Für mehrere Kanäle und Teams"),
 }
-# What each plan holds, as shown on its card: (Turkish, English, German)
-PLAN_ITEMS = {
-    "free": (("1 mağaza", "1 store", "1 Shop"), ("Örnek çalışma alanı", "Sample workspace", "Beispielbereich"), ("Temel kontrol", "Basic check", "Basis-Check")),
-    "starter": (("1 mağaza veya pazaryeri", "1 store or marketplace", "1 Shop oder Marktplatz"), ("Ayda 10 analiz", "10 analyses a month", "10 Analysen im Monat"), ("Günlük özet", "Daily brief", "Tagesbriefing"), ("PDF rapor", "PDF report", "PDF-Bericht")),
-    "growth": (("3 mağaza veya pazaryeri", "3 stores or marketplaces", "3 Shops oder Marktplätze"), ("Ayda 50 analiz", "50 analyses a month", "50 Analysen im Monat"), ("Kanal karşılaştırması", "Channel comparison", "Kanalvergleich"), ("Başabaş simülatörü", "Break-even simulator", "Break-even-Simulator"), ("Finans koçu", "Finance coach", "Finanzcoach"), ("30 günlük tahmin", "30-day forecast", "30-Tage-Prognose")),
-    "scale": (("10 mağazaya kadar", "Up to 10 stores", "Bis zu 10 Shops"), ("Ayda 500 analiz", "500 analyses a month", "500 Analysen im Monat"), ("Mali müşavir daveti", "Accountant invite", "Steuerberater-Zugang"), ("İade radarı", "Returns radar", "Retouren-Radar"), ("Reklam koçu", "Ad coach", "Werbecoach"), ("Sektör kıyası", "Benchmarks", "Branchenvergleich")),
-}
+# What each plan holds, as shown on its card: (Turkish, English, German), from the package catalogue
+PLAN_ITEMS = {key: tuple(zip(*(plans.card_items("shopify", key, lang) for lang in ("tr", "en", "de")))) for key in ("free", "starter", "growth", "scale")}
 for _plan, _items in PLAN_ITEMS.items():
     TEXTS.update({f"{_plan}{_i}": _v for _i, _v in enumerate(_items)})
 _COL = {"tr": 0, "en": 1, "de": 2}

@@ -43,7 +43,7 @@
   };
 
   const lang = () => labels[document.documentElement.lang] ? document.documentElement.lang : 'en';
-  const formatPlan = (plan) => ({ starter: 'Starter ($19/mo)', growth: 'Growth ($49/mo)', scale: 'Scale ($99/mo)' }[plan] || plan);
+  const formatPlan = (plan) => { const p = window.OPS_PLANS.plans[plan]; return p ? `${p.name} ($${p.price}/mo)` : plan; };
 
   const style = document.createElement('style');
   style.textContent = `

@@ -65,6 +65,7 @@ import ops_hq_v2
 import read_pool
 import ops_circle
 import ops_credit
+import plans
 import shopify_home
 import ops_hq_founder
 import ops_hq_records
@@ -1577,6 +1578,19 @@ def _plan_from_shopify_subscription(sub: dict) -> str:
     return ""
 
 
+def _warn_if_price_differs(sub: dict, plan: str) -> None:
+    """Shopify App Pricing is set in Shopify's own dashboard. A price other than the published one is worth knowing about."""
+    for item in sub.get("lineItems") or []:
+        details = ((item.get("plan") or {}).get("pricingDetails")) or {}
+        price = details.get("price") or {}
+        try:
+            amount = float(price.get("amount"))
+        except (TypeError, ValueError):
+            continue
+        if details.get("interval") == "EVERY_30_DAYS" and price.get("currencyCode") == "USD" and amount != PLANS[plan]["price"]:
+            logger.warning("Shopify App Pricing charges %.2f USD for %s, the package catalogue says %s", amount, plan, PLANS[plan]["price"])
+
+
 def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -> str:
     """Verify current Shopify subscription state via Admin GraphQL without trusting return URLs."""
     if not access_token:
@@ -1627,6 +1641,7 @@ def sync_shopify_active_subscription(email: str, shop: str, access_token: str) -
         if str(sub.get("status") or "").strip().upper() == "ACTIVE":
             plan = _plan_from_shopify_subscription(sub)
             if plan in PAID_PLANS:
+                _warn_if_price_differs(sub, plan)
                 mark_shopify_billing(email, shop, plan, "active")
                 return plan
     clear_shopify_billing(email, shop, "inactive")
@@ -2062,13 +2077,7 @@ def build_report_from_upload(df: pd.DataFrame, platform: str, filename: str) -> 
 # PLAN TANIMLARI
 # ─────────────────────────────────────────────
 
-PLANS = {
-    "free":    {"name": "Free", "price": 0,  "max_stores": 1,  "max_orders": 100,  "ai": False, "pdf": False, "meta": False},
-    "starter": {"name": "Starter",  "price": 19, "max_stores": 1,  "max_orders": 1000, "ai": True,  "pdf": True,  "meta": True},
-    "pro":     {"name": "Pro",      "price": 79, "max_stores": 3,  "max_orders": 10000,"ai": True,  "pdf": True,  "meta": True},
-    "growth":  {"name": "Growth", "price": 49, "max_stores": 3, "max_orders": 5000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "channel_arbitrage": True},
-    "scale":   {"name": "Scale", "price": 99, "max_stores": 10, "max_orders": 50000, "ai": True, "pdf": True, "meta": True, "forecast": True, "pricing_sim": True, "retention_ai": True, "cashflow_ai": True, "ad_roas_ai": True, "risk_radar": True, "multi_store": True, "channel_arbitrage": True, "team_access": True, "priority_support": True},
-}
+PLANS = plans.PLANS  # prices, limits and package texts live in plans.js
 
 
 def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
@@ -2109,7 +2118,7 @@ def reconcile_sandbox_growth(shop: str, connected: dict) -> bool:
 
 
 def analysis_limit_for_plan(plan: dict) -> int:
-    return max(1, int(plan.get("max_orders", 0) // 100))
+    return max(1, int(plan.get("analyses") or 0))
 
 
 def referral_code_for_email(email: str) -> str:
@@ -2143,10 +2152,12 @@ async def send_subscription_welcome_email(to_email: str, name: str, plan_key: st
     plan_title = (plan_key or "Starter").strip().capitalize()
     first_name = (name or "Değerli Kurucumuz").strip().split()[0]
     share_url = f"{FRONTEND_PUBLIC_URL}/app.html?auth=register&ref={quote(code)}"
+    def _n(key: str, field: str) -> int:
+        return PLANS[key][field]
     perks = {
-        "starter": ["1 mağaza veya pazaryeri (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Günlük AI yönetici özeti", "Aylık 10 canlı mağaza analizi"],
-        "growth": ["3 mağaza / pazaryeri bir arada · Aylık 50 canlı analiz", "Kanal Kârlılık Arbitrajı, Komisyon & İndirim Başabaş Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
-        "scale": ["10 mağaza/ülke bağlantısı · Yüksek hacim (500 analiz/ay)", "Muhasebeci / Ekip Salt-Okunur Erişim Daveti", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "İade & Kargo Zararı Radarı + Öncelikli Destek"],
+        "starter": [f"{_n('starter', 'max_stores')} mağaza veya pazaryeri (Shopify, Trendyol, Amazon, Etsy, Hepsiburada vb.)", "Günlük AI yönetici özeti", f"Aylık {_n('starter', 'analyses')} canlı mağaza analizi"],
+        "growth": [f"{_n('growth', 'max_stores')} mağaza / pazaryeri bir arada · Aylık {_n('growth', 'analyses')} canlı analiz", "Kanal Kârlılık Arbitrajı, Komisyon & İndirim Başabaş Simülatörü", "AI Müşteri Segmentasyonu & HTML Kampanya Taslakları", "30 Günlük Tahmin & AI Yönetici Rapor Özeti"],
+        "scale": [f"{_n('scale', 'max_stores')} mağaza/ülke bağlantısı · Yüksek hacim ({_n('scale', 'analyses')} analiz/ay)", "Muhasebeci / Ekip Salt-Okunur Erişim Daveti", "AI Reklam Bütçesi, Kanal & ROAS Koçu", "İade & Kargo Zararı Radarı + Öncelikli Destek"],
     }.get((plan_key or "").lower(), ["Canlı çalışma alanı ve AI araçları", "PDF & Excel raporları"])
     perks_html = "".join(f"<li style='margin:6px 0;color:#2c2a25'>{p}</li>" for p in perks)
     html = f"""<!doctype html>
@@ -4289,8 +4300,8 @@ async def public_assistant_chat(req: PublicChatRequest, request: Request):
     system_prompt = (
         "You are OPS Assistant for OPS Intelligence, an ecommerce operations & profitability platform. "
         "Keep answers concise, honest, and helpful (2-4 sentences). "
-        "Plans are billed monthly in USD via Stripe (Starter $19/mo, Growth $49/mo, Scale $99/mo), "
-        "and Shopify store integrations use Shopify Billing when accessed from Shopify Admin. "
+        f"Paid plans, monthly in USD: {plans.price_line()}. "
+        "Shopify stores subscribe and pay only through Shopify App Pricing inside Shopify Admin; workspaces with only other marketplaces pay through Stripe. "
         "Never fabricate live store numbers or claim unverified store access. "
         + lang_instruction
     )

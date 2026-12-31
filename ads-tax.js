@@ -1316,7 +1316,7 @@
               ` : ''}
             ` : `
               <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--od-line,#e7dfd0);border-radius:12px;background:var(--od-well,#fbf9f4)">
-                <span style="font-size:13px;color:var(--ops-muted,#5a5245)">${tr3('Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($99)</b> paketine geçin (10 mağaza + 10 çalışan erişimi).', 'Upgrade to <b>Scale ($99)</b> to grant custom module access for staff and accountants (up to 10 seats).', 'Wechseln Sie zu <b>Scale ($99)</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.')}</span>
+                <span style="font-size:13px;color:var(--ops-muted,#5a5245)">${tr3(`Çalışanlarınıza ve muhasebecinize özel yetki vermek için <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b> paketine geçin (${window.OPS_PLANS.plans.scale.max_stores} mağaza + 10 çalışan erişimi).`, `Upgrade to <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b> to grant custom module access for staff and accountants (up to 10 seats).`, `Wechseln Sie zu <b>Scale ($${window.OPS_PLANS.plans.scale.price})</b>, um Mitarbeiter- & Steuerberaterzugänge zu vergeben.`)}</span>
                 <button type="button" class="ops-cb-btn ops-cb-btn-sm" id="ops-team-go-plans">${esc(tr3('Scale Paketine Bak →', 'View Scale Plan →', 'Scale-Tarif ansehen →'))}</button>
               </div>
             `}
