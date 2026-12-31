@@ -317,7 +317,7 @@ html body.exp2-active #exp2-root .od-answers h3 { margin: 0 0 5px; font-size: 14
 .od-tier-a.od-tile > span { background: color-mix(in srgb, var(--f-mid) 66%, var(--ops-surface)); color: color-mix(in srgb, var(--f-ink) 60%, var(--ops-ink)); } .od-tier-b.od-tile > span { background: color-mix(in srgb, var(--f-mid) 40%, var(--ops-surface)); }
 .od-tile:hover > span { background: var(--f-mid); color: #17130A; }
 .od-tile b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; line-height: 1.25; } .od-tile em { font-style: normal; font-size: 13.5px; margin-top: 2px; } .od-tile i { font-style: normal; font-size: clamp(16px, 2vw, 25px); font-weight: 600; letter-spacing: -.03em; margin-top: auto; }
-.od-tile.small > span { padding: 7px 9px; border-radius: 10px; } .od-tile.small em, .od-tile.small i { display: none; } .od-tile.small b { font-size: 12px; }
+.od-tile.small > span { padding: 7px 9px; border-radius: 10px; } .od-tile.small em, .od-tile.small i { display: none; } .od-tile.small b { font-size: 12.5px; }
 /* A tile only prints the words that fit it; the full reading stays in its title and label. */
 .od-tile { container-type: size; }
 @container (max-height: 92px) { .od-tile i { display: none; } }
