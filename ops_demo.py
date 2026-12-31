@@ -209,6 +209,13 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
                 ("Atölye kirası", "expense", 18500.0, 4), ("Ambalaj ve kutu alımı", "expense", 9400.0, 9),
                 ("Pop-up stant satışı", "income", 26800.0, 12), ("Muhasebe hizmeti", "expense", 4200.0, 18), ("Kurumsal hediye siparişi", "income", 31500.0, 24)], 1)
         ],
+        # Sample suppliers, so the purchase plan can be tried at once.
+        "ops_user_state": [{"user_email": email, "state_key": "supply", "updated_at": ago(6) + "T10:00:00+00:00", "value_json": {
+            "suppliers": [
+                {"id": "sp_demo_lab", "name": "Örnek Kozmetik Üretim", "lead_days": 14, "default": True, "currency": "TRY", "min_amount": 15000},
+                {"id": "sp_demo_tools", "name": "Örnek Aksesuar Toptan", "lead_days": 21, "default": False, "currency": "TRY"}],
+            "products": {"AUR-GUA-TOOL": {"supplier": "sp_demo_tools"}, "AUR-SERUM-30": {"pack_size": 24}},
+            "settings": {"budget": 45000, "service_level": 95, "currency": "TRY"}}}],
         **_seed_circle(ago),
     }
 
@@ -328,6 +335,8 @@ SAMPLE_TEXT = {
     "Demo Kullanıcısı": ("Demo User", "Demo-Nutzer"),
     DEMO_SHOP_NAME: ("Aurellia Atelier (Sample Store)", "Aurellia Atelier (Beispiel-Shop)"),
     "Aurellia Trendyol (Örnek)": ("Aurellia Trendyol (Sample)", "Aurellia Trendyol (Beispiel)"),
+    "Örnek Kozmetik Üretim": ("Sample Cosmetics Lab", "Beispiel Kosmetikhersteller"),
+    "Örnek Aksesuar Toptan": ("Sample Accessories Wholesale", "Beispiel Zubehörgroßhandel"),
     "Atölye kirası": ("Workshop rent", "Werkstattmiete"),
     "Ambalaj ve kutu alımı": ("Packaging and boxes", "Verpackung und Kartons"),
     "Pop-up stant satışı": ("Pop-up stand sales", "Verkauf am Pop-up-Stand"),

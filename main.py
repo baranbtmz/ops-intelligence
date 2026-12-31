@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field
 import requests as req_lib
-from typing import Optional, Any, Dict, List
+from typing import Optional, Any, Callable, Dict, List
 import os
 import jwt
 import bcrypt
@@ -68,6 +68,7 @@ import ops_credit
 import shopify_home
 import ops_hq_founder
 import ops_demo
+import supply_plan
 import shop_redaction
 import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
@@ -7018,6 +7019,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     sku_read = read_pool.submit(rows_of, "profit_sku_configs", "", 300)
     ads_read = read_pool.submit(rows_of, "ad_campaigns_expenses", "created_at", 200)
     daily_read = read_pool.submit(ad_daily.load, db, email)
+    supply_read = read_pool.submit(supply_plan.load, db, email)
     mp_read = read_pool.submit(rows_of, "marketplace_connections", "created_at")
     first_store = get_connected_shop(email, None)
     if filter_mp_id:
@@ -7108,6 +7110,12 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
             if m_prod is not None and not m_prod.empty:
                 products_frames.append(m_prod)
 
+    try:
+        supply = supply_read.result()
+    except Exception as exc:  # the profit figures do not depend on it
+        logger.warning("Supplier read failed: %s", type(exc).__name__)
+        supply = None
+        notes.append(data_note("suppliers_unread"))
     now_iso = datetime.utcnow().isoformat() + "Z"
     if not store and not target_mps:
         payload = compute_live_profit_and_cohorts(None, None, sku_cfg_rows, ad_rows, shop_domain="", customers_auth_ok=False)
@@ -7137,6 +7145,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         time_zone=time_zone,
         channel_currencies=channel_currencies,
         notes=notes,
+        supply=supply,
     )
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
@@ -9386,6 +9395,60 @@ def delete_exp2_fixed_cost(cost_id: str, payload: dict = Depends(verify_token)):
     except KeyError:
         raise HTTPException(status_code=404, detail="Fixed cost not found")
     return make_json_safe({"success": True, **_profit_statement(email)})
+
+
+def _supply(email: str) -> Dict[str, Any]:
+    ctx = _collect_exp2_context_sync(email)
+    if ctx.get("sync_error"):
+        raise HTTPException(status_code=503, detail="Store figures could not be read")
+    state = supply_plan.load(ctx["db"], email)
+    return {"supply": state, "plan": supply_plan.build(ctx["live_profit"] or {}, state)}
+
+
+def _supply_change(email: str, change: Callable[[Any, str], Any]) -> Dict[str, Any]:
+    """Amounts are in the store's own currency, taken from its figures and never from the request."""
+    lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+    if not lp.get("connected"):
+        raise HTTPException(status_code=409, detail="Connect a store first")
+    try:
+        change(_effective_db(email), str(lp.get("currency") or ""))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    except ValueError as e:
+        raise HTTPException(status_code=409 if str(e).endswith("_limit") else 400, detail=str(e))
+    return make_json_safe({"success": True, **_supply(email)})
+
+
+@app.get("/exp2/supply")
+def get_exp2_supply(payload: dict = Depends(verify_token)):
+    return make_json_safe({"success": True, **_supply(payload["sub"].lower().strip())})
+
+
+@app.post("/exp2/supply/suppliers")
+def post_exp2_supplier(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, currency: supply_plan.save_supplier(db, email, req, currency))
+
+
+@app.delete("/exp2/supply/suppliers/{supplier_id}")
+def delete_exp2_supplier(supplier_id: str, payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, _: supply_plan.delete_supplier(db, email, supplier_id))
+
+
+@app.post("/exp2/supply/products")
+def post_exp2_supply_product(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email, key = payload["sub"].lower().strip(), str(req.get("sku_key") or "")
+    lp = _collect_exp2_context_sync(email)["live_profit"] or {}
+    if not any(str(s.get("sku_key")) == key for s in lp.get("skus") or []):
+        raise HTTPException(status_code=404, detail="Product not found")
+    return _supply_change(email, lambda db, _: supply_plan.save_product(db, email, key, req, datetime.now(timezone.utc).date()))
+
+
+@app.post("/exp2/supply/settings")
+def post_exp2_supply_settings(req: Dict[str, Any], payload: dict = Depends(verify_token)):
+    email = payload["sub"].lower().strip()
+    return _supply_change(email, lambda db, currency: supply_plan.save_settings(db, email, req, currency))
 
 
 @app.post("/exp2/actions")

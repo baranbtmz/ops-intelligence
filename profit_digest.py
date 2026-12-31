@@ -12,7 +12,8 @@ import pandas as pd
 import requests as req_lib
 import ad_daily
 import fx_rates
-from analytics_ie_engine import forecast_demand
+import supply_plan
+from analytics_ie_engine import forecast_demand, order_advice
 from commerce_model import fmt_num
 from fastapi import HTTPException
 
@@ -189,6 +190,11 @@ _NOTES = {
         "Kargo maliyetinin {amount} {cur} kadarı tahmindir: müşterinin ödediği ücret maliyet sayıldı. Sipariş başına gerçek maliyetinizi kâr ayarlarında girerseniz o kullanılır.",
         "{amount} {cur} of the shipping cost is an estimate: what the customer paid was taken as your cost. Enter your real cost per order in the profit settings to use that instead.",
         "{amount} {cur} der Versandkosten sind geschätzt: Angesetzt wurde, was der Kunde bezahlt hat. Tragen Sie Ihre echten Kosten je Bestellung in den Gewinneinstellungen ein, dann zählen diese."),
+    "suppliers_unread": (
+        "Tedarikçi bilgilerin şu anda okunamadı. Önerilen adetler teslim süresini içermiyor.",
+        "Your supplier details could not be read right now. Suggested quantities leave out the delivery time.",
+        "Ihre Lieferantendaten sind gerade nicht lesbar. Die Mengenvorschläge enthalten keine Lieferzeit.",
+    ),
     "sixty_days": (
         "Shopify şu an yalnız son 60 günün siparişlerini veriyor. Daha eski satışlar bu rakamlarda yok.",
         "Shopify currently shares only the last 60 days of orders. Older sales are not in these figures.",
@@ -286,7 +292,7 @@ def _stock_watch(skus: List[Dict[str, Any]]) -> Dict[str, Any]:
     out = [s for s in skus if s["reorder_status"] == "out_of_stock" and s["units_sold"] > 0]
     urgent = sorted(out + low, key=lambda s: (s["days_of_stock_left"] or 0, -s["gross_revenue"]))
     total = sum(s["gross_revenue"] for s in skus)
-    keep = ("sku_key", "sku", "title", "image_url", "inventory", "days_of_stock_left", "suggested_reorder_qty", "pace_basis", "orders_with_product", "units_sold")
+    keep = ("sku_key", "sku", "title", "image_url", "inventory", "days_of_stock_left", "suggested_reorder_qty", "delivery_days", "pace_basis", "orders_with_product", "units_sold")
     return {
         "low": len(low), "out_selling": len(out),
         "out_idle": sum(1 for s in skus if s["reorder_status"] == "out_of_stock" and s["units_sold"] <= 0),
@@ -312,6 +318,7 @@ def compute_live_profit_and_cohorts(
     channel_currencies: Optional[Dict[str, str]] = None,
     notes: Optional[List[Dict[str, str]]] = None,
     fx: fx_rates.Rate = fx_rates.rate,
+    supply: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Orders arrive in `currency`; ad spend is converted here, day by day. Days are the store's own days."""
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
@@ -337,7 +344,7 @@ def compute_live_profit_and_cohorts(
         return (sku_raw or (f"var_{var_id}" if var_id else title))[:120]
 
     if products_df is not None and not products_df.empty:
-        for _, p in products_df.iterrows():
+        for p in products_df.to_dict("records"):
             sku_raw = str(p.get("sku") or "").strip()
             var_id = str(p.get("variant_id") or p.get("product_id") or "").strip()
             title = str(p.get("title") or "Product").strip()
@@ -432,7 +439,7 @@ def compute_live_profit_and_cohorts(
                 first_order_day = valid_dts.min().tz_convert(zone).date()
         # Sort newest first for transactions
         sorted_df = orders_df.sort_values("created_at", ascending=False) if "created_at" in orders_df.columns else orders_df
-        for _, o in sorted_df.iterrows():
+        for o in sorted_df.to_dict("records"):
             fin_st = str(o.get("financial_status") or "").lower()
             ful_st = str(o.get("fulfillment_status") or "").lower()
             order_total = max(0.0, _safe_float(o.get("total_price"), 0.0))
@@ -805,6 +812,12 @@ def compute_live_profit_and_cohorts(
         else:
             reorder_st = "healthy"
         suggested_reorder = max(0, math.ceil(daily_vel * 30.0 - inv_qty - 1e-9)) if pace_basis == "ok" and inv_qty is not None and not no_shelf else 0
+        # With a supplier the quantity covers the delivery time and a reserve as well; without one it is 30 days of sales.
+        order_rules = supply_plan.rules_for(supply, rec["sku_key"], currency, today) if pace_basis == "ok" and daily_vel > 0 and inv_qty is not None and not no_shelf else None
+        if order_rules:
+            advice = order_advice(daily=daily_vel, day_sd=(demand or {}).get("day_sd") or 0.0, on_hand=inv_qty, unit_cost=rec["unit_cost"] or None, **order_rules["advice"])
+            order_rules = {**advice, "supplier": order_rules["supplier"], "on_order_late": order_rules["on_order_late"]}
+            suggested_reorder = advice["order_qty"]
         sku_entry = {
             "sku_key": rec["sku_key"],
             "sku": rec["sku"],
@@ -821,6 +834,8 @@ def compute_live_profit_and_cohorts(
             "units_sold": units_sold,
             "orders_with_product": orders_with,
             "pace_basis": pace_basis,
+            "supply": order_rules,
+            "delivery_days": order_rules["lead_days"] if order_rules else None,
             "demand": demand and {k: round(v, 4) if isinstance(v, float) else v for k, v in demand.items()},
             "refunded_units": ref_units,
             "refunded_amount": ref_amt,
