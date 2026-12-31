@@ -56,7 +56,7 @@ TEXTS = {
     "kRevenue": ("Satış", "Sales", "Umsatz"),
     "kProfit": ("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
     "kMargin": ("Kâr marjı", "Profit margin", "Marge"),
-    "kOrders": ("Sipariş", "Orders", "Bestellungen"),
+    "kOrders": ("Sipariş", "Orders", "Bestellungen"), "notRefunded": ("Toplam. İade edilmemiş", "Total. Not refunded", "Gesamt. Nicht erstattet"),
     "vsPrevious": ("önceki döneme göre", "vs previous period", "ggü. Vorperiode"),
     "points": ("puan", "pts", "Pkt."),
     "noData": ("Veri yok", "No data", "Keine Daten"),

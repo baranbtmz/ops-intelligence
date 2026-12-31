@@ -303,3 +303,11 @@ def fmt_num(v: Any, lang: str, digits: Optional[int] = None) -> str:
 def _num(v: Any, lang: str, digits: int = 0) -> str:
     s = f"{float(v or 0):,.{digits}f}"
     return s if lang == "en" else s.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def order_count(pnl: Dict[str, Any], lang: str) -> str:
+    """'3' while every order counts as a sale, otherwise '3 (2 not refunded)': all orders the store holds, then those in the sales."""
+    kept = int((pnl or {}).get("orders") or 0)
+    total = int((pnl or {}).get("total_orders") or kept)
+    word = {"en": "not refunded", "de": "nicht erstattet"}.get(lang, "iade edilmemiş")
+    return fmt_num(total, lang) if total <= kept else f"{fmt_num(total, lang)} ({fmt_num(kept, lang)} {word})"

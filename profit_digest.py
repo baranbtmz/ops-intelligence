@@ -16,7 +16,8 @@ import fx_rates
 import order_report
 import supply_plan
 from analytics_ie_engine import forecast_demand, order_advice
-from commerce_model import fmt_num
+from commerce_model import fmt_num, order_count
+from data_layer import kept_units
 from fastapi import HTTPException
 
 
@@ -192,6 +193,14 @@ _NOTES = {
         "Kargo maliyetinin {amount} {cur} kadarı tahmindir: müşterinin ödediği ücret maliyet sayıldı. Sipariş başına gerçek maliyetinizi kâr ayarlarında girerseniz o kullanılır.",
         "{amount} {cur} of the shipping cost is an estimate: what the customer paid was taken as your cost. Enter your real cost per order in the profit settings to use that instead.",
         "{amount} {cur} der Versandkosten sind geschätzt: Angesetzt wurde, was der Kunde bezahlt hat. Tragen Sie Ihre echten Kosten je Bestellung in den Gewinneinstellungen ein, dann zählen diese."),
+    "refund_cost_lost": (
+        "İade edilen {count} ürün stoğa geri dönmedi. {amount} {cur} maliyeti giderlerde duruyor.",
+        "{count} refunded units did not go back into stock. Their cost of {amount} {cur} stays in your costs.",
+        "{count} erstattete Einheiten kamen nicht ins Lager zurück. Ihre Kosten von {amount} {cur} bleiben in den Ausgaben."),
+    "refund_restock_unknown": (
+        "{count} iadeli siparişte ürünün stoğa dönüp dönmediği okunamadı. Ürün maliyeti giderlerde bırakıldı, gerçek kâr daha yüksek olabilir.",
+        "For {count} refunded orders it could not be read whether the goods went back into stock. Their cost was left in, so the real profit may be higher.",
+        "Bei {count} erstatteten Bestellungen war nicht lesbar, ob die Ware ins Lager zurückkam. Ihre Kosten blieben in den Ausgaben, der echte Gewinn kann höher sein."),
     "suppliers_unread": (
         "Tedarikçi bilgilerin şu anda okunamadı. Önerilen adetler teslim süresini içermiyor.",
         "Your supplier details could not be read right now. Suggested quantities leave out the delivery time.",
@@ -213,6 +222,10 @@ _NOTES = {
         "Ürün listesi tamamen okunamadı (ürün başına 50 varyant sınırı). Okunmayan varyantların stoku burada yok.",
         "The product list was not read in full (limit of 50 variants per product). Stock of the missing variants is not shown.",
         "Die Produktliste wurde nicht vollständig gelesen (Grenze: 50 Varianten je Produkt). Bestand der fehlenden Varianten fehlt hier."),
+    "customers_cut": (
+        "Mağazada okunan son {count} müşteriden daha fazlası var. Müşteri sayıları yalnız okunanları kapsar.",
+        "Your store has more customers than the latest {count} that were read. Customer counts cover only those.",
+        "Ihr Shop hat mehr als die zuletzt gelesenen {count} Kunden. Die Kundenzahlen decken nur diese ab."),
     "orders_converted": (
         "{channel} siparişleri {have} cinsinden. Her sipariş kendi gününün referans kuruyla {need} olarak hesaba katıldı.",
         "{channel} orders are in {have}. Each one is counted in {need} at the reference rate of its own day.",
@@ -404,6 +417,8 @@ def compute_live_profit_and_cohorts(
     y_ship = 0.0
     y_gw = 0.0
     y_orders = 0
+    gift_only = 0  # orders that hold nothing but gift cards: an order, but no sale yet
+    refunded_by_day: Dict[Any, int] = {}  # fully refunded or cancelled orders by the day they came in
 
     sku_stats: Dict[str, Dict[str, Any]] = {}
     channel_stats: Dict[str, Dict[str, Any]] = {}
@@ -445,6 +460,40 @@ def compute_live_profit_and_cohorts(
         if cat_item and cat_item.get("shopify_cost") is not None:
             return float(cat_item["shopify_cost"]), "shopify"
         return round(max(0.0, unit_price) * default_cogs_ratio, 2), "estimated"
+
+    def _sku_record(it: Dict[str, Any], fallback: str) -> tuple[Dict[str, Any], float, str]:
+        """The product of an order line, its unit cost and where that cost comes from."""
+        s_raw, title = str(it.get("sku") or "").strip(), str(it.get("title") or fallback or "Product").strip()
+        u_price = max(0.0, _safe_float(it.get("price"), 0.0))
+        s_key = _sku_key(s_raw, str(it.get("variant_id") or "").strip(), title)
+        unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
+        cat_match = catalog.get(s_key) or catalog_by_title.get(title.lower()) or {}
+        rec = sku_stats.setdefault(s_key, {
+            "sku_key": s_key,
+            "sku": s_raw or (cat_match.get("sku") or "-"),
+            "title": (cat_match.get("title") or title)[:140],
+            "category": cat_match.get("category") or "Genel",
+            "image_url": cat_match.get("image_url") or "",
+            "price": round(u_price or cat_match.get("price", 0.0), 2),
+            "unit_cost": round(unit_cost, 2),
+            "cost_source": cost_src,
+            "shopify_cost": cat_match.get("shopify_cost"),
+            "inventory": cat_match.get("inventory"),  # sold but no longer in the catalogue: unknown, not zero
+            "product_id": cat_match.get("product_id") or str(it.get("product_id") or s_key),
+            "units_sold": 0,
+            "gross_revenue": 0.0,
+            "total_cogs": 0.0,
+            "shipping_alloc": 0.0,
+            "gateway_alloc": 0.0,
+        })
+        return rec, unit_cost, cost_src
+
+    def _gone(it: Dict[str, Any], back: int) -> int:
+        """Of the units given back, those whose cost is lost. Not known counts as lost, so profit is never too high for it."""
+        lost = it.get("not_restocked")
+        return min(back, max(0, int(_safe_float(lost, 0.0)))) if lost is not None else back
+
+    lost_units, lost_cost, restock_unknown = 0, 0.0, 0
 
     sales_window_days = 30.0
     first_order_day = None
@@ -516,8 +565,13 @@ def compute_live_profit_and_cohorts(
                 row = order_report.start(o, ref=_order_ref(o), day=order_dt.date().isoformat() if order_has_date else None, channel=o_ch, currency=currency, paid=paid_total, tax_known=paid_total <= 0 or not (taxed is None or pd.isna(taxed)))
                 order_rows.append(row)
             person = _customer(o)
+            refund_paid = max(0.0, _safe_float(o.get("refunded_amount"), 0.0))
+            comm_rate = _safe_float(ch_prof.get("commission_pct"), defaults["gateway_fee_pct"]) / 100.0
+            fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"])
+            by_card = max(0.0, paid_total - max(0.0, _safe_float(o.get("gift_card_paid"), 0.0)))  # a gift card had its fee when it was sold
             if is_refunded and order_has_date:  # no sale, but an order Shopify counts for this customer
                 customer_rows.append({"key": person[0], "day": order_dt.date(), "sales": 0.0, "kept": 0.0, "sold": False})
+                refunded_by_day[order_dt.date()] = refunded_by_day.get(order_dt.date(), 0) + 1
             if is_refunded:
                 if row is not None:
                     row.update(state="refunded", gross=order_total, refund=order_total)
@@ -545,6 +599,29 @@ def compute_live_profit_and_cohorts(
                     rb["refunded_units"] += 1
                     rb["refunded_amount"] += order_total
                     rb["wasted_shipping"] += wasted_ship
+                gone_cost = 0.0
+                for it in line_items:
+                    if it.get("not_restocked"):  # paid back, but the goods are gone: a real cost without a sale
+                        rec, unit_cost, _ = _sku_record(it, str(o.get("product_title") or ""))
+                        n = _gone(it, max(1, int(_safe_float(it.get("quantity"), 1))))
+                        rec["total_cogs"] += unit_cost * n
+                        gone_cost += unit_cost * n
+                        lost_units += n
+                kept_fee = round(by_card * comm_rate + fixed_f, 2) if o_ch == "shopify" and refund_paid > 0 and by_card > 0 else 0.0
+                if gone_cost > 0 or kept_fee > 0:
+                    lost_cost += gone_cost
+                    total_cogs += gone_cost
+                    total_gateway += kept_fee
+                    ch_bucket["total_cogs"] += gone_cost
+                    ch_bucket["total_fees"] += kept_fee
+                    if row is not None:
+                        row.update(cogs=gone_cost, fees=kept_fee, lost_units=sum(_gone(it, kept_units({"quantity": it.get("quantity")})) for it in line_items if it.get("not_restocked")))
+                    if order_has_date:
+                        day_totals.setdefault(order_dt.date(), {"orders": 0, "revenue": 0.0, "net": 0.0})["net"] -= gone_cost + kept_fee
+                        customer_rows[-1]["kept"] = -gone_cost - kept_fee
+                    if is_yesterday:
+                        y_cogs += gone_cost
+                        y_gw += kept_fee
                 if is_yesterday:
                     y_refunds += order_total
                 if len(transactions) < 35:
@@ -559,7 +636,6 @@ def compute_live_profit_and_cohorts(
                 continue
 
             # A partly refunded order still shipped, so its costs stay; only the money returned leaves the sales.
-            refund_paid = max(0.0, _safe_float(o.get("refunded_amount"), 0.0))
             gift_back = min(gift_sold, refund_paid, max(0.0, _safe_float(o.get("gift_card_refunded"), 0.0)))
             gift_cards += gift_sold - gift_back
             partial_refund = min(order_total, max(0.0, refund_paid - (order_tax - tax_left) - gift_back))
@@ -569,6 +645,7 @@ def compute_live_profit_and_cohorts(
                 ch_bucket["refunded_amount"] += partial_refund
                 order_total -= partial_refund
             active_orders_count += 1
+            gift_only += int(bool(all_lines) and not line_items)
             gross_rev += order_total
             order_ship = order_ship_base
             paid_ship = o.get("shipping_income")  # after refunds, inside order_total
@@ -579,11 +656,11 @@ def compute_live_profit_and_cohorts(
             if ship_is_assumed:
                 shipping_assumed += order_ship
             shipping_unknown += int(shipped and order_ship <= 0)
-            comm_rate = _safe_float(ch_prof.get("commission_pct"), defaults["gateway_fee_pct"]) / 100.0
             withhold_rate = _safe_float(ch_prof.get("withholding_pct"), 0.0) / 100.0
-            fixed_f = _safe_float(ch_prof.get("fixed_fee"), defaults["gateway_fee_fixed"]) if order_total + gift_sold > 0 else 0.0
+            fixed_f = fixed_f if order_total + gift_sold > 0 and by_card > 0 else 0.0
             order_withholding = round(order_total * withhold_rate, 2)
-            fee_base = max(0.0, paid_total - refund_paid)
+            # Shopify keeps the card fee of the sale when money is paid back; a marketplace takes its commission off again.
+            fee_base = by_card if o_ch == "shopify" else max(0.0, paid_total - refund_paid)
             order_gw = round((fee_base * comm_rate) + fixed_f + order_withholding, 2)
             total_shipping += order_ship
             total_gateway += order_gw
@@ -601,45 +678,43 @@ def compute_live_profit_and_cohorts(
             goods_gw = order_gw * order_total / (order_total + gift_sold) if gift_sold > 0 else order_gw
             if all_lines:
                 item_grosses = []
+                unknown_here = False
                 for it in line_items:
-                    qty = max(1, int(_safe_float(it.get("quantity"), 1)))
+                    ordered = max(1, int(_safe_float(it.get("quantity"), 1)))
+                    qty = kept_units(it)  # what the buyer kept; refunded units are no sale
                     u_price = max(0.0, _safe_float(it.get("price"), 0.0))
                     disc = max(0.0, _safe_float(it.get("total_discount"), 0.0))
-                    l_gross = max(0.0, (u_price * qty) - disc) * line_ex_tax
-                    item_grosses.append((it, qty, u_price, l_gross))
-                sum_l_gross = sum(g for _, _, _, g in item_grosses) or order_total or 1.0
-                for it, qty, u_price, l_gross in item_grosses:
+                    l_paid = max(0.0, (u_price * ordered) - disc) * line_ex_tax
+                    back = ordered - qty if refund_paid > 0 else 0  # without money back it was taken off the order before it left
+                    gone = _gone(it, back)
+                    unknown_here = unknown_here or (back > 0 and it.get("not_restocked") is None)
+                    item_grosses.append((it, qty, u_price, l_paid * qty / ordered, back, gone, l_paid * back / ordered))
+                restock_unknown += int(unknown_here)
+                if row is not None:
+                    row.update(returned_units=sum(x[4] for x in item_grosses), lost_units=None if unknown_here else sum(x[5] for x in item_grosses))
+                sum_l_gross = sum(x[3] for x in item_grosses) or order_total or 1.0
+                for it, qty, u_price, l_gross, back, gone, l_back in item_grosses:
                     s_raw = str(it.get("sku") or "").strip()
-                    v_raw = str(it.get("variant_id") or "").strip()
                     title = str(it.get("title") or o.get("product_title") or "Product").strip()
-                    s_key = _sku_key(s_raw, v_raw, title)
-                    unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
-                    l_cogs = unit_cost * qty
+                    rec, unit_cost, cost_src = _sku_record(it, str(o.get("product_title") or ""))
+                    s_key, cat_match = rec["sku_key"], catalog.get(rec["sku_key"]) or catalog_by_title.get(title.lower()) or {}
+                    l_cogs = unit_cost * (qty + gone)
                     cost_guessed = cost_guessed or (cost_src == "estimated" and l_cogs > 0)
                     share = l_gross / sum_l_gross
                     l_ship = goods_ship * share
                     l_gw = goods_gw * share
                     order_cogs += l_cogs
+                    if gone and it.get("not_restocked") is not None:
+                        lost_units += gone
+                        lost_cost += unit_cost * gone
+                    if back:
+                        rb = return_bleed_by_sku.setdefault(s_key, {"refunded_units": 0, "refunded_amount": 0.0, "wasted_shipping": 0.0, "title": title[:140], "sku": s_raw or "-"})
+                        rb["refunded_units"] += back
+                        rb["refunded_amount"] += l_back
+                    if qty <= 0:
+                        rec["total_cogs"] += l_cogs
+                        continue
 
-                    cat_match = catalog.get(s_key) or catalog_by_title.get(title.lower()) or {}
-                    rec = sku_stats.setdefault(s_key, {
-                        "sku_key": s_key,
-                        "sku": s_raw or (cat_match.get("sku") or "-"),
-                        "title": (cat_match.get("title") or title)[:140],
-                        "category": cat_match.get("category") or "Genel",
-                        "image_url": cat_match.get("image_url") or "",
-                        "price": round(u_price or cat_match.get("price", 0.0), 2),
-                        "unit_cost": round(unit_cost, 2),
-                        "cost_source": cost_src,
-                        "shopify_cost": cat_match.get("shopify_cost"),
-                        "inventory": cat_match.get("inventory"),  # sold but no longer in the catalogue: unknown, not zero
-                        "product_id": cat_match.get("product_id") or str(it.get("product_id") or s_key),
-                        "units_sold": 0,
-                        "gross_revenue": 0.0,
-                        "total_cogs": 0.0,
-                        "shipping_alloc": 0.0,
-                        "gateway_alloc": 0.0,
-                    })
                     rec.setdefault("order_refs", set()).add(str(o.get("order_id") or o.get("id") or f"{order_dt.isoformat()}"))
                     rec["units_sold"] += qty
                     rec["gross_revenue"] += l_gross
@@ -716,6 +791,10 @@ def compute_live_profit_and_cohorts(
                 "customer_id": person[2],
             })
 
+    if lost_cost > 0:
+        data_notes.append(data_note("refund_cost_lost", count=lost_units, amount=f"{lost_cost:,.2f}", cur=currency))
+    if restock_unknown:
+        data_notes.append(data_note("refund_restock_unknown", count=restock_unknown))
     if sales_tax > 0:
         data_notes.append(data_note("sales_tax", amount=f"{sales_tax:,.2f}", cur=currency))
     if gift_cards > 0:
@@ -758,6 +837,9 @@ def compute_live_profit_and_cohorts(
         day_totals, first_order_day, today, _ads_between,
         ads_known=_ads_known,
     )
+    for d in history["daily_actuals"]:
+        if refunded_by_day.get(_iso_day(d["date"])):
+            d["total_orders"] = d["orders"] + refunded_by_day[_iso_day(d["date"])]
 
     # Include catalog SKUs with 0 sales so merchant can set their unit costs too
     for s_key, cat_item in catalog.items():
@@ -918,6 +1000,7 @@ def compute_live_profit_and_cohorts(
         channel_breakdown.append({
             "channel": ch_key,
             "orders": cb["orders"],
+            "total_orders": tot_ord_cnt,
             "refunded_orders": cb["refunded_orders"],
             "return_rate_pct": ret_rate_ch,
             "gross_revenue": cg,
@@ -1290,8 +1373,10 @@ def compute_live_profit_and_cohorts(
         "return_bleed_skus": return_bleed_skus[:20],
         "demand_forecast": demand_forecast,
         "pnl": {
-            "orders": active_orders_count,
+            "total_orders": active_orders_count + refunded_orders_count,  # what the store itself counts
+            "orders": active_orders_count,  # those that count as a sale: not fully refunded or cancelled
             "refunded_orders": refunded_orders_count,
+            "gift_card_orders": gift_only,
             "gross_revenue": round(gross_rev + refunded_amt, 2),
             "refunded_amount": round(refunded_amt, 2),
             "net_sales": net_sales,
@@ -1319,6 +1404,7 @@ def compute_live_profit_and_cohorts(
         "yesterday_pnl": {
             "date": yesterday.isoformat(),
             "orders": y_orders,
+            "total_orders": y_orders + refunded_by_day.get(yesterday, 0),
             "net_sales": round(y_gross, 2),
             "refunded_amount": round(y_refunds, 2),
             "total_cogs": round(y_cogs, 2),
@@ -1406,7 +1492,7 @@ def build_daily_digest_html(
         <p style="margin:0 0 18px;font-size:13.5px;color:#62594b"><strong>{yesterday_pnl.get('date','')}</strong> günü ve {window} mağaza net kârlılık özetiniz:</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px">
           <div style="flex:1;min-width:220px;background:#fbf9f4;border:1px solid #e4ddd2;border-radius:10px;padding:14px">
-            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">{y_label} ({yesterday_pnl.get('orders',0)} sipariş)</div>
+            <div style="font-size:11px;font-weight:700;color:#786f60;text-transform:uppercase">{y_label} ({order_count(yesterday_pnl, 'tr')} sipariş)</div>
             <div style="font-size:24px;font-weight:800;color:{y_color};margin-top:4px">{fmt_num(y_profit, 'tr')} {cur}</div>
             <div style="font-size:12px;color:#62594b;margin-top:6px">{y_note}</div>
           </div>
@@ -1546,7 +1632,7 @@ def build_daily_digest_text(
     lines = [
         f"OPS Intelligence · Günlük Katkı kârı & ROAS Özeti ({shop_lbl})",
         f"Tarih: {yesterday_pnl.get('date','')}",
-        f"Dünkü sipariş: {yesterday_pnl.get('orders',0)} | {y_note}",
+        f"Dünkü sipariş: {order_count(yesterday_pnl, 'tr')} | {y_note}",
         f"{y_label}: {fmt_num(y_profit, 'tr')} {cur}",
         f"{period}: {fmt_num(pnl.get('net_profit') if known else pnl.get('profit_before_ads'), 'tr')} {cur}{margin}",
     ]
