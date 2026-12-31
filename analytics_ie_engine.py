@@ -19,7 +19,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import commerce_model
-from commerce_model import fmt_num
+from commerce_model import fmt_num, order_count
 
 
 FRIENDLY_LABELS: Dict[str, Dict[str, str]] = {
@@ -965,9 +965,10 @@ def _connected_domain_insight(domain: str, lp: Dict[str, Any], pnl: Dict[str, An
             "reliability": "Medium", "metrics": {"contribution_share_pct": round(share * 100, 1), "uplift_needed_at_10pct_discount": round(uplift, 1) if uplift is not None else None, "currency": currency},
         }
     net_profit = pnl.get("net_profit")
+    orders_said = order_count(pnl, pick("tr", "en", "de"))
     return {
         "domain": domain, "screen_id": "UX-218", "title": pick("Raporlar", "Reports", "Berichte"), "data_state": "live",
-        "what_happened": pick(f"Rapor {fmt(orders)} siparişi, {fmt(net_sales)} {currency} net satışı ve {fmt(net_profit)} {currency} katkı kârı kapsıyor.", f"The report covers {fmt(orders)} orders, {fmt(net_sales)} {currency} net sales and {fmt(net_profit)} {currency} contribution profit.", f"Der Bericht umfasst {fmt(orders)} Bestellungen, {fmt(net_sales)} {currency} Nettoumsatz und {fmt(net_profit)} {currency} Deckungsbeitrag."),
+        "what_happened": pick(f"Rapor {orders_said} siparişi, {fmt(net_sales)} {currency} net satışı ve {fmt(net_profit)} {currency} katkı kârı kapsıyor.", f"The report covers {orders_said} orders, {fmt(net_sales)} {currency} net sales and {fmt(net_profit)} {currency} contribution profit.", f"Der Bericht umfasst {orders_said} Bestellungen, {fmt(net_sales)} {currency} Nettoumsatz und {fmt(net_profit)} {currency} Deckungsbeitrag."),
         "why_it_matters": pick("Muhasebecinle veya ekibinle aynı rakamlar üzerinden konuşmanı sağlar.", "It lets you and your accountant or team work from the same figures.", "So arbeiten Sie mit Steuerberatung und Team auf derselben Zahlenbasis."),
         "recommended_action": pick("PDF veya Excel olarak indir ve dönem kapanışında sakla.", "Download it as PDF or Excel and keep it with your period close.", "Laden Sie ihn als PDF oder Excel und bewahren Sie ihn zum Periodenabschluss auf."),
         "how_calculated": {"formula": pick("Finans ekranındaki rakamların aynısıdır.", "The same figures as the Finance screen.", "Dieselben Zahlen wie auf der Finanzseite."), "sales_window_days": lp.get("sales_window_days")},

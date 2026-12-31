@@ -162,3 +162,40 @@ for (const [width, lang] of [[1440, 'tr'], [390, 'de']]) {
     await close(context);
   });
 }
+
+test('the customer tick follows the last read, not the permission, and a saved connection is no sync', async ({ browser }) => {
+  const read = (customers, customers_count) => ({ domain: REAL_SHOP, at: '2026-12-31T08:14:00Z', customers, customers_count });
+  let answer = read('counts_only', 3);
+  const { context, page, card } = await open(browser, (path) => path === '/profit/overview' ? { edit: (p) => { p.shopify_read = answer; } }
+    : path === '/shopify/status' ? { edit: (d) => { d.stores.forEach((s) => { s.last_synced_at = ''; s.updated_at = '2026-12-31T05:00:00Z'; }); } } : null);
+  const reopen = async (next) => {
+    answer = next;
+    await page.reload();
+    await page.waitForFunction(() => window.OPS_EXP2?.state.bundle, null, { timeout: 30_000 });
+    await page.evaluate(() => window.OPS_EXP2.navigate('settings', { settingTab: 'connections' }));
+  };
+  const people = card.locator('.od-reads > span').filter({ hasText: 'Müşteri sayıları' });
+  await expect(people).toHaveClass('yes');
+  await expect(people).toHaveText('Müşteri sayıları: 3');
+  const at = await page.evaluate(() => new Date('2026-12-31T08:14:00Z').toLocaleString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+  await expect(card.locator('.od-shop-top small')).toContainText(at);
+  await reopen(read('refused', null));
+  await expect(people).toHaveClass('no');
+  await expect(people).toContainText('okunamıyor');
+  await reopen(null);
+  await expect(people).toHaveClass('wait');
+  await expect(people).toContainText('henüz okunmadı');
+  await expect(card.locator('.od-shop-top small')).not.toContainText('Son eşitleme');
+  await close(context);
+});
+
+test('all orders and orders not refunded are shown apart', async ({ browser }) => {
+  const { context, page } = await open(browser, (path) => path === '/exp2/bundle' ? { edit: (b) => { Object.assign(b.kpis, { orders: 3, total_orders: 4, gift_card_orders: 1, revenue: 2324 }); } } : null);
+  await page.evaluate(() => window.OPS_EXP2.navigate('overview'));
+  const cell = page.locator('.od-kpi').filter({ hasText: 'Sipariş' }).first();
+  await expect(cell.locator('.exp2-kpi-val')).toHaveText('4');
+  await expect(cell).toContainText('İade edilmemiş: 3');
+  await expect(cell).toContainText('Yalnız hediye kartı: 1');
+  await expect(cell).toContainText('1.162'); // the basket leaves out the order that holds only a gift card
+  await close(context);
+});

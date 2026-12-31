@@ -412,9 +412,16 @@
       (p === null || p <= 0 ? '' : '<circle class="od-ring-v" cx="50" cy="50" r="42" stroke-dasharray="' + (Math.min(100, p) / 100 * C).toFixed(1) + ' ' + C.toFixed(1) + '"/>') + '</svg><b>' + esc(text) + '</b></div>';
   }
 
+  // "3 orders", or "3 orders (2 not refunded)": the first number is what the store counts, the second what the sales are made of.
+  function orders(total, kept) {
+    var k = num(kept), n = num(total) === null ? k : num(total), loc = lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR');
+    if (n === null) return '—';
+    return n.toLocaleString(loc) + ' ' + t3('sipariş', n === 1 ? 'order' : 'orders', n === 1 ? 'Bestellung' : 'Bestellungen') + (k !== null && k < n ? ' (' + k.toLocaleString(loc) + ' ' + t3('iade edilmemiş', 'not refunded', 'nicht erstattet') + ')' : '');
+  }
+
   window.OPS_DESIGN = {
     icon: icon, family: family, category: category, pct: pctText, num: num, monthLabel: monthLabel, prism: prism,
     spark: spark, flow: flow, mosaic: mosaic, shelves: shelves, constellation: constellation, towers: towers,
-    outlook: outlook, breakeven: breakeven, months: months, ring: ring,
+    outlook: outlook, breakeven: breakeven, months: months, ring: ring, orders: orders,
   };
 })();

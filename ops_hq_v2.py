@@ -26,7 +26,7 @@ import analytics_ie_engine
 import ask_ops_answers
 import decision_effect
 import read_pool
-from commerce_model import fmt_num
+from commerce_model import fmt_num, order_count
 
 logger = logging.getLogger(__name__)
 
@@ -395,9 +395,9 @@ def build_daily_brief(
             ),
             "what_happened": _lang_pick(
                 lang,
-                f"{fmt_num(pnl.get('orders'), lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
-                f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {fmt_num(pnl.get('orders'), lang)} synced orders.",
-                f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {fmt_num(pnl.get('orders'), lang)} Bestellungen berechnet.",
+                f"{order_count(pnl, lang)} siparişten {sales_txt} {cur} net satış ve {profit_txt} {cur} katkı kârı hesaplandı.",
+                f"Calculated {sales_txt} {cur} net sales and {profit_txt} {cur} profit across {order_count(pnl, lang)} synced orders.",
+                f"{sales_txt} {cur} Nettoumsatz und {profit_txt} {cur} Gewinn aus {order_count(pnl, lang)} Bestellungen berechnet.",
             ),
             "why_it_matters": _lang_pick(lang, "Ürün maliyeti, kargo ve ödeme kesintileri düşülmüştür.", "Product cost, shipping, discounts, refunds and payment fees are already taken out.", "Produktkosten, Versand, Rabatte, Retouren und Zahlungsgebühren sind bereits abgezogen."),
             "action_title": _lang_pick(
@@ -2076,7 +2076,7 @@ def run_ask_ops_turn(
     net_sales = pnl.get("net_sales")
     net_profit = pnl.get("net_profit")
     margin_pct = pnl.get("net_margin_pct")
-    orders_cnt = pnl.get("orders")
+    orders_said = order_count(pnl, lang)
     ad_spend, roas = analytics_ie_engine.ads_totals(ads)
     est_skus = int(lp.get("estimated_sku_count") or 0)
     crit_skus = int(lp.get("critical_stock_skus") or 0)
@@ -2126,9 +2126,9 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Senkronize edilen {int(orders_cnt or 0)} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
-            f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {int(orders_cnt or 0)} synced orders.",
-            f"Über {int(orders_cnt or 0)} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
+            f"Senkronize edilen {orders_said} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
+            f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {orders_said} synced orders.",
+            f"Über {orders_said} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
         if est_skus > 0:
             findings.append(pick(
@@ -2543,6 +2543,8 @@ def build_experience_2_bundle(
             "net_profit": prof_cur,
             "margin_pct": pnl.get("net_margin_pct") if connected else (round(((manual_inc - manual_exp) / manual_inc) * 100, 1) if manual_inc > 0 else None),
             "orders": pnl.get("orders") if connected else None,
+            "gift_card_orders": pnl.get("gift_card_orders") if connected else None,
+            "total_orders": pnl.get("total_orders", pnl.get("orders")) if connected else None,  # with refunded and cancelled ones, as the store counts
             "cash_reserve": tx_prof.get("reserve_saved") if tx_prof else None,
             "tax_gap": tx_calc.get("reserve_gap") if tx_calc else None,
             "tax_currency": tx_prof.get("currency") or cur,

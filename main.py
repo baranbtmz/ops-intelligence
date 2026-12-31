@@ -1870,6 +1870,12 @@ def set_user_plan(email: str, plan: str) -> None:
     db.table("users").update({"plan": plan}).eq("email", email).execute()
 
 
+def _utc(stamp: Any) -> str:
+    """Stored times are UTC, older ones without saying so. A browser reads such a time as local time."""
+    text = str(stamp or "")
+    return text + "Z" if "T" in text and not re.search(r"(Z|[+-]\d\d:?\d\d)$", text) else text
+
+
 def public_store(store: dict) -> dict:
     scope_str = str(store.get("scope") or "")
     scopes = {s.strip() for s in scope_str.split(",") if s.strip()}
@@ -1888,9 +1894,9 @@ def public_store(store: dict) -> dict:
         "platform": store.get("platform", "shopify"),
         "domain": store.get("domain", ""),
         "scope": scope_str,
-        "connected_at": store.get("connected_at", ""),
-        "updated_at": store.get("updated_at", ""),
-        "last_synced_at": store.get("last_synced_at") or store.get("updated_at") or "",
+        "connected_at": _utc(store.get("connected_at")),
+        "updated_at": _utc(store.get("updated_at")),
+        "last_synced_at": _utc(store.get("last_synced_at")),  # never the time the connection was saved: that is not a read
         "status": status,
         "needs_reauth": needs_reauth,
         "has_customer_scope": has_cust_scope,
@@ -4779,7 +4785,7 @@ def _build_admin_customers(db: Any, admin_payload: dict, stripe_future: Any, rea
             item["billing_status"] = s.get("billing_status", "")
             item["billing_provider"] = s.get("billing_provider", "")
             item["billing_updated_at"] = s.get("billing_updated_at", "")
-            item["connected_at"] = s.get("connected_at", "")
+            item["connected_at"] = _utc(s.get("connected_at"))
             item["api_version"] = s.get("api_version") or SHOPIFY_API_VERSION
             safe_stores.append(item)
 
@@ -7087,6 +7093,7 @@ def _download_shopify_dfs(cache_key: str, shop_domain: str, access_token: str) -
             p_df["channel"] = "shopify"
             report["products_df"] = p_df
         _LIVE_SHOPIFY_PROFIT_CACHE[cache_key] = (now_ts, report)
+        logger.info("SHOPIFY_CUSTOMERS_READ shop=%s outcome=%s records=%d", shop_domain, report.get("customers_read") or "unknown", len(report.get("raw_customers") or []))
         return report.get("orders_df"), report.get("products_df"), ""
     except Exception as exc:
         return None, None, str(exc)
@@ -7175,6 +7182,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     shopify_raw_customers: List[Dict[str, Any]] = []
     shopify_cust_auth_ok = True
     shopify_cust_auth_error = ""
+    shopify_read: Optional[Dict[str, Any]] = None
     source_labels: List[str] = []
     sync_errors: List[str] = []
     active_shop_dom = ""
@@ -7205,7 +7213,13 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                 shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
                 shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
                 sync_status = cached_entry[1].get("sync_status") or {}
-                notes += [data_note(f"{cut}_cut", count=len(s_ord) if s_ord is not None else 0) for cut in sync_status.get("cut_short") or []]
+                shopify_read = {
+                    "domain": shop_dom,
+                    "at": datetime.utcfromtimestamp(cached_entry[0]).isoformat() + "Z",
+                    "customers": cached_entry[1].get("customers_read") or "unknown",
+                    "customers_count": len(shopify_raw_customers) if shopify_cust_auth_ok else None,
+                }
+                notes += [data_note(f"{cut}_cut", count=len(shopify_raw_customers) if cut == "customers" else len(s_ord) if s_ord is not None else 0) for cut in sync_status.get("cut_short") or []]
                 if "read_all_orders" not in str(store.get("scope") or ""):
                     notes.append(data_note("sixty_days"))
 
@@ -7287,6 +7301,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     payload["freshness_at"] = now_iso
     payload["customers_auth_ok"] = bool(shopify_cust_auth_ok)
     payload["customers_auth_error"] = shopify_cust_auth_error
+    payload["shopify_read"] = shopify_read  # the last real read, not the permission that was granted
     payload["connected_channels"] = connected_channels
     payload["sync_error"] = " · ".join(sync_errors)
     return payload
@@ -9369,7 +9384,7 @@ def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
         "stock_out": out,
         "stock_low": None if low is None or out is None else max(0, int(low) - int(out)),
         "stock_unknown": (lp.get("stock_watch") or {}).get("unknown"),
-        "orders": (lp.get("pnl") or {}).get("orders"),
+        "orders": (lp.get("pnl") or {}).get("total_orders", (lp.get("pnl") or {}).get("orders")),  # all that were read, as Shopify counts them
         "customers": (lp.get("ltv_summary") or {}).get("total_unique_customers") if lp.get("customers_auth_ok") else None,
         "read_at": lp.get("freshness_at"),
     }
