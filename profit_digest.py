@@ -505,6 +505,7 @@ def compute_live_profit_and_cohorts(
         return min(back, max(0, int(_safe_float(lost, 0.0)))) if lost is not None else back
 
     lost_units, lost_cost, restock_unknown = 0, 0.0, 0
+    cogs_estimated = 0.0  # part of total_cogs that rests on the default rate, not on a real cost
     fees_stated, fees_assumed, fees_assumed_orders = 0.0, 0.0, 0
 
     sales_window_days = 30.0
@@ -616,10 +617,11 @@ def compute_live_profit_and_cohorts(
                 gone_cost = 0.0
                 for it in line_items:
                     if it.get("not_restocked"):  # paid back, but the goods are gone: a real cost without a sale
-                        rec, unit_cost, _ = _sku_record(it, str(o.get("product_title") or ""))
+                        rec, unit_cost, cost_src = _sku_record(it, str(o.get("product_title") or ""))
                         n = _gone(it, max(1, int(_safe_float(it.get("quantity"), 1))))
                         rec["total_cogs"] += unit_cost * n
                         gone_cost += unit_cost * n
+                        cogs_estimated += unit_cost * n if cost_src == "estimated" else 0.0
                         lost_units += n
                 kept_fee = round(by_card * comm_rate + fixed_f, 2) if o_ch == "shopify" and refund_paid > 0 and by_card > 0 else 0.0
                 if stated_fee is not None:
@@ -738,6 +740,7 @@ def compute_live_profit_and_cohorts(
                     l_ship = goods_ship * share
                     l_gw = goods_gw * share
                     order_cogs += l_cogs
+                    cogs_estimated += l_cogs if cost_src == "estimated" else 0.0
                     if gone and it.get("not_restocked") is not None:
                         lost_units += gone
                         lost_cost += unit_cost * gone
@@ -779,6 +782,7 @@ def compute_live_profit_and_cohorts(
                     arb_ch["total_fees"] += (l_ship + l_gw)
             else:
                 order_cogs = round(order_total * default_cogs_ratio, 2)
+                cogs_estimated += order_cogs
 
             if order_has_date:
                 day = day_totals.setdefault(order_dt.date(), {"orders": 0, "revenue": 0.0, "net": 0.0})
@@ -1424,6 +1428,9 @@ def compute_live_profit_and_cohorts(
             "shipping_income": None if shipping_income is None else round(shipping_income, 2),  # part of net_sales, None: not stated
             "gift_card_sales": round(gift_cards, 2),  # in neither sales nor profit
             "total_cogs": round(total_cogs, 2),
+            "cogs_estimated": round(cogs_estimated, 2),
+            "cogs_lost": round(lost_cost, 2),  # part of total_cogs: refunded goods that did not come back
+            "restock_unknown_orders": restock_unknown,
             "total_shipping": round(total_shipping, 2),
             "shipping_assumed": round(shipping_assumed, 2),  # part of total_shipping that is only what buyers paid
             "shipping_unknown_orders": shipping_unknown,

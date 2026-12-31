@@ -30,7 +30,7 @@ class Circle:
     def add(self, name, days=30):
         email = f"{name}@shop.test"
         created = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-        self.db.table("users").insert({"email": email, "name": f"{name.title()} Gerçekisim", "plan": "growth", "created_at": created}).execute()
+        self.db.table("users").insert({"email": email, "name": f"{name.title()} Gerçekisim", "plan": "scale", "created_at": created}).execute()
         return {"Authorization": f"Bearer {main.create_token(email, 'growth')}"}
 
     def post(self, who, path, body=None, code=200):

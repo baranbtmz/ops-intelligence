@@ -501,6 +501,14 @@ html body.exp2-active #exp2-legacy-slot table { width: 100%; border-collapse: co
 html body.exp2-active #exp2-legacy-slot :is(.ops-ai-bar, .ops-ai-card) { background: var(--od-well); border-color: transparent; color: var(--ops-ink); }
 html[data-theme="dark"] body.exp2-active :is(select, option) { background-color: var(--ops-surface); color: var(--ops-ink); }
 
+.od-helpers, .od-side-helpers { display: none; }
+/* Below this width the page has no gutter to rest in: nothing floats over amounts and buttons, both helpers stand in the side panel, on a phone also at the end of the page. */
+@media (max-width: 1439px) {
+  html body.exp2-active :is(.ops-qn-launch, .opsbot .opsbot-launch) { display: none; }
+  .od-side-helpers { display: flex; gap: 4px; } .od-help-btn { display: flex; align-items: center; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; gap: 7px; border: 0; border-radius: 13px; background: none; color: color-mix(in srgb, var(--ops-ink) 90%, transparent); font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+  .od-help-btn .od-ico { flex: none; width: 20px; height: 20px; stroke-width: 1.6; } .od-help-btn > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .od-help-btn:hover { background: color-mix(in srgb, var(--ops-ink) 5%, transparent); color: var(--ops-ink); } .od-help-btn:focus-visible { outline: 2px solid var(--od-accent-text); outline-offset: 2px; }
+}
+@media (min-width: 901px) and (max-width: 1439px) { html body.exp2-active.od-rail .od-side-helpers { flex-direction: column; } html body.exp2-active.od-rail .od-help-btn { flex: none; justify-content: center; padding: 0; } html body.exp2-active.od-rail .od-help-btn > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); } }
 /* Desktop launchers rest in the page gutter as round buttons and open to their name on hover or focus. */
 @media (min-width: 901px) {
   html body.exp2-active .ops-qn-launch, html body.exp2-active .opsbot .opsbot-launch { width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0 !important; justify-content: center; overflow: hidden; border-radius: 24px !important; transition: width .28s var(--od-ease), box-shadow .2s; }
@@ -519,7 +527,7 @@ html[data-theme="dark"] body.exp2-active :is(select, option) { background-color:
   html body.exp2-active.exp2-drawer-open > aside { left: 0; box-shadow: var(--od-lift); }
   html body.exp2-active .exp2-backdrop { z-index: 65; background: rgba(35, 28, 14, .38); }
   html body.exp2-active .exp2-nav-btn { min-height: 46px; font-size: 15px; }
-  html body.exp2-active > main { padding: 10px 16px calc(168px + env(safe-area-inset-bottom)); }
+  html body.exp2-active > main { padding: 10px 16px calc(104px + env(safe-area-inset-bottom)); }
   html body.exp2-active :is(.exp2-btn, .exp2-btn-sm, .exp2-subtab, .exp2-cat-group, .exp2-pin-btn, .exp2-prompt-chip, .ops-3d-tab) { min-height: 44px; }
   html body.exp2-active header.top { flex-wrap: nowrap; gap: 8px; }
   html body.exp2-active header.top .topright { width: auto; flex-wrap: nowrap; justify-content: flex-end; gap: 2px; margin-left: auto; }
@@ -532,8 +540,9 @@ html[data-theme="dark"] body.exp2-active :is(select, option) { background-color:
   .od-count { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ops-negative); color: #fff; font-size: 11.5px; font-style: normal; line-height: 18px; }
   html.ops-auth-locked #exp2-tabbar { display: none; }
   html body.exp2-active .opsbot { right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 58; } html body.exp2-active .opsbot:has(.opsbot-panel.open) { z-index: 1000; }
-  html body.exp2-active .opsbot .opsbot-launch { width: 48px; height: 48px; min-height: 48px; padding: 0 !important; justify-content: center; } html body.exp2-active .opsbot .opsbot-launch-label { display: none; }
-  html body.exp2-active .ops-qn-launch { right: 14px; bottom: calc(132px + env(safe-area-inset-bottom)); width: 48px; height: 48px; min-height: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; z-index: 57; } html body.exp2-active .ops-qn-hotcorner { display: none; }
+  html body.exp2-active .ops-qn-hotcorner { display: none; }
+  html body.exp2-active header.top .crumb .od-area { display: none; }
+  .od-helpers { display: flex; gap: 10px; margin-top: 22px; } html body.exp2-active .od-helpers .exp2-btn { flex: 1 1 0; min-width: 0; justify-content: center; }
   html body.exp2-active .ops-qn-panel { bottom: calc(76px + env(safe-area-inset-bottom)); }
   /* The four areas share one row; only the open area's analyses follow below it. */
   html body.exp2-active .od-explorer { padding: 0; background: none; border-radius: 0; gap: 10px 4px; } .od-cluster { display: contents; } html body.exp2-active .od-explorer .exp2-cat-group { order: 1; text-align: center; background: var(--ops-surface-muted); border-radius: 14px; white-space: normal; line-height: 1.2; padding: 8px 4px; } html body.exp2-active .od-explorer .exp2-cat-group.active { background: var(--ops-ink); color: var(--ops-surface); }
@@ -565,8 +574,6 @@ html[data-theme="dark"] body.exp2-active :is(select, option) { background-color:
   .od-brief { grid-template-columns: minmax(0, 1fr); } html body.exp2-active .od-letter { padding: 22px 18px; } html body.exp2-active #exp2-root .od-letter > h2 { font-size: 24px; margin-bottom: 14px; } .od-stories li { gap: 14px; }
   html body.exp2-active .exp2-action-row { flex-wrap: wrap; } html body.exp2-active .exp2-action-row > div:first-child { flex: 1 1 200px; }
   .od-acts-filter { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; max-width: 100%; } .od-acts-filter button { flex: none; }
-  /* Reading downwards tucks the two helpers away; any upward scroll brings them back. */
-  html body.exp2-active :is(.ops-qn-launch, .opsbot:not(:has(.opsbot-panel.open)) .opsbot-launch) { transition: transform .3s var(--od-ease), visibility .3s; } html body.exp2-active.od-reading :is(.ops-qn-launch, .opsbot:not(:has(.opsbot-panel.open)) .opsbot-launch) { transform: translateX(90px); visibility: hidden; }
   .od-asks { grid-template-columns: 1fr; gap: 8px; } .od-asks button { flex-direction: row; min-height: 0; align-items: center; justify-content: flex-start; gap: 14px; padding: 13px 14px; }
   .od-lane button, .od-lane button:first-child { --cut: 9px; flex-direction: column; gap: 5px; padding: 12px 8px 12px 15px; font-size: 12.5px; } .od-lane button:first-child { padding-left: 13px; } .od-lane b { font-size: 21px; } .od-track li { font-size: 12.5px; }
 }
@@ -893,3 +900,37 @@ html body.exp2-active #exp2-root .od-plan .exp2-btn { min-height: 44px; } .od-pl
 .od-join-steps { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.5; }
 .od-join-code { display: grid; gap: 4px; margin: 18px 0 0; } .od-join-code output { font-size: 28px; font-weight: 600; letter-spacing: .08em; font-variant-numeric: tabular-nums; user-select: all; } .od-join-code small { font-size: 13.5px; color: var(--ops-muted); }
 @media (max-width: 620px) { .od-stores-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 2px 2px 6px; } .od-stores button { flex: 0 0 auto; max-width: 78vw; } }
+
+/* Opening OPS in its own tab from inside Shopify (web-handover.js) */
+.ops-web-note { position: fixed; z-index: 1200; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 18px; border-radius: 20px; background: var(--ops-surface); color: var(--ops-ink); border: 1px solid var(--od-line); box-shadow: 0 12px 36px rgba(40, 32, 20, .16); }
+.ops-web-note p { margin: 0; flex: 1 1 240px; font-size: 14.5px; line-height: 1.45; }
+html body.exp2-active header.top #exp2-web-link { white-space: nowrap; text-decoration: none; }
+@media (max-width: 1100px) { html body.exp2-active header.top button#exp2-web-link { display: none; } } /* narrower: Settings > store connections has it */
+.ops-web-open { margin-top: 10px; }
+
+/* What a package does not include: a sample, what it gives and where it opens (plan-doors.js) */
+html body.exp2-active .od-kpi-door .exp2-kpi-val { font-size: 21px; color: var(--ops-muted); }
+.od-door .od-door-sample { flex: none; font-weight: 600; }
+.od-door-art { opacity: .82; pointer-events: none; margin-top: 14px; }
+.od-door-ring { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.od-door-ring .od-ledger { flex: 1 1 220px; }
+.od-door-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.od-door-list li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.od-door-list svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.od-door-keep { margin-top: 14px; }
+.od-door-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.od-door-rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--od-line, #e4ddd2); flex-wrap: wrap; }
+.od-door-rows li:first-child { border-top: 0; }
+.od-door-rows small { display: block; color: var(--ops-muted); }
+.od-door-rows .od-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.od-door-ask { margin-bottom: 14px; }
+.od-door-ask h2 { margin: 0; font-size: 18px; }
+.od-month { margin-top: 12px; }
+[data-needs]::after { content: attr(data-needs); margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, currentColor 14%, transparent); }
+body[data-closed~="profit"] :is(#ops-insights-charts, #ops-v2-insights-workspace) { display: none !important; }
+.od-door-box { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; border: 0; border-radius: 24px; padding: 26px; background: var(--ops-surface, #fff); color: var(--ops-ink, #171510); box-shadow: 0 24px 60px rgba(40, 30, 12, .22); }
+.od-door-box::backdrop { background: rgba(30, 24, 14, .42); }
+.od-door-box h2 { margin: 0 0 8px; font-size: 21px; line-height: 1.25; }
+.od-door-box p { margin: 0 0 10px; line-height: 1.5; }
+.od-door-box .od-door-opens { font-weight: 600; }
+.od-door-box .od-btns { margin-top: 16px; }

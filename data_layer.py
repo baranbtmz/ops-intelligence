@@ -448,6 +448,7 @@ query FetchOrderDetails($ids: [ID!]!) {
           nodes {
             quantity
             restocked
+            restockType
             lineItem {
               id
             }
@@ -842,7 +843,8 @@ class ShopifyClient:
                     continue
                 lost: dict = {}
                 for line in (x for p in parts for x in p.get("nodes") or []):
-                    if line.get("restocked") is not True:
+                    # Shopify answers "restocked: true" even when the box was not ticked; only the type tells them apart.
+                    if line.get("restocked") is not True or line.get("restockType") == "NO_RESTOCK":
                         key = (line.get("lineItem") or {}).get("id")
                         lost[key] = lost.get(key, 0) + int(line.get("quantity") or 0)
                 for item in (order.get("lineItems") or {}).get("nodes") or []:

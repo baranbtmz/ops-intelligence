@@ -31,7 +31,8 @@ for (const [width, lang, theme, words] of [[1440, 'tr', 'light', ['Tahmin', 'Rek
     await expect(card.locator('.od-st-notes')).toContainText(words[1]);
     await card.locator('summary').click();
     await expect(card.locator('.od-cust-heat tbody tr')).toHaveCount(lp.i.cohorts.length);
-    expect((await card.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+    // A redraw may remove the element between finding and measuring it; one that is too small still fails.
+    await expect.poll(async () => (await card.locator('summary').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
     expect(await fits(page)).toBeLessThanOrEqual(0);
     // A second render must not show a figure for a window nobody has completed.
     const thin = await page.evaluate(() => window.OPS_CUSTOMER_VALUE.customers({ t3: (a) => a, esc: String, lang: () => 'tr', live: { currency: 'TRY', customer_insights: { available: false, reason: 'no_permission' } } }));

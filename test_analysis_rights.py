@@ -95,6 +95,7 @@ def test_an_invitation_pays_once_and_stripe_repeats_what_failed(shop, monkeypatc
 
 
 def test_joining_the_benchmark_pays_once_also_after_leaving(shop):
+    shop.db.table("users").update({"plan": "scale"}).eq("email", ME).execute()  # the benchmark comes with Scale
     body = {"consent_accepted": True, "industry": "general", "revenue_band": "5k_25k", "profit_margin": 20, "repeat_rate": 25, "refund_rate": 4, "ad_spend_ratio": 15}
     assert shop.c.post("/cobuild/benchmark/consent", json=body).json()["bonus_awarded"] == 5
     shop.c.post("/cobuild/benchmark/withdraw")

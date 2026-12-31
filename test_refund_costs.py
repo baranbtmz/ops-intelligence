@@ -83,6 +83,28 @@ def test_shopify_is_asked_about_restocking_only_for_orders_that_gave_goods_back(
     assert asked == [["o1"]] and items["#1"]["not_restocked"] == 2 and items["#5"]["not_restocked"] is None
 
 
+def test_the_owners_test_store_to_the_cent(monkeypatch):
+    """Shape of the answers read from the test store on 31 December 2026: two refunds of one board each on #1002, the first
+    back in stock, the second not. Shopify says "restocked: true" for both; its own stock count agrees with the type."""
+    def o(i, price, qty=1, left=None, back=0.0, status="PAID", gate="manual", ship=0.0, card=False):
+        x = order(i, 1, f"P{i}", qty=qty, price=price, status=status, refunded=back)
+        total = {"shopMoney": {"amount": str(price * qty + ship)}}
+        x.update(id=f"o{i}", paymentGatewayNames=[gate], totalPriceSet=total, totalShippingPriceSet={"shopMoney": {"amount": str(ship)}}, currentShippingPriceSet={"shopMoney": {"amount": str(ship)}})
+        x["lineItems"]["nodes"][0].update(id=f"l{i}", currentQuantity=qty if left is None else left, isGiftCard=card, requiresShipping=not card)
+        return x
+    orders = [o(1001, 194.99, ship=29.84), o(1002, 699.95, 4, 2, 1399.90, "PARTIALLY_REFUNDED"), o(1003, 1644.85, 1, 0, 1644.85, "REFUNDED"),
+              o(1004, 100, card=True), o(1005, 24.95, gate="gift_card", ship=8)]
+    line = lambda i, kind: {"refundLineItems": {"nodes": [{"quantity": 1, "restocked": True, "restockType": kind, "lineItem": {"id": f"l{i}"}}]}}
+    details = {"nodes": [{"id": "o1002", "refunds": [line(1002, "CANCEL"), line(1002, "NO_RESTOCK")]}, {"id": "o1003", "refunds": [line(1003, "CANCEL")]},
+                         {"id": "o1005", "refunds": [], "transactions": [{"gateway": "gift_card", "kind": "CAPTURE", "status": "SUCCESS", "amountSet": {"shopMoney": {"amount": "32.95"}}}]}]}
+    c = ShopifyClient(ShopifyConfig(shop_domain="s.myshopify.com", access_token="t", api_version="2026-10", use_mock=False, mock_order_count=1))
+    monkeypatch.setattr(c, "_graphql", lambda q, v=None: details if "FetchOrderDetails" in q else {"orders": {"nodes": orders, "pageInfo": {}}})
+    lp = compute_live_profit_and_cohorts(data_layer.DataTransformer.orders_to_dataframe(c.fetch_orders()), None, [], [], shop_domain="s", currency="USD")
+    p = lp["pnl"]
+    assert (p["total_orders"], p["orders"], p["gift_card_orders"], p["net_sales"], p["total_shipping"], p["total_gateway"]) == (5, 4, 1, 1657.68, 37.84, 139.51)
+    assert (p["total_cogs"], p["net_profit"]) == (811.92, 668.41) and "refund_cost_lost" in codes(lp)
+
+
 @pytest.mark.parametrize("bad", ["refused", "cut"])
 def test_an_answer_that_is_missing_or_cut_stays_unknown(monkeypatch, bad):
     def answer():

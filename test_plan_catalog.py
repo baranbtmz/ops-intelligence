@@ -68,3 +68,15 @@ def test_a_different_price_in_shopify_is_reported(caplog, amount, warned):
     with caplog.at_level(logging.WARNING):
         main._warn_if_price_differs(sub, "growth")
     assert ("package catalogue" in caplog.text) is warned
+
+
+def test_the_free_package_is_offered_on_every_surface_and_never_sold():
+    for lang, surfaces in plans.CATALOG["cards"].items():
+        for surface, cards in surfaces.items():
+            assert list(cards) == ["free", "starter", "growth", "scale"], (lang, surface)  # the old Pro package is not for sale
+        assert surfaces["site"]["free"]["name"] == surfaces["app"]["free"]["name"] == ("Standart" if lang == "tr" else "Standard")
+    for row in plans.CATALOG["compare"]:
+        assert row["from"] in ("free", "starter", "growth", "scale") and all(row[x] for x in ("tr", "en", "de"))
+    for page in ("pricing.js", "marketplaces.html"):  # chosen by name: a new card must not move the recommendation
+        source = (ROOT / page).read_text(encoding="utf-8")
+        assert "i === 1" not in source and "app.html?auth=register" in source

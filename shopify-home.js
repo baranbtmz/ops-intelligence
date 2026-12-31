@@ -85,20 +85,22 @@
     const delta = has && o.delta ? `<span class="od-delta ${up ? 'up' : 'down'}">${icon(up ? 'up' : 'down')}${esc(o.points ? `${Math.abs(o.delta).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${t('points')}` : window.OPS_DESIGN.pct(Math.abs(o.delta)))}</span>${esc(t('vsPrevious'))}` : '';
     return `<button type="button" class="od-kpi${has ? '' : ' na'}" data-fam="${o.fam}" data-open="${o.open}"><span class="od-kpi-top">${esc(o.label)}</span><span class="exp2-kpi-val">${esc(has ? o.text : t('noData'))}</span><span class="od-kpi-foot"><span>${delta || esc(o.note || '')}</span></span></button>`;
   }
+  // A figure the package does not include names the package that opens it; the server sends none of it.
+  const closedKpi = (o, plan) => `<button type="button" class="od-kpi od-kpi-door" data-fam="${o.fam}" data-open="${o.open}"><span class="od-kpi-top">${esc(o.label)}</span><span class="exp2-kpi-val">${esc(window.OPS_PLANS?.plans?.[plan]?.name || plan[0].toUpperCase() + plan.slice(1))}</span><span class="od-kpi-foot"><span>${esc(t('opensWith'))}</span></span></button>`;
   function paint() {
     const b = state.bundle, k = b?.connected ? b.kpis || {} : {}, cur = b?.currency, pct = window.OPS_DESIGN.pct;
     $('sh-status').dataset.t = { loading: 'heroLoading', live: 'heroLive', empty: 'heroEmpty', error: 'heroError' }[mode];
     $('sh-status').textContent = t($('sh-status').dataset.t);
     $('sh-retry').hidden = mode !== 'error' && !stale;
-    const box = $('sh-kpis');
+    const box = $('sh-kpis'), shut = b?.rights?.closed || {}, profitKpi = (o) => (shut.profit ? closedKpi(o, shut.profit) : kpi(o));
     box.setAttribute('aria-busy', String(mode === 'loading'));
     box.innerHTML = mode === 'loading' ? '<div class="od-kpi"><div class="sh-wait"></div></div>'.repeat(4) : [
       kpi({ label: t('kRevenue'), value: num(k.revenue), text: money(k.revenue, cur), delta: num(k.revenue_delta_pct), fam: 'products', open: 'finance' }),
-      kpi({ label: t('kProfit'), value: num(k.net_profit), text: money(k.net_profit, cur), delta: num(k.profit_delta_pct), fam: 'finance', open: 'finance' }),
-      kpi({ label: t('kMargin'), value: num(k.margin_pct), text: pct(k.margin_pct), delta: num(k.margin_delta_pp), points: true, fam: 'finance', open: 'finance' }),
+      profitKpi({ label: t('kProfit'), value: num(k.net_profit), text: money(k.net_profit, cur), delta: num(k.profit_delta_pct), fam: 'finance', open: 'finance' }),
+      profitKpi({ label: t('kMargin'), value: num(k.margin_pct), text: pct(k.margin_pct), delta: num(k.margin_delta_pp), points: true, fam: 'finance', open: 'finance' }),
       kpi({ label: t('kOrders'), value: num(k.orders), text: count(k.total_orders ?? k.orders), note: num(k.total_orders) > num(k.orders) ? `${t('notRefunded')}: ${count(k.orders)}` : '', fam: 'customers', open: 'customers' }),
     ].join('');
-    $('sh-kpi-note').hidden = !(b?.connected && cur); $('sh-kpi-note').textContent = t('kpiNote').replace('{cur}', cur || '');
+    $('sh-kpi-note').hidden = !(b?.connected && cur); $('sh-kpi-note').textContent = t(b?.rights?.window_days ? 'kpiNoteMonth' : 'kpiNote').replace('{cur}', cur || '');
 
     const steps = (mode === 'live' || mode === 'empty') && Array.isArray(b?.steps) ? b.steps : [];
     if (mode !== 'loading') {
@@ -150,10 +152,12 @@
     } else if (r.kind === 'failed') {
       box.innerHTML = `<h4>${esc(t('checkFailed'))}</h4><p>${esc(r.message)}</p><p>${esc(t('checkFailedCopy'))}</p>`;
     } else {
-      const d = r.data, rev = d.metrics?.revenue || {}, cur = state.bundle?.connected ? state.bundle.currency : '', value = num(d.analysis?.overall_health_score);
+      const d = r.data, rev = d.metrics?.revenue || {}, cur = d.currency || (state.bundle?.connected ? state.bundle.currency : ''), value = num(d.analysis?.overall_health_score);
+      const notes = (Array.isArray(d.analysis?.findings) ? d.analysis.findings : []).filter((f) => f && f.title).slice(0, 3);
       const fig = (label, v) => `<div><span>${esc(label)}</span><b>${esc(v)}</b></div>`;
       box.innerHTML = `${score(value, t('health'), num(rev.orders) === 0)}
         <p>${esc(sentence(d.analysis?.executive_summary))}</p>${d.warning ? `<p class="sh-warn">${esc(d.warning)}</p>` : ''}
+        ${notes.length ? `<ul class="sh-notes">${notes.map((f) => `<li class="${f.severity === 'critical' ? 'bad' : f.severity === 'warning' ? 'warn' : ''}"><b>${esc(sentence(f.title))}</b><span>${esc(sentence(f.recommendation || f.root_cause))}</span></li>`).join('')}</ul>` : ''}
         <div class="sh-figs">${fig(t('kRevenue'), money(rev.total, cur))}${fig(t('kOrders'), count(rev.orders))}${fig(t('products'), count(d.record_counts?.products))}${fig(t('aov'), money(rev.aov, cur))}${fig(t('critical'), count(d.metrics?.inventory?.critical_count))}</div>
         <button type="button" class="exp2-btn exp2-btn-sm" data-open="sku-profit">${esc(t('openProducts'))}</button>`;
       box.querySelector('[data-open]').onclick = () => window.openOpsDashboard('sku-profit');

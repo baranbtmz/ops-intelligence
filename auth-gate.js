@@ -111,7 +111,10 @@
   const hashParams=new URLSearchParams(url.hash.slice(1));
   const hashToken=hashParams.get('token');
   const isShopifyCallback=hashParams.get('shopify_connected')==='1';
-  const requestedSection=(hashParams.get('section')||url.searchParams.get('section')||'').trim();
+  // A tab opened from Shopify brings a one-time code; web-handover.js has already taken it out of the address.
+  const handover=window.OPS_HANDOVER||null;delete window.OPS_HANDOVER;
+  const returnKey='ops_shopify_return';
+  const requestedSection=((handover&&handover.section)||hashParams.get('section')||url.searchParams.get('section')||'').trim();
   const isEmbeddedShopify=(()=>{try{return hashParams.get('embedded')==='1'||url.searchParams.get('embedded')==='1'||window.top!==window;}catch{return true;}})();
   const embeddedShopDomain=(hashParams.get('shop')||url.searchParams.get('shop')||'').trim();
   window.opsIsEmbeddedShopify=isEmbeddedShopify;
@@ -661,12 +664,16 @@
     gate.classList.remove('is-closing');
     if(requestedSection){
       const jump=()=>{
+        // The old menu buttons are still in the page but no longer lead anywhere: the workspace's own way comes first.
+        if(window.OPS_EXP2&&typeof window.go==='function'){window.go(requestedSection);return true;}
         const navTarget=document.querySelector(`aside .nav button[data-page="${requestedSection}"]`);
         if(navTarget){navTarget.click();return true;}
         if(typeof window.go==='function'&&document.getElementById(requestedSection)){window.go(requestedSection);return true;}
         return false;
       };
-      if(!jump())setTimeout(jump,120);
+      // A quick sign-in can be ready before the workspace has drawn itself; jumping then would be forgotten a moment later.
+      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{if(!jump())setTimeout(jump,120);},0),{once:true});
+      else if(!jump())setTimeout(jump,120);
     }else if(isShopifyCallback&&typeof window.go==='function'){window.go('connections');}
     window.OPS_AUTH_EMAIL=(currentUser&&currentUser.email)||'';
     document.dispatchEvent(new CustomEvent('ops-auth-changed',{detail:{token,user:currentUser}}));
@@ -695,6 +702,7 @@
 
   function signOut(clearAllToken){
     sessionCheckSeq++;
+    safeRemove(sessionStorage,returnKey);
     if(clearAllToken&&currentUser&&currentUser.email){
       persistSavedAccounts(loadSavedAccounts().filter(x=>x.email!==currentUser.email));
     }
@@ -1094,7 +1102,34 @@
   const demoBtn=document.getElementById('ops-auth-demo-btn');
   if(demoBtn)demoBtn.onclick=()=>enterDemoMode();
 
-  if(url.searchParams.get('demo')==='1'){
+  async function enterFromShopify(){
+    const card=gate.querySelector('.ops-auth-card');
+    if(card)card.classList.add('is-checking');
+    let status=0,d=null;
+    try{
+      const r=await fetch(api+'/auth/handover',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:handover.code,shop:handover.shop})});
+      status=r.status;d=await r.json().catch(()=>null);
+    }catch{}
+    if(!d||!d.token||!d.user){
+      // Never slip into another account that happens to be signed in here: say what happened and let the person choose.
+      setTab('login');lockDashboard();
+      setMsg('ops-msg-login',window.opsWebText(status?'expired':'offline'),false);
+      if(token)verifySession(true);
+      return;
+    }
+    // Somebody already signed in to this same account keeps that session; it lasts longer than the one from Shopify.
+    const mine=parseJwtClaims(token);
+    const same=mine&&!mine.web_shop&&String(mine.sub||'').toLowerCase()===d.user.email.toLowerCase()&&mine.exp*1000>Date.now()+12*3600000;
+    sessionCheckSeq++;
+    if(!same){token=d.token;safeSet(sessionStorage,sessionKey,token);safeSet(localStorage,localKey,token);}
+    if(/^https:\/\/admin\.shopify\.com\/store\/[a-z0-9-]+(\/apps\/[a-z0-9-]+)?$/.test(d.shopify_url||''))safeSet(sessionStorage,returnKey,d.shopify_url);
+    unlockDashboard(d.user);
+  }
+  window.opsShopifyReturn=()=>isEmbeddedShopify?'':safeGet(sessionStorage,returnKey);
+
+  if(handover){
+    enterFromShopify();
+  }else if(url.searchParams.get('demo')==='1'){
     const authCard=gate.querySelector('.ops-auth-card');
     if(authCard)authCard.classList.add('is-checking');
     enterDemoMode().then(ok=>{if(!ok)lockDashboard();});

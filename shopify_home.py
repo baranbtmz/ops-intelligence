@@ -14,7 +14,7 @@ import plans
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = {
     "design-system.css": "text/css", "ops-design.css": "text/css", "shopify-home.css": "text/css",
-    "ops-design.js": "text/javascript", "visual-3d.js": "text/javascript", "shopify-home.js": "text/javascript",
+    "ops-design.js": "text/javascript", "visual-3d.js": "text/javascript", "shopify-home.js": "text/javascript", "web-handover.js": "text/javascript",
     "ops-logo-dark.png": "image/png",
 }
 
@@ -62,6 +62,7 @@ TEXTS = {
     "linkOutYes": ("Evet, ayır", "Yes, take it out", "Ja, lösen"),
     "linkOuting": ("Mağaza ayrılıyor…", "Taking the store out…", "Shop wird gelöst…"),
     "linkFailed": ("Şu an tamamlanamadı. Hiçbir şey değişmedi, yeniden dene.", "This could not be completed. Nothing was changed; please try again.", "Das hat nicht geklappt. Es wurde nichts geändert, bitte erneut versuchen."),
+    "openWebBtn": ("OPS’u tam ekranda aç ↗", "Open OPS in full screen ↗", "OPS im Vollbild öffnen ↗"),
     "openFullBtn": ("Tam çalışma alanını aç", "Open full workspace", "Arbeitsbereich öffnen"),
     "quickCheckBtn": ("Hızlı mağaza kontrolü", "Quick store check", "Schneller Shop-Check"),
     "language": ("Dil", "Language", "Sprache"),
@@ -82,6 +83,8 @@ TEXTS = {
     "vsPrevious": ("önceki döneme göre", "vs previous period", "ggü. Vorperiode"),
     "points": ("puan", "pts", "Pkt."),
     "noData": ("Veri yok", "No data", "Keine Daten"),
+    "opensWith": ("Bu paketle açılır", "Opens with this plan", "Ab diesem Tarif"),
+    "kpiNoteMonth": ("Kaynak: Shopify siparişleri, son 30 gün. Para birimi: {cur}. Bütün dönem ve kâr hesabı Starter ile açılır.", "Source: Shopify orders, last 30 days. Currency: {cur}. The full period and the profit figures open with Starter.", "Quelle: Shopify-Bestellungen, letzte 30 Tage. Währung: {cur}. Der gesamte Zeitraum und die Gewinnzahlen öffnen sich mit Starter."),
     "kpiNote": ("Kaynak: Shopify siparişleri. Para birimi: {cur}. Kâr; ürün maliyeti, kargo, ödeme kesintisi ve bilinen reklam giderinden sonra kalandır, sabit giderler dahil değildir.", "Source: Shopify orders. Currency: {cur}. Profit is after product cost, shipping, payment fees and known ad spend; fixed costs are not included.", "Quelle: Shopify-Bestellungen. Währung: {cur}. Gewinn nach Produktkosten, Versand, Zahlungsgebühren und bekannten Werbekosten, ohne Fixkosten."),
     "modHead": ("Nereye bakmak istersin?", "Where would you like to look?", "Was möchten Sie ansehen?"),
     "modSub": ("Seçtiğin bölüm Shopify içinde açılır.", "The part you pick opens inside Shopify.", "Der gewählte Bereich öffnet sich in Shopify."),
@@ -327,6 +330,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
         <div class="sh-row">
           <button type="button" class="exp2-btn exp2-btn-primary" onclick="openOpsDashboard()" {t("openFullBtn")}</button>
           <button type="button" class="exp2-btn" onclick="runAnalysis()" {t("quickCheckBtn")}</button>
+          <button type="button" class="exp2-btn exp2-btn-tertiary" id="sh-web" onclick="opsOpenWeb({{ shop: window.OPS_SHOPIFY.shop }})" {t("openWebBtn")}</button>
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
           <a class="exp2-btn exp2-btn-tertiary" id="sh-sample" href="https://opsintelligence.org/app.html?demo=1&amp;lang={lang}" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
@@ -384,6 +388,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       return fallback;
     }}
   </script>
+  <script src="{asset_url("web-handover.js")}"></script>
   <script src="{asset_url("shopify-home.js")}"></script>
   <script src="{asset_url("ops-design.js")}"></script>
   <script src="{asset_url("visual-3d.js")}"></script>

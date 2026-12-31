@@ -36,6 +36,7 @@ QA_SHOP = "qa-sandbox-store.myshopify.com"
 # another one, so the two specs do not change each other's figures.
 QA_STORES_EMAIL, QA_HOST_EMAIL = "qa-stores@ops-verify.local", "qa-host@ops-verify.local"
 QA_SHOPS = {QA_REVIEWER_EMAIL.lower(): QA_SHOP, QA_DURABILITY_EMAIL: "qa-durability-store.myshopify.com", QA_DESIGN_EMAIL: "qa-design-store.myshopify.com"}
+QA_STANDARD_EMAIL, QA_STANDARD_SHOP = "qa-standard@ops-verify.local", "qa-standard.myshopify.com"  # the free package with a real store
 QA_NORTH, QA_SOUTH, QA_HOST_SHOPS, QA_JOINING = "qa-north.myshopify.com", "qa-south.myshopify.com", ("qa-east.myshopify.com", "qa-west.myshopify.com"), "ops-intelligence.myshopify.com"  # the last one is OPS's own test store, which the founder panel does not count as a customer
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
@@ -66,7 +67,7 @@ _REAL_SHOPIFY_FRAMES = main._get_live_shopify_dfs
 
 
 def _qa_frames(email, shop_domain, *a, **kw):
-    if shop_domain not in (*QA_SHOPS.values(), QA_NORTH, QA_SOUTH, *QA_HOST_SHOPS, QA_JOINING):
+    if shop_domain not in (*QA_SHOPS.values(), QA_NORTH, QA_SOUTH, *QA_HOST_SHOPS, QA_JOINING, QA_STANDARD_SHOP):
         return _REAL_SHOPIFY_FRAMES(email, shop_domain, *a, **kw)
     orders, products = ops_demo.sample_frames("shopify")
     # The second store sells the same products and has a quarter of the orders.
@@ -114,8 +115,17 @@ for _qa_mail, _qa_name, (_first, _second) in ((QA_STORES_EMAIL, "QA Stores", (QA
     QA_DB.table("users").insert({"email": _qa_mail, "name": _qa_name, "plan": "growth", "stores": [
         {**_qa_store, "domain": _first, "billing_provider": "shopify", "billing_status": "active", "billing_plan": "growth"}, {**_qa_store, "domain": _second, "linked_at": "2026-12-01T09:00:00+00:00"}]}).execute()
 QA_DB.table("users").insert({"email": main.store_link.generated_email(QA_JOINING), "name": "QA Joining", "plan": "free", "stores": [{**_qa_store, "domain": QA_JOINING}]}).execute()
+QA_DB.table("users").insert({"email": QA_STANDARD_EMAIL, "name": "QA Standard", "plan": "free", "stores": [{**_qa_store, "domain": QA_STANDARD_SHOP}]}).execute()
 
 main._fetch_stripe_subscriptions_by_email = hq_seed.seed(QA_DB, QA_FOUNDER_EMAIL)
+
+
+@main.app.post("/qa/standard-record")
+def qa_standard_record():
+    """A record from before the account's package changed; the spec deletes it, so each run asks for its own."""
+    QA_DB.table("ledger_entries").delete().eq("user_email", QA_STANDARD_EMAIL).execute()
+    QA_DB.table("ledger_entries").insert({"id": "qa-standard-rent", "user_email": QA_STANDARD_EMAIL, "description": "Eski kira kaydı", "entry_type": "expense", "amount": 1200, "currency": "TRY", "entry_date": "2026-11-02"}).execute()
+    return {"ok": True}
 
 
 @main.app.get("/qa/hq-empty")
@@ -139,11 +149,12 @@ class _LoginBody(BaseModel):
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
     em = body.email.strip().lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL, QA_STORES_EMAIL, QA_HOST_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL, QA_STORES_EMAIL, QA_HOST_EMAIL, QA_STANDARD_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
-    tok = main.create_token(em, "growth")
-    user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": []}
+    plan = "free" if em == QA_STANDARD_EMAIL else "growth"
+    tok = main.create_token(em, plan)
+    user = {"email": em, "name": "QA Reviewer", "plan": plan, "is_admin": False, "stores": []}
     return {"token": tok, "user": user}
 
 # Force our /auth/login handler to the front of routes

@@ -191,7 +191,7 @@ test('A refresh that fails keeps the figures and steps already read, and offers 
 test('The quick check shows its result, and a failed one says why', async ({ page }) => {
   let ok = false;
   await page.route('**/shopify/app/analyze', (r) => r.fulfill(ok
-    ? { contentType: 'application/json', body: JSON.stringify({ analysis: { overall_health_score: 81, executive_summary: 'Net sales were 12,500 TRY.' }, metrics: { revenue: { total: 12500, orders: 40, aov: 312.5 }, inventory: { critical_count: 2 } }, record_counts: { products: 9 } }) }
+    ? { contentType: 'application/json', body: JSON.stringify({ analysis: { overall_health_score: 81, executive_summary: 'Net sales were 12,500 TRY.', findings: [{ severity: 'high', title: 'Two products run out soon', root_cause: 'Sales are faster than stock.', recommendation: 'Order <b>40</b> units.' }] }, metrics: { revenue: { total: 12500, orders: 40, aov: 312.5 }, inventory: { critical_count: 2 } }, record_counts: { products: 9 } }) }
     : { status: 504, contentType: 'application/json', body: '{"detail":"Shopify API timed out. Please retry."}' }));
   const ops = await open(page);
   await expect(ops.locator('#sh-kpis')).toHaveAttribute('aria-busy', 'false');
@@ -201,6 +201,9 @@ test('The quick check shows its result, and a failed one says why', async ({ pag
   await ops.locator('#sh-check').click();
   await expect(ops.locator('#result')).toContainText('81/100');
   await expect(ops.locator('#result')).toContainText('₺12,500');
+  await expect(ops.locator('.sh-notes li')).toHaveCount(1);
+  await expect(ops.locator('.sh-notes li')).toContainText('Two products run out soon');
+  await expect(ops.locator('.sh-notes li')).toContainText('Order <b>40</b> units.'); // text, never markup
 });
 
 test('Opening outside Shopify says what to do, and an opening that keeps coming back stops', async ({ page }) => {

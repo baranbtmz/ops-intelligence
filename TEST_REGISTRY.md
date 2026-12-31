@@ -37,6 +37,11 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Prices, limits, features (`plans.js`) | `test_plan_catalog.py`, `test_new_plan_prices.py` | `analysis_rights` |
 | Analysis rights, refunds, bonus, history | `test_quota_rules.py`, `test_ops_credit.py`, `test_analysis_rights.py` | `analysis_rights`, `demo_ai_buttons` |
 | Several stores, link code, store choice, one account per store | `test_store_link.py`, `test_store_read_truth.py`, `test_shopify_review_billing.py` | `several_stores`, `store_center`, `shopify_home` |
+| What each package opens, closed screens, package texts | `test_plan_rights.py`, `test_plan_catalog.py`, `test_quota_rules.py` | `plan_doors`, `plan_cards`, `analysis_rights` |
+| Opening OPS in its own tab from Shopify | `test_web_handover.py` | `web_handover` |
+| Downloads, whole-account export, evidence of a margin | `test_memory_evidence_and_export.py`, `test_refund_costs.py` | `downloads_and_memory` |
+| Written analysis: currency, language, findings | `test_analysis_text.py` | `analysis_rights` |
+| Layout on every width, place of quick note and assistant | none | `responsive_demo`, `dashboard_focus`, `shopify_home` |
 | Release | `test_release_traceability.py` | none |
 
 Not covered by any test: real Shopify, Meta, Google, TikTok, Stripe accounts; real phones; the Safari app.
@@ -46,6 +51,10 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-31 | `customer_insights` 1440 px, passed on retry in PR 68 | Wrong test scenario | Job 163979527358: the box of the opened line was null, as in `ops_circle` and `my_ops` before: a redraw after late figures replaced it. The page itself keeps the line open (`ops-exp2.js`, `typed.open`) | 1: measure until it is on the page, also in `journal_effect` | Solved locally |
+| 2026-12-31 | `downloads_and_memory` switch not covered (1024 px), passed on retry in PR 68 | Wrong test scenario | Job 163971955736: all nine points met an element without a class. Reproduced: a redraw between finding and measuring leaves the removed button at 0,0, where the side panel lies | 1: find it again when it was removed; a covered button still fails | Solved locally |
+| 2026-12-31 | `dashboard_focus` side panel folds (1440, 1280 px) | Product defect, before release | The two new helper buttons used the class of a destination: at 1440 px they were hidden and measured 0, at 1280 px they led nowhere | 1: a class of their own | Solved locally |
+| 2026-12-31 | `test_daily_brief_reads_like_a_sentence` | Product defect, before release | Cents were also added to the tax gap, which is an estimate | 1: estimates stay whole, measured amounts keep cents | Solved |
 | 2026-12-31 | `order_report` (new), rate of the sample order | Wrong sample data | 380 TRY at a rate of 48 rounds to 7.92 EUR, so the rate read back was 47.98; also a Trendyol order was paid in EUR | 1: a rate that divides the sample prices, Shopify orders only | Solved |
 | 2026-12-31 | `order_report` (new), tax scenarios | Product defect | The table was 27 px too wide at 320 px and the fields were under 44 px high | 1: rows become blocks on a phone, 44 px fields | Solved |
 | 2026-12-31 | `ops_circle` figures in the middle of a press (WebKit job of PR 59) | Wrong test scenario | Run 52871705573: the first load's `/profit/overview` answer redrew the page 40 ms into measuring the button, so its box was null. The test sends its own redraw but did not wait for the first load to end; Circle code is untouched by the PR | 1: wait for the first figures and a quiet network, checks unchanged | Solved: WebKit job green on `4a788d5` |
