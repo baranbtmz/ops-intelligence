@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ops-pwa-v6-exp24-design52-home4-speed2-privacy1-plans2-books1';
+const CACHE_NAME = 'ops-pwa-v6-exp24-design52-home4-speed2-privacy1-plans2-books2';
 const SHELL_ASSETS = [
   '/app.html',
   '/index.html',
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   '/widget.js',
   '/co-build.js',
   '/auth-gate.js',
+  '/web-handover.js',
   '/ops-trust-layer.js',
   '/manifest.json',
   '/assets/ops-pwa-192.png',

@@ -377,6 +377,15 @@
     syncHeaderUtilities();
   }
 
+  window.opsOpenWebHere = function () {
+    // The new tab opens on the page this one shows, named the way every other link into OPS names it.
+    var here = Object.keys(LEGACY_TO_EXP2).filter(function (k) {
+      var m = LEGACY_TO_EXP2[k];
+      return m.view === STATE.view && (!m.insightDomain || m.insightDomain === STATE.insightDomain) && (!m.settingTab || m.settingTab === STATE.settingTab) && (!m.circleTab || m.circleTab === STATE.circleTab);
+    })[0];
+    window.opsOpenWeb({ api: API, shop: window.opsEmbeddedShop, section: here || '' });
+  };
+
   function syncHeaderUtilities() {
     var topRight = document.querySelector('header.top .topright');
     if (!topRight) return;
@@ -421,6 +430,22 @@
         renderMain();
       };
       topRight.appendChild(nb);
+    }
+
+    // Inside Shopify: a second way in, never instead of the frame. In that new tab: the way back.
+    var web = document.getElementById('exp2-web-link'), backTo = window.opsShopifyReturn ? window.opsShopifyReturn() : '';
+    var inShopify = !!(window.opsIsEmbeddedShopify && window.opsEmbeddedShop && window.opsOpenWeb);
+    if (!inShopify && !backTo) { if (web) web.remove(); }
+    else {
+      if (!web) {
+        web = document.createElement(inShopify ? 'button' : 'a');
+        web.id = 'exp2-web-link';
+        web.className = 'exp2-btn exp2-btn-sm';
+        topRight.insertBefore(web, topRight.firstChild);
+        if (inShopify) { web.type = 'button'; web.onclick = function () { window.opsOpenWebHere(); }; }
+        else web.href = backTo;
+      }
+      web.textContent = window.opsWebText(inShopify ? 'open' : 'back');
     }
 
     if (!document.getElementById('exp2-theme-toggle')) {

@@ -73,6 +73,7 @@ import ops_hq_records
 import ops_demo
 import supply_plan
 import store_link
+import web_handover
 import store_view
 import shop_redaction
 import tax_model
@@ -643,13 +644,36 @@ def make_json_safe(value):
         return value
     return value
 
-def create_token(email: str, plan: str, hours: int = JWT_EXPIRE_HOURS) -> str:
+def create_token(email: str, plan: str, hours: int = JWT_EXPIRE_HOURS, web_shop: str = "") -> str:
+    """`web_shop`: the session was opened from that store's Shopify admin and ends when the store leaves the account."""
     payload = {
         "sub": email,
         "plan": plan,
-        "exp": datetime.utcnow() + timedelta(hours=hours),
+        "exp": datetime.utcnow() + timedelta(hours=LINKED_SESSION_HOURS if web_shop else hours),
+        **({"web_shop": web_shop} if web_shop else {}),
     }
     return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+_WEB_SHOP_OPEN: Dict[tuple, float] = {}  # (account, store) -> when it was last seen connected
+
+
+def _web_shop_still_open(payload: dict) -> dict:
+    """A session opened from Shopify is worth nothing once that store is uninstalled or moved. Asked at most once a minute per store."""
+    shop = payload.get("web_shop")
+    if not shop:
+        return payload
+    email, now = str(payload["sub"]).lower().strip(), time.time()
+    if now - _WEB_SHOP_OPEN.get((email, shop), 0) > 60:
+        rows = get_supabase().table("users").select("stores").eq("email", email).limit(1).execute().data or []
+        if not any(store_link.is_open(s, shop) for s in (rows[0].get("stores") if rows else None) or []):
+            _WEB_SHOP_OPEN.pop((email, shop), None)
+            raise HTTPException(status_code=401, detail="Session expired.")
+        if len(_WEB_SHOP_OPEN) > 5000:
+            _WEB_SHOP_OPEN.clear()
+        _WEB_SHOP_OPEN[(email, shop)] = now
+    return payload
+
 
 def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
     try:
@@ -658,7 +682,7 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)) 
             raise HTTPException(status_code=403, detail="Salt-okunur muhasebeci / ekip erişimi yalnızca görüntüleme yapabilir.")
         if not payload.get("sub") or payload.get("purpose") or "nonce" in payload:
             raise HTTPException(status_code=401, detail="Invalid account session.")
-        return payload
+        return _web_shop_still_open(payload)
     except HTTPException:
         raise
     except jwt.ExpiredSignatureError:
@@ -757,7 +781,7 @@ def verify_read_or_owner_token(credentials: HTTPAuthorizationCredentials = Depen
 
     if not payload.get("sub") or payload.get("purpose"):
         raise HTTPException(status_code=401, detail="Invalid account session.")
-    return payload
+    return _web_shop_still_open(payload)
 
 
 def verify_module_access(module_name: str, write: bool = False):
@@ -2785,6 +2809,59 @@ def shopify_embedded_session(
     }
 
 
+class WebCodeRequest(BaseModel):
+    shop: str
+    section: str = ""
+    lang: str = ""
+    currency: str = ""
+    theme: str = ""
+
+
+class HandoverRequest(BaseModel):
+    code: str = Field(max_length=100)
+    shop: str = Field(max_length=200)
+
+
+@app.post("/shopify/app/web-code")
+def create_web_handover(req: WebCodeRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    """The address that opens this store's OPS workspace in a browser tab. Costs no analysis and creates no account."""
+    shop = normalize_shop_domain(req.shop)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    db = get_supabase()
+    owners = store_link.holders(db, shop)
+    if len(owners) != 1:
+        raise HTTPException(status_code=409, detail="This store is not connected to one OPS account. Reopen OPS in Shopify.")
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"web-code:{shop}", 60)]):
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a few minutes.", headers={"Retry-After": "600"})
+    code = web_handover.new_code(db, owners[0].lower().strip(), shop, validate_jwt_secret())
+    return {"url": web_handover.address(FRONTEND_PUBLIC_URL, code, shop, req.model_dump()), "seconds": web_handover.SECONDS}
+
+
+@app.post("/auth/handover")
+def use_web_handover(req: HandoverRequest):
+    """Exchanges the one-time code for a session. Every refusal reads the same, so it tells a stranger nothing."""
+    refused = HTTPException(status_code=401, detail="This link has expired or was already used. Open OPS from Shopify again.")
+    try:
+        shop = normalize_shop_domain(req.shop)
+    except HTTPException:
+        raise refused
+    db = get_supabase()
+    email = web_handover.use(db, req.code, shop, validate_jwt_secret())
+    if not email or [o.lower().strip() for o in store_link.holders(db, shop)] != [email]:
+        raise refused
+    rows = db.table("users").select("email,name,plan,is_active,stores").eq("email", email).limit(1).execute().data or []
+    if not rows or rows[0].get("is_active") is False:
+        raise refused
+    billing = _billing_state_fast(email, rows[0])
+    plan = billing.get("plan", rows[0].get("plan") or "free")
+    back = f"https://admin.shopify.com/store/{quote(shopify_store_handle(shop))}" + (f"/apps/{quote(SHOPIFY_API_KEY)}" if SHOPIFY_API_KEY else "")
+    return JSONResponse({
+        "token": create_token(email, plan, web_shop=shop), "shopify_url": back,
+        "user": {"email": rows[0]["email"], "name": rows[0].get("name"), "plan": plan, "billing": make_json_safe(billing), "is_admin": email in get_admin_emails()},
+    }, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/shopify/app/static/{name}")
 def shopify_app_static(name: str):
     if name not in shopify_home.ASSETS:
@@ -4316,7 +4393,7 @@ async def change_subscription_plan(req: PlanChangeRequest, payload: dict = Depen
 
     db = get_supabase()
     db.table("users").update({"plan": target_plan}).eq("email", email).execute()
-    new_token = create_token(email, target_plan)
+    new_token = create_token(email, target_plan, web_shop=payload.get("web_shop") or "")
     return {
         "success": True,
         "plan": target_plan,
@@ -4522,7 +4599,7 @@ def update_plan(plan: str, payload: dict = Depends(verify_token)):
     db = get_supabase()
     db.table("users").update({"plan": plan}).eq("email", payload["sub"]).execute()
 
-    new_token = create_token(payload["sub"], plan)
+    new_token = create_token(payload["sub"], plan, web_shop=payload.get("web_shop") or "")
     return {"success": True, "token": new_token, "plan": plan}
 
 

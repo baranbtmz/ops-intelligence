@@ -14,7 +14,7 @@ import plans
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = {
     "design-system.css": "text/css", "ops-design.css": "text/css", "shopify-home.css": "text/css",
-    "ops-design.js": "text/javascript", "visual-3d.js": "text/javascript", "shopify-home.js": "text/javascript",
+    "ops-design.js": "text/javascript", "visual-3d.js": "text/javascript", "shopify-home.js": "text/javascript", "web-handover.js": "text/javascript",
     "ops-logo-dark.png": "image/png",
 }
 
@@ -62,6 +62,7 @@ TEXTS = {
     "linkOutYes": ("Evet, ayır", "Yes, take it out", "Ja, lösen"),
     "linkOuting": ("Mağaza ayrılıyor…", "Taking the store out…", "Shop wird gelöst…"),
     "linkFailed": ("Şu an tamamlanamadı. Hiçbir şey değişmedi, yeniden dene.", "This could not be completed. Nothing was changed; please try again.", "Das hat nicht geklappt. Es wurde nichts geändert, bitte erneut versuchen."),
+    "openWebBtn": ("OPS’u tam ekranda aç ↗", "Open OPS in full screen ↗", "OPS im Vollbild öffnen ↗"),
     "openFullBtn": ("Tam çalışma alanını aç", "Open full workspace", "Arbeitsbereich öffnen"),
     "quickCheckBtn": ("Hızlı mağaza kontrolü", "Quick store check", "Schneller Shop-Check"),
     "language": ("Dil", "Language", "Sprache"),
@@ -327,6 +328,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
         <div class="sh-row">
           <button type="button" class="exp2-btn exp2-btn-primary" onclick="openOpsDashboard()" {t("openFullBtn")}</button>
           <button type="button" class="exp2-btn" onclick="runAnalysis()" {t("quickCheckBtn")}</button>
+          <button type="button" class="exp2-btn exp2-btn-tertiary" id="sh-web" onclick="opsOpenWeb({{ shop: window.OPS_SHOPIFY.shop }})" {t("openWebBtn")}</button>
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
           <a class="exp2-btn exp2-btn-tertiary" id="sh-sample" href="https://opsintelligence.org/app.html?demo=1&amp;lang={lang}" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
@@ -384,6 +386,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
       return fallback;
     }}
   </script>
+  <script src="{asset_url("web-handover.js")}"></script>
   <script src="{asset_url("shopify-home.js")}"></script>
   <script src="{asset_url("ops-design.js")}"></script>
   <script src="{asset_url("visual-3d.js")}"></script>

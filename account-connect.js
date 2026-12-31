@@ -473,6 +473,12 @@
       embNote.textContent=lg==='en'
         ?'Shopify stores are installed and authenticated directly through Shopify Admin (no manual domain entry required). Manage other marketplaces from the channel list on the left.'
         :(lg==='de'?'Shopify-Shops werden direkt über den Shopify-Admin installiert und authentifiziert (keine manuelle Domain-Eingabe nötig). Weitere Marktplätze wählen Sie links aus.':'Shopify mağazaları doğrudan Shopify Admin üzerinden kurulur ve yetkilendirilir (manuel domain girişi gerekmez). Diğer pazaryerlerini soldan bağlayabilirsiniz.');
+      if(window.opsOpenWebHere&&window.opsEmbeddedShop){
+        const go=document.createElement('button');
+        go.type='button';go.className='exp2-btn exp2-btn-sm ops-web-open';go.textContent=window.opsWebText('open');
+        go.onclick=()=>window.opsOpenWebHere();
+        embNote.append(document.createElement('br'),go);
+      }
       embNote.hidden=false;
       box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
       return;
