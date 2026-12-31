@@ -16,7 +16,7 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 8 | 04 Benim OPS'im | Yayında | PR 44 `a26bcdb`, PR 45 `d011a62`, PR 55 `71f7bba` (logo, konu başına uyarı) | Gerçek Safari ve telefon denenmedi |
 | 9 | 07 Shopify içi ekran ve hız | Kısmi | PR 47, 49; tek düğme, dil geçişi, örnek mağaza ve WebKit testi PR 51 `9acc846` | Gerçek Shopify Admin'de hız ölçümü ve telefon denemesi |
 | 10 | 05B1 Talep tahmini | Yayında, PR 56 `411b9a2` | `forecast_demand`, `test_demand_forecast.py`, `forecast.spec.mjs` | Gerçek mağazanın sonraki satışlarıyla karşılaştırma; sezon ve kampanya hesaba katılmıyor |
-| 11 | 05B2 Stok ve tedarik planı | Yayınla birlikte canlı | `supply_plan.py`, `test_supply_plan.py`, `supply_plan.spec.mjs` | Günlük özet uyarısı hâlâ 14 gün; raf ömrü, tedarikçi kapasitesi ve değişken teslim süresi yok |
+| 11 | 05B2 Stok ve tedarik planı | Yayında, PR 57 `2a2d945` | `supply_plan.py`, `test_supply_plan.py`, `supply_plan.spec.mjs` | Günlük özet uyarısı hâlâ 14 gün; raf ömrü, tedarikçi kapasitesi ve değişken teslim süresi yok |
 | 12 | 05C1 Finans içgörüleri | Kısmi | Kâr tablosu PR 45; vergi ve indirim ayrımı PR 50; kargo geliri ile maliyeti PR 52 | Sipariş bazında izlenebilir rapor |
 | 13 | 05C2 Müşteri içgörüleri | Kısmi | Tekrar alım, aylık gruplar | CAC ve geri kazanım; müşteri izni gerekir |
 | 14 | 05D Üretim planlama | Başlamadı | | Önce kullanıcı ihtiyacı |
