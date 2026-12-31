@@ -108,7 +108,7 @@
       }).join('')}</ol>` : `<p class="od-empty">${esc(t('nextEmpty'))}</p>`;
     }
     document.querySelectorAll('[data-open]').forEach((el) => { el.onclick = () => window.openOpsDashboard(el.dataset.open); });
-    paintStore(); paintResult();
+    paintStore(); paintResult(); paintLink();
   }
   const fill = (key, o) => Object.entries(o).reduce((s, [k, v]) => s.replace(`{${k}}`, v), t(key));
   function when(iso) {
@@ -125,6 +125,7 @@
     $('sh-read-at').textContent = when(f.read_at) ? fill('readAt', { t: when(f.read_at) }) : '';
     document.querySelector('.sh-usage u').style.width = `${Math.min(100, S.used / S.limit * 100)}%`;
     $('sh-left').textContent = count(Math.max(0, S.limit - S.used));
+    document.querySelectorAll('[data-check-cost]').forEach((el) => { el.textContent = S.used < S.limit ? fill('cost', { c: S.checkCost, n: count(S.limit - S.used) }) : t('costOut'); });
     $('sh-used').textContent = fill('usage', { n: count(S.used), m: count(S.limit) });
 
     const path = $('sh-path'), all = n('cost_items'), est = n('estimated_costs'), orders = n('orders');
@@ -157,6 +158,43 @@
         <button type="button" class="exp2-btn exp2-btn-sm" data-open="sku-profit">${esc(t('openProducts'))}</button>`;
       box.querySelector('[data-open]').onclick = () => window.openOpsDashboard('sku-profit');
     }
+  }
+
+  /* ── One workspace for several stores: the code comes from the other workspace, Shopify confirms this store ── */
+  const link = { step: '', error: '', code: '', found: null };
+  function paintLink() {
+    const box = $('sh-link'), L = S.link;
+    if (!box || !L) return;
+    const typing = box.querySelector('input');
+    if (typing) link.code = typing.value; // a repaint while figures load must not empty the field
+    const focused = typing && document.activeElement === typing;
+    const p = (text, cls = 'sh-sub') => `<p class="${cls}">${esc(text)}</p>`;
+    const btn = (act, key, cls = '') => `<button type="button" class="exp2-btn ${cls}" data-link="${act}">${esc(t(key))}</button>`;
+    const stores = (list) => (list.length ? p(fill('linkStores', { list: list.join(', ') }), 'od-note') : '');
+    const wrong = link.error ? `<p class="sh-notice" role="alert">${esc(link.error)}</p>` : '';
+    if (link.step === 'busy') box.innerHTML = p(t(link.text));
+    else if (L.state === 'linked') box.innerHTML = p(fill('linkOn', { name: L.name })) + stores(L.stores) + wrong + (link.step === 'out' ? p(t('linkOutAsk'), 'od-note') : '') + `<div class="sh-row sh-link-row">${link.step === 'out' ? btn('leave', 'linkOutYes') + btn('cancel', 'linkCancel', 'exp2-btn-tertiary') : btn('ask', 'linkOut')}</div>`;
+    else if (L.state === 'holds') box.innerHTML = p(fill('linkHolds', { name: L.name })) + stores(L.stores);
+    else if (link.step === 'found') box.innerHTML = `<h3 class="exp2-h3">${esc(fill('linkFound', { name: link.found.workspace }))}</h3>` + stores(link.found.stores) + p(fill('linkRoom', { n: count(link.found.used), m: count(link.found.room) }), 'od-note') + p(t('linkWarn'), 'od-note') + wrong + `<div class="sh-row sh-link-row">${btn('join', 'linkConfirm', 'exp2-btn-primary')}${btn('cancel', 'linkCancel', 'exp2-btn-tertiary')}</div>`;
+    else box.innerHTML = p(t('linkSub')) + wrong + `<form class="sh-row sh-link-row"><label class="sh-vh" for="sh-link-code">${esc(t('linkCode'))}</label><input id="sh-link-code" class="exp2-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="XXXXX-XXXXX" value="${esc(link.code)}"><button type="submit" class="exp2-btn">${esc(t('linkCheck'))}</button></form>` + p(t('linkWhere'), 'od-note');
+    const form = box.querySelector('form');
+    if (form) form.onsubmit = (e) => { e.preventDefault(); link.code = box.querySelector('input').value.trim(); if (link.code) send('/shopify/app/link', { code: link.code }, 'linkChecking'); else box.querySelector('input').focus(); };
+    if (focused && form) box.querySelector('input').focus();
+    box.querySelectorAll('[data-link]').forEach((el) => { el.onclick = () => ({
+      ask: () => step('out'), cancel: () => { link.code = ''; step(''); },
+      join: () => send('/shopify/app/link', { code: link.code, confirm: true }, 'linkMoving'),
+      leave: () => send('/shopify/app/unlink', {}, 'linkOuting'),
+    })[el.dataset.link](); });
+  }
+  const step = (next, error = '') => { link.step = next; link.error = error; paintLink(); };
+  async function send(path, body, text) {
+    link.text = text; step('busy');
+    try {
+      const d = await post(path, body, 60000);
+      if (d.linked === false) { link.found = d; step('found'); return; }
+      // The store now belongs to another workspace, so the page starts again with a new pass from Shopify.
+      const u = new URL(location.href); ['session', 'billing_return'].forEach((k) => u.searchParams.delete(k)); location.replace(u);
+    } catch (e) { if (!expired(e)) step('', e.message || t('linkFailed')); }
   }
 
   /* ── Buttons on the page ── */

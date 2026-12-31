@@ -703,7 +703,10 @@
   var serverTheme = null;       // the account's theme as last received
   var themeChosenHere = false;  // a theme was picked on this page
   var bundleFlight = null;      // { key, promise, stop } of the bundle that is on its way
-  function bundleKey() { return (window.opsAccountOf ? window.opsAccountOf(token()) : token()) + '|' + lang(); }
+  function bundleKey() { return (window.opsAccountOf ? window.opsAccountOf(token()) : token()) + '|' + lang() + '|' + shopOn(); }
+  // The store chosen for the whole app, "" for all of them together.
+  function shopOn() { return window.opsShopFilter ? window.opsShopFilter() : ''; }
+  function shopQuery() { return shopOn() ? '&shop=' + encodeURIComponent(shopOn()) : ''; }
   function dropBundleFlight() {
     bundleSeq++;
     if (bundleFlight && bundleFlight.stop) bundleFlight.stop.abort();
@@ -738,7 +741,7 @@
     if (firstLoad()) syncHeaderUtilities();
     if (!background) renderMain(); // the form that was just sent is empty again; anything typed from here on is kept
     try {
-      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()), signal);
+      var data = await apiGet('/exp2/bundle?lang=' + encodeURIComponent(lang()) + shopQuery(), signal);
       if (seq !== bundleSeq) return;
       STATE.bundle = data;
       STATE.refreshFailedAfterSave = false;
@@ -821,7 +824,7 @@
     delete STATE.insightFailed[domain];
     flight.promise = (async function () {
       try {
-        var d = await apiGet('/exp2/insights/' + encodeURIComponent(domain) + '?lang=' + encodeURIComponent(lang()), flight.stop.signal);
+        var d = await apiGet('/exp2/insights/' + encodeURIComponent(domain) + '?lang=' + encodeURIComponent(lang()) + shopQuery(), flight.stop.signal);
         if (insightFlight !== flight) return;
         if (d && d.insight) STATE.insightCache[domain] = d.insight;
         else STATE.insightFailed[domain] = 'server';
@@ -852,7 +855,7 @@
     if (b.connected && !b.sync_error && shops.length < 2) why = '';
     var refused = b.needs_reauth || /\b40[13]\b|unauthori[sz]ed|forbidden|invalid api key|access token|expired/i.test(why);
     var out = { linked: linked, shops: shops, issue: STATE.loadIssue, reauth: Boolean(refused), partial: false, failing: [] };
-    if (why) out.failing = shops.filter(function (c) { return why.toLowerCase().indexOf(String(c.channel).toLowerCase() + ':') >= 0; });
+    if (why) out.failing = shops.filter(function (c) { return why.toLowerCase().indexOf(String(c.channel).toLowerCase() + ':') >= 0 && (c.channel !== 'shopify' || !/shopify: \S+\.myshopify\.com:/i.test(why) || why.indexOf('Shopify: ' + String(c.key || '').replace('shopify:', '') + ':') >= 0); });
     if (b.unavailable) out.state = linked ? 'error' : 'unknown';
     else if (linked && (b.sync_error || why || (!b.connected && !p.connected && (shops.length || load.failed)))) {
       out.state = 'error';
@@ -1292,7 +1295,7 @@
     return '<div class="od-hero">' +
         '<div class="od-hero-main">' +
           '<h1 class="exp2-h1">' + esc(t3('Günaydın, ', 'Good morning, ', 'Guten Morgen, ')) + esc(name) + '.</h1>' +
-          '<p class="exp2-subtitle">' + esc(humanText((brief.items && brief.items[0] && brief.items[0].what_happened) || brief.headline || t3('Günlük özetin hazır.', 'Your daily summary is ready.', 'Ihr Tagesüberblick ist bereit.'))) + '</p>' +
+          '<p class="exp2-subtitle">' + esc(humanText(b.store_headline || (brief.items && brief.items[0] && brief.items[0].what_happened) || brief.headline || t3('Günlük özetin hazır.', 'Your daily summary is ready.', 'Ihr Tagesüberblick ist bereit.'))) + '</p>' +
           '<div class="exp2-ask-box">' + OD.icon('ask') +
             '<input id="exp2-overview-ask-input" type="text" aria-label="' + esc(t3('OPS’a sor', 'Ask OPS', 'OPS fragen')) + '" placeholder="' + esc(t3('İşletmen hakkında bir şey sor', 'Ask anything about your business', 'Fragen Sie etwas über Ihr Geschäft')) + '" />' +
             '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-overview-ask-btn">' + esc(t3('Sor', 'Ask', 'Fragen')) + '</button>' +
@@ -2544,6 +2547,24 @@
     if (again) again.focus({ preventScroll: true });
   }
 
+  // All stores together or one of them: the same choice for the overview and every analysis.
+  function renderStorePick() {
+    var L = window.opsStoreList && window.opsStoreList();
+    if (!L || (L.channels || []).length < 2 || ['overview', 'insights'].indexOf(STATE.view) < 0) return '';
+    var names = { shopify: 'Shopify', trendyol: 'Trendyol', amazon: 'Amazon', etsy: 'Etsy', hepsiburada: 'Hepsiburada', woocommerce: 'WooCommerce' }, rows = (L.parts && L.parts.rows) || [], cur = L.parts && L.parts.currency;
+    var one = function (key, name, sub) {
+      var on = L.selected === key;
+      return '<button type="button" data-pick-shop="' + esc(key) + '" aria-pressed="' + on + '"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></button>';
+    };
+    return '<section class="od-stores" aria-label="' + esc(t3('Mağaza seçimi', 'Choose a store', 'Shop wählen')) + '"><div class="od-stores-row">' + one('', t3('Tüm mağazalar', 'All stores', 'Alle Shops'), t3(L.channels.length + ' mağaza birlikte', L.channels.length + ' stores together', L.channels.length + ' Shops zusammen')) +
+      L.channels.map(function (c) {
+        var part = rows.filter(function (r) { return r.key === c.key; })[0], name = String(c.label || c.channel).split(/\s*·\s*/).slice(1).join(' ').replace(/\.myshopify\.com$/, '');
+        // A store without a figure of its own says which platform it is; it is not shown as zero.
+        return one(c.key, name || names[c.channel] || c.channel, part ? fmtMoney(part.gross_revenue, cur) + ' · ' + OD.orders(part.total_orders, part.orders) : names[c.channel] || c.channel);
+      }).join('') + '</div>' +
+      (L.selected ? '<p class="od-note">' + esc(t3('Satış, kâr, ürün ve müşteri rakamları yalnız bu mağazanın. Hedefler, aksiyonlar, planlama ve vergi bütün işletmen içindir.', 'Sales, profit, products and customers are this store only. Goals, actions, planning and tax are for your whole business.', 'Umsatz, Gewinn, Produkte und Kunden gelten nur für diesen Shop. Ziele, Aktionen, Planung und Steuern gelten für Ihr ganzes Geschäft.')) + '</p>' : '') + '</section>';
+  }
+
   // The stores of this account, one row each: the connection list knows most, the figures fill in while it is unread.
   function storeRows(h, conn) {
     var word = window.opsStoreActions ? window.opsStoreActions.scopeNames() : {};
@@ -2560,7 +2581,7 @@
       // What the last read really brought back. A granted permission alone proves nothing.
       var got = liveNumbers().profit.shopify_read, read = got && got.domain === s.domain ? got : null, may = s.has_customer_scope && s.customers_auth_ok !== false;
       var people = !may ? false : h.state === 'demo' ? true : !read ? null : read.customers === 'named' || read.customers === 'counts_only';
-      return { channel: 'shopify', platform: 'Shopify', name: s.domain, domain: s.domain, live: s.status === 'connected', when: s.last_synced_at || (read && read.at), state: state('shopify', s.status, s.needs_reauth),
+      return { channel: 'shopify', platform: 'Shopify', name: s.domain, domain: s.domain, linked: Boolean(s.linked_at) && s.status === 'connected', live: s.status === 'connected', when: s.last_synced_at || (read && read.at), state: state('shopify', s.status, s.needs_reauth),
         reads: [[t3('Siparişler', 'Orders', 'Bestellungen'), s.has_orders_scope], [t3('Ürünler ve stok', 'Products and stock', 'Produkte und Bestand'), s.has_products_scope], [t3('Müşteri sayıları', 'Customer counts', 'Kundenzahlen') + (people && read && read.customers_count !== null ? ': ' + num(read.customers_count) : ''), people]],
         tech: codes.map(function (c) { return (word[c] ? word[c] + ': ' : '') + c; }) };
     }).concat(conn.marketplaces.map(function (m) {
@@ -2582,6 +2603,7 @@
     var buttons = '';
     if (r.live && (r.id || r.domain)) buttons += act(r.id ? 'analyze-mp' : 'analyze', t3('Şimdi analiz et', 'Analyse now', 'Jetzt analysieren'), 'exp2-btn-secondary');
     if (r.domain) buttons += act('reconnect', t3('Yeniden bağlan', 'Reconnect', 'Neu verbinden'), 'exp2-btn-tertiary');
+    if (r.linked) buttons += STATE.dropShop === r.domain ? act('detach', t3('Evet, mağazayı ayır', 'Yes, take it out', 'Ja, Shop lösen'), 'od-danger') + act('keep', t3('Vazgeç', 'Cancel', 'Abbrechen'), 'exp2-btn-tertiary') : act('ask-drop', t3('Çalışma alanından ayır', 'Take out of workspace', 'Aus Arbeitsbereich lösen'), 'exp2-btn-tertiary');
     if (r.id) buttons += STATE.dropShop === String(r.id) ? act('drop', t3('Evet, bağlantıyı kes', 'Yes, disconnect', 'Ja, trennen'), 'od-danger') + act('keep', t3('Vazgeç', 'Cancel', 'Abbrechen'), 'exp2-btn-tertiary') : act('ask-drop', t3('Bağlantıyı kes', 'Disconnect', 'Trennen'), 'exp2-btn-tertiary');
     return '<li><div class="od-shop-top"><span class="od-badge">' + OD.icon('product') + '</span><div class="od-grow"><b>' + esc(r.name || r.platform) + '</b><small>' + esc([r.platform, when].filter(Boolean).join(' · ')) + '</small></div>' + pill + '</div>' +
       (r.reads ? '<div class="od-reads" role="group" aria-label="' + esc(t3('OPS neleri okuyabiliyor?', 'What can OPS read?', 'Was darf OPS lesen?')) + '">' + r.reads.map(function (x) { return '<span class="' + (x[1] ? 'yes' : x[1] === null ? 'wait' : 'no') + '">' + (x[1] === null ? '' : OD.icon(x[1] ? 'check' : 'close')) + esc(x[0]) + (x[1] ? '' : ' <small>' + esc(x[1] === null ? t3('henüz okunmadı', 'not read yet', 'noch nicht gelesen') : t3('okunamıyor', 'not available', 'nicht lesbar')) + '</small>') + '</span>'; }).join('') + '</div>' : '') +
@@ -2630,10 +2652,24 @@
     var unread = h.state !== 'unknown' && (conn.state === 'error' || conn.marketplacesUnread)
       ? '<p class="od-shops-unread">' + esc(t3('Bağlantı listen şu anda tam okunamadı. Burada görmediğin bir mağaza, mağazan olmadığı anlamına gelmez.', 'Your connection list could not be read completely. A store missing here does not mean you have no store.', 'Ihre Verbindungsliste konnte nicht vollständig gelesen werden. Fehlt hier ein Shop, heißt das nicht, dass er nicht verbunden ist.')) + '</p>' : '';
     var q = conn.channelQuota || {}, used = conn.stores.filter(function (s) { return s.status === 'connected'; }).length + conn.marketplaces.length, max = Number(q.max_stores) || 0;
+    var paying = conn.stores.filter(function (s) { return s.status === 'connected' && s.billing_provider === 'shopify' && s.billing_status === 'active' && s.billing_plan && s.billing_plan !== 'free'; });
+    var twoPlans = paying.length > 1 ? '<p class="od-shops-unread">' + esc(t3(paying.length + ' mağazanda ayrı ayrı ücretli OPS paketi var. Ortak çalışma alanında yalnız en yükseği geçerli. Fazla olanı o mağazanın Shopify yönetiminden iptal edebilirsin.', paying.length + ' of your stores each pay for an OPS plan. The shared workspace uses only the highest one. You can cancel the other in that store’s Shopify admin.', paying.length + ' Ihrer Shops zahlen je einen OPS-Tarif. Im gemeinsamen Arbeitsbereich zählt nur der höchste. Den anderen können Sie im Shopify-Admin des Shops kündigen.')) + '</p>' : '';
     var plan = conn.state === 'ready' && max && h.state !== 'demo'
       ? '<div class="od-shops-plan"><span>' + esc(t3('Paketinde ' + max + ' mağaza hakkı var, ' + used + ' tanesi kullanılıyor.', 'Your plan covers ' + max + (max === 1 ? ' store' : ' stores') + ', ' + used + ' in use.', 'Ihr Tarif umfasst ' + max + (max === 1 ? ' Shop' : ' Shops') + ', ' + used + ' in Nutzung.')) + '</span><button type="button" class="exp2-btn exp2-btn-sm exp2-btn-tertiary" data-shop-act="plans">' + esc(t3('Paketleri gör', 'See plans', 'Tarife ansehen')) + '</button></div>' : '';
     return '<section class="exp2-card od-shops" data-store-state="' + h.state + '"><div class="od-shops-head"><div class="od-grow"><h2>' + esc(title) + '</h2>' + (note ? '<p>' + esc(note) + '</p>' : '') + '</div>' + (main ? '<div class="od-btns">' + main + '</div>' : '') + '</div>' +
-      unread + (rows.length ? '<ul class="od-shop-list">' + rows.map(renderStoreRow).join('') + '</ul>' : '') + plan + '</section>';
+      unread + (rows.length ? '<ul class="od-shop-list">' + rows.map(renderStoreRow).join('') + '</ul>' : '') + twoPlans + plan + '</section>' + linkCard(h, q, used, max);
+  }
+  // Another Shopify store joins with a one-time code: made here, typed in on the OPS page inside that store's admin.
+  function linkCard(h, q, used, max) {
+    if (h.state === 'demo' || !token()) return '';
+    var c = STATE.linkCode || {}, live = c.code && Date.parse(c.expires_at) > Date.now(), full = max && used >= max;
+    return '<section class="exp2-card od-join"><div class="od-section-head"><div class="od-grow"><h2>' + esc(t3('Başka bir Shopify mağazanı ekle', 'Add another Shopify store', 'Weiteren Shopify-Shop hinzufügen')) + '</h2><p>' + esc(t3('Mağaza limiti, analiz hakkı ve raporlar tek çalışma alanında toplanır.', 'Store limit, analyses and reports come together in one workspace.', 'Shop-Limit, Analysen und Berichte laufen in einem Arbeitsbereich zusammen.')) + '</p></div></div>' +
+      '<ol class="od-join-steps"><li>' + esc(t3('Eklemek istediğin mağazanın Shopify yönetiminde OPS’u aç.', 'Open OPS in the Shopify admin of the store you want to add.', 'Öffnen Sie OPS im Shopify-Admin des neuen Shops.')) + '</li><li>' + esc(t3('“Ortak çalışma alanı” bölümüne buradaki kodu yaz.', 'Enter the code from here under “Shared workspace”.', 'Geben Sie den Code unter „Gemeinsamer Arbeitsbereich“ ein.')) + '</li><li>' + esc(t3('Açılan çalışma alanını kontrol edip onayla.', 'Check the workspace shown and confirm.', 'Prüfen und bestätigen Sie den Arbeitsbereich.')) + '</li></ol>' +
+      (full ? '<p class="od-note"><b>' + esc(t3('Mağaza hakkın dolu (' + used + '/' + max + '). Eklediğin mağazanın kendi Shopify paketi daha büyük değilse önce paketini yükselt.', 'Your stores are full (' + used + ' of ' + max + '). Unless the new store brings a bigger Shopify plan, upgrade first.', 'Ihre Shops sind voll (' + used + ' von ' + max + '). Bringt der neue Shop keinen größeren Shopify-Tarif mit, erweitern Sie zuerst.')) + '</b></p>' : '') +
+      (live ? '<p class="od-join-code"><output>' + esc(c.code) + '</output><small>' + esc(t3('Tek kullanımlık. ' + new Date(c.expires_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' saatine kadar geçerli.', 'Works once, until ' + new Date(c.expires_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + '.', 'Einmal gültig, bis ' + new Date(c.expires_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr.')) + '</small></p>' : '') +
+      (c.failed ? '<p class="od-note" role="alert">' + esc(c.failed) + '</p>' : '') +
+      '<p class="od-note">' + esc(t3('Kodu yalnız kendi mağazanda kullan. Bağlanan mağazanın Shopify yönetiminde OPS’u açabilen herkes bu çalışma alanının tamamını görür.', 'Use the code only in your own store. Anyone who can open OPS in the linked store’s admin will see this whole workspace.', 'Nutzen Sie den Code nur im eigenen Shop. Wer OPS im Admin des verknüpften Shops öffnen kann, sieht diesen ganzen Arbeitsbereich.')) + '</p>' +
+      '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" data-shop-act="link-code"' + (c.busy ? ' disabled' : '') + '>' + esc(live ? t3('Yeni kod oluştur', 'Create a new code', 'Neuen Code erstellen') : t3('Bağlantı kodu oluştur', 'Create a link code', 'Code erstellen')) + '</button></div></section>';
   }
   function storeAct(what, ref, name) {
     var A = window.opsStoreActions;
@@ -2641,11 +2677,51 @@
     if (!A) return;
     if (what === 'ask-drop' && A.guide()) return; // the sample store explains instead of asking
     if (what === 'ask-drop' || what === 'keep') { STATE.dropShop = what === 'keep' ? '' : String(ref); renderMain(true); return; }
-    if (what === 'drop') { STATE.dropShop = ''; A.disconnect(ref); renderMain(true); }
+    if (what === 'detach') { STATE.dropShop = ''; A.detach(ref); renderMain(true); }
+    else if (what === 'link-code') { STATE.linkCode = { busy: true }; renderMain(true); A.linkCode().then(function (d) { STATE.linkCode = d; }, function (e) { STATE.linkCode = { failed: e.message }; }).then(function () { renderMain(true); }); }
+    else if (what === 'drop') { STATE.dropShop = ''; A.disconnect(ref); renderMain(true); }
     else if (what === 'connect') A.connectShopify();
     else if (what === 'reconnect') A.reconnect(ref);
     else if (what === 'analyze') A.analyzeShopify(ref);
     else if (what === 'analyze-mp') A.analyzeMarketplace(ref, name);
+  }
+
+  // Analyses of this month: what is left, what one costs, and where rights and bonuses came from and went.
+  function loadRights() {
+    var asked = token();
+    if (!asked || (STATE.rights && STATE.rights.busy)) return;
+    STATE.rights = { of: asked, busy: true, data: STATE.rights && STATE.rights.of === asked ? STATE.rights.data : null };
+    apiGet('/auth/analysis-rights').then(function (d) { STATE.rights = { of: asked, data: d, at: Date.now() }; }, function () { STATE.rights = { of: asked, failed: true, at: Date.now() }; }).then(function () {
+      if (STATE.view === 'settings' && STATE.settingTab === 'billing') renderMain(true);
+    });
+  }
+  function rightsCard() {
+    if (!STATE.rights || STATE.rights.of !== token()) { STATE.rights = null; loadRights(); }
+    else if (STATE.rights.at && Date.now() - STATE.rights.at > 60000) loadRights();
+    var R = STATE.rights || {}, r = R.data, costs = window.OPS_PLANS.costs;
+    var head = function (title, sub) { return '<section class="exp2-card od-rights"><div class="od-section-head"><div class="od-grow"><h2>' + esc(title) + '</h2>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>'; };
+    var free = '<p class="od-note">' + esc(t3('Ana sayfa, veri yenileme, finans ve stok ekranları hak kullanmaz. Bir mağaza analizi ' + costs.analysis + ' hak kullanır. Başarısız analizin hakkı iade edilir.', 'The overview, data refresh, finance and stock use nothing. One store analysis uses ' + costs.analysis + '. A failed analysis is given back.', 'Übersicht, Aktualisierung, Finanzen und Bestand kosten nichts. Eine Shop-Analyse nutzt ' + costs.analysis + '. Fehlgeschlagene Analysen werden zurückgegeben.')) + '</p>';
+    var mine = t3('Analiz hakların', 'Your analyses', 'Ihre Analysen');
+    if (r && r.is_demo) return head(mine, t3('Demoda hak sayılmaz. Kendi hesabında kalan hakkın ve geçmişin burada görünür.', 'Nothing is counted in the demo. In your own account you see what is left and your history here.', 'In der Demo wird nichts gezählt. In Ihrem Konto sehen Sie hier Rest und Verlauf.')) + free + '</section>';
+    if (!r) return head(mine, R.failed ? t3('Hakların şu an okunamadı. Bu, hakkın bitti demek değil.', 'Your analyses could not be read right now. That does not mean they are used up.', 'Ihre Analysen konnten gerade nicht gelesen werden. Das heißt nicht, dass sie aufgebraucht sind.') : loadingText()) + (R.failed ? '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" data-rights-retry>' + esc(t3('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>' : '') + '</section>';
+    var where = lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR'), day = function (iso, o) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(where, o); };
+    var fig = function (n, label) { return '<div><b>' + Number(n).toLocaleString(where) + '</b><small>' + esc(label) + '</small></div>'; };
+    var kinds = { analysis: t3('Shopify mağaza analizi', 'Shopify store analysis', 'Shopify-Shop-Analyse'), marketplace: t3('Pazaryeri analizi', 'Marketplace analysis', 'Marktplatz-Analyse'), upload: t3('Dosya analizi', 'File analysis', 'Datei-Analyse'), shopify_check: t3('Shopify içinde hızlı kontrol', 'Quick check inside Shopify', 'Schnellcheck in Shopify') };
+    var reasons = { referral: t3('Davet ettiğin işletme katıldı', 'A business you invited joined', 'Ihre Einladung wurde angenommen'), award: t3('Geri bildirimin için', 'For your feedback', 'Für Ihr Feedback'), adjust: t3('OPS ekibinin düzeltmesi', 'Correction by the OPS team', 'Korrektur durch das OPS-Team'), clone: t3('Şablonun kullanıldı', 'Your template was used', 'Ihre Vorlage wurde genutzt'), memory: t3('OPS’a bir kural öğrettin', 'You taught OPS a rule', 'Sie haben OPS eine Regel beigebracht'), answer: t3('Circle’da kabul edilen cevabın', 'Your accepted answer in Circle', 'Ihre akzeptierte Antwort im Circle'), benchmark: t3('Sektör kıyasına katıldın', 'You joined the benchmark', 'Teilnahme am Branchenvergleich'), mission: t3('Tamamlanan görev', 'Completed mission', 'Erledigte Aufgabe'), mission_peer: t3('Görevin onaylandı', 'Your mission was approved', 'Ihre Aufgabe wurde bestätigt'), review: t3('Görev değerlendirdin', 'You reviewed a mission', 'Aufgabe bewertet') };
+    var rows = (r.history || []).map(function (h) {
+      var use = h.type === 'use', n = Number(h.amount) || 0, back = use ? h.status === 'released' : h.status === 'reversed';
+      var text = use ? kinds[h.kind] || t3('Analiz', 'Analysis', 'Analyse') : reasons[h.reason] || t3('Bonus analiz', 'Bonus analyses', 'Bonusanalysen');
+      var note = use ? (back ? t3('Tamamlanmadı, hak iade edildi', 'Not completed, given back', 'Nicht abgeschlossen, zurückgegeben') : h.status === 'reserved' ? t3('Sürüyor', 'Running', 'Läuft') : h.source === 'bonus' ? t3('Bonus hakkından', 'From your bonus', 'Vom Bonus') : t3('Paket hakkından', 'From your plan', 'Vom Tarif'))
+        : back ? t3('Geri alındı', 'Reversed', 'Zurückgenommen') : h.status === 'queued' ? t3('Sırada, limit açılınca eklenir', 'Waiting, added when the limit allows', 'Wartet auf das nächste Limit') : t3('Bonus eklendi', 'Bonus added', 'Bonus gutgeschrieben');
+      return '<li><span class="od-grow"><b>' + esc(text) + '</b><small>' + esc([day(h.created_at, { day: 'numeric', month: 'long' }), note].filter(Boolean).join(' · ')) + '</small></span><b class="od-right-n' + (back ? ' back' : '') + '">' + (use ? (back ? '0' : '−1') : (back ? '0' : (n > 0 ? '+' : '') + n)) + '</b></li>';
+    });
+    var share = r.plan_limit ? Math.min(100, r.plan_used / r.plan_limit * 100) : 0;
+    return head(mine, t3('Hakların ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + ' tarihinde yenilenir. Bonus hakların silinmez.', 'Your plan’s analyses renew on ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + '. Bonus analyses do not expire.', 'Die Analysen Ihres Tarifs erneuern sich am ' + day(r.renews_on + 'T12:00:00', { day: 'numeric', month: 'long' }) + '. Bonusanalysen verfallen nicht.')) +
+      '<div class="od-right-figs">' + fig(r.left, t3('kullanabileceğin hak', 'you can use', 'verfügbar')) + fig(r.plan_left, t3(r.plan_name + ' paketinden, ' + r.plan_limit + ' içinden', 'from ' + r.plan_name + ', of ' + r.plan_limit, 'aus ' + r.plan_name + ', von ' + r.plan_limit)) + fig(r.bonus_left, t3('bonus', 'bonus', 'Bonus')) + '</div>' +
+      '<div class="od-right-bar" role="img" aria-label="' + esc(t3('Paket hakkı: ' + r.plan_used + '/' + r.plan_limit, 'Plan analyses used: ' + r.plan_used + ' of ' + r.plan_limit, 'Tarif: ' + r.plan_used + ' von ' + r.plan_limit)) + '"><i style="width:' + share + '%"></i></div>' + free +
+      (r.left > 0 ? '' : '<p class="od-note"><b>' + esc(t3('Hakların bittiği için yapay zekâ yardımcıları durdu; OPS kendi hesabıyla cevap verir.', 'Your analyses are used up, so the AI helpers pause; OPS answers with its own calculations.', 'Ihre Analysen sind aufgebraucht, die KI-Helfer pausieren; OPS antwortet mit eigenen Berechnungen.')) + '</b></p>') +
+      '<details class="od-right-log" id="od-right-log"' + (rows.length ? ' open' : '') + '><summary>' + esc(t3('Kullanım ve bonus geçmişi', 'Usage and bonus history', 'Nutzung und Bonusverlauf')) + '</summary>' +
+      (r.history === null ? '<p class="od-note">' + esc(t3('Geçmiş şu an okunamadı.', 'The history could not be read right now.', 'Der Verlauf konnte gerade nicht gelesen werden.')) + '</p>' : rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="od-note">' + esc(t3('Henüz analiz veya bonus yok.', 'No analyses or bonuses yet.', 'Noch keine Analysen oder Boni.')) + '</p>') + '</details></section>';
   }
 
   function renderSettings(b) {
@@ -2685,6 +2761,8 @@
         '<div class="od-btns"><button type="button" class="exp2-btn exp2-btn-secondary" id="exp2-mark-onboard-done">' + esc(t3('Kurulumu tamamlandı say', 'Mark setup as complete', 'Einrichtung abschließen')) + '</button></div></section>';
     } else if (STATE.settingTab === 'connections') {
       extra = storeSummary();
+    } else if (STATE.settingTab === 'billing') {
+      extra = rightsCard();
     } else if (STATE.settingTab === 'preferences') {
       var hcOn = window.OPS_QUICK_NOTE && window.OPS_QUICK_NOTE.isHotCornerEnabled ? window.OPS_QUICK_NOTE.isHotCornerEnabled() : true;
       var saved = Date.now() - (STATE.prefSaid || 0) < 4000;
@@ -2869,7 +2947,7 @@
         '</div>'
       : '';
 
-    root.innerHTML = statusBanner + notifDrawer + renderDemoBar(b) + renderSyncLine() + html;
+    root.innerHTML = statusBanner + notifDrawer + renderDemoBar(b) + renderSyncLine() + renderStorePick() + html;
     placeNotice(root);
     syncLegacyContainers();
     watchSlot();
@@ -2929,7 +3007,11 @@
     var mc = document.getElementById('exp2-msg-close');
     if (mc) mc.onclick = function () { STATE.toast = ''; STATE.lastError = ''; renderMain(); };
 
+    root.querySelectorAll('[data-rights-retry]').forEach(function (el) { el.onclick = function () { STATE.rights = null; renderMain(true); }; });
     root.querySelectorAll('[data-shop-act]').forEach(function (el) { el.onclick = function () { storeAct(el.getAttribute('data-shop-act'), el.getAttribute('data-shop-ref'), el.getAttribute('data-shop-name')); }; });
+    var picked = root.querySelector('[data-pick-shop][aria-pressed="true"]'); // on a phone the row scrolls sideways: keep the choice in sight
+    if (picked) picked.parentNode.scrollLeft = picked.offsetLeft - picked.parentNode.offsetLeft - 12;
+    root.querySelectorAll('[data-pick-shop]').forEach(function (el) { el.onclick = function () { var key = el.getAttribute('data-pick-shop'); window.opsSetShop(key); var again = document.querySelector('[data-pick-shop="' + key + '"]'); if (again) again.focus({ preventScroll: true }); }; });
     root.querySelectorAll('[data-sync-retry]').forEach(function (el) { el.onclick = retrySync; });
     var sc = document.getElementById('exp2-sync-close');
     if (sc) sc.onclick = function () { STATE.syncClosed = healthKey(storeHealth()); renderMain(true); };
@@ -3743,6 +3825,7 @@
       STATE.loadedAt = 0;
       STATE.syncClosed = '';
       STATE.dropShop = '';
+      STATE.linkCode = null;
       STATE.myOps = null;
       STATE.logo = null; STATE.logoAsked = ''; STATE.logoBusy = false;
       STATE.editHome = false;
@@ -3765,9 +3848,15 @@
     // The store lists and detailed figures arrive after the summary; draw again only if they change what is said about the store.
     var healthDrawn = '';
     document.addEventListener('ops-auth-changed', function () { healthDrawn = ''; });
+    document.addEventListener('ops-rights-changed', function () { STATE.rights = null; if (STATE.view === 'settings' && STATE.settingTab === 'billing') loadRights(); });
     document.addEventListener('ops-stores-changed', function () { refreshBundle(false, true); });
+    document.addEventListener('ops-shop-changed', function () {
+      dropInsightFlight(); STATE.insightCache = {}; STATE.insightFailed = {}; STATE.bundle = null;
+      refreshBundle();
+      if (STATE.view === 'insights' && STATE.insightDomain) loadInsightDomain(STATE.insightDomain);
+    });
     function onStoreNews() {
-      var h = storeHealth(), key = healthKey(h) + '|' + (h.shops || []).length + '|' + Boolean(liveNumbers().profit.connected_channels);
+      var h = storeHealth(), key = healthKey(h) + '|' + (h.shops || []).length + '|' + Boolean(liveNumbers().profit.connected_channels) + '|' + JSON.stringify(((window.opsStoreList && window.opsStoreList().parts) || {}).rows || 0);
       // Settings lists the connections themselves, so there any change of one of them counts.
       if (STATE.view === 'settings' && STATE.settingTab === 'connections' && window.opsGetConnectionSnapshot) key += JSON.stringify(window.opsGetConnectionSnapshot());
       if (key === healthDrawn) return;

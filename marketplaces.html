@@ -106,6 +106,7 @@
     <div class="mp-modal" id="mpModal"></div>
   </div>
 
+  <script src="plans.js?v=20261231-1"></script>
   <script>
     (() => {
       const BACKEND = 'https://ops-intelligence-production.up.railway.app';
@@ -136,47 +137,6 @@
           and: ' ve ',
           privacy: 'Gizlilik Bildirimi',
           termsSuffix: ' metinlerini kabul edersiniz.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'Tek pazaryeri ile başlayan satıcılar için',
-              features: [
-                '1 Pazaryeri bağlantısı (Trendyol, Amazon, Etsy, Hepsiburada veya WooCommerce)',
-                'Gelir, komisyon, kargo ve gider görünümü',
-                'Günlük AI yönetici özeti + Müşteri takibi',
-                'Aylık 10 canlı mağaza analizi',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'Çoklu kanal büyümesine odaklanan markalar için',
-              features: [
-                '3 Pazaryeri bağlantısı ve aylık 50 canlı analiz',
-                'Kanal Kârlılık Arbitrajı (aynı ürün hangi pazaryerinde daha kârlı)',
-                'İndirim & Komisyon Başabaş Simülatörü + Stopaj profilleri',
-                'AI Finans Koçu & Müşteri Kampanya Stüdyosu',
-                '30 günlük AI tahminleme & arkadaş davet bonusu',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'Yüksek hacimli ve çok markalı ekipler için',
-              features: [
-                '10 Pazaryerine kadar çoklu şirket & ülke yönetimi',
-                'Muhasebeci & ekip salt-okunur erişim linki',
-                'İade & Kargo Zararı Radarı + 500 canlı analiz / ay',
-                'AI Reklam Bütçesi, Kanal Dağılımı & ROAS Koçu',
-                'Otomasyon kurucusu, sektör kıyaslama & öncelikli destek',
-              ],
-            },
-          ],
         },
         en: {
           loginNav: 'Sign in',
@@ -204,47 +164,6 @@
           and: ' and ',
           privacy: 'Privacy Policy',
           termsSuffix: '.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'For sellers starting on a single marketplace',
-              features: [
-                '1 Marketplace connection (Amazon, Etsy, Trendyol, Hepsiburada, WooCommerce)',
-                'Revenue, fee, shipping & net margin breakdown',
-                'Daily AI executive brief + Customer tracking',
-                '10 live store analyses / month',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'For multi-channel e-commerce brands',
-              features: [
-                '3 Marketplace connections + 50 live analyses / month',
-                'Channel Profit Arbitrage across marketplaces',
-                'Discount & Fee Break-Even Simulator',
-                'AI Finance Coach & Customer Campaign Studio',
-                '30-day AI forecast & referral rewards',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'For multi-company & high-volume operations',
-              features: [
-                'Up to 10 marketplace stores across countries',
-                'Read-only Accountant & Team access invites',
-                'Return & Shipping Bleed Radar + 500 analyses / month',
-                'AI Ad Budget, Channel Split & ROAS Coach',
-                'If-Then Automations, Peer Benchmarks & Priority Support',
-              ],
-            },
-          ],
         },
         de: {
           loginNav: 'Anmelden',
@@ -272,47 +191,6 @@
           and: ' und ',
           privacy: 'Datenschutzerklärung',
           termsSuffix: '.',
-          plans: [
-            {
-              key: 'starter',
-              name: 'Starter',
-              price: '$19',
-              sub: 'Für den Start auf einem Marktplatz',
-              features: [
-                '1 Marktplatz-Verbindung (Amazon, Etsy, Trendyol, WooCommerce)',
-                'Einnahmen-, Gebühren- & Netto-Margenübersicht',
-                'Tägliches KI-Briefing + Kundenübersicht',
-                '10 Live-Analysen / Monat',
-              ],
-            },
-            {
-              key: 'growth',
-              name: 'Growth',
-              price: '$49',
-              featured: true,
-              sub: 'Für wachsende Mehrkanal-Marken',
-              features: [
-                '3 Marktplätze + 50 Live-Analysen / Monat',
-                'Kanal-Gewinnarbitrage über Marktplätze',
-                'Rabatt- & Gebühren-Break-Even-Simulator',
-                'KI-Finanzcoach & Kampagnenstudio',
-                '30-Tage-Prognose & Empfehlungsbonus',
-              ],
-            },
-            {
-              key: 'scale',
-              name: 'Scale',
-              price: '$99',
-              sub: 'Für komplexe Operationen',
-              features: [
-                'Bis zu 10 Marktplätze über Länder hinweg',
-                'Steuerberater- & Team-Leserecht',
-                'Retouren- & Versandverlust-Radar + 500 Analysen / Mon.',
-                'KI-Werbebudget- & ROAS-Coach',
-                'Automation, Branchen-Benchmark & bevorzugter Support',
-              ],
-            },
-          ],
         },
       };
 
@@ -346,14 +224,14 @@
         }
 
         const grid = document.getElementById('mpGrid');
-        grid.innerHTML = t.plans.map((p) => `
-          <article class="mp-card ${p.featured ? 'featured' : ''}">
-            ${p.featured ? `<div class="mp-tag">${t.featuredTag}</div>` : ''}
+        grid.innerHTML = window.opsPlanCards('marketplaces', l).map((p) => `
+          <article class="mp-card ${p.key === 'growth' ? 'featured' : ''}">
+            ${p.key === 'growth' ? `<div class="mp-tag">${t.featuredTag}</div>` : ''}
             <h2>${p.name}</h2>
-            <p class="mp-sub">${p.sub}</p>
-            <div class="mp-price">${p.price} <small>${t.month}</small></div>
-            <ul class="mp-list">${p.features.map((f) => `<li>${f}</li>`).join('')}</ul>
-            <button type="button" class="mp-btn ${p.featured ? 'mp-btn-gold' : 'mp-btn-dark'}" data-mp-plan="${p.key}">${t.cta}</button>
+            <p class="mp-sub">${p.for}</p>
+            <div class="mp-price">$${p.price} <small>${t.month}</small></div>
+            <ul class="mp-list">${p.items.map((f) => `<li>${f.replace(/&/g, '&amp;')}</li>`).join('')}</ul>
+            <button type="button" class="mp-btn ${p.key === 'growth' ? 'mp-btn-gold' : 'mp-btn-dark'}" data-mp-plan="${p.key}">${t.cta}</button>
           </article>
         `).join('');
       }

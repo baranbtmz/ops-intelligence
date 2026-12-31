@@ -44,12 +44,7 @@
       refSub:'Davet bağlantınızla katılan arkadaşınız ilk ayında %20 indirim kazanır; aboneliği başladığında size +15 ek mağaza analizi tanımlanır.',
       refCopy:'Davet Bağlantısını Kopyala',refCopied:'Bağlantı Kopyalandı ✓',refClaimLabel:'Bir davet kodunuz mu var?',refClaimBtn:'Kodu Uygula',refBonusLabel:'Kazanılan Bonus Analiz',
       working:'İşleniyor…',err:'İşlem şu anda tamamlanamadı. Lütfen tekrar deneyin.',loginReq:'Bu işlem için önce oturum açın.',
-      planCards:[
-        {key:'free',name:'Standart',price:'$0',features:['Örnek çalışma alanı','Temel gelir & gider takibi','OPS Asistanı']},
-        {key:'starter',name:'Starter',price:'$19 / ay',features:['1 mağaza bağlantısı','Canlı AI özeti','Aylık 10 mağaza analizi']},
-        {key:'growth',name:'Growth',price:'$49 / ay',features:['3 mağaza / pazaryeri · Aylık 50 analiz','AI Finans Koçu & Nakit Akışı Denetimi','AI Fiyatlandırma & Başabaş ROAS Simülatörü','AI Müşteri Kampanya Stüdyosu (HTML Taslak + Mail)','30 Günlük Tahmin, AI Rapor Özeti & Davet Bonusu']},
-        {key:'scale',name:'Scale',price:'$99 / ay',features:['10 mağaza / pazaryerine kadar çoklu şirket','Yüksek hacimli analiz (500 analiz / ay)','AI Reklam Bütçesi, Kanal & ROAS Koçu','AI Anomali, Kâr Erimesi & Risk Radarı','Kişiselleştirilebilir Çalışma Alanı + Katkı Ödülleri','Öncelikli canlı destek & özel onboarding']}
-      ]
+      perMonth:'/ ay'
     },
     en:{
       navPlans:'Plan & Billing',
@@ -93,12 +88,7 @@
       refSub:'Share your link: friends get 20% off their first month and you receive +15 extra store analyses when they subscribe.',
       refCopy:'Copy Referral Link',refCopied:'Link Copied ✓',refClaimLabel:'Have an invite code?',refClaimBtn:'Apply Code',refBonusLabel:'Bonus Analyses Earned',
       working:'Working…',err:'Could not complete the request right now. Please try again.',loginReq:'Please sign in first.',
-      planCards:[
-        {key:'free',name:'Standard',price:'$0',features:['Sample workspace','Basic income & expense tracking','OPS Assistant']},
-        {key:'starter',name:'Starter',price:'$19 / mo',features:['1 store connection','Live AI brief','10 store analyses / month']},
-        {key:'growth',name:'Growth',price:'$49 / mo',features:['3 stores / marketplaces · 50 analyses / mo','AI Finance Coach & Cashflow Audit','AI Pricing & Break-Even ROAS Simulator','AI Campaign Studio (HTML Drafts + Email App)','30-day AI Forecast, Report Summary & Referrals']},
-        {key:'scale',name:'Scale',price:'$99 / mo',features:['Up to 10 stores & marketplaces across brands','High-volume analytics (500 analyses / mo)','AI Ad Budget, Channel & ROAS Coach','AI Anomaly & Margin Risk Radar','Customizable Workspace + Co-Build Rewards','Priority support & onboarding help']}
-      ]
+      perMonth:'/ mo'
     },
     de:{
       navPlans:'Tarif & Abrechnung',
@@ -142,12 +132,7 @@
       refSub:'Freunde erhalten 20 % Rabatt auf den ersten Monat und Sie bekommen +15 zusätzliche Shop-Analysen.',
       refCopy:'Einladungslink kopieren',refCopied:'Link kopiert ✓',refClaimLabel:'Einladungscode vorhanden?',refClaimBtn:'Code anwenden',refBonusLabel:'Bonus-Analysen',
       working:'Wird bearbeitet…',err:'Anfrage konnte nicht abgeschlossen werden.',loginReq:'Bitte melden Sie sich zuerst an.',
-      planCards:[
-        {key:'free',name:'Standard',price:'$0',features:['Beispiel-Arbeitsbereich','Basis-Einnahmen & Ausgaben','OPS-Assistent']},
-        {key:'starter',name:'Starter',price:'$19 / Monat',features:['1 Shop-Verbindung','Live KI-Briefing','10 Analysen / Monat']},
-        {key:'growth',name:'Growth',price:'$49 / Monat',features:['3 Shops / Marktplätze · 50 Analysen / Monat','KI-Finanzcoach & Cashflow-Prüfung','KI-Preis- & Break-Even-ROAS-Simulator','KI-Kampagnenstudio (HTML & E-Mail)','30-Tage-Prognose, Summary & Empfehlungsbonus']},
-        {key:'scale',name:'Scale',price:'$99 / Monat',features:['Bis zu 10 Shops & Marktplätze','Hohes Kontingent (500 Analysen / Monat)','KI-Werbebudget- & ROAS-Coach','KI-Anomalie- & Risikoradar','Anpassbarer Arbeitsbereich + Mitentwickler-Boni','Bevorzugter Support & Onboarding']}
-      ]
+      perMonth:'/ Monat'
     }
   };
   const getLang=()=>localStorage.getItem('ops-language')||'tr';
@@ -233,7 +218,7 @@
       const chatPrompt=`Act as OPS Intelligence AI in ${langNames[language]||'Türkçe'} for mode "${mode}". Context: ${JSON.stringify(payload||{})}. Return ONLY raw valid JSON object (no markdown, no explanation) matching exact schema: ${fallbackSchemas[mode]}`;
       const cr=await fetch('/api/chat',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:hdrs,
         body:JSON.stringify({messages:[{role:'user',content:chatPrompt}],language})
       });
       const cd=await cr.json().catch(()=>({}));
@@ -928,7 +913,7 @@
       const hasStandalone=!isShopify&&Boolean(billingState.hasStandaloneMarketplace);
       const needsShopifyConnect=!isShopify&&!hasStandalone;
       const viaLabel=isShopify?l.viaShopify:(hasStandalone&&billingState.billing_provider==='stripe'?l.viaStripe:l.viaFree);
-      const cards=l.planCards;
+      const cards=window.opsPlanCards('app',getLang());
 
       section.innerHTML=`
         <div class="heading">
@@ -957,7 +942,7 @@
             else if(needsShopifyConnect)btnHtml=`<button type="button" class="primary" data-connect-shopify="${esc(c.key)}">${esc(l.connectShopifyPlan)}</button>`;
             else if(c.key==='free')btnHtml=`<button type="button" class="secondary" data-switch-plan="free">${esc(l.downgradeStandard)}</button>`;
             else btnHtml=`<button type="button" class="primary" data-switch-plan="${esc(c.key)}">${esc(l.selectPlan)}</button>`;
-            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:var(--od-accent-text,#c9963a)">${esc(c.name)}</div><div class="ops-plan-price">${esc(c.price)}</div><ul class="ops-plan-list">${c.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
+            return `<article class="ops-plan-card ${isCur?'active':''}"><div><div class="eyebrow" style="color:var(--od-accent-text,#c9963a)">${esc(c.name)}</div><div class="ops-plan-price">$${esc(c.price)}${c.price?` ${esc(l.perMonth)}`:''}</div><ul class="ops-plan-list">${c.items.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>${btnHtml}</article>`;
           }).join('')}
         </div>
         <div class="ops-refund-box" style="background:linear-gradient(135deg,#171611 0%,#282217 100%);color:#fff;border-color:#3a3122">

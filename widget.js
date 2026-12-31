@@ -217,10 +217,11 @@
       if (!answer) {
         const res = await fetch('/api/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
           body: JSON.stringify({ messages: history.slice(-8), language: lang(), active_screen: ctx.screenLabel }),
         });
         const data = await res.json();
+        if (res.status === 429 && data.detail) throw Object.assign(new Error(), { say: String(data.detail) });
         if (!res.ok || !data.answer) throw new Error();
         answer = data.answer;
       }
@@ -234,8 +235,8 @@
         placeholder.appendChild(bar);
       }
       history.push({ role: 'assistant', content: answer });
-    } catch (_) {
-      placeholder.textContent = t.error;
+    } catch (err) {
+      placeholder.textContent = (err && err.say) || t.error;
       history.pop();
     } finally {
       q('.opsbot-send').disabled = false;

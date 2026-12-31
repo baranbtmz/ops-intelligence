@@ -9,6 +9,8 @@ import json
 import os
 from html import escape
 
+import plans
+
 _ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = {
     "design-system.css": "text/css", "ops-design.css": "text/css", "shopify-home.css": "text/css",
@@ -40,6 +42,26 @@ def pick_lang(raw: str) -> str:
 
 # key: (Turkish, English, German)
 TEXTS = {
+    "linkHead": ("Ortak çalışma alanı", "Shared workspace", "Gemeinsamer Arbeitsbereich"),
+    "linkSub": ("Başka bir mağazanda OPS kullanıyorsan bu mağazayı o çalışma alanına ekle. Mağaza limiti, analiz hakkı ve raporlar ortak olur.", "Already using OPS for another store? Add this store to that workspace. Store limit, analyses and reports are then shared.", "Nutzen Sie OPS schon für einen anderen Shop? Fügen Sie diesen Shop dort hinzu. Shop-Limit, Analysen und Berichte gelten dann gemeinsam."),
+    "linkWhere": ("Kodu diğer çalışma alanında, Ayarlar içindeki mağaza bağlantılarından oluşturursun.", "Create the code in the other workspace, under store connections in Settings.", "Den Code erstellen Sie im anderen Arbeitsbereich unter Einstellungen, Shop-Verbindungen."),
+    "linkCode": ("Bağlantı kodu", "Link code", "Verknüpfungscode"),
+    "linkCheck": ("Kodu kontrol et", "Check code", "Code prüfen"),
+    "linkChecking": ("Kod kontrol ediliyor…", "Checking the code…", "Code wird geprüft…"),
+    "linkFound": ("Bu mağaza {name} çalışma alanına eklenecek", "This store will join the workspace {name}", "Dieser Shop kommt in den Arbeitsbereich {name}"),
+    "linkStores": ("Oradaki mağazalar: {list}", "Stores already there: {list}", "Shops dort: {list}"),
+    "linkRoom": ("{n}/{m} mağaza hakkı kullanılıyor.", "{n} of {m} stores in use.", "{n} von {m} Shops belegt."),
+    "linkWarn": ("Bu mağazanın Shopify yönetiminde OPS’u açabilen herkes o çalışma alanının tamamını görür. Bu mağazanın eski notları ve hedefleri kendi alanında kalır, ayırırsan geri gelir.", "Anyone who can open OPS in this store’s admin will see that whole workspace. This store’s earlier notes and goals stay in its own space and come back if you take it out.", "Wer OPS im Admin dieses Shops öffnen kann, sieht den ganzen Arbeitsbereich. Bisherige Notizen und Ziele dieses Shops bleiben in seinem eigenen Bereich und kehren zurück, wenn Sie ihn lösen."),
+    "linkConfirm": ("Evet, mağazayı ekle", "Yes, add this store", "Ja, Shop hinzufügen"),
+    "linkCancel": ("Vazgeç", "Cancel", "Abbrechen"),
+    "linkMoving": ("Shopify izni doğrulanıyor ve mağaza ekleniyor…", "Confirming with Shopify and adding the store…", "Shopify-Berechtigung wird bestätigt, Shop wird hinzugefügt…"),
+    "linkOn": ("Bu mağaza {name} çalışma alanına bağlı. Paket, mağaza limiti ve analiz hakkı ortaktır.", "This store is part of the workspace {name}. Plan, store limit and analyses are shared.", "Dieser Shop gehört zum Arbeitsbereich {name}. Tarif, Shop-Limit und Analysen gelten gemeinsam."),
+    "linkHolds": ("Bu mağaza {name} çalışma alanında. Yeni bir mağaza eklemek için Ayarlar içindeki mağaza bağlantılarından kod oluştur.", "This store is in the workspace {name}. To add another store, create a code under store connections in Settings.", "Dieser Shop ist im Arbeitsbereich {name}. Für einen weiteren Shop erstellen Sie unter Einstellungen, Shop-Verbindungen einen Code."),
+    "linkOut": ("Mağazayı ayır", "Take this store out", "Shop lösen"),
+    "linkOutAsk": ("Mağaza kendi çalışma alanına döner. Ortak paket ve analiz hakkı bu mağaza için sona erer.", "The store goes back to its own workspace. The shared plan and analyses end for this store.", "Der Shop kehrt in seinen eigenen Arbeitsbereich zurück. Gemeinsamer Tarif und Analysen enden für diesen Shop."),
+    "linkOutYes": ("Evet, ayır", "Yes, take it out", "Ja, lösen"),
+    "linkOuting": ("Mağaza ayrılıyor…", "Taking the store out…", "Shop wird gelöst…"),
+    "linkFailed": ("Şu an tamamlanamadı. Hiçbir şey değişmedi, yeniden dene.", "This could not be completed. Nothing was changed; please try again.", "Das hat nicht geklappt. Es wurde nichts geändert, bitte erneut versuchen."),
     "openFullBtn": ("Tam çalışma alanını aç", "Open full workspace", "Arbeitsbereich öffnen"),
     "quickCheckBtn": ("Hızlı mağaza kontrolü", "Quick store check", "Schneller Shop-Check"),
     "language": ("Dil", "Language", "Sprache"),
@@ -132,6 +154,8 @@ TEXTS = {
     "checkedAt": ("Son kontrol: {t}", "Last check: {t}", "Letzter Check: {t}"),
     "noScore": ("Sağlık puanı ilk siparişten sonra", "Health score after the first order", "Gesundheitswert nach der ersten Bestellung"),
     "noScoreCopy": ("Sipariş olmadan verilecek puan yanıltıcı olurdu.", "A score without orders would be misleading.", "Ein Wert ohne Bestellungen wäre irreführend."),
+    "cost": ("Bu kontrol {c} analiz hakkı kullanır. Bu ay {n} hakkın var.", "This check uses {c} of your analyses. You have {n} left this month.", "Dieser Check nutzt {c} Analyse. Sie haben diesen Monat noch {n}."),
+    "costOut": ("Paketinin bu ayki hakları bitti. Kontrol yine çalışır, ama yapay zekâ olmadan ve sayılmadan.", "Your plan's analyses for this month are used. The check still runs, without AI and without being counted.", "Die Analysen Ihres Tarifs sind für diesen Monat genutzt. Der Check läuft weiter, ohne KI und ohne Zählung."),
     "left": ("analiz hakkın kaldı", "analyses left", "Analysen übrig"),
     "manage": ("Planı Shopify’da yönet", "Manage plan in Shopify", "Tarif in Shopify verwalten"),
     "plusStarter": ("Starter’daki her şey", "Everything in Starter", "Alles aus Starter"),
@@ -141,13 +165,8 @@ TEXTS = {
     "planGrowthFor": ("Büyüyen mağaza için", "For a growing store", "Für wachsende Shops"),
     "planScaleFor": ("Birden çok kanal ve ekip için", "For several channels and a team", "Für mehrere Kanäle und Teams"),
 }
-# What each plan holds, as shown on its card: (Turkish, English, German)
-PLAN_ITEMS = {
-    "free": (("1 mağaza", "1 store", "1 Shop"), ("Örnek çalışma alanı", "Sample workspace", "Beispielbereich"), ("Temel kontrol", "Basic check", "Basis-Check")),
-    "starter": (("1 mağaza veya pazaryeri", "1 store or marketplace", "1 Shop oder Marktplatz"), ("Ayda 10 analiz", "10 analyses a month", "10 Analysen im Monat"), ("Günlük özet", "Daily brief", "Tagesbriefing"), ("PDF rapor", "PDF report", "PDF-Bericht")),
-    "growth": (("3 mağaza veya pazaryeri", "3 stores or marketplaces", "3 Shops oder Marktplätze"), ("Ayda 50 analiz", "50 analyses a month", "50 Analysen im Monat"), ("Kanal karşılaştırması", "Channel comparison", "Kanalvergleich"), ("Başabaş simülatörü", "Break-even simulator", "Break-even-Simulator"), ("Finans koçu", "Finance coach", "Finanzcoach"), ("30 günlük tahmin", "30-day forecast", "30-Tage-Prognose")),
-    "scale": (("10 mağazaya kadar", "Up to 10 stores", "Bis zu 10 Shops"), ("Ayda 500 analiz", "500 analyses a month", "500 Analysen im Monat"), ("Mali müşavir daveti", "Accountant invite", "Steuerberater-Zugang"), ("İade radarı", "Returns radar", "Retouren-Radar"), ("Reklam koçu", "Ad coach", "Werbecoach"), ("Sektör kıyası", "Benchmarks", "Branchenvergleich")),
-}
+# What each plan holds, as shown on its card: (Turkish, English, German), from the package catalogue
+PLAN_ITEMS = {key: tuple(zip(*(plans.card_items("shopify", key, lang) for lang in ("tr", "en", "de")))) for key in ("free", "starter", "growth", "scale")}
 for _plan, _items in PLAN_ITEMS.items():
     TEXTS.update({f"{_plan}{_i}": _v for _i, _v in enumerate(_items)})
 _COL = {"tr": 0, "en": 1, "de": 2}
@@ -249,8 +268,9 @@ _SOURCES = (
 
 
 def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, launch_url: str, lang: str, plan_key: str,
-                used: int, limit: int, scope: str, billing: str = "", last_score=None, last_check_at: str = "") -> str:
-    """`lang` is the admin's language. `billing` is "", "declined" or "approved" (coming back from Shopify's plan page)."""
+                used: int, limit: int, scope: str, billing: str = "", last_score=None, last_check_at: str = "", link: dict | None = None) -> str:
+    """`lang` is the admin's language. `billing` is "", "declined" or "approved" (coming back from Shopify's plan page).
+    `link` says how this store stands to its workspace: {"state": "alone" | "linked" | "holds", "name", "stores"}."""
     col = _COL[lang]
 
     def t(key):  # written in the right language at once, switched in the browser afterwards
@@ -282,8 +302,13 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
     notice = f'<p class="sh-notice {billing}" role="status" {t("billApproved" if billing == "approved" else "billDeclined")}</p>' if billing in ("approved", "declined") else ""
     share = min(100, round(used / max(limit, 1) * 100))
     options = "".join(f'<option value="{code}"{" selected" if code == lang else ""}>{name}</option>' for code, name in (("en", "English"), ("tr", "Türkçe"), ("de", "Deutsch")))
+    join = f"""
+    <section class="sh-block" id="sh-link-card">
+      <h2 class="exp2-h2" {t("linkHead")}</h2>
+      <div id="sh-link" aria-live="polite"></div>
+    </section>""" if link else ""
     state = {
-        "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score, "lastCheckAt": last_check_at, "used": used, "limit": limit,
+        "link": link, "shop": shop, "appToken": app_token, "installUrl": install_url, "launchUrl": launch_url, "lang": lang, "lastScore": last_score, "lastCheckAt": last_check_at, "used": used, "limit": limit, "checkCost": plans.COSTS["shopify_check"],
         "texts": {code: {k: v[i] for k, v in TEXTS.items()} for code, i in _COL.items()},
     }
     return _head(api_key, "OPS Intelligence", lang, ("design-system.css", "ops-design.css", "shopify-home.css")) + f"""
@@ -305,6 +330,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
           <button type="button" class="exp2-btn" id="sh-retry" hidden {t("retry")}</button>
           <a class="exp2-btn exp2-btn-tertiary" id="sh-sample" href="https://opsintelligence.org/app.html?demo=1&amp;lang={lang}" target="_blank" rel="noopener" {t("seeSample")}</a>
         </div>
+        <p class="od-note" data-check-cost></p>
         <div class="sh-path" id="sh-path" hidden></div>
       </div>
       <div class="od-hero-next"><h2 class="exp2-h3" {t("nextHead")}</h2><div id="sh-next"><div class="sh-wait"></div><div class="sh-wait"></div><div class="sh-wait"></div></div>
@@ -329,6 +355,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
         <h3 class="exp2-h3" {t("checkHead")}</h3>
         <div id="result" aria-live="polite"></div>
         <button type="button" class="exp2-btn exp2-btn-primary" id="sh-check" onclick="runAnalysis()" {t("analyzeBtn")}</button>
+        <p class="od-note" data-check-cost></p>
       </div>
     </section>
     <section class="sh-block" id="plans">
@@ -336,7 +363,7 @@ def render_home(*, shop: str, api_key: str, app_token: str, install_url: str, la
         <div class="sh-usage"><p><b id="sh-left"></b> <span {t("left")}</span></p><i><u style="width:{share}%"></u></i><small id="sh-used"></small></div></div>
       <ul class="sh-plans">{plan("free", "Free")}{plan("starter", "Starter")}{plan("growth", "Growth")}{plan("scale", "Scale")}</ul>
       <p class="od-note" id="sh-bill-note" role="status" {t("billFoot")}</p>
-    </section>
+    </section>{join}
   </main>
   <script>
     window.OPS_SHOPIFY = {_json(state)};

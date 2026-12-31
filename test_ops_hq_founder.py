@@ -274,3 +274,11 @@ def test_the_win_back_group_holds_only_quiet_real_customers(client, db, monkeypa
     monkeypatch.setattr(main, "send_email", send)
     r = client.post("/admin/customers/notify", json={"segment": "inactive", "subject": "Merhaba", "message": "Bir süredir yoksunuz"}, headers=founder_headers())
     assert r.status_code == 200 and sorted(sent) == ["never@brand.com", "quiet@brand.com"]
+
+
+def test_a_store_that_moved_to_another_workspace_is_not_a_second_customer():
+    mail = "shopify-nice-shop.myshopify.com@ops.local"
+    assert hq.account_kind({"email": mail, "stores": []}, set()) == "linked"
+    assert hq.account_kind({"email": mail, "stores": [{"platform": "shopify", "status": "uninstalled"}]}, set()) == "real"
+    assert hq.account_kind({"email": mail}, set()) == "real"  # stores that were not read are unknown
+    assert hq.account_kind({"email": "owner@shop.com", "stores": []}, set()) == "real"
