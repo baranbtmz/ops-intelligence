@@ -230,6 +230,19 @@ test('While the quick check runs the page shows the step the server has reached,
   await expect(ops.locator('.od-steps-run')).toHaveCount(0);
 });
 
+test("OPS opens in the admin's language whatever language it opened in before, and keeps a language picked by hand", async ({ page }) => {
+  const langIs = async (locale, lang) => { const ops = await open(page, { locale }); await expect(ops.locator('html')).toHaveAttribute('lang', lang); await expect(ops.locator('#embLang')).toHaveValue(lang); return ops; };
+  await langIs('tr', 'tr');
+  await frameOf(page).evaluate(() => localStorage.setItem('ops-embedded-lang', 'tr')); // what earlier versions left behind
+  const ops = await langIs('en', 'en'); // opened in Turkish before, never picked
+  await expect(ops.locator('h1')).toHaveText('Your store today.');
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+  await langIs('en', 'de');
+  await langIs('tr', 'tr');
+  await langIs('en-GB', 'de');
+});
+
 test('Opening outside Shopify says what to do, and an opening that keeps coming back stops', async ({ page }) => {
   const ops = await open(page, { locale: 'tr', bridge: false });
   await expect(ops.locator('#status')).toContainText('Shopify Admin', { timeout: 15000 });

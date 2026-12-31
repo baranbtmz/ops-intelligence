@@ -1092,7 +1092,7 @@
       });
       const d=await r.json().catch(()=>({}));
       if(r.ok&&d&&d.url){
-        window.location.replace(api+d.url+'&locale='+encodeURIComponent(safeGet(localStorage,'ops-language')||navigator.language||''));
+        window.location.replace(api+d.url+'&locale='+encodeURIComponent(new URLSearchParams(location.search).get('locale')||safeGet(localStorage,'ops-language')||navigator.language||''));
         return true;
       }
     }catch{}

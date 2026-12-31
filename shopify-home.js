@@ -228,7 +228,7 @@
 
   function setLang(next) {
     document.documentElement.lang = next;
-    localStorage.setItem('ops-embedded-lang', next); localStorage.setItem('ops-language', next);
+    localStorage.setItem('ops-language', next);
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     $('embLang').value = next;
     const sample = new URL($('sh-sample').href); sample.searchParams.set('lang', next); $('sh-sample').href = sample;
@@ -237,10 +237,11 @@
   window.OPS_SHOPIFY_START = () => {
     try { sessionStorage.removeItem('ops-boot'); } catch (_) { /* only a counter */ }
     document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
-    // The admin's language wins; a language picked here is kept while the admin is in English.
-    const stored = localStorage.getItem('ops-embedded-lang');
-    setLang(S.lang !== 'en' ? S.lang : (S.texts[stored] ? stored : 'en'));
-    $('embLang').onchange = (e) => { setLang(e.target.value); paint(); document.dispatchEvent(new Event('ops-language-change')); loadOverview(); };
+    // OPS opens in the admin's language. Only a language picked here is remembered, and only for the admin language it was picked in,
+    // so an earlier opening in another language never decides how OPS opens now.
+    const [admin, picked] = String(localStorage.getItem('ops-embedded-choice') || '').split(':');
+    setLang(admin === S.lang && S.texts[picked] ? picked : S.lang);
+    $('embLang').onchange = (e) => { localStorage.setItem('ops-embedded-choice', `${S.lang}:${e.target.value}`); setLang(e.target.value); paint(); document.dispatchEvent(new Event('ops-language-change')); loadOverview(); };
     $('sh-retry').onclick = loadOverview;
     paint();
     document.dispatchEvent(new Event('ops-language-change'));
