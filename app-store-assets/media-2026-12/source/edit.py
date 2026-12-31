@@ -7,7 +7,7 @@ FONT=os.environ['CFONT'];LEAD=.35;TAIL=float(os.environ.get('TAIL','1.25'))
 ease=lambda t:t*t*(3-2*t)
 # --- time every event
 keys=[];caps=[];aud=[];t0=0.;img=None
-imgs=[(0.,None)];curs=[];clicks=[];zooms=[]
+imgs=[(0.,None)];curs=[];off=1e9;clicks=[];zooms=[]
 def chunks(txt,n=84):
     import re
     out=[];cur=''
@@ -31,6 +31,7 @@ for b in beats:
         elif e['t']=='hold': t+=e['d']/1000
         elif e['t']=='cur': curs.append((t,t+e['d']/1000,e['x'],e['y']));t+=e['d']/1000
         elif e['t']=='click': clicks.append(t);t+=.15
+        elif e['t']=='off': off=t
         elif e['t']=='zoom': zooms.append((t,t+e['d']/1000,e['x'],e['y'],e['z']))
     aud.append((t0+LEAD,v))
     ws=WD.get(b['id']) or [];cs=chunks(T[b['id']]);tot=sum(len(c) for c in cs);pos=0;starts=[]
@@ -84,7 +85,7 @@ for n in range(N):
             m=np.array([[W/(vw*SC),0,-x0*SC*W/(vw*SC)],[0,H/(vh*SC),-y0*SC*H/(vh*SC)]]);base=cv2.warpAffine(src,m,(W,H),flags=cv2.INTER_AREA if z<1.4 else cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
         key=k
     f=base.copy()
-    if curs:
+    if curs and t<off:
         px,py=curs[0][2:]
         for a0,a1,x,y in curs:
             if t>=a1:px,py=x,y

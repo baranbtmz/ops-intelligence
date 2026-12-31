@@ -105,6 +105,17 @@ test('A floor, a step and a module open inside the frame, in the language on the
   expect(page.url()).toBe(ADMIN);
 });
 
+test('A language taken from the admin ends with it; a language picked on the page stays', async ({ page }) => {
+  let ops = await open(page, { locale: 'tr' });
+  await expect(ops.locator('h1')).toHaveText('Mağazanda bugün.');
+  ops = await open(page, { locale: 'en' });
+  await expect(ops.locator('h1')).toHaveText('Your store today.');
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+  ops = await open(page, { locale: 'en' });
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+});
+
 test('A store without orders is told what is known, without a sales pace or a score', async ({ page }) => {
   await page.route('**/shopify/app/overview', async (r) => {
     const res = await r.fetch(), d = await res.json();

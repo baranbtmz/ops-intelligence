@@ -9,7 +9,15 @@
 },
 {
 "id": "a3",
-"text": "It reads orders, products, inventory, fulfillments, locations and customers. Those six permissions feed the figures in this walkthrough."
+"text": "Shopify lists what it may view: customers, products, inventory, and the orders of the last sixty days, with fulfillments and locations."
+},
+{
+"id": "a5",
+"text": "After Install, OPS opens inside the Shopify admin, already connected to the store."
+},
+{
+"id": "a6",
+"text": "This store is new and has no orders yet. So the walkthrough continues with a sample store."
 },
 {
 "id": "a4",
@@ -129,7 +137,15 @@
 },
 {
 "id": "h5",
-"text": "Plan changes go through Shopify App Pricing. The button leads to Shopify's own plan page, where the merchant sees the price before approving. OPS never asks for card details."
+"text": "Plan changes go through Shopify App Pricing. The button leads to Shopify's own plan page, where the merchant sees the price before approving."
+},
+{
+"id": "h6",
+"text": "On this development store every plan is free to test, so nothing is charged. We choose Starter, and Shopify asks for approval."
+},
+{
+"id": "h7",
+"text": "After approval, Shopify returns the merchant to OPS. The plan is active, and ten analyses are left this month. OPS never asks for card details."
 },
 {
 "id": "i1",
