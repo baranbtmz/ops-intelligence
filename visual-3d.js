@@ -110,7 +110,8 @@
     }
     const taxPct = taxDue > 0 && taxSaved !== null ? Math.max(0, Math.min(100, (taxSaved / taxDue) * 100)) : null;
 
-    const goal = savedGoal(), goalElsewhere = !goal && Boolean(window.OPS_EXP2?.state?.goalElsewhere); // inside Shopify the goal kept in the workspace cannot be read
+    const oneStore = Boolean(window.opsShopFilter && window.opsShopFilter()); // the goal is for all stores together
+    const goal = oneStore ? null : savedGoal(), goalElsewhere = !goal && (oneStore || Boolean(window.OPS_EXP2?.state?.goalElsewhere)); // inside Shopify the goal kept in the workspace cannot be read
     const goalPct = goal && profit !== null ? Math.max(0, Math.min(100, (profit / goal) * 100)) : null;
     const best = Math.max(0, ...(Array.isArray(bundle?.monthly_series) ? bundle.monthly_series.map((r) => num(r.revenue) || 0) : []));
     const f = (n, c) => {
@@ -124,7 +125,7 @@
     return { bundle, isDemo, isLive, cur, rev, profit, margin, adSpend, roas, orders: k ? num(k.orders) : null, taxSaved, taxDue, taxPct, goal, goalElsewhere, goalPct, best, channels: Array.isArray(adsSnap.channels) ? adsSnap.channels : [], fmt: (n) => f(n), fmtTax: (n) => f(n, taxCur) };
   }
 
-  const noGoal = (d) => (d.goalElsewhere ? tr3('Panelde', 'In workspace', 'Im Workspace') : tr3('Hedef yok', 'No goal', 'Kein Ziel'));
+  const noGoal = (d) => (window.opsShopFilter && window.opsShopFilter() ? tr3('Tüm mağazalar', 'All stores', 'Alle Shops') : d.goalElsewhere ? tr3('Panelde', 'In workspace', 'Im Workspace') : tr3('Hedef yok', 'No goal', 'Kein Ziel'));
   /* Index order is part of the public contract: 0 sales, 1 ads, 2 tax, 3 profit, 4 goal. */
   function buildNodes(d) {
     const x = (r) => (r === null ? none() : r.toLocaleString(vlang() === 'en' ? 'en-US' : (vlang() === 'de' ? 'de-DE' : 'tr-TR'), { maximumFractionDigits: 1 }) + '×');
@@ -144,7 +145,7 @@
         desc: d.profit === null ? tr3('Kâr için satış ve maliyet verisi gerekiyor.', 'Profit needs sales and cost data.', 'Für den Gewinn fehlen Daten.') : num(d.margin) === null ? tr3('Bilinen giderlerden sonra sana kalan. Marj, ilk satışla birlikte hesaplanır.', 'What you keep after known costs. The margin is worked out from the first sale.', 'Nach bekannten Kosten. Die Marge wird ab dem ersten Verkauf berechnet.') : tr3(`Bilinen giderlerden sonra sana kalan. Marjın ${pct(d.margin)}; tam ışık %40 demek.`, `What you keep after known costs. Your margin is ${pct(d.margin)}; all lights on means 40%.`, `Nach bekannten Kosten. Marge ${pct(d.margin)}; volle Beleuchtung bedeutet 40 %.`) },
       { page: 'personalize', fam: 'future', name: tr3('Kâr hedefi', 'Profit goal', 'Gewinnziel'), short: d.goalPct === null ? noGoal(d) : pct(d.goalPct, 0), big: d.goalElsewhere ? noGoal(d) : d.goalPct === null ? tr3('Hedef belirlenmedi', 'No goal set', 'Kein Ziel gesetzt') : pct(d.goalPct, 0),
         light: d.goalPct,
-        desc: d.goalElsewhere ? tr3('Aylık kâr hedefini tam çalışma alanında belirler ve izlersin.', 'You set and follow your monthly profit goal in the full workspace.', 'Ihr monatliches Gewinnziel setzen und verfolgen Sie im Arbeitsbereich.') : d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
+        desc: window.opsShopFilter && window.opsShopFilter() ? tr3('Kâr hedefin bütün mağazaların toplamı içindir. Görmek için tüm mağazaları seç.', 'Your profit goal is for all stores together. Choose all stores to see it.', 'Ihr Gewinnziel gilt für alle Shops zusammen. Wählen Sie alle Shops, um es zu sehen.') : d.goalElsewhere ? tr3('Aylık kâr hedefini tam çalışma alanında belirler ve izlersin.', 'You set and follow your monthly profit goal in the full workspace.', 'Ihr monatliches Gewinnziel setzen und verfolgen Sie im Arbeitsbereich.') : d.goalPct === null ? tr3('Aylık kâr hedefini gir, çatı katının ışıkları yaklaştıkça yansın.', 'Set a monthly profit goal and the top floor lights up as you approach it.', 'Setzen Sie ein Gewinnziel, dann leuchtet die oberste Etage.') : tr3(`Aylık ${d.fmt(d.goal)} hedefinin neresindesin.`, `How far you are toward ${d.fmt(d.goal)} a month.`, `Ihr Weg zu ${d.fmt(d.goal)} im Monat.`) },
     ];
   }
 

@@ -36,7 +36,7 @@
   var PLAN = { free: 'Ücretsiz', starter: 'Starter', growth: 'Growth', scale: 'Scale' };
   var CHANNEL = { shopify: 'Shopify', trendyol: 'Trendyol', amazon: 'Amazon', etsy: 'Etsy', hepsiburada: 'Hepsiburada', woocommerce: 'WooCommerce', ebay: 'eBay', walmart: 'Walmart' };
   var FEATURE = { ask_ops: "OPS'a sor", assistant: 'Asistan', workspace: 'Çalışma alanı', founder_brief: 'Kurucu özeti', invoice: 'Fatura okuma' };
-  var KIND = { real: 'Gerçek müşteri', test: 'Test hesabı', demo: 'Demo', internal: 'Kurucu hesabı' };
+  var KIND = { real: 'Gerçek müşteri', test: 'Test hesabı', demo: 'Demo', internal: 'Kurucu hesabı', linked: 'Mağazası başka hesaba bağlı' };
   var STATE = { Implemented: 'Geliştirildi', Planned: 'Planlandı', Approved: 'Onaylandı', Pending: 'Onay bekliyor', 'Pending Independent Review': 'Bağımsız inceleme bekliyor' };
   function word(map, k) { return map[k] || k || 'Belirtilmemiş'; }
   function who(c) { return c.name || c.email || 'İsimsiz hesap'; }

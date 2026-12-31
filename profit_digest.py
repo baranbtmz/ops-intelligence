@@ -230,6 +230,14 @@ _NOTES = {
         "Mağazada okunan son {count} müşteriden daha fazlası var. Müşteri sayıları yalnız okunanları kapsar.",
         "Your store has more customers than the latest {count} that were read. Customer counts cover only those.",
         "Ihr Shop hat mehr als die zuletzt gelesenen {count} Kunden. Die Kundenzahlen decken nur diese ab."),
+    "store_customers_unread": (
+        "{channel} mağazasının müşteri kayıtları okunamadı. Müşteri rakamları bu mağazanın müşterilerini eksik gösterebilir.",
+        "Customer records of {channel} could not be read. Customer figures may miss that store's customers.",
+        "Die Kundendaten von {channel} waren nicht lesbar. In den Kundenzahlen können Kunden dieses Shops fehlen."),
+    "ads_all_stores": (
+        "Reklam harcaman mağazalara ayrılmıyor. Bu mağazanın reklam sonrası kârından bütün mağazaların reklam harcaması düşüldü.",
+        "Your ad spend is not split by store. The profit after ads shown for this store has the ad spend of all your stores taken off.",
+        "Ihre Werbeausgaben sind nicht nach Shops getrennt. Vom Gewinn nach Werbung dieses Shops sind die Ausgaben aller Shops abgezogen."),
     "orders_converted": (
         "{channel} siparişleri {have} cinsinden. Her sipariş kendi gününün referans kuruyla {need} olarak hesaba katıldı.",
         "{channel} orders are in {have}. Each one is counted in {need} at the reference rate of its own day.",
@@ -425,7 +433,7 @@ def compute_live_profit_and_cohorts(
     refunded_by_day: Dict[Any, int] = {}  # fully refunded or cancelled orders by the day they came in
 
     sku_stats: Dict[str, Dict[str, Any]] = {}
-    channel_stats: Dict[str, Dict[str, Any]] = {}
+    channel_stats: Dict[tuple, Dict[str, Any]] = {}  # by (channel, store)
     sku_channel_stats: Dict[str, Dict[str, Dict[str, Any]]] = {}
     return_bleed_by_sku: Dict[str, Dict[str, Any]] = {}
     customer_orders: Dict[str, List[Dict[str, Any]]] = {}
@@ -442,9 +450,8 @@ def compute_live_profit_and_cohorts(
             return f"id:{cid}", label, cid
         return ("" if not label or label.lower().endswith("@unknown.local") else label.lower()), label, ""
 
-    def _channel_bucket(ch_key: str) -> Dict[str, Any]:
-        return channel_stats.setdefault(ch_key, {
-            "channel": ch_key,
+    def _channel_bucket(ch_key: str, store_key: str) -> Dict[str, Any]:
+        return channel_stats.setdefault((ch_key, store_key), {
             "orders": 0,
             "refunded_orders": 0,
             "gross_revenue": 0.0,
@@ -527,7 +534,7 @@ def compute_live_profit_and_cohorts(
                 "fixed_fee": defaults["gateway_fee_fixed"],
                 "shipping_per_order": ship_default,
             }
-            ch_bucket = _channel_bucket(o_ch)
+            ch_bucket = _channel_bucket(o_ch, o["store_key"] if isinstance(o.get("store_key"), str) else "")
             created_raw = o.get("created_at")
             order_has_date = hasattr(created_raw, "to_pydatetime") and not pd.isna(created_raw)
             if order_has_date:
@@ -1019,33 +1026,36 @@ def compute_live_profit_and_cohorts(
     return_bleed_skus.sort(key=lambda x: (x["return_rate_pct"], x["wasted_shipping"], -x["net_profit"]), reverse=True)
 
     # Channel breakdown summary
-    channel_breakdown: List[Dict[str, Any]] = []
-    for ch_key, cb in channel_stats.items():
+    def _bucket_figures(cb: Dict[str, Any]) -> Dict[str, Any]:
         cg = round(cb["gross_revenue"], 2)
         cc = round(cb["total_cogs"], 2)
         cs = round(cb["total_shipping"], 2)
         cf = round(cb["total_fees"], 2)
-        cw = round(cb["total_withholding"], 2)
         cnet = round(cg - cc - cs - cf, 2)
-        cmargin = round((cnet / cg) * 100.0, 1) if cg > 0 else 0.0
         tot_ord_cnt = cb["orders"] + cb["refunded_orders"]
-        ret_rate_ch = round((cb["refunded_orders"] / max(1, tot_ord_cnt)) * 100.0, 1) if cb["refunded_orders"] > 0 else 0.0
-        channel_breakdown.append({
-            "channel": ch_key,
+        return {
             "orders": cb["orders"],
             "total_orders": tot_ord_cnt,
             "refunded_orders": cb["refunded_orders"],
-            "return_rate_pct": ret_rate_ch,
+            "return_rate_pct": round((cb["refunded_orders"] / max(1, tot_ord_cnt)) * 100.0, 1) if cb["refunded_orders"] > 0 else 0.0,
             "gross_revenue": cg,
             "refunded_amount": round(cb["refunded_amount"], 2),
             "total_cogs": cc,
             "total_shipping": cs,
             "total_fees": cf,
-            "total_withholding": cw,
+            "total_withholding": round(cb["total_withholding"], 2),
             "net_profit": cnet,
-            "net_margin_pct": cmargin,
+            "net_margin_pct": round((cnet / cg) * 100.0, 1) if cg > 0 else 0.0,
             "avg_order_value": round(cg / max(1, cb["orders"]), 2) if cb["orders"] > 0 else 0.0,
-        })
+        }
+
+    by_channel: Dict[str, Dict[str, Any]] = {}
+    for (ch_key, _), cb in channel_stats.items():
+        whole = by_channel.setdefault(ch_key, dict.fromkeys(cb, 0))
+        for k, v in cb.items():
+            whole[k] += v
+    channel_breakdown: List[Dict[str, Any]] = [{"channel": ch_key, **_bucket_figures(cb)} for ch_key, cb in by_channel.items()]
+    store_breakdown = [{"key": store_key, "channel": ch_key, **_bucket_figures(cb)} for (ch_key, store_key), cb in channel_stats.items() if store_key]
     channel_breakdown.sort(key=lambda x: (x["net_profit"], x["gross_revenue"]), reverse=True)
 
     # Multi-Channel SKU Arbitrage ("Aynı SKU hangi kanalda daha kârlı?")
@@ -1401,6 +1411,7 @@ def compute_live_profit_and_cohorts(
         "config": defaults,
         "channel_profiles": channel_profiles,
         "channel_breakdown": channel_breakdown,
+        "store_breakdown": store_breakdown,  # before ads: ad spend is not known per store
         "channel_arbitrage": channel_arbitrage[:15],
         "total_return_bleed": round(total_return_bleed, 2),
         "return_bleed_skus": return_bleed_skus[:20],

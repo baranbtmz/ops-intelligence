@@ -217,6 +217,9 @@
     digest: { enabled: false, recipient_email: '', send_hour_utc: 6, last_sent_date: '', email_configured: false, channel_email: true, channel_telegram: false, channel_slack: false, telegram_chat_id: '', telegram_configured: false, telegram_token_masked: '', slack_configured: false, slack_webhook_masked: '' },
     profitTab: 'skus',
     shopFilter: '',
+    shopOf: '',       // the account the choice belongs to
+    channels: [],     // the last list of stores, kept while one store's figures load
+    parts: null,      // what each store added when all of them were read
     skuView: 'table',
     skuFilter: 'all',
     skuQuery: '',
@@ -1203,7 +1206,7 @@
     const refBtn = sec.querySelector('#ops-pr-refresh');
     if (refBtn) refBtn.onclick = async () => { refBtn.disabled = true; refBtn.textContent = l.working; await refreshProfit(true); };
     const stFilterSel = sec.querySelector('#ops-pr-store-filter');
-    if (stFilterSel) stFilterSel.onchange = async () => { st.shopFilter = stFilterSel.value || ''; st.refreshPromise = null; await refreshProfit(false); };
+    if (stFilterSel) stFilterSel.onchange = () => window.opsSetShop(stFilterSel.value);
 
     const saveCfgBtn = sec.querySelector('#ops-pr-save-cfg');
     if (saveCfgBtn) saveCfgBtn.onclick = async () => {
@@ -1217,6 +1220,7 @@
           gateway_fee_pct: Number(sec.querySelector('#ops-pr-gw-pct').value || 2.9),
           gateway_fee_fixed: Number(sec.querySelector('#ops-pr-gw-fix').value || 0.3),
           currency: sec.querySelector('#ops-pr-cur').value || 'USD',
+          view: shopNow(),
         });
         st.profit = res;
         st.msg = { text: 'Kârlılık ayarları kaydedildi ve tüm SKU kârları yeniden hesaplandı.', ok: true };
@@ -1326,6 +1330,8 @@
             sku_key: sKey,
             product_title: b.getAttribute('data-sku-title') || sKey,
             unit_cost,
+            currency: p.currency || '',
+            view: shopNow(),
           });
           st.profit = res;
           st.msg = { text: `${b.getAttribute('data-sku-title') || sKey} için birim maliyet (${unit_cost}) kaydedildi.`, ok: true };
@@ -1393,7 +1399,7 @@
             }
           });
           if (!items.length) throw new Error(tr3('Geçerli maliyet satırı okunamadı.', 'No valid cost row was found.', 'Keine gültige Kostenzeile gefunden.'));
-          const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items });
+          const res = await apiCall('/profit/sku/bulk', { shop_domain: p.shop_domain || '', items, currency: p.currency || '', view: shopNow() });
           st.profit = res;
           st.msg = { text: `Toplu Maliyetler yüklendi (${res.updated_count || items.length} SKU güncellendi).`, ok: true };
           hydrateOverviewAndLedgerAndCustomers();
@@ -1455,6 +1461,24 @@
   }
 
   window.opsGetLiveProfitSnapshot = () => st.profit;
+  // One choice of store for the whole app: every screen reads it here and changes it with opsSetShop.
+  const sameOwner = () => !st.shopOf || !window.opsSameAccount || window.opsSameAccount(st.shopOf, getToken());
+  const shopNow = () => (sameOwner() ? st.shopFilter : '');
+  window.opsShopFilter = shopNow;
+  window.opsStoreList = () => (sameOwner() ? { channels: st.channels, parts: st.parts, selected: shopNow() } : { channels: [], parts: null, selected: '' });
+  window.opsSetShop = (key) => {
+    if ((key || '') === shopNow()) return;
+    st.shopFilter = key || ''; st.shopOf = getToken(); st.profit = null; st.refreshPromise = null; // one store's figures never stand under another's name
+    document.dispatchEvent(new CustomEvent('ops-shop-changed'));
+    refreshProfit(false);
+    renderProfit();
+  };
+  function rememberStores(d) {
+    if (!d || !Array.isArray(d.connected_channels)) return;
+    st.channels = d.connected_channels; st.shopOf = getToken();
+    if (!shopNow()) st.parts = { currency: d.currency, rows: Array.isArray(d.store_breakdown) ? d.store_breakdown : [] };
+    else if (!st.channels.some((c) => c.key === shopNow())) window.opsSetShop(''); // that store is no longer connected
+  }
   window.opsProfitLoad = () => ({ loading: st.loading, failed: Boolean(st.loadError) });
   window.opsRefreshProfit = refreshProfit;
 
@@ -1475,11 +1499,11 @@
     st.loadError = '';
     const custSecNow = document.getElementById('customers');
     if (custSecNow) ensureCustomerSyncButton(custSecNow);
-    const qs = `refresh=${forceRefresh ? 1 : 0}&lang=${encodeURIComponent(localStorage.getItem('ops-language') || 'tr')}${st.shopFilter ? `&shop=${encodeURIComponent(st.shopFilter)}` : ''}`;
+    const qs = `refresh=${forceRefresh ? 1 : 0}&lang=${encodeURIComponent(localStorage.getItem('ops-language') || 'tr')}${shopNow() ? `&shop=${encodeURIComponent(shopNow())}` : ''}`;
     const job = (async () => {
       try {
         await Promise.all([
-          apiCall(`/profit/overview?${qs}`, undefined, 'GET', stop.signal).then((d) => { st.profit = d; }).catch((err) => { if (mine() && !(err && err.code === 'cancelled')) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
+          apiCall(`/profit/overview?${qs}`, undefined, 'GET', stop.signal).then((d) => { if (st.refreshPromise !== job) return; st.profit = d; rememberStores(d); }).catch((err) => { if (mine() && !(err && err.code === 'cancelled')) st.loadError = (err && err.message) || tr3('Canlı müşteri verisi alınamadı.', 'Could not sync live store data.', 'Live-Daten konnten nicht geladen werden.'); }),
           apiCall('/digest/settings').then((d) => { st.digest = d; }).catch(() => {}),
         ]);
       } finally {
@@ -1513,7 +1537,7 @@
     st.loading = false;
     st.refreshPromise = null; // still belongs to the previous account; the next one must ask for itself
     st.loadError = '';
-    st.shopFilter = '';
+    st.shopFilter = ''; st.shopOf = ''; st.channels = []; st.parts = null;
     if (e && e.detail && e.detail.token && getToken()) window.opsAfterSummary('profit', () => refreshProfit(false));
     else renderProfit();
   });

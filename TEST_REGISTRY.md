@@ -34,6 +34,9 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Shopify review: embedded opening, install, uninstall, `shop/redact`, API version | `test_shopify_review_readiness.py`, `test_app_store_compliance.py`, `test_shopify_review_billing.py`, `test_shopify_sandbox.py` | `shopify_embedded` |
 | OPS home inside Shopify Admin (`shopify_home.py`, `shopify-home.*`, `/shopify/app/*`) | `test_shopify_home.py`, `test_recovery.py`, `test_shopify_review_billing.py` | `shopify_home`, `shopify_embedded` |
 | Any screen's look or text | none | `readability`, `responsive_demo`, `legacy_parity` |
+| Prices, limits, features (`plans.js`) | `test_plan_catalog.py`, `test_new_plan_prices.py` | `analysis_rights` |
+| Analysis rights, refunds, bonus, history | `test_quota_rules.py`, `test_ops_credit.py`, `test_analysis_rights.py` | `analysis_rights`, `demo_ai_buttons` |
+| Several stores, link code, store choice, one account per store | `test_store_link.py`, `test_store_read_truth.py`, `test_shopify_review_billing.py` | `several_stores`, `store_center`, `shopify_home` |
 | Release | `test_release_traceability.py` | none |
 
 Not covered by any test: real Shopify, Meta, Google, TikTok, Stripe accounts; real phones; the Safari app.
