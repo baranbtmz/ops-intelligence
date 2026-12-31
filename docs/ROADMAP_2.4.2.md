@@ -18,9 +18,10 @@ Durumlar: **Yayında** = kod canlı ve testli. **Kısmi** = bir bölümü canlı
 | 10 | 05B1 Talep tahmini | Yayında, PR 56 `411b9a2` | `forecast_demand`, `test_demand_forecast.py`, `forecast.spec.mjs` | Gerçek mağazanın sonraki satışlarıyla karşılaştırma; sezon ve kampanya hesaba katılmıyor |
 | 11 | 05B2 Stok ve tedarik planı | Yayında, PR 57 `2a2d945` | `supply_plan.py`, `test_supply_plan.py`, `supply_plan.spec.mjs` | Günlük özet uyarısı hâlâ 14 gün; raf ömrü, tedarikçi kapasitesi ve değişken teslim süresi yok |
 | 12 | 05C1 Finans içgörüleri | Yayında, PR 58 `eac6b88` | `order_report.py`; kâr tablosu PR 45; vergi ve indirim PR 50; kargo PR 52 | Vergili, iadeli ve hediye kartlı gerçek sipariş |
-| 13 | 05C2 Müşteri içgörüleri | Kod tamam, PR açık | `customer_insights.py`, `test_customer_insights.py`, `customer_insights.spec.mjs` | Müşteri izni olan gerçek mağaza ve gerçek reklam hesabı; 60 günden eski siparişler için `read_all_orders` |
+| 13 | 05C2 Müşteri içgörüleri | Yayında, PR 59 `e415592` | `customer_insights.py`, `test_customer_insights.py`, `customer_insights.spec.mjs` | Müşteri izni olan gerçek mağaza ve gerçek reklam hesabı; 60 günden eski siparişler için `read_all_orders` |
 | 14 | 05D Üretim planlama | Başlamadı | | Önce kullanıcı ihtiyacı |
-| 15 | 08A–E Kimlik, Circle, HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
+| 15 | 08A Hafıza ve günlük | Kod tamam, PR açık | `decision_effect.py`, `test_memory_journal_08a.py`, `journal_effect.spec.mjs` | Karar karşılaştırması son 90 günle sınırlı; gerçek mağazada denenmedi |
+| 16 | 08B–E Gelişim, Circle, HQ, büyüme | Kısmi | PR 25, 31, 32, 37 | Her alt işe başlarken envanter |
 
 Repoda "Paket 06" adıyla çıkan PR 46, bu plandaki 06 değildir; 05'ten kalan parçalardır.
 

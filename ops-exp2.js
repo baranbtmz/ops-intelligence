@@ -1967,6 +1967,17 @@
   function jrnFam(c) { return { decision: 'market', reminder: 'marketing', finance: 'finance', product: 'products', marketing: 'marketing', inventory: 'inventory', tax: 'tax' }[c] || 'reports'; }
   function jrnIcon(c) { return { decision: 'flag', reminder: 'clock', finance: 'financial', product: 'product', marketing: 'marketing', inventory: 'inventory', tax: 'tax' }[c] || 'note'; }
 
+  // Before and after a decision, over equal whole weeks. The words never claim that the decision was the cause.
+  function effectWords(e, cur) {
+    if (!e || e.status === 'no_data') return '';
+    if (e.status === 'too_early') return '<p class="od-effect">' + esc(t3('Öncesi ve sonrası ' + longDate(e.ready_on) + ' günü karşılaştırılabilir.', 'Before and after can be compared from ' + longDate(e.ready_on) + '.', 'Vorher und nachher lassen sich ab ' + longDate(e.ready_on) + ' vergleichen.')) + '</p>';
+    if (e.status !== 'ok') return '<p class="od-effect">' + esc(t3('Bu kararın öncesindeki günlerin satışı okunamıyor, bu yüzden karşılaştırılamıyor.', 'Sales from the days before this decision cannot be read, so there is nothing to compare.', 'Der Umsatz der Tage davor ist nicht lesbar, daher gibt es keinen Vergleich.')) + '</p>';
+    var both = function (label, k, money) { var f = function (v) { return money ? fmtMoney(v, cur) : OD.num(v).toLocaleString(lang() === 'en' ? 'en-US' : (lang() === 'de' ? 'de-DE' : 'tr-TR')); }; return e.before[k] === null || e.after[k] === null ? '' : '<div><dt>' + esc(label) + '</dt><dd>' + esc(f(e.before[k])) + ' <span aria-hidden="true">→</span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">' + esc(t3(' sonra ', ' then ', ' danach ')) + '</span> <b>' + esc(f(e.after[k])) + '</b></dd></div>'; };
+    var pct = e.change_pct === null ? '' : OD.pct(Math.abs(e.change_pct)), up = e.change_pct > 0;
+    var verdict = e.change_pct === null || !e.clear ? t3('Satıştaki fark günlük iniş çıkıştan büyük değil, bir sonuç çıkarma.', 'The difference in sales is no larger than ordinary ups and downs, so do not read a result into it.', 'Der Unterschied ist nicht größer als die üblichen Schwankungen, ein Ergebnis lässt sich nicht ablesen.')
+      : t3('Satış ' + pct + (up ? ' arttı' : ' azaldı') + ', bu fark günlük iniş çıkıştan büyük.', 'Sales went ' + (up ? 'up ' : 'down ') + pct + ', more than ordinary ups and downs.', 'Der Umsatz ' + (up ? 'stieg' : 'sank') + ' um ' + pct + ', mehr als die üblichen Schwankungen.');
+    return '<div class="od-effect"><p>' + esc(t3('Önceki ve sonraki ' + e.days + ' gün', e.days + ' days before and after', e.days + ' Tage davor und danach')) + '</p><dl>' + both(t3('Satış', 'Sales', 'Umsatz'), 'sales', true) + both(t3('Sipariş', 'Orders', 'Bestellungen'), 'orders') + both(t3('Kalan, reklamdan önce', 'Left, before ads', 'Bleibt, vor Werbung'), 'kept', true) + '</dl><p>' + esc(verdict + (e.others ? ' ' + t3('Aynı günlerde ' + e.others + ' kaydın daha var.', 'You have ' + e.others + ' more record' + (e.others === 1 ? '' : 's') + ' in the same days.', 'In denselben Tagen gibt es ' + e.others + ' weitere Einträge.') : '')) + '</p></div>';
+  }
   function renderJournal(b) {
     var jrn = b.journal || {}, allNotes = Array.isArray(jrn.notes) ? jrn.notes : [];
     var todayIso = jrnFmtIso(new Date()), selIso = STATE.journalSelectedDate || todayIso, selDt = jrnParseIso(selIso);
@@ -2037,10 +2048,10 @@
       (!filtering && past.length ? '<div class="od-thatday"><h3>' + esc(ahead ? t3('Takvimde', 'On the calendar', 'Im Kalender') : t3('O gün ne oldu', 'What happened that day', 'Was an dem Tag geschah')) + '</h3><ul>' + past.slice(0, 8).map(function (e) { return '<li data-fam="' + e.fam + '"><span class="od-badge">' + OD.icon(e.icon) + '</span><span class="od-grow"><b>' + esc(humanText(e.title)) + '</b><small>' + esc(e.kind || '') + '</small></span></li>'; }).join('') + '</ul></div>' : '') + '</section>';
 
     var comps = Array.isArray(jrn.decision_comparisons) ? jrn.decision_comparisons : [], has = function (v) { return v !== null && v !== undefined; };
-    var decisions = comps.length ? '<section class="exp2-card od-decided"><h2>' + esc(t3('Kararların ve bugün', 'Your decisions and today', 'Ihre Entscheidungen und heute')) + '</h2><p>' + esc(t3('Rakamlar eşitlenen dönemin bugünkü toplamıdır. Değişimin tek nedeni bu karar olmayabilir.', 'Figures are today’s totals for the synced period. A decision may not be the only cause of a change.', 'Die Zahlen sind aktuelle Summen. Eine Entscheidung ist nicht unbedingt die einzige Ursache.')) + '</p><ul>' + comps.slice(0, 6).map(function (c) {
+    var decisions = comps.length ? '<section class="exp2-card od-decided"><h2>' + esc(t3('Kararların ve bugün', 'Your decisions and today', 'Ihre Entscheidungen und heute')) + '</h2><p>' + esc(t3('Karardan önceki ve sonraki tam haftalar yan yana, altında dönemin bugünkü toplamı. Değişimin tek nedeni bu karar olmayabilir.', 'Full weeks before and after each decision, then today’s totals for the synced period. A decision may not be the only cause of a change.', 'Volle Wochen vor und nach jeder Entscheidung, darunter die heutigen Summen des Zeitraums. Eine Entscheidung ist nicht unbedingt die einzige Ursache.')) + '</p><ul>' + comps.slice(0, 6).map(function (c) {
       var x = c.realized_snapshot || {};
-      return '<li><time>' + esc(longDate(c.decision_date)) + '</time><b>' + esc(c.decision_title) + (c.linked_entity ? ' (' + esc(c.linked_entity) + ')' : '') + '</b>' + (x.connected
-        ? '<span>' + esc([has(x.revenue) ? t3('Gelir ', 'Revenue ', 'Umsatz ') + fmtMoney(x.revenue, x.currency) : t3('Gelir bilinmiyor', 'Revenue unknown', 'Umsatz unbekannt'), has(x.net_profit) ? t3('katkı kârı ', 'contribution profit ', 'Deckungsbeitrag ') + fmtMoney(x.net_profit, x.currency) : '', has(x.margin_pct) ? t3('marj ', 'margin ', 'Marge ') + OD.pct(x.margin_pct) : ''].filter(Boolean).join(', ')) + '</span>'
+      return '<li><time>' + esc(longDate(c.decision_date)) + '</time><b>' + esc(c.decision_title) + (c.linked_entity ? ' (' + esc(c.linked_entity) + ')' : '') + '</b>' + effectWords(c.effect, x.currency) + (x.connected
+        ? '<span>' + esc(t3('Dönem toplamı: ', 'Period total: ', 'Summe des Zeitraums: ') + [has(x.revenue) ? t3('Gelir ', 'Revenue ', 'Umsatz ') + fmtMoney(x.revenue, x.currency) : t3('Gelir bilinmiyor', 'Revenue unknown', 'Umsatz unbekannt'), has(x.net_profit) ? t3('katkı kârı ', 'contribution profit ', 'Deckungsbeitrag ') + fmtMoney(x.net_profit, x.currency) : '', has(x.margin_pct) ? t3('marj ', 'margin ', 'Marge ') + OD.pct(x.margin_pct) : ''].filter(Boolean).join(', ')) + '</span>'
         : '<span>' + esc(t3('Karşılaştırmak için mağazanı bağla', 'Connect a store to compare', 'Zum Vergleichen Shop verbinden')) + '</span>') + '</li>';
     }).join('') + '</ul></section>' : '';
 
@@ -2048,7 +2059,7 @@
       '<div class="od-find"><input id="exp2-jrn-search" class="exp2-input" aria-label="' + esc(t3('Notlarda ara', 'Search notes', 'Notizen durchsuchen')) + '" value="' + esc(STATE.journalSearch) + '" placeholder="' + esc(t3('Notlarda ara', 'Search notes', 'Notizen durchsuchen')) + '">' +
         '<select id="exp2-jrn-cat" class="exp2-select" aria-label="' + esc(t3('Konu', 'Topic', 'Thema')) + '">' + ['all','general','decision','reminder','finance','product','marketing','inventory','tax'].map(function (c) { return '<option value="' + c + '"' + (cat === c ? ' selected' : '') + '>' + esc(jrnCatLabel(c)) + '</option>'; }).join('') + '</select>' +
         '<label>' + esc(t3('Başlangıç', 'From', 'Von')) + '<input id="exp2-jrn-from" type="date" class="exp2-input" value="' + esc(dFrom) + '"></label><label>' + esc(t3('Bitiş', 'To', 'Bis')) + '<input id="exp2-jrn-to" type="date" class="exp2-input" value="' + esc(dTo) + '"></label>' +
-        (filtering ? '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-clear">' + esc(t3('Aramayı temizle', 'Clear search', 'Suche löschen')) + '</button>' : '') + '</div>' +
+        (allNotes.length ? '<button type="button" class="exp2-btn" id="exp2-jrn-file">' + esc(t3('Günlüğü indir', 'Download journal', 'Journal herunterladen')) + '</button>' : '') + (filtering ? '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-jrn-clear">' + esc(t3('Aramayı temizle', 'Clear search', 'Suche löschen')) + '</button>' : '') + '</div>' +
       '<div class="od-journal">' + calendar + dayPanel + '</div>' + decisions;
   }
 
@@ -3369,6 +3380,19 @@
     };
     var jrnGoto = document.getElementById('exp2-jrn-goto');
     if (jrnGoto) jrnGoto.onchange = function () { if (/^\d{4}-\d{2}-\d{2}$/.test(jrnGoto.value) && jrnGoto.value > '1990') openDay(jrnGoto.value); };
+    var jrnFile = document.getElementById('exp2-jrn-file');
+    if (jrnFile) jrnFile.onclick = function () {
+      safeRun(async function () {
+        var all = (await apiGet('/v2/coo/journal')).notes || [], yes = t3('evet', 'yes', 'ja'), no = t3('hayır', 'no', 'nein');
+        var head = [t3('Tarih', 'Date', 'Datum'), t3('Saat', 'Time', 'Uhrzeit'), t3('Konu', 'Topic', 'Thema'), t3('Başlık', 'Title', 'Titel'), t3('Not', 'Note', 'Notiz'), t3('Tekrar', 'Repeats', 'Wiederholung'), t3('Tamamlandı', 'Done', 'Erledigt'), t3('OPS okuyabilir', 'OPS may read', 'OPS darf lesen'), t3('Eklendi', 'Added', 'Hinzugefügt')];
+        var rep = { daily: t3('her gün', 'every day', 'täglich'), weekly: t3('her hafta', 'every week', 'wöchentlich'), monthly: t3('her ay', 'every month', 'monatlich') };
+        var cell = function (v) { v = String(v === null || v === undefined ? '' : v); return '"' + (/^[=+\-@\t\r]/.test(v) ? "'" : '') + v.replace(/"/g, '""') + '"'; };
+        var rows = all.map(function (n) { var rem = n.reminder_at || n.category === 'reminder'; return [n.target_date, n.target_time, jrnCatLabel(n.category), n.title, n.body, rep[n.recurrence] || '', rem ? (n.reminder_completed ? yes : no) : '', n.allow_ai_context ? yes : no, String(n.created_at || '').slice(0, 10)]; });
+        var a = document.createElement('a'), url = URL.createObjectURL(new Blob(['\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(lang() === 'en' ? ',' : ';'); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        a.href = url; a.download = t3('ops-gunluk-', 'ops-journal-', 'ops-journal-') + jrnFmtIso(new Date()) + '.csv';
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }, t3('Günlük indirildi.', 'Journal downloaded.', 'Journal heruntergeladen.'));
+    };
     var jrnClear = document.getElementById('exp2-jrn-clear');
     if (jrnClear) jrnClear.onclick = function () {
       STATE.journalSearch = STATE.journalDateFrom = STATE.journalDateTo = '';

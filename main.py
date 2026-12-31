@@ -9606,7 +9606,7 @@ def get_v2_coo_journal_endpoint(
 ):
     email = payload["sub"].lower().strip()
     db = _effective_db(email)
-    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q)
+    notes = ops_hq_v2.list_journal_notes(db, email, date_from=date_from, date_to=date_to, category=category, q=q, limit=5000)
     rems = ops_hq_v2.get_journal_due_reminders(notes)
     comparisons = ops_hq_v2.compare_journal_decisions_with_outcomes(notes)
     if comparisons and db is not None:  # without a decision to compare, nobody needs the store's figures
