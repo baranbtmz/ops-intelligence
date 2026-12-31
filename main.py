@@ -7398,7 +7398,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     stores: List[Dict[str, Any]] = []
     if len(domains) < 2:
         first_store = get_connected_shop(email, None)
-        only = None if filter_mp_id else (get_connected_shop(email, filter_shopify) if filter_shopify else first_store)
+        only = None if filter_mp_id else first_store if first_store and filter_shopify in ("", first_store["domain"]) else (get_connected_shop(email, filter_shopify) if filter_shopify else first_store)
         stores = [only] if only else []
         domains = [first_store["domain"]] if first_store else []
     elif not filter_mp_id:
@@ -9687,7 +9687,7 @@ def _build_exp2_bundle(email: str, lang: str, shop: Optional[str] = None) -> Dic
         live_profit=ctx["live_profit"],
         tax_summary=ctx["tax_summary"],
         ads_summary=ctx["ads_summary"],
-        ledger_items=ctx["ledger_items"],
+        ledger_items=[] if shop else ctx["ledger_items"],  # hand-entered records belong to no store
         shopify_stores=ctx["shopify_stores"],
         upcoming_tax_dates=ctx["upcoming_dates"],
         lang=lang,

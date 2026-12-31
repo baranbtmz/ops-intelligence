@@ -305,3 +305,11 @@ def test_the_summary_can_show_one_store_only_of_the_own_workspace(two):
     get = lambda q: two.w.c.get(f"/exp2/bundle?lang=tr{q}", headers=two.w.auth(OWNER)).json()
     assert get("")["kpis"]["revenue"] == 1000.0 and get(f"&shop=shopify:{A}")["kpis"]["revenue"] == 200.0
     assert get(f"&shop=shopify:{C}")["connected"] is False
+
+
+def test_hand_entered_records_never_stand_as_one_stores_sales(two, monkeypatch):
+    ledger = [{"id": "1", "description": "Pazar satışı", "type": "income", "amount": 58300.0, "currency": "TRY", "date": "2026-12-01"}]
+    real = main._collect_exp2_context_sync
+    monkeypatch.setattr(main, "_collect_exp2_context_sync", lambda *a, **kw: {**real(*a, **kw), "ledger_items": ledger, "live_profit": {"connected": False}})
+    assert main._build_exp2_bundle(OWNER, "tr")["kpis"]["revenue"] == 58300.0
+    assert not main._build_exp2_bundle(OWNER, "tr", shop=f"shopify:{A}")["kpis"].get("revenue")
