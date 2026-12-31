@@ -19,7 +19,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import commerce_model
-from commerce_model import fmt_num, order_count
+from commerce_model import fmt_num, fmt_sum, order_count
 
 
 FRIENDLY_LABELS: Dict[str, Dict[str, str]] = {
@@ -710,9 +710,9 @@ def build_domain_insight_interpretation(
                 "title": pick("Finans", "Finance", "Finanzen"),
                 "data_state": "live" if est_skus == 0 else "estimated",
                 "what_happened": pick(
-                    f"Mağazan {fmt_num(net_sales, lang)} {cur} net satış yaptı, sana {fmt_num(net_profit, lang)} {cur} katkı kârı kaldı (marj %{fmt_num(margin_pct, lang, 1)}).",
-                    f"Your connected store shows {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} contribution profit ({fmt_num(margin_pct, lang, 1)}% margin).",
-                    f"Im verbundenen Shop wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Deckungsbeitrag ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
+                    f"Mağazan {fmt_sum(net_sales, lang)} {cur} net satış yaptı, sana {fmt_sum(net_profit, lang)} {cur} katkı kârı kaldı (marj %{fmt_num(margin_pct, lang, 1)}).",
+                    f"Your connected store shows {fmt_sum(net_sales, lang)} {cur} net sales and {fmt_sum(net_profit, lang)} {cur} contribution profit ({fmt_num(margin_pct, lang, 1)}% margin).",
+                    f"Im verbundenen Shop wurden {fmt_sum(net_sales, lang)} {cur} Nettoumsatz und {fmt_sum(net_profit, lang)} {cur} Deckungsbeitrag ({fmt_num(margin_pct, lang, 1)}% Marge) berechnet.",
                 ),
                 "why_it_matters": pick(
                     "Ciro büyük görünse de senin olan, iade, ürün maliyeti, kargo, komisyon ve reklam düşüldükten sonra kalandır.",
@@ -834,9 +834,9 @@ def build_domain_insight_interpretation(
             "title": pick("Vergi Kasası", "Tax Vault", "Steuertresor"),
             "data_state": "estimated" if due > 0 else "unavailable",
             "what_happened": pick(
-                f"Tahmini vergin {fmt_num(due, lang)} {cur}. Bunun için {fmt_num(saved, lang)} {cur} ayırdın, {fmt_num(gap, lang)} {cur} eksik." if due > 0 else "Seçtiğin ülke için henüz tahmini vergi hesaplanmadı.",
-                f"Your estimated tax is {fmt_num(due, lang)} {cur}. You set aside {fmt_num(saved, lang)} {cur}, so {fmt_num(gap, lang)} {cur} is missing." if due > 0 else "No estimated tax has been worked out for your country yet.",
-                f"Geschätztes Steuerziel {fmt_num(due, lang)} {cur}, reserviert {fmt_num(saved, lang)} {cur} (offene Lücke: {fmt_num(gap, lang)} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
+                f"Tahmini vergin {fmt_sum(due, lang)} {cur}. Bunun için {fmt_sum(saved, lang)} {cur} ayırdın, {fmt_sum(gap, lang)} {cur} eksik." if due > 0 else "Seçtiğin ülke için henüz tahmini vergi hesaplanmadı.",
+                f"Your estimated tax is {fmt_sum(due, lang)} {cur}. You set aside {fmt_sum(saved, lang)} {cur}, so {fmt_sum(gap, lang)} {cur} is missing." if due > 0 else "No estimated tax has been worked out for your country yet.",
+                f"Geschätztes Steuerziel {fmt_sum(due, lang)} {cur}, reserviert {fmt_sum(saved, lang)} {cur} (offene Lücke: {fmt_sum(gap, lang)} {cur})." if due > 0 else "Noch keine geschätzte Steuerlast für das aktive Steuergebiet berechnet.",
             ),
             "why_it_matters": pick(
                 "Kasandaki paranın bir kısmı vergi dairesine ait. Ayırmazsan ödeme günü geldiğinde nakit sıkışır. Bu bir tahmindir, mali müşavir görüşünün yerini tutmaz.",
@@ -844,9 +844,9 @@ def build_domain_insight_interpretation(
                 "Steuerrücklagen verhindern Cashflow-Engpässe bei Fälligkeit (Schätzung auf Basis Ihrer Angaben, keine Steuerberatung).",
             ),
             "recommended_action": pick(
-                f"Vergi kasana {fmt_num(gap, lang)} {cur} daha ayır ve ödeme tarihlerini kontrol et." if gap > 0 else "Ülkeni ve vergi oranını profilinde güncel tut.",
-                f"Set aside another {fmt_num(gap, lang)} {cur} in your Tax Vault and check the payment dates." if gap > 0 else "Keep your country and tax rate up to date in your profile.",
-                f"Legen Sie {fmt_num(gap, lang)} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
+                f"Vergi kasana {fmt_sum(gap, lang)} {cur} daha ayır ve ödeme tarihlerini kontrol et." if gap > 0 else "Ülkeni ve vergi oranını profilinde güncel tut.",
+                f"Set aside another {fmt_sum(gap, lang)} {cur} in your Tax Vault and check the payment dates." if gap > 0 else "Keep your country and tax rate up to date in your profile.",
+                f"Legen Sie {fmt_sum(gap, lang)} {cur} in Ihren Tax Vault zurück und prüfen Sie die Fristen." if gap > 0 else "Überprüfen Sie Steuergebiet und Steuersatzannahmen.",
             ),
             "how_calculated": {
                 "jurisdiction": tx_prof.get("country") or tx_prof.get("jurisdiction") or "TR",
@@ -872,10 +872,10 @@ def build_domain_insight_interpretation(
             what = pick("Henüz reklam harcaması görünmüyor.", "No ad spend has come in yet.", "Es liegen noch keine Werbeausgaben vor.")
             action = pick("Reklam hesabını bağla veya bir kampanya gir; hangi paranın geri döndüğünü göstereyim.", "Connect an ad account or enter a campaign to see which money comes back.", "Verbinden Sie ein Werbekonto oder erfassen Sie eine Kampagne, um die Wirkung zu sehen.")
         elif roas is None:
-            what = pick(f"Reklama {fmt_num(total_ad, lang)} {cur} harcadın. Reklamdan gelen satış bilinmiyor.", f"You spent {fmt_num(total_ad, lang)} {cur} on ads. The sales they brought in are unknown.", f"Sie haben {fmt_num(total_ad, lang)} {cur} für Werbung ausgegeben. Der daraus erzielte Umsatz ist unbekannt.")
+            what = pick(f"Reklama {fmt_sum(total_ad, lang)} {cur} harcadın. Reklamdan gelen satış bilinmiyor.", f"You spent {fmt_sum(total_ad, lang)} {cur} on ads. The sales they brought in are unknown.", f"Sie haben {fmt_sum(total_ad, lang)} {cur} für Werbung ausgegeben. Der daraus erzielte Umsatz ist unbekannt.")
             action = pick("Kampanyalarının getirdiği satışı ekle ki hangisinin kazandırdığı görünsün.", "Add the sales your campaigns brought in to see which ones pay off.", "Ergänzen Sie den Umsatz je Kampagne, um zu sehen, welche sich lohnt.")
         else:
-            what = pick(f"Reklama {fmt_num(total_ad, lang)} {cur} harcadın. Harcanan her 1 birim ortalama {fmt_num(roas, lang, 2)} birim satış getirdi.", f"You spent {fmt_num(total_ad, lang)} {cur} on ads. Every 1 spent brought back {fmt_num(roas, lang, 2)} in sales on average.", f"Sie haben {fmt_num(total_ad, lang)} {cur} für Werbung ausgegeben. Der Umsatz lag im Schnitt beim {fmt_num(roas, lang, 2)}-Fachen der Ausgaben.")
+            what = pick(f"Reklama {fmt_sum(total_ad, lang)} {cur} harcadın. Harcanan her 1 birim ortalama {fmt_num(roas, lang, 2)} birim satış getirdi.", f"You spent {fmt_sum(total_ad, lang)} {cur} on ads. Every 1 spent brought back {fmt_num(roas, lang, 2)} in sales on average.", f"Sie haben {fmt_sum(total_ad, lang)} {cur} für Werbung ausgegeben. Der Umsatz lag im Schnitt beim {fmt_num(roas, lang, 2)}-Fachen der Ausgaben.")
             if need is None:
                 action = pick("Bütçeyi artırmadan önce ürünlerinin marjını gir; reklamın kâr bırakıp bırakmadığı böyle anlaşılır.", "Enter your product margins before raising the budget, so you can tell whether ads leave a profit.", "Erfassen Sie Ihre Produktmargen, bevor Sie das Budget erhöhen.")
             elif roas >= need:

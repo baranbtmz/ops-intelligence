@@ -10,6 +10,7 @@ const SHELL_ASSETS = [
   '/ops-circle.js',
   '/ops-plan.js',
   '/plans.js',
+  '/plan-doors.js',
   '/home.css',
   '/home-model.js',
   '/home-scene.js',

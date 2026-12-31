@@ -356,6 +356,20 @@
       if (topBar && topBar.nextSibling) mainEl.insertBefore(root, topBar.nextSibling);
       else mainEl.appendChild(root);
     }
+    // On a phone nothing floats over the page: the two helpers stand at its end and in the full menu.
+    if (!document.getElementById('od-helpers')) {
+      var help = document.createElement('div');
+      help.id = 'od-helpers';
+      help.className = 'od-helpers';
+      root.after(help);
+      document.addEventListener('click', function (e) {
+        var h = e.target.closest && e.target.closest('[data-helper]');
+        if (!h) return;
+        document.body.classList.remove('exp2-drawer-open');
+        var launch = document.querySelector(h.getAttribute('data-helper') === 'note' ? '#ops-qn-launch' : '.opsbot-launch');
+        if (launch) launch.click();
+      });
+    }
 
     // Add mobile menu button into top header cleanly
     var crumb = document.querySelector('header.top .crumb');
@@ -484,6 +498,12 @@
     }).length;
   }
 
+  function helperButtons(cls) {
+    return [['note', 'note', t3('Hızlı not', 'Quick note', 'Notiz')], ['bot', 'ask', t3('Asistan', 'Assistant', 'Assistent')]].map(function (h) {
+      return '<button type="button" class="' + cls + '" data-helper="' + h[0] + '" data-tip="' + esc(h[2]) + '">' + OD.icon(h[1]) + '<span>' + esc(h[2]) + '</span></button>';
+    }).join('');
+  }
+
   // Phones get their own navigation: four thumb-reach destinations plus the full menu.
   function renderTabbar() {
     var bar = document.getElementById('exp2-tabbar');
@@ -584,7 +604,7 @@
         }).join('') +
       '</nav>' +
       // Outside the scrolling list, so settings are one click away on any screen height.
-      '<div class="exp2-nav-settings"><button type="button" class="exp2-nav-btn' + (STATE.view === 'settings' ? ' active" aria-current="page' : '') + '" data-exp2-nav="settings">' + OD.icon('settings') + '<span>' + esc(t3('Ayarlar ve mağaza', 'Settings & store', 'Einstellungen')) + '</span></button></div>' +
+      '<div class="exp2-nav-settings"><div class="od-side-helpers">' + helperButtons('od-help-btn') + '</div><button type="button" class="exp2-nav-btn' + (STATE.view === 'settings' ? ' active" aria-current="page' : '') + '" data-exp2-nav="settings">' + OD.icon('settings') + '<span>' + esc(t3('Ayarlar ve mağaza', 'Settings & store', 'Einstellungen')) + '</span></button></div>' +
       '<div class="exp2-side-footer">' +
         '<div class="exp2-side-motto">Understand. Act. Grow.</div>' +
         '<div class="exp2-side-legal">' +
@@ -611,6 +631,8 @@
       });
     });
     renderTabbar();
+    var help = document.getElementById('od-helpers');
+    if (help) help.innerHTML = helperButtons('exp2-btn');
   }
 
   var openSection = '';
@@ -692,7 +714,9 @@
       community: t3('OPS Circle', 'OPS Circle', 'OPS Circle'),
       settings: t3('Ayarlar', 'Settings', 'Einstellungen'),
     };
-    cr.textContent = map[STATE.view] || 'OPS';
+    // On a phone only the page's own name fits, so the area in front of it can be left out there.
+    var parts = (map[STATE.view] || 'OPS').split(' / '), name = parts.pop();
+    cr.innerHTML = (parts.length ? '<span class="od-area">' + esc(parts.join(' / ')) + ' / </span>' : '') + esc(name);
   }
 
   function navigate(dest, opts) {
@@ -3831,22 +3855,8 @@
     state: STATE,
   };
 
-  function watchReading() {
-    var last = window.scrollY, tick = false;
-    window.addEventListener('scroll', function () {
-      if (tick) return;
-      tick = true;
-      requestAnimationFrame(function () {
-        var y = window.scrollY;
-        if (Math.abs(y - last) > 10) { document.body.classList.toggle('od-reading', y > last && y > 160); last = y; }
-        tick = false;
-      });
-    }, { passive: true });
-  }
-
   function boot() {
     applyTheme();
-    watchReading();
     try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (!localStorage.getItem('ops-theme')) applyTheme('system'); }); } catch (_) {}
     ensureShellDOM();
     hookLegacyRouter();

@@ -1,0 +1,42 @@
+name: uptime
+
+# Asks the live site, the API and the Shopify page every half hour (GitHub may start it later). It publishes nothing
+# and uses about three small requests a run. While something is down one issue stays open; it closes by itself.
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: uptime
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - id: check
+        run: |
+          set +e
+          bash scripts/uptime_check.sh | tee out.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Open or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.check.outputs.code }}
+        run: |
+          title='OPS is not reachable'
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author 'app/github-actions' --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ "$CODE" != 0 ] && [ -z "$open" ]; then
+            { echo "Checked $(date -u '+%Y-%m-%d %H:%M') UTC, three tries each:"; echo; sed 's/^/- /' out.txt; echo; echo "First steps: docs/RELEASE_AND_HOSTING.md"; } > body.md
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          elif [ "$CODE" = 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Reachable again, $(date -u '+%Y-%m-%d %H:%M') UTC."
+          fi
+      - run: exit ${{ steps.check.outputs.code }}

@@ -105,3 +105,11 @@ def test_market_simulator_and_report_insights_use_the_stores_own_figures():
     assert "12 siparişi" in insight("reports")["what_happened"]
     thin = {**lp, "pnl": {**lp["pnl"], "total_cogs": 850}}
     assert insight("simulator", thin)["metrics"]["uplift_needed_at_10pct_discount"] is None
+
+
+@pytest.mark.parametrize("lang,sales,profit,whole", [("tr", "2.324,68", "1.352,14", "2.357"), ("en", "2,324.68", "1,352.14", "2,357")])
+def test_measured_amounts_keep_their_cents_in_a_sentence(lang, sales, profit, whole):
+    # 2,324.68 USD told as "2,325 USD" and then shown in lira differed from the sales card by about 13 lira.
+    from commerce_model import fmt_sum
+    assert fmt_sum(2324.68, lang) == sales and fmt_sum(1352.1400001, lang) == profit
+    assert fmt_sum(2357.0, lang) == whole and fmt_sum(None, lang) == "0"

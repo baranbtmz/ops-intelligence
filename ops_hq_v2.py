@@ -26,7 +26,7 @@ import analytics_ie_engine
 import ask_ops_answers
 import decision_effect
 import read_pool
-from commerce_model import fmt_num, order_count
+from commerce_model import fmt_num, fmt_sum, order_count
 
 logger = logging.getLogger(__name__)
 
@@ -350,11 +350,11 @@ def _order_time_brief(due: Dict[str, Any], lp: Dict[str, Any], lang: str) -> Dic
 def _sales_brief(lp: Dict[str, Any], pnl: Dict[str, Any], cur: str, lang: str) -> Dict[str, Any]:
     """The first line of the summary when the profit is not known: sales only, and never a profit of zero."""
     pick = lambda tr, en, de: _lang_pick(lang, tr, en, de)
-    days, sales, orders = lp.get("plan_window_days"), fmt_num(pnl.get("net_sales"), lang), order_count(pnl, lang)
+    days, sales, orders = lp.get("plan_window_days"), fmt_sum(pnl.get("net_sales"), lang), order_count(pnl, lang)
     back, best = float(pnl.get("refunded_amount") or 0), lp.get("top_product") or {}
     told = pick(f"{orders} siparişten {sales} {cur} net satış geldi", f"{orders} orders brought {sales} {cur} in net sales", f"{orders} Bestellungen brachten {sales} {cur} Nettoumsatz")
     if back > 0:
-        told += pick(f"; {fmt_num(back, lang)} {cur} iade edildi", f"; {fmt_num(back, lang)} {cur} was refunded", f"; {fmt_num(back, lang)} {cur} wurden erstattet")
+        told += pick(f"; {fmt_sum(back, lang)} {cur} iade edildi", f"; {fmt_sum(back, lang)} {cur} was refunded", f"; {fmt_sum(back, lang)} {cur} wurden erstattet")
     span = pick(f"Son {days} günde ", f"In the last {days} days, ", f"In den letzten {days} Tagen: ") if days else ""
     return {
         "id": "brief-sales",
@@ -405,7 +405,7 @@ def build_daily_brief(
         est_skus = int(lp.get("estimated_sku_count") or 0)
         crit_stock = int(lp.get("critical_stock_skus") or 0)
         cur = lp.get("currency", "USD")
-        profit_txt, sales_txt = fmt_num(net_profit, lang), fmt_num(pnl.get("net_sales"), lang)
+        profit_txt, sales_txt = fmt_sum(net_profit, lang), fmt_sum(pnl.get("net_sales"), lang)
         margin_txt = "–" if margin_pct is None else fmt_num(margin_pct, lang, 1)
         items.append(_sales_brief(lp, pnl, cur, lang) if net_profit is None else {
             "id": "brief-profit",
@@ -1250,9 +1250,9 @@ def sync_living_memory_from_context(
                 else _lang_pick(lang, "Tahmini katkı marjı", "Estimated contribution margin", "Geschätzte Deckungsbeitragsmarge"),
                 "value_text": _lang_pick(
                     lang,
-                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_num(sales, lang)} {cur} ciro üzerinden).",
-                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_num(sales, lang)} {cur}.",
-                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_num(sales, lang)} {cur}.",
+                    f"Bağlı mağazada katkı marjı %{fmt_num(margin, lang, 1)} ({fmt_sum(sales, lang)} {cur} ciro üzerinden).",
+                    f"Connected store contribution margin is {fmt_num(margin, lang, 1)}% across {fmt_sum(sales, lang)} {cur}.",
+                    f"Beobachtete Deckungsbeitragsmarge liegt bei {fmt_num(margin, lang, 1)}% über {fmt_sum(sales, lang)} {cur}.",
                 ) + (" " + _lang_pick(lang, f"Kesin değil, tahmin içeren kısım: {', '.join(why)}.", f"Not final, it contains estimates for: {', '.join(why)}.", f"Nicht endgültig, geschätzt sind: {', '.join(why)}.") if why else ""),
             })
 
@@ -2161,12 +2161,12 @@ def run_ask_ops_turn(
     inline_metrics = [
         {
             "label": pick("Katkı kârı", "Contribution profit", "Deckungsbeitrag"),
-            "value": f"{fmt_num(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_sum(net_profit if store_figs else (manual_inc - manual_exp), lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
             "label": pick("Gelir / Ciro", "Revenue", "Umsatz"),
-            "value": f"{fmt_num(net_sales if store_figs else manual_inc, lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
+            "value": f"{fmt_sum(net_sales if store_figs else manual_inc, lang)} {cur}" if (store_figs or ledger) else pick("Veri yok", "Unavailable", "Keine Daten"),
             "source": fig_source if store_figs else ("manual" if ledger else ("demo" if is_demo_or_sample else "unavailable")),
         },
         {
@@ -2176,7 +2176,7 @@ def run_ask_ops_turn(
         },
         {
             "label": pick("Reklam Harcaması", "Ad Spend", "Werbeausgaben"),
-            "value": f"{fmt_num(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
+            "value": f"{fmt_sum(ad_spend, lang)} {cur}" + (f" ({fmt_num(roas, lang, 2)}x ROAS)" if roas is not None else "") if ad_spend > 0 else pick("Kayıt yok", "Not tracked", "Nicht erfasst"),
             "source": fig_source if (store_figs and ads.get("channels")) else ("manual" if ad_spend > 0 else "unavailable"),
         },
     ]
@@ -2184,9 +2184,9 @@ def run_ask_ops_turn(
     findings = []
     if is_live_sync:
         findings.append(pick(
-            f"Senkronize edilen {orders_said} siparişten {fmt_num(net_sales, lang)} {cur} net satış ve {fmt_num(net_profit, lang)} {cur} katkı kârı ölçüldü.",
-            f"Measured {fmt_num(net_sales, lang)} {cur} net sales and {fmt_num(net_profit, lang)} {cur} profit across {orders_said} synced orders.",
-            f"Über {orders_said} Live-Bestellungen wurden {fmt_num(net_sales, lang)} {cur} Nettoumsatz und {fmt_num(net_profit, lang)} {cur} Gewinn gemessen.",
+            f"Senkronize edilen {orders_said} siparişten {fmt_sum(net_sales, lang)} {cur} net satış ve {fmt_sum(net_profit, lang)} {cur} katkı kârı ölçüldü.",
+            f"Measured {fmt_sum(net_sales, lang)} {cur} net sales and {fmt_sum(net_profit, lang)} {cur} profit across {orders_said} synced orders.",
+            f"Über {orders_said} Live-Bestellungen wurden {fmt_sum(net_sales, lang)} {cur} Nettoumsatz und {fmt_sum(net_profit, lang)} {cur} Gewinn gemessen.",
         ))
         if est_skus > 0:
             findings.append(pick(

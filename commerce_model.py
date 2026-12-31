@@ -300,6 +300,13 @@ def fmt_num(v: Any, lang: str, digits: Optional[int] = None) -> str:
     return _num(v, lang, digits)
 
 
+def fmt_sum(v: Any, lang: str) -> str:
+    """A measured amount for a sentence, with its cents. The screen converts it into the shown currency: a figure
+    rounded to whole dollars first would differ from the card beside it by up to half a dollar at that rate."""
+    n = round(float(v or 0), 2)
+    return _num(n, lang, 0 if n == int(n) else 2)
+
+
 def _num(v: Any, lang: str, digits: int = 0) -> str:
     s = f"{float(v or 0):,.{digits}f}"
     return s if lang == "en" else s.replace(",", "\0").replace(".", ",").replace("\0", ".")
