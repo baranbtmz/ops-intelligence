@@ -6,7 +6,7 @@ const LIVE = 'https://ops-intelligence-production.up.railway.app';
 const API = process.env.OPS_API_BASE || 'http://127.0.0.1:18442';
 const PASSWORD = process.env.OPS_REVIEWER_PASSWORD || 'OpsQaLocalPass!2026';
 const EMAIL = 'qa-stores@ops-verify.local';
-const JOINING = 'qa-joining.myshopify.com';
+const JOINING = 'ops-intelligence.myshopify.com';
 const SHOTS = process.env.OPS_SHOTS;
 test.skip(!/127\.0\.0\.1|localhost/.test(API), 'Runs against the isolated harness only.');
 

@@ -99,6 +99,10 @@ def _rate(num: int, den: int, minimum: int = 1) -> Optional[float]:
 def account_kind(row: Dict[str, Any], admin_emails: set) -> str:
     if str(row.get("email") or "").lower().strip() in admin_emails:
         return "internal"
+    # The account Shopify made for a store that now belongs to another workspace: that merchant is counted there, not twice.
+    # An uninstalled store stays on its account's list, so an empty list means the store moved.
+    if re.fullmatch(r"shopify-[a-z0-9-]+\.myshopify\.com@ops\.local", str(row.get("email") or "").lower().strip()) and row.get("stores") == []:
+        return "linked"
     return ops_hq_v2.classify_account_segment(row)
 
 

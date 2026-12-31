@@ -36,7 +36,7 @@ QA_SHOP = "qa-sandbox-store.myshopify.com"
 # another one, so the two specs do not change each other's figures.
 QA_STORES_EMAIL, QA_HOST_EMAIL = "qa-stores@ops-verify.local", "qa-host@ops-verify.local"
 QA_SHOPS = {QA_REVIEWER_EMAIL.lower(): QA_SHOP, QA_DURABILITY_EMAIL: "qa-durability-store.myshopify.com", QA_DESIGN_EMAIL: "qa-design-store.myshopify.com"}
-QA_NORTH, QA_SOUTH, QA_HOST_SHOPS, QA_JOINING = "qa-north.myshopify.com", "qa-south.myshopify.com", ("qa-east.myshopify.com", "qa-west.myshopify.com"), "qa-joining.myshopify.com"
+QA_NORTH, QA_SOUTH, QA_HOST_SHOPS, QA_JOINING = "qa-north.myshopify.com", "qa-south.myshopify.com", ("qa-east.myshopify.com", "qa-west.myshopify.com"), "ops-intelligence.myshopify.com"  # the last one is OPS's own test store, which the founder panel does not count as a customer
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
 # CI exports an empty string when the secret is absent; setdefault() would keep it and the API
