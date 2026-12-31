@@ -116,6 +116,9 @@ test('Reading and joining in: cards, like, save, comment, reply, solution badge,
 test('Figures that arrive in the middle of a press do not swallow it, and are drawn after it', async ({ browser }) => {
   const page = await open(browser);
   const win = page.locator('.oc-start [data-kind="win"]');
+  // This test sends its own redraw, so the first load has to be over: its late figures replaced the button while it was measured.
+  await page.waitForFunction(() => Boolean(window.opsGetLiveProfitSnapshot?.()?.pnl));
+  await page.waitForLoadState('networkidle');
   await win.scrollIntoViewIfNeeded();
   await page.evaluate(() => { document.querySelector('#exp2-root .oc').dataset.old = '1'; });
   const at = await win.boundingBox();

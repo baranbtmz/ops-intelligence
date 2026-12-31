@@ -464,7 +464,7 @@
           </div>
           <div class="ops-cb-pill">
             <span>${esc(l.kpiRoas)}</span>
-            <strong>${Number(sm.roas || 0).toFixed(2)}×</strong>
+            <strong>${roasText(sm.roas, 2)}</strong>
           </div>
         </div>
 
@@ -475,7 +475,7 @@
         <div class="ops-at-kpis">
           <div class="ops-at-kpi"><span>${esc(l.kpiSpend)}</span><strong>${curSym}${Number(sm.total_spend || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiRev)}</span><strong>${curSym}${Number(sm.total_revenue || 0).toLocaleString(({ en: 'en-US', de: 'de-DE' })[localStorage.getItem('ops-language')] || 'tr-TR', { maximumFractionDigits: 2 })}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${Number(sm.roas || 0).toFixed(2)}×</strong></div>
+          <div class="ops-at-kpi"><span>${esc(l.kpiRoas)}</span><strong>${roasText(sm.roas, 2)}</strong></div>
           <div class="ops-at-kpi"><span>${esc(l.kpiCpc)}</span><strong>${curSym}${Number(sm.cpc || 0).toFixed(2)} · %${Number(sm.ctr || 0).toFixed(2)}</strong></div>
         </div>
 
@@ -486,7 +486,7 @@
               <svg viewBox="0 0 104 104" style="width:104px;height:104px;flex:0 0 104px" aria-hidden="true">
                 <circle cx="52" cy="52" r="40" fill="none" stroke="#efe9dd" stroke-width="14"/>
                 ${arcs}
-                <text x="52" y="56" text-anchor="middle" font-size="13" font-weight="800" fill="#171510">${Number(sm.roas || 0).toFixed(1)}×</text>
+                <text x="52" y="56" text-anchor="middle" font-size="13" font-weight="800" fill="#171510">${roasText(sm.roas, 1)}</text>
               </svg>
               <div style="display:grid;gap:6px;flex:1;font-size:12.5px">
                 ${chs.map((c) => `
@@ -509,7 +509,7 @@
                   <div style="display:grid;gap:3px">
                     <div style="display:flex;justify-content:space-between;font-size:12px">
                       <b>${esc(l.channels[c.channel] || c.channel)}</b>
-                      <span>ROAS ${Number(c.roas || 0).toFixed(2)}× · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
+                      <span>ROAS ${Number(c.spend) > 0 ? roasText(c.roas, 2) : '—'} · CPC ${curSym}${Number(c.cpc || 0).toFixed(2)}</span>
                     </div>
                     <div style="display:grid;gap:2px">
                       <div style="height:6px;background:var(--od-well,#efe9dd);border-radius:99px"><div style="height:100%;width:${spW}%;background:${colors[c.channel]};border-radius:99px"></div></div>
@@ -731,7 +731,7 @@
                       <td>${Number(c.spend || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${Number(c.revenue || 0).toFixed(2)} ${esc(c.currency || 'USD')}</td>
                       <td>${curSymbol(c.currency || displayCur)}${Number(c.cpc || 0).toFixed(2)} · %${Number(c.ctr || 0).toFixed(2)}</td>
-                      <td><strong>${Number(c.roas || 0).toFixed(2)}×</strong></td>
+                      <td><strong>${Number(c.spend) > 0 ? roasText(c.roas, 2) : '—'}</strong></td>
                       <td><button type="button" class="ops-cb-btn-ghost ops-cb-btn-sm" data-del-ad="${esc(c.id)}">${esc(l.delBtn)}</button></td>
                     </tr>
                   `).join('')}
@@ -963,6 +963,8 @@
     renderTax();
   }
 
+  // Without spend there is no return, and "0.00×" would read as a loss.
+  const roasText = (v, d) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(d)}×`);
   const SCENARIO_FIELDS = [
     ['ops-scn-sales', 'sales_change_pct', ['Satış adedi değişimi (%)', 'Change in units sold (%)', 'Änderung der Absatzmenge (%)']],
     ['ops-scn-cost', 'cost_change_pct', ['Maliyet artışı, enflasyon (%)', 'Rise in costs, inflation (%)', 'Kostenanstieg, Inflation (%)']],

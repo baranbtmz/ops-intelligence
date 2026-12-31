@@ -2197,7 +2197,7 @@
       }
       sub = t3('Kuleler aynı ölçekte: ne kadar yüksekse tutar o kadar büyük.', 'All towers share one scale: taller means more money.', 'Alle Türme haben denselben Maßstab.');
       return {
-        why: best && chs.length > 1 ? t3('En verimli kanal ' + best.n + ': harcanan her 1 birim ' + one(best.r) + ' birim satış getiriyor.', best.n + ' is your most efficient channel: every 1 spent returns ' + one(best.r) + ' in sales.', best.n + ' ist am effizientesten: ' + one(best.r) + '× zurück.') : (roas !== null ? t3('Reklama giden her 1 birim ' + one(roas) + ' birim satış getiriyor. Bu satışın kâr bırakması için marjının ' + OD.pct(100 / roas) + ' üzerinde olması gerekir.', 'Every 1 spent on ads returns ' + one(roas) + ' in sales. Those sales only pay off if your margin before ads is above ' + OD.pct(100 / roas) + '.', 'Jeder Werbe-Euro bringt ' + one(roas) + ' Umsatz; rentabel ab ' + OD.pct(100 / roas) + ' Marge vor Werbung.') : ''),
+        why: best && chs.length > 1 ? t3('En verimli kanal ' + best.n + ': harcanan her 1 birim ' + one(best.r) + ' birim satış getiriyor.', best.n + ' is your most efficient channel: every 1 spent returns ' + one(best.r) + ' in sales.', best.n + ' ist am effizientesten: ' + one(best.r) + '× zurück.') : (roas !== null ? t3('Reklam platformlarına göre harcanan her 1 birim ' + one(roas) + ' birim satış getiriyor. Bu satışın kâr bırakması için marjının ' + OD.pct(100 / roas) + ' üzerinde olması gerekir.', 'According to the ad platforms, every 1 spent returns ' + one(roas) + ' in sales. Those sales only pay off if your margin before ads is above ' + OD.pct(100 / roas) + '.', 'Laut Werbeplattformen bringt jeder Werbe-Euro ' + one(roas) + ' Umsatz; rentabel ab ' + OD.pct(100 / roas) + ' Marge vor Werbung.') : ''),
         html: vizCard({
           title: t3('Reklam parası ne getiriyor?', 'What your ad money brings back', 'Was Ihre Werbung bringt'), sub: sub,
           side: roas !== null ? '<div class="od-figure"><b>' + one(roas) + '×</b><span>ROAS</span></div>' : '',
@@ -2467,7 +2467,8 @@
       addAction: function (a) { safeRun(async function () { var made = await apiSend('POST', '/exp2/actions', a); await refreshBundle(); navigate('actions', { actionId: made.action && made.action.id }); }, t3('Aksiyon eklendi.', 'Action added.', 'Aktion hinzugefügt.')); },
     }) : '';
     var statement = dom === 'financial' && window.OPS_STATEMENT ? window.OPS_STATEMENT.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang }) + (window.OPS_ORDERS ? window.OPS_ORDERS.render({ apiGet: apiGet, t3: t3, esc: esc, lang: lang }) : '')
-      : dom === 'inventory' && window.OPS_SUPPLY ? window.OPS_SUPPLY.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, live: liveSkus }) : '';
+      : dom === 'inventory' && window.OPS_SUPPLY ? window.OPS_SUPPLY.render({ apiGet: apiGet, apiSend: apiSend, t3: t3, esc: esc, lang: lang, live: liveSkus })
+      : (dom === 'customer' || dom === 'marketing') && window.OPS_CUSTOMER_VALUE ? window.OPS_CUSTOMER_VALUE[dom === 'customer' ? 'customers' : 'ads']({ t3: t3, esc: esc, lang: lang, live: liveNumbers().profit }) : '';
     return explorerHtml + head + plan + '<div class="od-insight' + (viz.html ? '' : ' solo') + '" data-fam="' + fam + '">' + (viz.html ? '<div class="od-insight-viz">' + viz.html + '</div>' : '') + answers + '</div>' + statement +
       (LEGACY_MOUNT_MAP['insights:' + dom] ? '<nav id="exp2-page-parts" class="od-parts" aria-label="' + esc(t3('Bu sayfada', 'On this page', 'Auf dieser Seite')) + '" hidden><h2>' + esc(t3('Ayrıntılar ve araçlar', 'Details and tools', 'Details und Werkzeuge')) + '</h2><div></div></nav>' : '') +
       '<div id="exp2-legacy-slot" data-fam="' + fam + '"></div>';

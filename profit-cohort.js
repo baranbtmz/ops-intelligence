@@ -601,8 +601,8 @@
         </div>
         <div class="ops-at-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">
           <div class="ops-at-kpi"><span>${esc(w().uniqCust)}</span><strong>${uniqCust}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(w().repeatRate)}</span><strong>%${Number(ltv.repeat_rate_pct || 0).toFixed(1)}</strong></div>
-          <div class="ops-at-kpi"><span>${esc(w().avgLtv)}</span><strong>${fmt(ltv.avg_ltv || 0)}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(w().repeatRate)}</span><strong>${ltv.data_available && ltv.repeat_rate_pct != null ? '%' + Number(ltv.repeat_rate_pct).toFixed(1) : '—'}</strong></div>
+          <div class="ops-at-kpi"><span>${esc(w().avgLtv)}</span><strong>${ltv.data_available && ltv.avg_ltv != null ? fmt(ltv.avg_ltv) : '—'}</strong></div>
         </div>
         ${cohs.length ? `
           <div style="overflow-x:auto;margin-top:14px">
