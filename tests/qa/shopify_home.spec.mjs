@@ -105,17 +105,6 @@ test('A floor, a step and a module open inside the frame, in the language on the
   expect(page.url()).toBe(ADMIN);
 });
 
-test('A language taken from the admin ends with it; a language picked on the page stays', async ({ page }) => {
-  let ops = await open(page, { locale: 'tr' });
-  await expect(ops.locator('h1')).toHaveText('Mağazanda bugün.');
-  ops = await open(page, { locale: 'en' });
-  await expect(ops.locator('h1')).toHaveText('Your store today.');
-  await ops.locator('#embLang').selectOption('de');
-  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
-  ops = await open(page, { locale: 'en' });
-  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
-});
-
 test('A store without orders is told what is known, without a sales pace or a score', async ({ page }) => {
   await page.route('**/shopify/app/overview', async (r) => {
     const res = await r.fetch(), d = await res.json();
@@ -215,6 +204,19 @@ test('The quick check shows its result, and a failed one says why', async ({ pag
   await expect(ops.locator('.sh-notes li')).toHaveCount(1);
   await expect(ops.locator('.sh-notes li')).toContainText('Two products run out soon');
   await expect(ops.locator('.sh-notes li')).toContainText('Order <b>40</b> units.'); // text, never markup
+});
+
+test("OPS opens in the admin's language whatever language it opened in before, and keeps a language picked by hand", async ({ page }) => {
+  const langIs = async (locale, lang) => { const ops = await open(page, { locale }); await expect(ops.locator('html')).toHaveAttribute('lang', lang); await expect(ops.locator('#embLang')).toHaveValue(lang); return ops; };
+  await langIs('tr', 'tr');
+  await frameOf(page).evaluate(() => localStorage.setItem('ops-embedded-lang', 'tr')); // what earlier versions left behind
+  const ops = await langIs('en', 'en'); // opened in Turkish before, never picked
+  await expect(ops.locator('h1')).toHaveText('Your store today.');
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+  await langIs('en', 'de');
+  await langIs('tr', 'tr');
+  await langIs('en-GB', 'de');
 });
 
 test('Opening outside Shopify says what to do, and an opening that keeps coming back stops', async ({ page }) => {
