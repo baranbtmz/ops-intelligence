@@ -71,6 +71,8 @@ import ops_hq_founder
 import ops_hq_records
 import ops_demo
 import supply_plan
+import store_link
+import store_view
 import shop_redaction
 import tax_model
 from tax_model import compute_tax_summary as _compute_tax_summary, upcoming_tax_dates as _upcoming_tax_dates
@@ -341,6 +343,7 @@ def validate_jwt_secret():
     return JWT_SECRET
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24 * 7  # 7 gün
+LINKED_SESSION_HOURS = 12
 
 # ── Supabase
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://zyygkcknlcnoabwqbfij.supabase.co")
@@ -425,6 +428,7 @@ class PDFReportRequest(BaseModel):
 
 class ShopifyConnectStartRequest(BaseModel):
     shop: str
+    lang: str = "tr"
 
 class ShopifyEmbeddedAnalyzeRequest(BaseModel):
     shop: str
@@ -637,11 +641,11 @@ def make_json_safe(value):
         return value
     return value
 
-def create_token(email: str, plan: str) -> str:
+def create_token(email: str, plan: str, hours: int = JWT_EXPIRE_HOURS) -> str:
     payload = {
         "sub": email,
         "plan": plan,
-        "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRE_HOURS),
+        "exp": datetime.utcnow() + timedelta(hours=hours),
     }
     return jwt.encode(payload, validate_jwt_secret(), algorithm=JWT_ALGORITHM)
 
@@ -976,15 +980,18 @@ def connected_shopify_stores(stores: list) -> list[dict]:
     ]
 
 
+def _shopify_billing_active(store: dict) -> bool:
+    return store.get("billing_provider") == "shopify" and store.get("billing_status") == "active" and store.get("billing_plan") in PAID_PLANS
+
+
 def active_shopify_billing_store(stores: list) -> Optional[dict]:
-    for store in connected_shopify_stores(stores):
-        if (
-            store.get("billing_provider") == "shopify"
-            and store.get("billing_status") == "active"
-            and store.get("billing_plan") in PAID_PLANS
-        ):
-            return store
-    return None
+    """The store whose subscription covers the workspace: with several, the highest plan counts."""
+    paid = [s for s in connected_shopify_stores(stores) if _shopify_billing_active(s)]
+    return max(paid, key=lambda s: PLANS[s["billing_plan"]]["price"]) if paid else None
+
+
+def _paid_shopify_plan(stores: list) -> str:
+    return str((active_shopify_billing_store(stores) or {}).get("billing_plan") or "")
 
 
 def normalize_plan_key(plan: str) -> str:
@@ -1249,6 +1256,20 @@ def find_shopify_store_by_domain(shop: str) -> Optional[dict]:
     return None
 
 
+def _open_store_account(db, email: str, name: str) -> None:
+    if db.table("users").select("email").eq("email", email).execute().data:
+        return
+    db.table("users").insert({
+        "email": email,
+        "name": name,
+        "password_hash": hash_password(secrets.token_urlsafe(24)),
+        "plan": "free",
+        "stores": [],
+        "analyses_this_month": 0,
+        "is_active": True,
+    }).execute()
+
+
 def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Optional[dict] = None) -> dict:
     db = get_supabase()
     try:
@@ -1260,17 +1281,7 @@ def ensure_shopify_user(shop: str, access_token: str, scope: str, token_data: Op
     # A merchant-editable shop email is not proof of ownership of an OPS account.
     email = connected["user"]["email"] if connected else f"shopify-{shop}@ops.local"
     name = profile.get("name") or profile.get("shop_owner") or shop
-    existing = db.table("users").select("email,name,plan,stores").eq("email", email).execute()
-    if not existing.data:
-        db.table("users").insert({
-            "email": email,
-            "name": name,
-            "password_hash": hash_password(secrets.token_urlsafe(24)),
-            "plan": "free",
-            "stores": [],
-            "analyses_this_month": 0,
-            "is_active": True,
-        }).execute()
+    _open_store_account(db, email, name)
 
     safe_store = save_shopify_store(email, shop, access_token, scope, token_data)
     try:
@@ -1360,6 +1371,23 @@ def _invalidate_shopify_cache(shop_domain: str = "", email: str = "") -> int:
     return removed
 
 
+STORE_ELSEWHERE = "store_in_other_account"
+
+
+def _store_elsewhere_text(lang: str, shop: str) -> str:
+    return _in_language(
+        lang,
+        f"{shop} başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Buraya taşımak için Ayarlar > Mağaza Bağlantıları bölümünden kod oluştur ve mağazanın Shopify yönetimindeki OPS sayfasına yaz.",
+        f"{shop} is connected to another OPS account. A store belongs to one account. To bring it here, create a code in Settings > Store Connections and enter it on the OPS page in that store's Shopify admin.",
+        f"{shop} ist mit einem anderen OPS-Konto verbunden. Ein Shop gehört zu einem Konto. Erstellen Sie unter Einstellungen > Shop-Verbindungen einen Code und geben Sie ihn auf der OPS-Seite im Shopify-Admin dieses Shops ein.",
+    )
+
+
+def _refuse_second_account(db, email: str, shop: str, lang: str = "tr") -> None:
+    if any(other != email for other in store_link.holders(db, shop)):
+        raise HTTPException(status_code=409, detail=_store_elsewhere_text(lang, shop), headers={"X-OPS-Reason": STORE_ELSEWHERE})
+
+
 def save_shopify_store(email: str, shop: str, access_token: str, scope: str, token_data: Optional[dict] = None) -> dict:
     db = get_supabase()
     user_result = db.table("users").select("plan,stores").eq("email", email).execute()
@@ -1370,6 +1398,8 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     stores = user.get("stores") or []
     if not isinstance(stores, list):
         stores = []
+    if not store_already_connected(stores, "shopify", shop):
+        _refuse_second_account(db, email, shop)
     ensure_store_slot_available(stores, user.get("plan", "free"), "shopify", shop, db=db, email=email)
 
     now = datetime.utcnow().isoformat()
@@ -1393,6 +1423,8 @@ def save_shopify_store(email: str, shop: str, access_token: str, scope: str, tok
     for idx, store in enumerate(stores):
         if store.get("platform") == "shopify" and store.get("domain") == shop:
             store_record["connected_at"] = store.get("connected_at", now)
+            if store.get("status") == "connected" and store.get("linked_at"):
+                store_record["linked_at"] = store["linked_at"]
             if store.get("status") == "connected" and store.get("billing_status") == "active":
                 for key in ("billing_provider", "billing_plan", "billing_status", "billing_pending_plan", "billing_updated_at"):
                     if store.get(key):
@@ -1481,7 +1513,7 @@ def mark_shopify_billing(email: str, shop: str, plan: str, status: str = "active
             store.pop("billing_pending_plan", None)
             break
 
-    db.table("users").update({"plan": plan, "stores": stores}).eq("email", email).execute()
+    db.table("users").update({"plan": _paid_shopify_plan(stores) or plan, "stores": stores}).eq("email", email).execute()
 
 
 def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> None:
@@ -1496,13 +1528,14 @@ def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> N
         stores = []
 
     now = datetime.utcnow().isoformat()
-    changed = False
+    changed, paid_here = False, False
     for store in stores:
         if (
             isinstance(store, dict)
             and store.get("platform") == "shopify"
             and store.get("domain") == shop_domain
         ):
+            paid_here = paid_here or _shopify_billing_active(store)
             store["billing_provider"] = "shopify"
             store["billing_status"] = status
             store["billing_updated_at"] = now
@@ -1510,9 +1543,10 @@ def clear_shopify_billing(email: str, shop: str, status: str = "cancelled") -> N
             changed = True
 
     if changed:
-        remaining_active = active_shopify_billing_store(stores)
-        next_plan = normalize_plan_key((remaining_active or {}).get("billing_plan", "free"))
-        db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", email).execute()
+        next_plan = _paid_shopify_plan(stores)
+        # A store that never paid through Shopify takes no plan away from a workspace that got it elsewhere.
+        keeps = not next_plan and not paid_here and not email.endswith("@ops.local")
+        db.table("users").update({"stores": stores, **({} if keeps else {"plan": next_plan or "free"})}).eq("email", email).execute()
 
 
 def mark_shopify_billing_intent(email: str, shop: str, plan: str) -> None:
@@ -1774,9 +1808,10 @@ def disconnect_shopify_store(shop: str) -> None:
         stores = user.get("stores") or []
         if not isinstance(stores, list):
             continue
-        changed = False
+        changed, paid_here = False, False
         for store in stores:
             if isinstance(store, dict) and store.get("platform") == "shopify" and store.get("domain") == shop:
+                paid_here = paid_here or _shopify_billing_active(store)
                 store["status"] = "uninstalled"
                 store["billing_status"] = "cancelled"
                 store.pop("billing_pending_plan", None)
@@ -1785,9 +1820,9 @@ def disconnect_shopify_store(shop: str) -> None:
                 store["updated_at"] = datetime.utcnow().isoformat()
                 changed = True
         if changed:
-            active_store = active_shopify_billing_store(stores)
-            next_plan = str(active_store.get("billing_plan") or "free") if active_store else "free"
-            db.table("users").update({"plan": next_plan, "stores": stores}).eq("email", user["email"]).execute()
+            next_plan = _paid_shopify_plan(stores)
+            keeps = not next_plan and not paid_here and not str(user["email"]).endswith("@ops.local")
+            db.table("users").update({"stores": stores, **({} if keeps else {"plan": next_plan or "free"})}).eq("email", user["email"]).execute()
 
 
 def shopify_app_installed_again(email: str, store: dict) -> bool:
@@ -1907,6 +1942,7 @@ def public_store(store: dict) -> dict:
         "billing_provider": store.get("billing_provider", ""),
         "billing_plan": store.get("billing_plan", ""),
         "billing_status": store.get("billing_status", ""),
+        "linked_at": store.get("linked_at", ""),
     }
 
 
@@ -2684,6 +2720,7 @@ async def shopify_app_home(request: Request):
         billing=billing,
         last_score=last_score,
         last_check_at=last_check_at,
+        link=await run_in_threadpool(_store_link_state, user, store, shop),
     ))
     response.headers["Content-Security-Policy"] = f"frame-ancestors https://{shop} https://admin.shopify.com;"
     response.headers["Cache-Control"] = "no-store"
@@ -2695,12 +2732,17 @@ async def shopify_app_home(request: Request):
 def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: str = "1", lang: str = ""):
     shop_domain = normalize_shop_domain(shop)
     payload = verify_shopify_embedded_token(app_token, shop_domain)
+    if set(store_link.holders(get_supabase(), shop_domain)) - {payload["sub"]}:
+        # Linked to another workspace, or taken out of this one, since the page was opened: start again from Shopify's own session.
+        return RedirectResponse(f"{BACKEND_PUBLIC_URL}/shopify/app?" + urlencode({"shop": shop_domain, "locale": lang}))
     # The home page has just asked Shopify for this store's plan; asking again on every click only makes the module open later.
     sync_user_shopify_billing(payload["sub"], None)
     db = get_supabase()
-    user_result = db.table("users").select("plan").eq("email", payload["sub"]).execute()
+    user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
-    ops_token = create_token(payload["sub"], plan_key)
+    linked = any(store_link.is_open(s, shop_domain) and s.get("linked_at") for s in (user_result.data[0].get("stores") if user_result.data else None) or [])
+    # A linked store can be taken out again: what was opened from its admin must not stay open for a week after that.
+    ops_token = create_token(payload["sub"], plan_key, LINKED_SESSION_HOURS) if linked else create_token(payload["sub"], plan_key)
     launch_params = {
         "shopify_connected": "1",
         "shop": shop_domain,
@@ -2893,6 +2935,160 @@ async def _shopify_embedded_work(db: Any, payload: dict, shop: str, connected: d
     return make_json_safe(payload)
 
 
+class StoreLinkRequest(BaseModel):
+    shop: str
+    app_token: str
+    code: str = ""
+    confirm: bool = False
+    lang: str = "en"
+
+
+class StoreDetachRequest(BaseModel):
+    shop: str
+    lang: str = "tr"
+
+
+def _link_refusal(db, shop: str, source: str, target: str, lang: str) -> str:
+    """Why this store cannot join that workspace, or "" when it can."""
+    here, there = store_link.account(db, source), store_link.account(db, target)
+    say = lambda tr, en, de: _in_language(lang, tr, en, de)  # noqa: E731
+    if source == target:
+        return say("Bu mağaza zaten o çalışma alanında.", "This store is already in that workspace.", "Dieser Shop gehört bereits zu diesem Arbeitsbereich.")
+    if not store_link.own_account(source, shop):
+        return say("Bu mağaza zaten bir çalışma alanına bağlı. Önce oradan ayır.", "This store is already linked to a workspace. Take it out of there first.", "Dieser Shop ist bereits verknüpft. Lösen Sie ihn dort zuerst.")
+    if any(store_link.is_open(s) and s.get("domain") != shop for s in here["stores"]) or connected_marketplace_count(db, source):
+        return say("Bu mağazanın kendi çalışma alanında başka mağazalar var. Kodu burada oluştur ve diğer mağazanda kullan.", "This store's own workspace holds other stores. Create the code here and use it in the other store.", "Der Arbeitsbereich dieses Shops enthält weitere Shops. Erstellen Sie den Code hier und nutzen Sie ihn im anderen Shop.")
+    stripe_key = os.environ.get("STRIPE_SECRET_KEY", "")
+    if stripe_key and normalize_plan_key(there.get("plan")) in PAID_PLANS and not _paid_shopify_plan(there["stores"]):
+        import stripe
+        stripe.api_key = stripe_key
+        if has_active_stripe_subscription(stripe, target):
+            return say("Bu çalışma alanının aboneliği OPS web sitesinden ödeniyor. Shopify mağazalarının paketi Shopify üzerinden alınmalı, bu yüzden mağaza şimdilik bağlanamıyor.", "This workspace is paid for on the OPS website. Shopify stores must get their plan through Shopify, so the store cannot be linked for now.", "Dieser Arbeitsbereich wird über die OPS-Website bezahlt. Shopify-Shops müssen ihren Tarif über Shopify buchen, daher ist die Verknüpfung derzeit nicht möglich.")
+    room, used = _link_room(db, shop, here, there)
+    if used >= room:
+        return say(f"Çalışma alanının mağaza hakkı dolu ({used}/{room}). Önce paketi yükselt veya bir mağazayı ayır.", f"The workspace has no room for another store ({used} of {room}). Upgrade its plan or take a store out first.", f"Im Arbeitsbereich ist kein Platz für einen weiteren Shop ({used} von {room}). Erweitern Sie den Tarif oder lösen Sie zuerst einen Shop.")
+    return ""
+
+
+def _link_room(db, shop: str, here: dict, there: dict) -> tuple[int, int]:
+    """How many stores the workspace may hold once this one has joined with its own plan, and how many it holds now."""
+    joined = there["stores"] + [s for s in here["stores"] if store_link.is_open(s, shop)]
+    plan = PLANS[normalize_plan_key(_paid_shopify_plan(joined) or there.get("plan"))]
+    return int(plan["max_stores"]), connected_store_count(there["stores"]) + connected_marketplace_count(db, there["email"])
+
+
+def _embedded_store(shop_value: str, app_token: str, shopify_session: dict) -> tuple[str, str]:
+    """(store, account) once Shopify's signed session and OPS's own page token name the same store, and the account still holds it."""
+    shop = normalize_shop_domain(shop_value)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    email = verify_shopify_embedded_token(app_token, shop)["sub"]
+    connected = find_shopify_store_by_domain(shop)
+    if not connected or connected["user"]["email"] != email:
+        raise HTTPException(status_code=409, detail="This page is out of date. Reopen OPS in Shopify.")
+    return shop, email
+
+
+def _store_link_state(user: dict, store: dict, shop: str) -> Optional[dict]:
+    """How this store stands to its workspace, for the page inside Shopify. None hides the section; the rest of the page still works."""
+    email = str(user.get("email") or "").lower().strip()
+    try:
+        others = [s["domain"] for s in connected_shopify_stores(user.get("stores") or []) if s.get("domain") != shop]
+        name = (ops_hq_v2.get_my_ops(get_supabase(), email) or {}).get("name") or user.get("name") or "OPS"
+        alone = store_link.own_account(email, shop) and not others and not connected_marketplace_count(get_supabase(), email)
+    except Exception as exc:
+        logger.warning("Workspace link state unavailable: %s", type(exc).__name__)
+        return None
+    return {"state": "linked" if store.get("linked_at") else "alone" if alone else "holds", "name": name, "stores": others}
+
+
+def _store_moved(shop: str, *emails: str) -> None:
+    _invalidate_shopify_cache(shop_domain=shop)
+    with SHOPIFY_TOKEN_LOCK:
+        for email in emails:
+            _SHOPIFY_BILLING_SYNC_CACHE.pop(email.lower().strip(), None)
+
+
+@app.post("/workspace/store-link-code")
+def create_store_link_code(payload: dict = Depends(verify_token)):
+    """A one-time code that lets another Shopify store join this workspace. Only its keyed hash is stored."""
+    email = payload["sub"].lower().strip()
+    if ops_demo.is_demo_email(email):
+        raise HTTPException(status_code=403, detail="Demo çalışma alanına mağaza bağlanamaz.")
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"link-code:{email}", 20)]):
+        raise HTTPException(status_code=429, detail="Çok fazla kod oluşturuldu. Lütfen biraz sonra tekrar deneyin.", headers={"Retry-After": "600"})
+    return {"success": True, **store_link.new_code(get_supabase(), email, validate_jwt_secret())}
+
+
+@app.post("/shopify/app/link")
+def link_store_to_workspace(req: StoreLinkRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    """First answers which workspace the code opens; moves the store only when the merchant confirms that."""
+    lang = shopify_home.pick_lang(req.lang)
+    shop, source = _embedded_store(req.shop, req.app_token, shopify_session)
+    db = get_supabase()
+    if not ops_hq_v2.take_usage_slots(_limits_db(), [(f"link-try:{shop}", 12)]):
+        raise HTTPException(status_code=429, detail=_in_language(lang, "Çok fazla deneme yapıldı. Bir saat sonra yeniden dene.", "Too many attempts. Please try again in an hour.", "Zu viele Versuche. Bitte in einer Stunde erneut versuchen."))
+    wrong = _in_language(lang, "Kod geçersiz veya süresi doldu. Çalışma alanından yeni bir kod al.", "The code is wrong or has expired. Get a new one from your workspace.", "Der Code ist falsch oder abgelaufen. Erstellen Sie einen neuen im Arbeitsbereich.")
+    target = store_link.workspace_for(db, req.code, validate_jwt_secret())
+    if not target:
+        raise HTTPException(status_code=400, detail=wrong)
+    refusal = _link_refusal(db, shop, source, target, lang)
+    if refusal:
+        raise HTTPException(status_code=409, detail=refusal)
+    there = db.table("users").select("name,email,plan,stores").eq("email", target).limit(1).execute().data[0]
+    if not req.confirm:
+        my_ops = ops_hq_v2.get_my_ops(db, target) or {}
+        room, used = _link_room(db, shop, store_link.account(db, source), {**there, "stores": there.get("stores") or []})
+        return {"success": True, "linked": False, "workspace": my_ops.get("name") or there.get("name") or "OPS", "stores": [s["domain"] for s in connected_shopify_stores(there.get("stores") or [])], "used": used, "room": room}
+
+    # Shopify itself must still accept this store's authorisation, whatever our own records say.
+    try:
+        store = get_connected_shop(source, shop)
+        profile = fetch_shop_profile(shop, store["access_token"]) if store else {}
+    except requests.exceptions.RequestException:
+        profile = {}
+    if str(profile.get("myshopifyDomain") or "").lower() != shop:
+        raise HTTPException(status_code=409, detail=_in_language(lang, "Shopify bu mağazanın iznini doğrulamadı. İzinleri yenileyip yeniden dene.", "Shopify did not confirm this store's permission. Renew the permission and try again.", "Shopify hat die Berechtigung dieses Shops nicht bestätigt. Erneuern Sie sie und versuchen Sie es erneut."))
+    with SHOPIFY_TOKEN_LOCK:
+        if store_link.workspace_for(db, req.code, validate_jwt_secret()) != target:
+            raise HTTPException(status_code=400, detail=wrong)
+        refusal = _link_refusal(db, shop, source, target, lang)
+        if refusal:
+            raise HTTPException(status_code=409, detail=refusal)
+        store_link.use_up(db, target)
+        done = store_link.move(db, shop, source, target, _paid_shopify_plan, linked=True)
+    _store_moved(shop, source, target)
+    logger.info("STORE_LINKED shop=%s stores=%d", shop, done["stores"])
+    return {"success": True, "linked": True, **done}
+
+
+def _detach_store(db, shop: str, workspace: str, lang: str) -> dict:
+    home = store_link.generated_email(shop)
+    if workspace == home:
+        raise HTTPException(status_code=409, detail=_in_language(lang, "Bu, mağazanın kendi çalışma alanı. Buradan ayrılamaz.", "This is the store's own workspace. It cannot be taken out of it.", "Dies ist der eigene Arbeitsbereich des Shops."))
+    with SHOPIFY_TOKEN_LOCK:
+        rows = db.table("users").select("stores").eq("email", workspace).limit(1).execute().data or []
+        if not any(store_link.is_open(s, shop) and s.get("linked_at") for s in (rows[0].get("stores") if rows else None) or []):
+            raise HTTPException(status_code=404, detail=_in_language(lang, "Bu çalışma alanına kodla bağlanmış böyle bir mağaza yok.", "No store like this was linked to the workspace with a code.", "Kein solcher Shop wurde per Code verknüpft."))
+        _open_store_account(db, home, shop)
+        store_link.move(db, shop, workspace, home, _paid_shopify_plan, linked=False)
+    store_link.drop_costs(db, shop, workspace)
+    _store_moved(shop, workspace, home)
+    logger.info("STORE_UNLINKED shop=%s", shop)
+    return {"success": True}
+
+
+@app.post("/shopify/app/unlink")
+def unlink_store_from_shopify(req: StoreLinkRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    shop, workspace = _embedded_store(req.shop, req.app_token, shopify_session)
+    return _detach_store(get_supabase(), shop, workspace, shopify_home.pick_lang(req.lang))
+
+
+@app.post("/workspace/stores/detach")
+def unlink_store_from_workspace(req: StoreDetachRequest, payload: dict = Depends(verify_token)):
+    return _detach_store(get_supabase(), normalize_shop_domain(req.shop), payload["sub"].lower().strip(), req.lang)
+
+
 @app.post("/shopify/app/billing")
 async def shopify_embedded_billing(
     req: ShopifyBillingRequest,
@@ -3040,6 +3236,8 @@ def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depen
     stores = user_result.data[0].get("stores") or []
     if not isinstance(stores, list):
         stores = []
+    if not store_already_connected(stores, "shopify", shop):
+        _refuse_second_account(db, payload["sub"], shop, req.lang)
     ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop, db=db, email=payload["sub"])
 
     state = create_shopify_state(payload["sub"], shop)
@@ -3070,6 +3268,9 @@ def shopify_callback(request: Request):
         state_payload = verify_shopify_state(state, shop)
     except HTTPException:
         return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error=bad_state")
+
+    if state_payload.get("mode") != "embedded" and any(other != state_payload["sub"] for other in store_link.holders(get_supabase(), shop)):
+        return RedirectResponse(f"{FRONTEND_PUBLIC_URL}/app.html?shopify_error={STORE_ELSEWHERE}")  # before a new token is asked for
 
     try:
         token_response = requests.post(
@@ -7000,6 +7201,7 @@ class ProfitDefaultsRequest(BaseModel):
     gateway_fee_pct: float = 2.9
     gateway_fee_fixed: float = 0.30
     currency: str = "USD"
+    view: Optional[str] = None  # what the screen shows: one store's key, "" for all stores
 
 
 class ProfitSkuCostRequest(BaseModel):
@@ -7007,6 +7209,8 @@ class ProfitSkuCostRequest(BaseModel):
     sku_key: str
     product_title: Optional[str] = ""
     unit_cost: float
+    currency: Optional[str] = ""
+    view: Optional[str] = None
 
 
 class ProfitBulkSkuItem(BaseModel):
@@ -7018,6 +7222,8 @@ class ProfitBulkSkuItem(BaseModel):
 class ProfitBulkSkuRequest(BaseModel):
     shop_domain: Optional[str] = ""
     items: List[ProfitBulkSkuItem]
+    currency: Optional[str] = ""
+    view: Optional[str] = None
 
 
 class GoogleAdsConnectRequest(BaseModel):
@@ -7049,6 +7255,33 @@ class DailyDigestSettingsRequest(BaseModel):
 
 
 _store_downloads = read_pool.SingleFlight()
+
+
+def _shopify_domains(db, email: str) -> List[str]:
+    if db is None:
+        return []
+    rows = db.table("users").select("stores").eq("email", email).limit(1).execute().data or []
+    return [s["domain"] for s in connected_shopify_stores((rows[0] if rows else {}).get("stores")) if s.get("domain") and s.get("access_token")]
+
+
+def _cost_scope(shop_domain: Optional[str]) -> str:
+    """Which store a cost is saved for: the one on screen, or all of them when several are."""
+    shop = str(shop_domain or "").strip()
+    return shop if store_view.is_store_name(shop) else (store_view.ALL_STORES if shop else "")
+
+
+def _keep_profit_row(db, email: str, row: Dict[str, Any], known: List[Dict[str, Any]]) -> None:
+    """Two stores may sell the same code at different costs, so one store's cost never replaces the other's."""
+    same = [r for r in known if r.get("sku_key") == row["sku_key"]]
+    old = next((r for r in same if str(r.get("shop_domain") or "") == row["shop_domain"]), None)
+    if old is None and row["shop_domain"] != store_view.ALL_STORES:
+        old = next((r for r in same if str(r.get("shop_domain") or "") != store_view.ALL_STORES and not store_view.is_store_name(r.get("shop_domain"))), None)
+    if old:
+        db.table("profit_sku_configs").update(row).eq("user_email", email).eq("sku_key", row["sku_key"]).eq("shop_domain", str(old.get("shop_domain") or "")).execute()
+        old["shop_domain"] = row["shop_domain"]
+    else:
+        db.table("profit_sku_configs").insert(row).execute()
+        known.append(row)
 
 
 def _get_live_shopify_dfs(email: str, shop_domain: str, access_token: str, force_refresh: bool = False) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], str]:
@@ -7138,6 +7371,8 @@ def _download_marketplace_dfs(cache_key: str, ch: str, sid: str, conn_row: dict)
 
 def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, force_refresh: bool = False, order_rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     req_filter = (shop or "").strip()
+    if req_filter[:3] != "mp:" and not store_view.is_store_name(req_filter):
+        req_filter = ""  # a joined label of several stores means all of them
     filter_mp_id = req_filter[3:] if req_filter.startswith("mp:") else ""
     filter_shopify = req_filter[8:] if req_filter.startswith("shopify:") else ("" if filter_mp_id else req_filter)
 
@@ -7158,20 +7393,32 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     daily_read = read_pool.submit(ad_daily.load, db, email)
     supply_read = read_pool.submit(supply_plan.load, db, email)
     mp_read = read_pool.submit(rows_of, "marketplace_connections", "created_at")
-    first_store = get_connected_shop(email, None)
-    if filter_mp_id:
-        store = None
-    elif filter_shopify:
-        store = get_connected_shop(email, filter_shopify)
-    else:
-        store = first_store
+    domains = _shopify_domains(db, email)
+    sync_errors: List[str] = []
+    stores: List[Dict[str, Any]] = []
+    if len(domains) < 2:
+        first_store = get_connected_shop(email, None)
+        only = None if filter_mp_id else (get_connected_shop(email, filter_shopify) if filter_shopify else first_store)
+        stores = [only] if only else []
+        domains = [first_store["domain"]] if first_store else []
+    elif not filter_mp_id:
+        for domain in ([filter_shopify] if filter_shopify else domains):
+            try:
+                found = get_connected_shop(email, domain)
+            except HTTPException as exc:
+                if filter_shopify:
+                    raise
+                sync_errors.append(f"Shopify: {domain}: {exc.detail}")  # the other stores still open
+                continue
+            stores += [found] if found else []
+    store = stores[0] if stores else None
     sku_cfg_rows, ad_rows, daily, mp_rows = sku_read.result(), ads_read.result(), daily_read.result(), mp_read.result()
     if not ops_demo.is_demo_email(email) and ad_daily.due(email, "any", None):
         threading.Thread(target=_refresh_ad_daily, args=(db, email, daily), daemon=True).start()
 
     connected_channels: List[Dict[str, str]] = []
-    if first_store:
-        connected_channels.append({"key": f"shopify:{first_store['domain']}", "channel": "shopify", "label": f"Shopify · {first_store['domain']}"})
+    for domain in domains:
+        connected_channels.append({"key": f"shopify:{domain}", "channel": "shopify", "label": f"Shopify · {domain}"})
     for mr in mp_rows:
         m_ch = str(mr.get("channel") or "").lower()
         m_lbl = str(mr.get("store_label") or mr.get("store_identifier") or m_ch.title())
@@ -7184,44 +7431,72 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
     shopify_cust_auth_error = ""
     shopify_read: Optional[Dict[str, Any]] = None
     source_labels: List[str] = []
-    sync_errors: List[str] = []
     active_shop_dom = ""
     base_currency, time_zone = "", ""
     channel_currencies: Dict[str, str] = {}
     notes: List[Dict[str, str]] = []
 
-    if store:
-        shop_dom = store["domain"]
-        active_shop_dom = shop_dom
-        s_ord, s_prod, s_err = _get_live_shopify_dfs(email, shop_dom, store["access_token"], force_refresh=force_refresh)
-        read = (_LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}") or (0, {}))[1]
-        if not s_err and any(w.get("resource") == "orders" for w in ((read or {}).get("sync_status") or {}).get("warnings") or []):
+    shop_products: Dict[str, Optional[pd.DataFrame]] = {}
+    shop_currencies: Dict[str, str] = {}
+    customers_known: List[bool] = []
+
+    def read_store(one: Dict[str, Any]):
+        return _get_live_shopify_dfs(email, one["domain"], one["access_token"], force_refresh=force_refresh)
+
+    if len(stores) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(stores))) as pool:
+            answers = list(pool.map(read_store, stores))
+    else:
+        answers = [read_store(one) for one in stores]
+    for one, (s_ord, s_prod, s_err) in zip(stores, answers):
+        shop_dom = one["domain"]
+        active_shop_dom = active_shop_dom or shop_dom
+        cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
+        read = cached_entry[1] if cached_entry and isinstance(cached_entry[1], dict) else {}
+        if not s_err and any(w.get("resource") == "orders" for w in (read.get("sync_status") or {}).get("warnings") or []):
             s_err = "access denied, read_orders"  # orders that could not be read are unknown sales, not zero sales
         if s_err:
-            sync_errors.append(f"Shopify: {s_err}")
-        else:
-            source_labels.append(shop_dom)
-            if s_ord is not None and not s_ord.empty:
-                orders_frames.append(s_ord)
-            if s_prod is not None and not s_prod.empty:
-                products_frames.append(s_prod)
-            cached_entry = _LIVE_SHOPIFY_PROFIT_CACHE.get(f"{email}::{shop_dom}")
-            if cached_entry and isinstance(cached_entry[1], dict):
-                shop_info = cached_entry[1].get("shop") or {}
-                base_currency, time_zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
-                shopify_raw_customers = list(cached_entry[1].get("raw_customers") or [])
-                shopify_cust_auth_ok = bool(cached_entry[1].get("customers_auth_ok", True))
-                shopify_cust_auth_error = str(cached_entry[1].get("customers_auth_error") or "")
-                sync_status = cached_entry[1].get("sync_status") or {}
+            sync_errors.append(f"Shopify: {shop_dom + ': ' if len(stores) > 1 else ''}{s_err}")
+            continue
+        source_labels.append(shop_dom)
+        customers: List[Dict[str, Any]] = []
+        if read:
+            shop_info = read.get("shop") or {}
+            currency, zone = fx_rates.code(shop_info.get("currency")), str(shop_info.get("time_zone") or "")
+            customers, auth_ok = list(read.get("raw_customers") or []), bool(read.get("customers_auth_ok", True))
+            customers_known.append(auth_ok)
+            if not auth_ok:
+                shopify_cust_auth_error = shopify_cust_auth_error or str(read.get("customers_auth_error") or "")
+                if len(stores) > 1:
+                    notes.append(data_note("store_customers_unread", channel=shop_dom))
+            if shopify_read is None:
                 shopify_read = {
                     "domain": shop_dom,
                     "at": datetime.utcfromtimestamp(cached_entry[0]).isoformat() + "Z",
-                    "customers": cached_entry[1].get("customers_read") or "unknown",
-                    "customers_count": len(shopify_raw_customers) if shopify_cust_auth_ok else None,
+                    "customers": read.get("customers_read") or "unknown",
+                    "customers_count": len(customers) if auth_ok else None,
                 }
-                notes += [data_note(f"{cut}_cut", count=len(shopify_raw_customers) if cut == "customers" else len(s_ord) if s_ord is not None else 0) for cut in sync_status.get("cut_short") or []]
-                if "read_all_orders" not in str(store.get("scope") or ""):
-                    notes.append(data_note("sixty_days"))
+            notes += [data_note(f"{cut}_cut", count=len(customers) if cut == "customers" else len(s_ord) if s_ord is not None else 0) for cut in (read.get("sync_status") or {}).get("cut_short") or []]
+            if "read_all_orders" not in str(one.get("scope") or "") and not any(n["code"] == "sixty_days" for n in notes):
+                notes.append(data_note("sixty_days"))
+            base_currency, time_zone = base_currency or currency, time_zone or zone
+            shop_currencies[shop_dom] = currency
+            if currency and currency != base_currency:
+                total = len(s_ord) if s_ord is not None else 0
+                s_ord, s_prod, customers, left_out = store_view.in_currency(s_ord, s_prod, customers, currency, base_currency)
+                if left_out < total:
+                    notes.append(data_note("orders_converted", channel=shop_dom, have=currency, need=base_currency))
+                if left_out:
+                    notes.append(data_note("orders_left_out", count=left_out, channel=shop_dom, have=currency))
+        shopify_raw_customers += customers
+        shop_products[shop_dom] = s_prod
+        if s_ord is not None and not s_ord.empty:
+            orders_frames.append(s_ord.assign(store_key=f"shopify:{shop_dom}"))
+    if customers_known:
+        shopify_cust_auth_ok = any(customers_known)
+    if len(shop_products) > 1:
+        shop_products = store_view.tell_apart(shop_products)
+    products_frames += [f for f in shop_products.values() if f is not None and not f.empty]
 
     target_mps = [r for r in mp_rows if str(r.get("id")) == filter_mp_id] if filter_mp_id else ([] if filter_shopify else mp_rows)
     for mr in target_mps:
@@ -7250,7 +7525,7 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
                     if left_out:
                         notes.append(data_note("orders_left_out", count=left_out, channel=ch_name, have=m_cur))
             if m_ord is not None and not m_ord.empty:
-                orders_frames.append(m_ord)
+                orders_frames.append(m_ord.assign(store_key=f"mp:{mr.get('id')}"))
             if m_prod is not None and not m_prod.empty:
                 products_frames.append(m_prod)
 
@@ -7269,12 +7544,16 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         payload["customers_auth_ok"] = False
         payload["customers_auth_error"] = ""
         payload["connected_channels"] = connected_channels
-        payload["sync_error"] = ""
+        payload["sync_error"] = " · ".join(sync_errors)
         return payload
 
     merged_orders = pd.concat(orders_frames, ignore_index=True) if orders_frames else None
     merged_products = pd.concat(products_frames, ignore_index=True) if products_frames else None
-    filtered_cfg = [r for r in sku_cfg_rows if not r.get("shop_domain") or not active_shop_dom or r.get("shop_domain") == active_shop_dom]
+    if req_filter and len(connected_channels) > 1 and (ad_rows or daily):
+        notes.append(data_note("ads_all_stores"))
+    if not shop_products and active_shop_dom:
+        shop_products, shop_currencies = {active_shop_dom: None}, {active_shop_dom: base_currency}  # a marketplace, or a store that did not answer
+    filtered_cfg = store_view.costs(sku_cfg_rows, shop_products, shop_currencies, base_currency) if shop_products else sku_cfg_rows
     display_dom = " + ".join(source_labels) if source_labels else active_shop_dom
     payload = compute_live_profit_and_cohorts(
         merged_orders,
@@ -7292,6 +7571,8 @@ def _compute_user_live_profit_sync(db, email: str, shop: Optional[str] = None, f
         supply=supply,
         order_rows=order_rows,
     )
+    names = {c["key"]: c["label"] for c in connected_channels}
+    payload["store_breakdown"] = [{**b, "label": names.get(b["key"], b["key"])} for b in payload.get("store_breakdown") or []] if len(connected_channels) > 1 else []
     if source_labels:
         _audit_pii_access(email, display_dom, "live_profit_customers_sync", len(payload.get("customers") or []))
     payload["connected"] = len(source_labels) > 0
@@ -7486,7 +7767,8 @@ def revoke_team_member(member_email: str, payload: dict = Depends(verify_token))
 async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depends(verify_module_access("profit", write=True))):
     email = payload["sub"].lower().strip()
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    # One set of defaults per workspace: with several stores it counts for all of them, whichever store is on screen.
+    shop_dom = store_view.ALL_STORES if len(_shopify_domains(db, email)) > 1 else _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     row_data = {
         "user_email": email,
@@ -7509,7 +7791,7 @@ async def save_profit_defaults(req: ProfitDefaultsRequest, payload: dict = Depen
             db.table("profit_sku_configs").insert(row_data).execute()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Kâr ayarları kaydedilemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     return make_json_safe(out)
 
@@ -7520,12 +7802,11 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     updated_count = 0
     try:
-        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
-        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        existing_rows = db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).limit(500).execute().data or []
         for item in req.items[:500]:
             s_key = (item.sku_key or "").strip()[:120]
             if not s_key or s_key == "__STORE_DEFAULTS__":
@@ -7538,15 +7819,13 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
                 "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
                 "updated_at": now_iso,
             }
-            if s_key in existing_keys:
-                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-            else:
-                db.table("profit_sku_configs").insert(row_data).execute()
-                existing_keys.add(s_key)
+            if shop_dom == store_view.ALL_STORES:
+                row_data["currency"] = fx_rates.code(req.currency)
+            _keep_profit_row(db, email, row_data, existing_rows)
             updated_count += 1
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     out["updated_count"] = updated_count
     return make_json_safe(out)
@@ -7559,7 +7838,7 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
     if not s_key or s_key == "__STORE_DEFAULTS__":
         raise HTTPException(status_code=400, detail="Geçerli bir SKU anahtarı girin.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     row_data = {
         "user_email": email,
@@ -7570,14 +7849,12 @@ async def save_profit_sku_cost(req: ProfitSkuCostRequest, payload: dict = Depend
         "updated_at": now_iso,
     }
     try:
-        existing = db.table("profit_sku_configs").select("id").eq("user_email", email).eq("sku_key", s_key).limit(1).execute().data or []
-        if existing:
-            db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-        else:
-            db.table("profit_sku_configs").insert(row_data).execute()
+        if shop_dom == store_view.ALL_STORES:
+            row_data["currency"] = fx_rates.code(req.currency)
+        _keep_profit_row(db, email, row_data, db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).eq("sku_key", s_key).execute().data or [])
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"SKU maliyeti kaydedilemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     return make_json_safe(out)
 
@@ -7588,12 +7865,11 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
     if not req.items:
         raise HTTPException(status_code=400, detail="Yüklenecek geçerli SKU maliyeti satırı bulunamadı.")
     db = get_supabase()
-    shop_dom = (req.shop_domain or "").strip()
+    shop_dom = _cost_scope(req.shop_domain)
     now_iso = datetime.utcnow().isoformat() + "Z"
     updated_count = 0
     try:
-        existing_rows = db.table("profit_sku_configs").select("id,sku_key").eq("user_email", email).limit(500).execute().data or []
-        existing_keys = {str(r.get("sku_key") or "") for r in existing_rows}
+        existing_rows = db.table("profit_sku_configs").select("sku_key,shop_domain").eq("user_email", email).limit(500).execute().data or []
         for item in req.items[:500]:
             s_key = (item.sku_key or "").strip()[:120]
             if not s_key or s_key == "__STORE_DEFAULTS__":
@@ -7606,15 +7882,13 @@ async def save_profit_sku_bulk(req: ProfitBulkSkuRequest, payload: dict = Depend
                 "unit_cost": max(0.0, round(float(item.unit_cost), 2)),
                 "updated_at": now_iso,
             }
-            if s_key in existing_keys:
-                db.table("profit_sku_configs").update(row_data).eq("user_email", email).eq("sku_key", s_key).execute()
-            else:
-                db.table("profit_sku_configs").insert(row_data).execute()
-                existing_keys.add(s_key)
+            if shop_dom == store_view.ALL_STORES:
+                row_data["currency"] = fx_rates.code(req.currency)
+            _keep_profit_row(db, email, row_data, existing_rows)
             updated_count += 1
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Toplu COGS yüklenemedi: {exc}")
-    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, shop_dom or None, False)
+    out = await run_in_threadpool(_compute_user_live_profit_sync, db, email, req.shop_domain if req.view is None else req.view, False)
     out["success"] = True
     out["updated_count"] = updated_count
     return make_json_safe(out)
@@ -8357,6 +8631,12 @@ async def connect_marketplace_store(req: MarketplaceConnectRequest, payload: dic
         raise HTTPException(status_code=504, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} API zaman aşımına uğradı. Lütfen tekrar deneyin.")
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"{SUPPORTED_MARKETPLACES[ch]['name']} bağlantısı kurulamadı: {exc}")
+
+    # Said only now, after the credentials have proven whose store it is. An Amazon entry without a seller ID names a country, not a store.
+    if not ex_existing and not (ch == "amazon" and not clean_creds["seller_id"]):
+        twins = get_supabase().table("marketplace_connections").select("user_email").eq("channel", ch).eq("store_identifier", store_identifier).execute().data or []
+        if any(str(r.get("user_email") or "").lower() != email for r in twins):
+            raise HTTPException(status_code=409, detail=f"Bu {SUPPORTED_MARKETPLACES[ch]['name']} mağazası başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Önce diğer hesaptaki bağlantıyı kes, sonra burada yeniden bağla.")
 
     now_iso = datetime.utcnow().isoformat() + "Z"
     _LIVE_MARKETPLACE_CACHE[f"{email}::{ch}::{store_identifier}"] = (time.time(), report)
@@ -9365,11 +9645,16 @@ def _touch_activity(email: str) -> None:
 # Plain `def`: these read the database while they build the answer, and FastAPI runs them in a worker thread. As
 # `async def` they stopped the whole server, so one merchant's screen waited for another's.
 @app.get("/exp2/bundle")
-def get_exp2_bundle(lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_bundle(lang: str = "en", shop: str = "", payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
     _usage_writer.submit(_touch_activity, email)
     with ops_hq_v2.read_ahead(_effective_db(email), email, ops_hq_v2.BUNDLE_TABLES):
-        return _build_exp2_bundle(email, lang)
+        full = _build_exp2_bundle(email, lang)
+        if not shop:
+            return full
+        # One store on screen: its own sales figures. Goals, actions, notes and tax stay those of the whole business.
+        one = _build_exp2_bundle(email, lang, shop=shop)
+        return {**full, **{k: one[k] for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error")}, "shop": shop}
 
 
 def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:
@@ -9433,9 +9718,9 @@ def post_exp2_ask(req: Exp2AskRequest, payload: dict = Depends(verify_token)):
 
 
 @app.get("/exp2/insights/{domain}")
-def get_exp2_insight(domain: str, lang: str = "en", payload: dict = Depends(verify_token)):
+def get_exp2_insight(domain: str, lang: str = "en", shop: Optional[str] = None, payload: dict = Depends(verify_token)):
     email = payload["sub"].lower().strip()
-    ctx = _collect_exp2_context_sync(email, lang)
+    ctx = _collect_exp2_context_sync(email, lang, shop) if shop else _collect_exp2_context_sync(email, lang)
     res = analytics_ie_engine.build_domain_insight_interpretation(
         domain.strip().lower(),
         live_profit=ctx["live_profit"],

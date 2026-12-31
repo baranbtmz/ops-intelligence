@@ -164,7 +164,7 @@
     url.hash=fragment.toString();
     history.replaceState(null,'',url.pathname+url.search+url.hash);
   }
-  const callbackError=url.searchParams.has('shopify_error');
+  const callbackError=url.searchParams.get('shopify_error');
   if(callbackError){url.searchParams.delete('shopify_error');history.replaceState(null,'',url.pathname+url.search+url.hash);}
 
   const style=document.createElement('style');
@@ -583,7 +583,7 @@
     const mine=era;
     busy=true;loader.hidden=false;setStatus(w().reconnecting,false);
     try{
-      const d=await call('/shopify/connect/start',{method:'POST',body:{shop}});
+      const d=await call('/shopify/connect/start',{method:'POST',body:{shop,lang:getLang()}});
       const target=new URL(d.install_url);
       if(target.protocol!=='https:'||target.hostname!==shop||!target.pathname.startsWith('/admin/oauth/authorize'))throw Error(w().failed);
       location.assign(target.href);
@@ -614,6 +614,19 @@
     reconnect:domain=>startOAuth(domain),
     disconnect:id=>disconnectMarketplace(id),
     guide:demoGuide,
+    linkCode:()=>call('/workspace/store-link-code',{method:'POST'}),
+    detach:async domain=>{
+      if(busy||demoGuide())return;
+      const mine=era;
+      busy=true;loader.hidden=false;
+      try{
+        await call('/workspace/stores/detach',{method:'POST',body:{shop:domain,lang:getLang()}});
+        setStatus(say('Mağaza çalışma alanından ayrıldı. OPS’u o mağazanın Shopify yönetiminden kendi hesabıyla açabilirsin.','The store was taken out of the workspace. It opens OPS from its Shopify admin with its own account again.','Der Shop wurde gelöst und öffnet OPS im Shopify-Admin wieder mit eigenem Konto.'),false);
+        await refreshNew();
+        if(mine===era)document.dispatchEvent(new CustomEvent('ops-stores-changed'));
+      }catch(e){if(mine===era)setStatus(e.message,true);}
+      finally{if(mine===era){busy=false;loader.hidden=true;}}
+    },
     connectShopify:()=>{
       if(demoGuide())return;
       setChannelTab('shopify');
@@ -982,6 +995,6 @@
   document.addEventListener('ops-language-change',text);
 
   text();
-  if(callbackError)setStatus(w().failedReturn,true);
+  if(callbackError)setStatus(callbackError==='store_in_other_account'?say('Bu mağaza başka bir OPS hesabına bağlı. Bir mağaza tek hesapta durur. Buraya taşımak için aşağıdan bir bağlantı kodu oluştur ve mağazanın Shopify yönetimindeki OPS sayfasına yaz.','This store is connected to another OPS account. A store belongs to one account. To bring it here, create a link code and enter it on the OPS page in that store\'s Shopify admin.','Dieser Shop ist mit einem anderen OPS-Konto verbunden. Erstellen Sie hier einen Code und geben Sie ihn auf der OPS-Seite im Shopify-Admin dieses Shops ein.'):w().failedReturn,true);
   else if(token&&!document.documentElement.classList.contains('ops-auth-locked'))window.opsAfterSummary('connections',refresh);
 })();

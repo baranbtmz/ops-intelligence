@@ -32,6 +32,11 @@ QA_DESIGN_EMAIL = "qa-design@ops-verify.local"  # own account: the design spec s
 STATIC_PORT = int(os.environ.get("OPS_QA_STATIC_PORT") or 18441)
 API_PORT = int(os.environ.get("OPS_QA_API_PORT") or 18442)
 QA_SHOP = "qa-sandbox-store.myshopify.com"
+# A store belongs to one account, so every account here has its own. North and south share one workspace; the last store joins and leaves
+# another one, so the two specs do not change each other's figures.
+QA_STORES_EMAIL, QA_HOST_EMAIL = "qa-stores@ops-verify.local", "qa-host@ops-verify.local"
+QA_SHOPS = {QA_REVIEWER_EMAIL.lower(): QA_SHOP, QA_DURABILITY_EMAIL: "qa-durability-store.myshopify.com", QA_DESIGN_EMAIL: "qa-design-store.myshopify.com"}
+QA_NORTH, QA_SOUTH, QA_HOST_SHOPS, QA_JOINING = "qa-north.myshopify.com", "qa-south.myshopify.com", ("qa-east.myshopify.com", "qa-west.myshopify.com"), "qa-joining.myshopify.com"
 QA_REVIEWER_PASSWORD = os.environ.get("OPS_REVIEWER_PASSWORD") or "OpsQaLocalPass!2026"
 QA_INGEST_KEY = os.environ.get("OPS_QA_INGEST_KEY") or "qa-local-ingest-key"
 # CI exports an empty string when the secret is absent; setdefault() would keep it and the API
@@ -58,7 +63,17 @@ main.MAX_DEMO_STARTS_PER_HOUR = 1000
 # The reviewer owns a connected store whose orders are generated. Everything after the Shopify download is
 # the production code path: figures, field names and rounding are the product's own, not a hand-written fixture.
 _REAL_SHOPIFY_FRAMES = main._get_live_shopify_dfs
-main._get_live_shopify_dfs = lambda email, shop_domain, *a, **kw: (*ops_demo.sample_frames("shopify"), "") if shop_domain == QA_SHOP else _REAL_SHOPIFY_FRAMES(email, shop_domain, *a, **kw)
+
+
+def _qa_frames(email, shop_domain, *a, **kw):
+    if shop_domain not in (*QA_SHOPS.values(), QA_NORTH, QA_SOUTH, *QA_HOST_SHOPS, QA_JOINING):
+        return _REAL_SHOPIFY_FRAMES(email, shop_domain, *a, **kw)
+    orders, products = ops_demo.sample_frames("shopify")
+    # The second store sells the same products and has a quarter of the orders.
+    return (orders.iloc[::4].reset_index(drop=True) if shop_domain in (QA_SOUTH, QA_HOST_SHOPS[1]) else orders), products, ""
+
+
+main._get_live_shopify_dfs = _qa_frames
 
 # The subscription check calls Shopify; the sandbox store does not exist there.
 main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_row
@@ -67,13 +82,16 @@ main.sync_user_shopify_billing = lambda email, user_row=None, force=False: user_
 main.SHOPIFY_API_KEY, main.SHOPIFY_API_SECRET = "qa-shopify-key", "qa-shopify-secret-not-a-real-one-32b"
 main.refresh_shopify_store = lambda email, store: store
 main.sync_shopify_active_subscription = lambda email, shop, token: "growth"
+_REAL_SHOP_PROFILE = main.fetch_shop_profile
+main.fetch_shop_profile = lambda shop, token: {"myshopifyDomain": shop, "name": shop, "currencyCode": "TRY"} if shop == QA_JOINING else _REAL_SHOP_PROFILE(shop, token)
 
 
 def _qa_token_exchange(shop, id_token):
     claims = main.verify_shopify_session_token(main.HTTPAuthorizationCredentials(scheme="Bearer", credentials=id_token))
     if claims["shop"] != shop:
         raise main.HTTPException(status_code=401, detail="Shopify session token shop mismatch.")
-    return {"email": QA_REVIEWER_EMAIL.lower()}
+    held_by = main.store_link.holders(QA_DB, shop)
+    return {"email": held_by[0] if held_by else QA_REVIEWER_EMAIL.lower()}
 
 
 main.exchange_shopify_id_token = _qa_token_exchange
@@ -83,13 +101,19 @@ for _qa_mail, _qa_name in ((QA_REVIEWER_EMAIL, "QA Reviewer"), (QA_DURABILITY_EM
     _seed = ops_demo._seed_tables(_qa_mail)
     QA_DB.table("users").insert({
         "email": _qa_mail, "name": _qa_name, "plan": "growth",
-        "stores": [{**_seed["users"][0]["stores"][0], "domain": QA_SHOP, "is_demo": False, "scope": main.SHOPIFY_SCOPES}],
+        "stores": [{**_seed["users"][0]["stores"][0], "domain": QA_SHOPS[_qa_mail], "is_demo": False, "scope": main.SHOPIFY_SCOPES}],
     }).execute()
     for _table in ("profit_sku_configs", "ad_campaigns_expenses", "tax_profiles", "ledger_entries"):
         for _row in _seed[_table]:
             _row = {k: v for k, v in _row.items() if k != "id"} if _table != "ledger_entries" else {**_row, "id": f"{_qa_name}-{_row['id']}"}
             QA_DB.table(_table).insert(_row).execute()
 
+
+_qa_store = {**ops_demo._seed_tables(QA_STORES_EMAIL)["users"][0]["stores"][0], "is_demo": False, "scope": main.SHOPIFY_SCOPES, "access_token": "qa-not-a-real-token"}
+for _qa_mail, _qa_name, (_first, _second) in ((QA_STORES_EMAIL, "QA Stores", (QA_NORTH, QA_SOUTH)), (QA_HOST_EMAIL, "QA Host", QA_HOST_SHOPS)):
+    QA_DB.table("users").insert({"email": _qa_mail, "name": _qa_name, "plan": "growth", "stores": [
+        {**_qa_store, "domain": _first, "billing_provider": "shopify", "billing_status": "active", "billing_plan": "growth"}, {**_qa_store, "domain": _second, "linked_at": "2026-12-01T09:00:00+00:00"}]}).execute()
+QA_DB.table("users").insert({"email": main.store_link.generated_email(QA_JOINING), "name": "QA Joining", "plan": "free", "stores": [{**_qa_store, "domain": QA_JOINING}]}).execute()
 
 main._fetch_stripe_subscriptions_by_email = hq_seed.seed(QA_DB, QA_FOUNDER_EMAIL)
 
@@ -115,7 +139,7 @@ class _LoginBody(BaseModel):
 @main.app.post("/auth/login")
 def qa_isolated_login(body: _LoginBody):
     em = body.email.strip().lower()
-    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
+    if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL, QA_FOUNDER_EMAIL, QA_STORES_EMAIL, QA_HOST_EMAIL) or body.password != QA_REVIEWER_PASSWORD:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     tok = main.create_token(em, "growth")
@@ -134,7 +158,7 @@ def qa_isolated_me(payload: dict = main.Depends(main.verify_read_or_owner_token)
     em = str(payload.get("sub") or "").lower()
     if em not in (QA_REVIEWER_EMAIL.lower(), QA_DURABILITY_EMAIL, QA_DESIGN_EMAIL):
         return _ORIG_AUTH_ME(payload)
-    user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": "qa-sandbox-store.myshopify.com", "needs_reauth": False}]}
+    user = {"email": em, "name": "QA Reviewer", "plan": "growth", "is_admin": False, "stores": [{"platform": "shopify", "status": "connected", "domain": QA_SHOPS[em], "needs_reauth": False}]}
     return {"user": user, **user}
 
 main.app.router.routes.insert(0, main.app.router.routes.pop())
