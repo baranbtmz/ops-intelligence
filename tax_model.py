@@ -11,8 +11,8 @@ UK  gov.uk: income tax, self-employed National Insurance and corporation tax rat
 US  Rev. Proc. 2025-32 (2026) and 2026-35 (2027); SSA wage base 184,500 (2026) and 192,300 (91 FR 2026-21796);
     IRS self-employment tax and Topic 560 (additional Medicare tax).
 """
-from datetime import date
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from datetime import date, timedelta
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 Brackets = Sequence[Tuple[Optional[float], float]]
 _US_RATES = (.10, .12, .22, .24, .32, .35, .37)
@@ -458,4 +458,70 @@ def compute_tax_summary(profile: Dict[str, Any], lang: str = "tr", today: Option
         "upcoming_dates": upcoming_tax_dates(country, btype, lang, today),
         "guidance_notes": notes,
         "disclaimer": _pick(lang, _DISCLAIMER).format(year=used_year),
+    }
+
+
+MIN_SCENARIO_DAYS = 30  # fewer days say nothing about a year, and fewer days left leave nothing to plan
+# Costs from abroad are assumed to be in the currency most suppliers of that country's shops bill in.
+_SUPPLIER_CURRENCY = {"TR": "USD", "DE": "USD", "UK": "USD", "US": "EUR"}
+
+
+def _year_bounds(country: str, year: int) -> Tuple[date, date]:
+    return (date(year, 4, 6), date(year + 1, 4, 5)) if country == "UK" else (date(year, 1, 1), date(year, 12, 31))
+
+
+def _pct(value: Any, low: float, high: float) -> float:
+    try:
+        number = float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return min(high, max(low, number)) if number == number else 0.0
+
+
+def compute_tax_scenarios(profile: Dict[str, Any], changes: Dict[str, Any], today: Optional[date] = None, rate: Optional[Callable[[str, str, date], Optional[float]]] = None) -> Dict[str, Any]:
+    """The reserve a year would need under the reader's own assumptions.
+
+    The entered figures are fact, everything after them is assumption: the days left run at the pace so far, changed by
+    the given percentages. A year that is over, or nearly, is taken as the pattern for the next one."""
+    today = today or date.today()
+    country, _ = normalize_profile(profile)
+    currency = currency_of(country)
+    year = int(_number(profile.get("tax_year"))) or tax_year_for(country, today)
+    first, last = _year_bounds(country, year)
+    sales, costs = _number(profile.get("revenue_ytd")), _number(profile.get("expenses_ytd"))
+    given = {
+        "sales_change_pct": _pct(changes.get("sales_change_pct"), -90, 300), "cost_change_pct": _pct(changes.get("cost_change_pct"), -50, 300),
+        "fx_change_pct": _pct(changes.get("fx_change_pct"), -50, 300), "foreign_cost_share_pct": _pct(changes.get("foreign_cost_share_pct"), 0, 100),
+    }
+    out: Dict[str, Any] = {"available": False, "currency": currency, "tax_year": year, "changes": given}
+    if sales <= 0 and costs <= 0:
+        return {**out, "reason": "no_figures"}
+    days, elapsed = (last - first).days + 1, (min(today, last) - first).days + 1
+    if elapsed < MIN_SCENARIO_DAYS:
+        return {**out, "reason": "too_early", "from": (first + timedelta(days=MIN_SCENARIO_DAYS - 1)).isoformat()}
+    left = days - elapsed
+    whole_year = left < MIN_SCENARIO_DAYS
+    # Nothing of the next year has happened, so none of it is fact.
+    fact_sales, fact_costs, factor = (0.0, 0.0, days / elapsed) if whole_year else (sales, costs, left / elapsed)
+    target = year + 1 if whole_year else year
+    volume = 1 + given["sales_change_pct"] / 100  # costs move with what is sold
+    price = (1 + given["cost_change_pct"] / 100) * (1 + given["foreign_cost_share_pct"] / 100 * given["fx_change_pct"] / 100)
+
+    # Money set aside for one year is owed for that year; it cannot cover the next one as well.
+    def case(key: str, s: float, c: float, for_year: int) -> Dict[str, Any]:
+        calc = compute_tax_summary({**profile, "currency": None, "revenue_ytd": s, "expenses_ytd": c, "tax_year": for_year,
+                                    "reserve_saved": profile.get("reserve_saved") if for_year == year else 0}, "en", today)["calculations"]
+        return {"key": key, "sales": round(s, 2), "costs": round(c, 2), "profit": round(s - c, 2), "tax": calc["estimated_tax_due"], "reserve_gap": calc["reserve_gap"],
+                "tariff_year": calc["tariff_year"], "tariff_status": calc["tariff_status"], "basis": calc["basis"]}
+
+    pair = _SUPPLIER_CURRENCY[country]
+    now, before = (rate(pair, currency, today), rate(pair, currency, today - timedelta(days=365))) if rate else (None, None)
+    return {
+        **out, "available": True, "mode": "next_year" if whole_year else "year_end", "target_year": target, "days_elapsed": elapsed, "days_left": 0 if whole_year else left,
+        "cases": [
+            case("entered", sales, costs, year),
+            case("same_pace", fact_sales + sales * factor, fact_costs + costs * factor, target),
+            case("changed", fact_sales + sales * factor * volume, fact_costs + costs * factor * volume * price, target),
+        ],
+        "fx": {"pair": f"{pair}/{currency}", "rate": round(now, 4), "change_12m_pct": round((now / before - 1) * 100, 1), "source": "ECB"} if now and before else None,
     }

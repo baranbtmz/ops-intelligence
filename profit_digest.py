@@ -12,6 +12,7 @@ import pandas as pd
 import requests as req_lib
 import ad_daily
 import fx_rates
+import order_report
 import supply_plan
 from analytics_ie_engine import forecast_demand, order_advice
 from commerce_model import fmt_num
@@ -319,8 +320,11 @@ def compute_live_profit_and_cohorts(
     notes: Optional[List[Dict[str, str]]] = None,
     fx: fx_rates.Rate = fx_rates.rate,
     supply: Optional[Dict[str, Any]] = None,
+    order_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Orders arrive in `currency`; ad spend is converted here, day by day. Days are the store's own days."""
+    """Orders arrive in `currency`; ad spend is converted here, day by day. Days are the store's own days.
+
+    A list given as `order_rows` is filled with what every order added to the totals (see order_report.py)."""
     defaults, manual_sku_costs = extract_store_profit_defaults(sku_configs)
     channel_profiles = extract_channel_fee_profiles(sku_configs, defaults)
     default_cogs_ratio = defaults["default_cogs_pct"] / 100.0
@@ -489,7 +493,13 @@ def compute_live_profit_and_cohorts(
             order_total -= gift_sold  # a debt to the buyer until the card is spent
             goods_paid = paid_total - gift_sold
             line_ex_tax = order_total / goods_paid if goods_paid > 0 and order_tax > 0 and o.get("taxes_included") == True else 1.0  # noqa: E712 (numpy bool)
+            row = None
+            if order_rows is not None:
+                row = order_report.start(o, ref=_order_ref(o), day=order_dt.date().isoformat() if order_has_date else None, channel=o_ch, currency=currency, paid=paid_total, tax_known=paid_total <= 0 or not (taxed is None or pd.isna(taxed)))
+                order_rows.append(row)
             if is_refunded:
+                if row is not None:
+                    row.update(state="refunded", gross=order_total, refund=order_total)
                 refunded_amt += order_total
                 refunded_orders_count += 1
                 ch_bucket["refunded_orders"] += 1
@@ -564,6 +574,7 @@ def compute_live_profit_and_cohorts(
             ch_bucket["total_withholding"] += order_withholding
 
             order_cogs = 0.0
+            cost_guessed = not all_lines and order_total > 0
             # Products carry the shipping the buyer did not cover, and no fee for a gift card in the same order.
             goods_ship = max(0.0, order_ship - ship_paid)
             goods_gw = order_gw * order_total / (order_total + gift_sold) if gift_sold > 0 else order_gw
@@ -583,6 +594,7 @@ def compute_live_profit_and_cohorts(
                     s_key = _sku_key(s_raw, v_raw, title)
                     unit_cost, cost_src = _resolve_unit_cost(s_key, u_price)
                     l_cogs = unit_cost * qty
+                    cost_guessed = cost_guessed or (cost_src == "estimated" and l_cogs > 0)
                     share = l_gross / sum_l_gross
                     l_ship = goods_ship * share
                     l_gw = goods_gw * share
@@ -646,6 +658,13 @@ def compute_live_profit_and_cohorts(
 
             total_cogs += order_cogs
             ch_bucket["total_cogs"] += order_cogs
+            if row is not None:
+                row.update(
+                    state="partly_refunded" if partial_refund > 0 else "sold", gross=order_total + partial_refund, refund=partial_refund,
+                    tax=tax_left if refund_paid > 0 else order_tax, gift_cards=gift_sold - gift_back,
+                    cogs=order_cogs, shipping=order_ship, fees=order_gw, cost_guessed=cost_guessed,
+                    shipping_basis="none" if not shipped and order_ship <= 0 else "unknown" if order_ship <= 0 else "assumed" if ship_is_assumed else "entered",
+                )
             if is_yesterday:
                 y_orders += 1
                 y_gross += order_total

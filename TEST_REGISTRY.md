@@ -18,6 +18,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, logo, focus, brief sections; alerts in the bell and their topics | `test_exp24_persistence.py`, `test_alerts_and_logo.py` | `my_ops`, `two_devices` |
 | Suppliers, purchase plan, order quantities | `test_supply_plan.py`, `test_product_plan.py`, `test_stock_and_shares.py` | `supply_plan`, `product_plan` |
+| Orders behind the statement, rates, tax reserve scenarios | `test_order_report.py`, `test_profit_statement.py`, `test_audit_003_tax.py` | `order_report`, `profit_statement`, `tax_answers` |
 | Demand forecast, range, same advice on every screen | `test_demand_forecast.py`, `test_stock_and_shares.py`, `test_product_plan.py` | `forecast`, `insights_modules` |
 | Stock advice, shares, variants, daily brief stock line | `test_stock_and_shares.py`, `test_ask_evidence.py` | `settings_brief_3d` |
 | What Shopify sends: tax, discounts, refunds, limits | `test_shopify_reconciliation.py`, `test_exp24_engine_contract.py` | none |
@@ -39,6 +40,8 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2026-12-31 | `order_report` (new), rate of the sample order | Wrong sample data | 380 TRY at a rate of 48 rounds to 7.92 EUR, so the rate read back was 47.98; also a Trendyol order was paid in EUR | 1: a rate that divides the sample prices, Shopify orders only | Solved |
+| 2026-12-31 | `order_report` (new), tax scenarios | Product defect | The table was 27 px too wide at 320 px and the fields were under 44 px high | 1: rows become blocks on a phone, 44 px fields | Solved |
 | 2026-12-30 | `supply_plan` (new), file button | Product defect | The button's own display rule beat the `hidden` attribute, so an empty plan still offered a download | 1: `[hidden]` rule for the section | Solved |
 | 2026-12-30 | `responsive_demo` 320, 390, 768 px | Slow start under load, likely cause | Demo figures were not there within 20 s while three demos started at once late in a 37-test run. Measured alone: 1.6 s for one demo, 5 s for three, 11 s for six, same as the version before. The 20 s itself was not reproduced | 1: the profit calculation reads rows 40% faster, same answer byte for byte | Passed on the next run, watch it |
 | 2026-12-30 | `demo_experience` "no Turkish left" (de) | Product defect | Language switched while `/profit/overview` was still loading: the newer request joined the older one, so product names stayed in the old language. A new step switches twice during loading | 1: the older request is dropped | Solved, CI green on `864ad1b` |

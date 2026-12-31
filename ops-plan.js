@@ -582,3 +582,133 @@
   document.addEventListener('ops-language-change', () => { S.asked = false; });
   window.OPS_SUPPLY = { render, bind };
 })();
+
+// The orders behind the profit statement: what each one added, at which rate, and which part is an estimate.
+(function () {
+  'use strict';
+  const fresh = () => ({ d: null, show: 'all', page: 1, open: false, busy: false, failed: false, stale: false, note: '', bad: false });
+  let S = fresh(), X = null, seq = 0;
+  const t = (a, b, c) => X.t3(a, b, c), esc = (s) => X.esc(s), $ = (id) => document.getElementById(id);
+  const locale = () => ({ tr: 'tr-TR', de: 'de-DE' }[X.lang()] || 'en-US');
+  const none = () => t('Bilinmiyor', 'Unknown', 'Unbekannt');
+  const money = (n, c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }).format(n); } catch (_) { return Number(n).toFixed(2) + ' ' + c; } };
+  const day = (d) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : t('Tarihi yok', 'No date', 'Ohne Datum'));
+  const SHOW = () => ({ all: t('Hepsi', 'All', 'Alle'), refunds: t('İadeler', 'Refunds', 'Erstattungen'), guessed: t('Tahmin içerenler', 'With estimates', 'Mit Schätzungen'), loss: t('Zarar edenler', 'At a loss', 'Mit Verlust'), currency: t('Başka para birimi', 'Other currency', 'Andere Währung') });
+  const STATE = () => ({ sold: t('Satıldı', 'Sold', 'Verkauft'), partly_refunded: t('Kısmen iade edildi', 'Partly refunded', 'Teilweise erstattet'), refunded: t('Tamamı iade ya da iptal', 'Fully refunded or cancelled', 'Voll erstattet oder storniert') });
+  const COL = () => ({ gross: t('Brüt satış', 'Gross sales', 'Bruttoumsatz'), refund: t('İade', 'Refund', 'Erstattung'), net: t('Net satış', 'Net sales', 'Nettoumsatz'), cogs: t('Ürün maliyeti', 'Product costs', 'Warenkosten'), shipping: t('Kargo', 'Shipping', 'Versand'), fees: t('Ödeme ve pazaryeri kesintisi', 'Payment and marketplace fees', 'Zahlungs- und Marktplatzgebühren'), kept: t('Reklamdan önce kalan', 'Left before ads', 'Bleibt vor Werbung') });
+  const COST = ['refund', 'cogs', 'shipping', 'fees'];
+  const SOURCE = (r) => (r.rate_source === 'ecb' ? t('Avrupa Merkez Bankası, sipariş günü ya da önceki iş günü', 'European Central Bank, day of the order or the last banking day before', 'Europäische Zentralbank, Bestelltag oder letzter Bankarbeitstag davor') : t('Shopify, sipariş anındaki kur', 'Shopify, rate at the time of the order', 'Shopify, Kurs zum Zeitpunkt der Bestellung'));
+  const rate = (r, c) => '1 ' + r.paid_currency + ' = ' + Number(r.rate).toLocaleString(locale(), { maximumSignificantDigits: 6 }) + ' ' + c;
+  const guess = (r) => [
+    r.cost_guessed && t('Ürün maliyeti tahmini.', 'Product costs are estimated.', 'Warenkosten sind geschätzt.'),
+    r.shipping_basis === 'assumed' && t('Kargo maliyeti bilinmiyor, alıcının ödediği tutar kullanıldı.', 'The shipping cost is unknown; what the buyer paid is used.', 'Versandkosten unbekannt; es gilt, was der Käufer gezahlt hat.'),
+    r.shipping_basis === 'unknown' && t('Kargo maliyeti bilinmiyor ve düşülmedi.', 'The shipping cost is unknown and not deducted.', 'Versandkosten unbekannt und nicht abgezogen.'),
+    r.tax === null && t('Satış vergisi bildirilmedi, tutarın içinde olabilir.', 'Sales tax was not stated and may be inside the amount.', 'Umsatzsteuer nicht angegeben, sie kann im Betrag stecken.'),
+  ].filter(Boolean);
+
+  function item(r, c) {
+    const L = COL(), line = (k, v) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>', notes = guess(r);
+    const keys = Object.keys(L).filter((k) => r.state !== 'refunded' || !['cogs', 'shipping', 'fees', 'kept'].includes(k));
+    return '<li><details><summary><span class="od-grow"><b>' + esc(r.ref) + '</b><small>' + esc(day(r.day) + ', ' + r.channel.charAt(0).toUpperCase() + r.channel.slice(1) + ', ' + STATE()[r.state]) + '</small></span><span class="od-ord-sum"><b>' + esc(money(r.net, c)) + '</b><small>' + esc(r.state === 'refunded' ? t('para geri verildi', 'money returned', 'Geld zurückgezahlt') : t('kalan ', 'left ', 'bleibt ') + (notes.length && r.cost_guessed ? '≈ ' : '') + money(r.kept, c)) + '</small></span></summary><dl>' +
+      keys.map((k) => line(L[k], money(COST.includes(k) && r[k] ? -r[k] : r[k], c))).join('') +
+      line(t('Satış vergisi (satışa dahil değil)', 'Sales tax (not in sales)', 'Umsatzsteuer (nicht im Umsatz)'), r.tax === null ? none() : money(r.tax, c)) +
+      (r.gift_cards ? line(t('Hediye kartı (satış sayılmaz)', 'Gift cards (not a sale)', 'Geschenkkarten (kein Umsatz)'), money(r.gift_cards, c)) : '') +
+      (r.paid_currency ? line(t('Alıcının ödediği', 'What the buyer paid', 'Vom Käufer gezahlt'), r.paid_amount === null ? none() : money(r.paid_amount, r.paid_currency)) + line(t('Kur', 'Rate', 'Kurs'), r.rate === null ? none() : rate(r, c)) : '') + '</dl>' +
+      (r.paid_currency && r.rate !== null ? '<p>' + esc(t('Kurun kaynağı: ', 'Source of the rate: ', 'Quelle des Kurses: ') + SOURCE(r)) + '</p>' : '') + notes.map((n) => '<p>' + esc(n) + '</p>').join('') + '</details></li>';
+  }
+
+  function body() {
+    if (S.failed) return '<div role="alert" class="od-plan-bad"><p>' + esc(t('Siparişler şu anda okunamadı.', 'The orders could not be read right now.', 'Die Bestellungen sind gerade nicht lesbar.')) + '</p><button type="button" class="exp2-btn exp2-btn-sm" data-ord="retry">' + esc(t('Yeniden dene', 'Try again', 'Erneut versuchen')) + '</button></div>';
+    if (!S.d) return '<div aria-busy="true"><div class="exp2-skeleton" style="width:70%"></div><div class="exp2-skeleton" style="width:50%"></div></div>';
+    const d = S.d, c = d.currency, names = SHOW();
+    if (!d.available || !d.orders) return '<p class="od-note">' + esc(t('Henüz sipariş yok.', 'No orders yet.', 'Noch keine Bestellungen.')) + '</p>';
+    const N = (n) => Number(n).toLocaleString(locale());
+    const facts = [
+      d.matches_statement ? t('Bu ' + N(d.orders) + ' siparişin toplamı yukarıdaki tabloyla kuruşu kuruşuna aynı.', 'These ' + N(d.orders) + ' orders add up to the statement above, to the cent.', 'Diese ' + N(d.orders) + ' Bestellungen ergeben genau die Übersicht oben.')
+        : t('Siparişlerin toplamı tabloyla tutmuyor. Fark: ', 'The orders do not add up to the statement. Difference: ', 'Die Bestellungen ergeben nicht die Übersicht. Abweichung: ') + Object.keys(d.gaps).map((k) => COL()[k] + ' ' + money(d.gaps[k], c)).join(', ') + '.',
+      d.shipping_unknown && t(N(d.shipping_unknown) + ' siparişin kargo maliyeti bilinmiyor ve düşülmedi.', 'Shipping costs are unknown for ' + N(d.shipping_unknown) + ' orders and not deducted.', 'Bei ' + N(d.shipping_unknown) + ' Bestellungen sind Versandkosten unbekannt und nicht abgezogen.'),
+      d.tax_unknown && t(N(d.tax_unknown) + ' siparişin satış vergisi bilinmiyor.', 'Sales tax is unknown for ' + N(d.tax_unknown) + ' orders.', 'Bei ' + N(d.tax_unknown) + ' Bestellungen ist die Umsatzsteuer unbekannt.'),
+      d.fully_refunded && t('Tamamı iade edilen ' + N(d.fully_refunded) + ' siparişin kargo ve ödeme masrafı tabloda yok, gerçek kâr biraz daha düşük olabilir.', 'Shipping and payment costs of ' + N(d.fully_refunded) + ' fully refunded orders are not in the statement, so the real profit may be a little lower.', 'Versand- und Zahlungskosten von ' + N(d.fully_refunded) + ' voll erstatteten Bestellungen fehlen in der Übersicht; der echte Gewinn kann etwas niedriger sein.'),
+    ].filter(Boolean);
+    const chips = Object.keys(names).filter((k) => k === 'all' || d.counts[k] || k === S.show).map((k) => '<button type="button" id="od-ord-' + k + '" class="exp2-btn exp2-btn-sm" data-ord="show" data-id="' + k + '" aria-pressed="' + (k === S.show) + '">' + esc(names[k] + ' (' + N(d.counts[k]) + ')') + '</button>').join('');
+    return '<ul class="od-st-notes">' + facts.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul><div class="od-btns od-ord-chips" role="group" aria-label="' + esc(t('Hangi siparişler?', 'Which orders?', 'Welche Bestellungen?')) + '">' + chips + '</div>' +
+      '<p class="od-plan-line">' + esc(t(N(d.count) + ' sipariş, net satış ' + money(d.totals.net, c) + ', reklamdan önce kalan ' + money(d.totals.kept, c) + '.', N(d.count) + ' orders, net sales ' + money(d.totals.net, c) + ', left before ads ' + money(d.totals.kept, c) + '.', N(d.count) + ' Bestellungen, Nettoumsatz ' + money(d.totals.net, c) + ', bleibt vor Werbung ' + money(d.totals.kept, c) + '.')) + '</p>' +
+      '<ul class="od-ord-list"' + (S.busy ? ' aria-busy="true"' : '') + '>' + d.rows.map((r) => item(r, c)).join('') + '</ul>' +
+      '<div class="od-btns od-ord-foot">' + (d.pages > 1 ? '<button type="button" id="od-ord-prev" class="exp2-btn exp2-btn-sm" data-ord="prev"' + (d.page > 1 ? '' : ' disabled') + '>' + esc(t('Daha yeni', 'Newer', 'Neuere')) + '</button><span>' + esc(d.page + ' / ' + d.pages) + '</span><button type="button" id="od-ord-next" class="exp2-btn exp2-btn-sm" data-ord="next"' + (d.page < d.pages ? '' : ' disabled') + '>' + esc(t('Daha eski', 'Older', 'Ältere')) + '</button>' : '') +
+      '<button type="button" id="od-ord-file" class="exp2-btn exp2-btn-sm" data-ord="file">' + esc(t('Bu listeyi indir', 'Download this list', 'Diese Liste laden')) + '</button></div><p class="od-plan-note' + (S.bad ? ' bad' : '') + '" role="' + (S.bad ? 'alert' : 'status') + '">' + esc(S.note) + '</p>';
+  }
+
+  function render(x) {
+    X = x;
+    return '<section class="exp2-card od-plan od-st od-ord" id="od-ord" aria-labelledby="od-ord-h"><details id="od-ord-box"' + (S.open ? ' open' : '') + '><summary><h2 id="od-ord-h">' + esc(t('Bu rakamlar hangi siparişlerden geliyor?', 'Which orders are behind these figures?', 'Welche Bestellungen stecken dahinter?')) + '</h2></summary><div id="od-ord-body">' + (S.open ? body() : '') + '</div></details></section>';
+  }
+  function paint() {
+    const el = $('od-ord-body');
+    if (!el) return;
+    const act = document.activeElement, id = act && el.contains(act) ? act.id : '';
+    el.innerHTML = body();
+    if (!id) return;
+    const next = $(id) && !$(id).disabled ? $(id) : $('od-ord-' + S.show);
+    if (next) next.focus({ preventScroll: true });
+  }
+  async function load() {
+    const mine = S, n = ++seq;
+    S.busy = true;
+    try {
+      const d = await X.apiGet('/exp2/order-report?show=' + S.show + '&page=' + S.page);
+      if (mine !== S || n !== seq) return;
+      S.d = d.report; S.page = d.report.page || 1; S.failed = false; S.stale = false;
+    } catch (e) {
+      if (mine !== S || n !== seq) return;
+      if (e && e.code === 'cancelled') { S.busy = false; S.stale = true; return; }
+      S.failed = true;
+    }
+    S.busy = false;
+    paint();
+  }
+
+  // Same rules as the statement's file: ";" and "," for Turkish and German, and no text can become a formula.
+  function csv(d) {
+    const comma = X.lang() !== 'en', L = COL(), c = d.currency;
+    const cell = (v) => { if (typeof v === 'number') return comma ? String(v).replace('.', ',') : String(v); const x = v === null ? none() : String(v); return '"' + (/^[=+\-@\t\r]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+    const head = [t('Sipariş', 'Order', 'Bestellung'), t('Tarih', 'Date', 'Datum'), t('Kanal', 'Channel', 'Kanal'), t('Durum', 'State', 'Status')].concat(Object.keys(L).map((k) => L[k] + ' (' + c + ')'), t('Satış vergisi', 'Sales tax', 'Umsatzsteuer') + ' (' + c + ')', t('Hediye kartı', 'Gift cards', 'Geschenkkarten') + ' (' + c + ')', t('Alıcının ödediği', 'What the buyer paid', 'Vom Käufer gezahlt'), t('Para birimi', 'Currency', 'Währung'), t('Kur', 'Rate', 'Kurs'), t('Kurun kaynağı', 'Source of the rate', 'Quelle des Kurses'), t('Tahminler', 'Estimates', 'Schätzungen'));
+    const gone = (r, k) => r.state === 'refunded' && ['cogs', 'shipping', 'fees', 'kept'].includes(k);
+    return '\ufeff' + [head].concat(d.rows.map((r) => [r.ref, r.day || '', r.channel, STATE()[r.state]].concat(Object.keys(L).map((k) => (gone(r, k) ? '' : COST.includes(k) && r[k] ? -r[k] : r[k])), r.tax, r.gift_cards, r.paid_currency ? r.paid_amount : r.paid, r.paid_currency || c, r.paid_currency ? r.rate : '', r.paid_currency ? SOURCE(r) : '', guess(r).join(' ')))).map((r) => r.map(cell).join(comma ? ';' : ',')).join('\r\n');
+  }
+  async function file() {
+    const mine = S;
+    try {
+      const d = (await X.apiGet('/exp2/order-report?show=' + S.show + '&size=10000')).report;
+      if (mine !== S) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv(d)], { type: 'text/csv;charset=utf-8' }));
+      a.download = t('ops-siparisler-', 'ops-orders-', 'ops-bestellungen-') + new Date().toISOString().slice(0, 10) + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      S.bad = false;
+      S.note = d.count > d.rows.length ? t('Dosyada en yeni ' + d.rows.length + ' sipariş var.', 'The file holds the newest ' + d.rows.length + ' orders.', 'Die Datei enthält die neuesten ' + d.rows.length + ' Bestellungen.') : t('Dosya indirildi.', 'File downloaded.', 'Datei geladen.');
+    } catch (e) {
+      if (mine !== S || (e && e.code === 'cancelled')) return;
+      S.bad = true; S.note = t('Dosya hazırlanamadı, yeniden deneyebilirsin.', 'The file could not be made, you can try again.', 'Die Datei konnte nicht erstellt werden, versuchen Sie es erneut.');
+    }
+    paint();
+  }
+  const turn = (by) => { S.page += by; S.note = ''; load(); };
+  const DO = { retry: () => { S.failed = false; S.d = null; paint(); load(); }, show: (id) => { S.show = id; S.page = 1; S.note = ''; load(); }, prev: () => turn(-1), next: () => turn(1), file };
+  function bind() {
+    const root = $('od-ord');
+    if (!root) return;
+    if (S.open && S.stale && !S.busy) load();
+    if (root.dataset.wired) return;
+    root.dataset.wired = '1';
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-ord]'); if (b && !S.busy) DO[b.dataset.ord](b.dataset.id); });
+    root.addEventListener('toggle', (e) => {
+      if (e.target.id !== 'od-ord-box' || e.target.open === S.open) return;
+      S.open = e.target.open;
+      if (S.open) { paint(); if (!S.d || S.stale) load(); }
+    }, true);
+  }
+  document.addEventListener('ops-auth-changed', () => { S = fresh(); });
+  document.addEventListener('ops-stores-changed', () => { S.stale = true; if (X) bind(); });
+  window.OPS_ORDERS = { render, bind };
+})();
