@@ -1295,7 +1295,7 @@
     return '<div class="od-hero">' +
         '<div class="od-hero-main">' +
           '<h1 class="exp2-h1">' + esc(t3('Günaydın, ', 'Good morning, ', 'Guten Morgen, ')) + esc(name) + '.</h1>' +
-          '<p class="exp2-subtitle">' + esc(humanText((brief.items && brief.items[0] && brief.items[0].what_happened) || brief.headline || t3('Günlük özetin hazır.', 'Your daily summary is ready.', 'Ihr Tagesüberblick ist bereit.'))) + '</p>' +
+          '<p class="exp2-subtitle">' + esc(humanText(b.store_headline || (brief.items && brief.items[0] && brief.items[0].what_happened) || brief.headline || t3('Günlük özetin hazır.', 'Your daily summary is ready.', 'Ihr Tagesüberblick ist bereit.'))) + '</p>' +
           '<div class="exp2-ask-box">' + OD.icon('ask') +
             '<input id="exp2-overview-ask-input" type="text" aria-label="' + esc(t3('OPS’a sor', 'Ask OPS', 'OPS fragen')) + '" placeholder="' + esc(t3('İşletmen hakkında bir şey sor', 'Ask anything about your business', 'Fragen Sie etwas über Ihr Geschäft')) + '" />' +
             '<button type="button" class="exp2-btn exp2-btn-primary" id="exp2-overview-ask-btn">' + esc(t3('Sor', 'Ask', 'Fragen')) + '</button>' +
@@ -3009,6 +3009,8 @@
 
     root.querySelectorAll('[data-rights-retry]').forEach(function (el) { el.onclick = function () { STATE.rights = null; renderMain(true); }; });
     root.querySelectorAll('[data-shop-act]').forEach(function (el) { el.onclick = function () { storeAct(el.getAttribute('data-shop-act'), el.getAttribute('data-shop-ref'), el.getAttribute('data-shop-name')); }; });
+    var picked = root.querySelector('[data-pick-shop][aria-pressed="true"]'); // on a phone the row scrolls sideways: keep the choice in sight
+    if (picked) picked.parentNode.scrollLeft = picked.offsetLeft - picked.parentNode.offsetLeft - 12;
     root.querySelectorAll('[data-pick-shop]').forEach(function (el) { el.onclick = function () { var key = el.getAttribute('data-pick-shop'); window.opsSetShop(key); var again = document.querySelector('[data-pick-shop="' + key + '"]'); if (again) again.focus({ preventScroll: true }); }; });
     root.querySelectorAll('[data-sync-retry]').forEach(function (el) { el.onclick = retrySync; });
     var sc = document.getElementById('exp2-sync-close');

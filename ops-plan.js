@@ -1,4 +1,7 @@
 // "Sen karar ver, OPS hesaplasın": the owner changes a product's numbers, the server works out the month. Nothing is applied to the store.
+// While one store is chosen, parts that hold costs of the whole business say so.
+window.opsAllStoresNote = (t) => (window.opsShopFilter && window.opsShopFilter() ? ' · ' + t('Tüm mağazalar', 'All stores', 'Alle Shops') : '');
+
 (function () {
   'use strict';
   const fresh = () => ({ sku: '', plan: {}, res: null, busy: false, failed: '', saved: null, savedFailed: false, id: '', name: '', confirm: '', note: '', bad: false });
@@ -308,7 +311,7 @@
 
   function render(x) {
     X = x;
-    return '<section class="exp2-card od-plan od-st" id="od-st" aria-labelledby="od-st-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-st-h">' + esc(t('Kâr zarar tablon', 'Your profit statement', 'Ihre Gewinnübersicht')) + '</h2><p>' + esc(t('Satıştan cebine kalana, adım adım.', 'From sales to what you keep, step by step.', 'Vom Umsatz bis zu dem, was bleibt.')) + '</p></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="file">' + esc(t('Excel için indir', 'Download for Excel', 'Für Excel laden')) + '</button></div><div id="od-st-body">' + body() + '</div></section>';
+    return '<section class="exp2-card od-plan od-st" id="od-st" aria-labelledby="od-st-h"><div class="od-section-head"><div class="od-grow"><h2 id="od-st-h">' + esc(t('Kâr zarar tablon', 'Your profit statement', 'Ihre Gewinnübersicht')) + '</h2><p>' + esc(t('Satıştan cebine kalana, adım adım.', 'From sales to what you keep, step by step.', 'Vom Umsatz bis zu dem, was bleibt.') + window.opsAllStoresNote(t)) + '</p></div><button type="button" class="exp2-btn exp2-btn-sm" data-st="file">' + esc(t('Excel için indir', 'Download for Excel', 'Für Excel laden')) + '</button></div><div id="od-st-body">' + body() + '</div></section>';
   }
   function paint() {
     const el = document.getElementById('od-st-body');
@@ -646,7 +649,7 @@
 
   function render(x) {
     X = x;
-    return '<section class="exp2-card od-plan od-st od-ord" id="od-ord" aria-labelledby="od-ord-h"><details id="od-ord-box"' + (S.open ? ' open' : '') + '><summary><h2 id="od-ord-h">' + esc(t('Bu rakamlar hangi siparişlerden geliyor?', 'Which orders are behind these figures?', 'Welche Bestellungen stecken dahinter?')) + '</h2></summary><div id="od-ord-body">' + (S.open ? body() : '') + '</div></details></section>';
+    return '<section class="exp2-card od-plan od-st od-ord" id="od-ord" aria-labelledby="od-ord-h"><details id="od-ord-box"' + (S.open ? ' open' : '') + '><summary><h2 id="od-ord-h">' + esc(t('Bu rakamlar hangi siparişlerden geliyor?', 'Which orders are behind these figures?', 'Welche Bestellungen stecken dahinter?') + window.opsAllStoresNote(t)) + '</h2></summary><div id="od-ord-body">' + (S.open ? body() : '') + '</div></details></section>';
   }
   function paint() {
     const el = $('od-ord-body');

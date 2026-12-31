@@ -9654,7 +9654,9 @@ def get_exp2_bundle(lang: str = "en", shop: str = "", payload: dict = Depends(ve
             return full
         # One store on screen: its own sales figures. Goals, actions, notes and tax stay those of the whole business.
         one = _build_exp2_bundle(email, lang, shop=shop)
-        return {**full, **{k: one[k] for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error")}, "shop": shop}
+        return {**full, **{k: one[k] for k in ("connected", "currency", "kpis", "monthly_series", "business_mind", "sync_error")}, "shop": shop,
+                # The sentence above the figures must speak of the same store as the figures.
+                "store_headline": ((one["daily_brief"].get("items") or [{}])[0].get("what_happened") or one["daily_brief"].get("headline") or "")}
 
 
 def _store_facts(lp: Dict[str, Any]) -> Dict[str, Any]:

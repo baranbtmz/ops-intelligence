@@ -57,6 +57,8 @@ for (const [width, lang, theme, all, note] of [[1440, 'tr', 'light', 'Tüm mağa
     }
     expect(parts[0]).toBeGreaterThan(parts[1]);
     expect(Math.abs(parts[0] + parts[1] - total)).toBeLessThan(0.05); // the parts are the whole
+    await expect(page.locator('.od-hero-main .exp2-subtitle')).toContainText('528'); // the sentence speaks of the same store
+    expect(await page.evaluate(() => { const r = document.querySelector('.od-stores-row').getBoundingClientRect(), c = document.querySelector('.od-stores [aria-pressed="true"]').getBoundingClientRect(); return c.left >= r.left - 1 && c.left < r.right - 60; })).toBe(true);
     // What belongs to the whole business stays.
     expect(await jobs(page)).toEqual(actions);
     await noOverflow(page);
@@ -68,6 +70,7 @@ for (const [width, lang, theme, all, note] of [[1440, 'tr', 'light', 'Tüm mağa
     await expect.poll(() => asked.filter((u) => u.startsWith('/exp2/insights/financial') && u.includes('shop=shopify%3Aqa-south')).length).toBeGreaterThan(0);
     await expect.poll(() => page.evaluate(() => window.opsGetLiveProfitSnapshot()?.connected)).toBe(true);
     await shot(page, `stores-analysis-${width}-${lang}`);
+    await expect(page.locator('#od-st')).toContainText(all); // the statement holds costs of the whole business and says so
     await page.locator('[data-pick-shop=""]').click();
     await expect.poll(() => revenue(page)).toBe(total);
     expect(await page.locator('#exp2-root').innerText()).not.toMatch(/undefined|NaN/);
