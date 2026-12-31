@@ -1673,7 +1673,7 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) ->
         merged = {**t, **ov}
         tasks.append(merged)
 
-    risks = [{**r, "risk_score": int(r["probability"]) * int(r["impact"]), "status": "Active"} for r in DEFAULT_RISKS]
+    import ops_hq_records  # it builds on this module
     arpus = [19, 29, 49, 79, 99]
     counts = [10, 25, 50, 100, 250, 500, 1000]
     scenarios = [{"customers": c, "mrr": {f"plan_{a}": c * a for a in arpus}} for c in counts]
@@ -1695,13 +1695,9 @@ def build_ops_hq_v2_snapshot(real_metrics: Dict[str, Any], *, db: Any = None) ->
             "latest_run": _MEM_QA_RUNS[0] if _MEM_QA_RUNS else None,
         },
         "tasks": tasks,
-        "risks": risks,
+        "risks": ops_hq_records.risks(db),
         "competitors": real_metrics.get("competitors") or [],
-        "campaigns": [
-            {"id": "CAM-001", "name": "Your First AI COO", "status": "Planned"},
-            {"id": "CAM-002", "name": "Hidden Profit Leaks", "status": "Planned"},
-            {"id": "CAM-003", "name": "Stop Guessing", "status": "Planned"},
-        ],
+        "campaigns": ops_hq_records.campaigns(db),
         "financial_scenarios": {"note": "Modeling scenarios only — not guaranteed income", "matrix": scenarios},
     }
 

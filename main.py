@@ -67,6 +67,7 @@ import ops_circle
 import ops_credit
 import shopify_home
 import ops_hq_founder
+import ops_hq_records
 import ops_demo
 import supply_plan
 import shop_redaction
@@ -8951,6 +8952,20 @@ class FounderInputsRequest(BaseModel):
     monthly_marketing_usd: Optional[float] = None
     monthly_fixed_cost_usd: Optional[float] = None
     cash_usd: Optional[float] = None
+    monthly_service_cost_usd: Optional[float] = None
+
+
+@app.post("/ops-hq/records/{kind}")
+def save_founder_record(kind: str, req: Dict[str, Any], admin_payload: dict = Depends(require_admin)):
+    """The founder's own notes: goal, risks, campaign trials and market size (ops_hq_records)."""
+    db = _effective_db(str(admin_payload.get("sub") or ""))
+    try:
+        history = ops_hq_v2.state_get(db, ops_hq_v2.HQ_STATE_OWNER, ops_hq_founder.MRR_HISTORY_KEY, {}) if kind == "goal" else None
+        return {"success": True, **ops_hq_records.save(db, kind, req, mrr_history=history)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Bu kayıt bulunamadı.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/ops-hq/inputs")

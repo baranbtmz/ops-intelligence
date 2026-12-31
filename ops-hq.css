@@ -98,6 +98,9 @@ html[data-theme="dark"] body.hq { --od-accent-text: color-mix(in srgb, var(--ops
 /* Sliders */
 .hq-slider { display: block; margin: 0 0 20px; } .hq-slider > span { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; } .hq-slider output { font-weight: 600; font-variant-numeric: tabular-nums; } .hq-slider small { color: var(--ops-muted); font-size: 13px; }
 .hq-slider input { width: 100%; accent-color: var(--f-ink); height: 28px; margin: 4px 0 0; }
+.hq-matrix td:first-child { min-width: 170px; } .hq-matrix td:nth-child(2) { min-width: 150px; }
+.hq-record { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; align-items: end; margin: 6px 0 14px; } .hq-record > * { min-width: 0; margin: 0 !important; } .hq-record .wide { grid-column: 1 / -1; } .hq-record .od-note:empty { display: none; }
+.hq-rows > div:has(details) { align-items: flex-start; } .hq-rows > div > .od-grow { min-width: 0; overflow-wrap: anywhere; } .hq-rows .od-field > span:first-child { font-size: 13.5px; }
 .hq-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; } .hq-inputs .od-field { margin: 0 !important; }
 
 /* Lists and tables */

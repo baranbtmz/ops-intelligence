@@ -90,11 +90,13 @@
     d.showModal();
     return new Promise(function (done) { d.onclose = function () { done(d.returnValue === 'yes' && (note ? { note: box.value.trim() } : true)); }; });
   }
+  // Pages whose frame is in admin.html. The others are drawn whole and are emptied whole when the founder is signed out.
+  var STATIC = { customers: 1, stores: 1, notify: 1, feedback: 1, system: 1 };
   function gate(msg) {
     document.body.classList.add('hq-locked');
     S = HQ = QA = CQ = SG = FN = null; view.member = ''; brief = '';
-    all('.hq-tab').forEach(function (s) { if (!s.querySelector('form, select, #circleBox, #systemGrid, #storesBody')) s.innerHTML = ''; });
-    ['customersBody', 'storesBody', 'feedbackBody', 'modBox', 'circleBox', 'releaseNotesBox'].forEach(function (id) { $(id).innerHTML = ''; });
+    all('.hq-tab').forEach(function (s) { if (!STATIC[s.id.slice(4)]) s.innerHTML = ''; });
+    ['campaignList', 'customersBody', 'storesBody', 'feedbackBody', 'modBox', 'circleBox', 'releaseNotesBox'].forEach(function (id) { $(id).innerHTML = ''; });
     $('hqAside').hidden = $('hqMain').hidden = true; $('loginGate').hidden = false;
     notice('gateNotice', msg, msg ? 'error' : '');
   }
@@ -150,8 +152,13 @@
     var broken = stores().filter(function (s) { return s.problem && s.kind === 'real'; });
     if (broken.length) add('warning', 'building', 'products', broken.length + ' mağaza bağlantısı sorunlu', broken.map(function (s) { return s.name; }).slice(0, 2).join(', '), 'stores');
     if (P && P.revenue.unverified.length && P.revenue.complete) add('warning', 'note', 'customers', P.revenue.unverified.length + ' ücretli paketin ödeme kaydı yok', 'Paket elle açılmış olabilir. Gelire eklenmedi.', 'revenue');
+    var today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10), due = (HQ && HQ.risks || []).filter(function (r) { return r.status !== 'Closed' && r.review_on && r.review_on <= today; }), over = (HQ && HQ.campaigns || []).filter(function (c) { return c.status === 'Running' && c.over_budget; });
+    if (over.length) add('critical', 'note', 'marketing', over.length + ' kampanya bütçe sınırını aştı', over.map(campaignName).slice(0, 2).join(', '), 'notify');
+    if (due.length) add('warning', 'note', 'reports', due.length + ' riskin kontrol günü geldi', due.map(function (r) { return r.description; })[0], 'risks');
+    if (P && P.goal && (P.goal.state === 'behind' || P.goal.state === 'missed')) add('warning', 'down', 'finance', P.goal.state === 'missed' ? 'Gelir hedefinin tarihi geçti' : 'Gelir hedefinin gerisindesiniz', 'Hedefe ' + usd(P.goal.gap_usd) + ' kaldı.', 'scenarios');
     if (QA && QA.open_defects_count) add('warning', 'stage3d', 'reports', QA.open_defects_count + ' açık yazılım hatası var', 'Son test koşumlarında bulundu.', 'opshq');
-    return out;
+    // The overview shows only the first few: what is critical must not wait behind a reminder.
+    return out.filter(function (a) { return a.tone === 'critical'; }).concat(out.filter(function (a) { return a.tone !== 'critical'; }));
   }
   // Reports about Circle content have their own list with decisions.
   function feedback() { return (S.feedback_submissions || []).filter(function (f) { return f.category !== 'moderation'; }); }
@@ -178,16 +185,50 @@
 
   function chips(act, list, on) { return '<div class="exp2-subtabs" role="group">' + list.map(function (c) { return '<button type="button" class="exp2-subtab' + (String(c[0]) === String(on) ? ' active' : '') + '" aria-pressed="' + (String(c[0]) === String(on)) + '" data-act="' + act + '" data-v="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>'; }
   // Where the figures of a page come from. Shown closed at the end of the page.
-  var STRIPE = ['Abonelik ve gelir', 'Stripe abonelikleri ve Shopify faturalama kaydı', 'Sayfa her açıldığında okunur'], USERS = ['Hesaplar', 'OPS kullanıcı kaydı, test ve demo hesapları ayrı', 'Sayfa her açıldığında okunur'], INPUT = ['Reklam, sabit gider ve kasa', 'Finansal senaryolar sayfasına sizin yazdığınız tutarlar', 'Siz değiştirince'], AI = ['Yapay zekâ maliyeti', 'Sağlayıcının bildirdiği kullanım ve yayınlanan fiyat', 'Son 30 gün'];
+  var STRIPE = ['Abonelik ve gelir', 'Stripe abonelikleri ve Shopify faturalama kaydı', 'Sayfa her açıldığında okunur'], USERS = ['Hesaplar', 'OPS kullanıcı kaydı, test ve demo hesapları ayrı', 'Sayfa her açıldığında okunur'], INPUT = ['Reklam, sabit gider, servis gideri ve kasa', 'Finansal senaryolar sayfasına sizin yazdığınız tutarlar', 'Siz değiştirince'], AI = ['Yapay zekâ maliyeti', 'Sağlayıcının bildirdiği kullanım ve yayınlanan fiyat', 'Son 30 gün'];
   var SOURCES = {
     overview: [STRIPE, USERS, INPUT], growth: [USERS, ['Site ziyareti', 'Ana sayfa ve kayıt ekranının sayacı, kişi bilgisi tutulmaz', 'Seçtiğiniz dönem']], revenue: [STRIPE, ['İade talepleri', 'Müşterinin panelden gönderdiği talep', 'Son 100 talep']],
     retention: [USERS, STRIPE, ['Kullanım günleri', 'Hesabın OPS’u açtığı günler', 'Günde bir kayıt'], INPUT, AI], ideal: [USERS, STRIPE], scenarios: [STRIPE, USERS, INPUT, AI], ai: [AI, STRIPE],
-    risks: [['Bugünkü uyarılar', 'Ödeme, mağaza, Circle ve test kayıtları', 'Sayfa her açıldığında okunur'], ['Kayıtlı riskler', 'Ekibin 1 ile 5 arası değerlendirmesi, ölçüm değil', 'Elle güncellenir']],
+    risks: [['Bugünkü uyarılar', 'Ödeme, mağaza, Circle ve test kayıtları', 'Sayfa her açıldığında okunur'], ['Kayıtlı riskler', 'Ekibin 1 ile 5 arası değerlendirmesi, ölçüm değil', 'Siz değiştirince']],
     opshq: [['Test koşumları ve hatalar', 'Otomatik testlerin gönderdiği sonuçlar', 'Her test koşumunda'], ['İşler ve onaylar', 'Geliştirme planı ve sizin onaylarınız', 'Siz onaylayınca']],
   };
   function sources() {
     var list = SOURCES[tab], at = S.founder_pulse && S.founder_pulse.generated_at;
     return !list ? '' : '<details class="hq-gap hq-source"><summary>Bu sayılar nereden geliyor</summary><div class="hq-rows">' + list.map(function (s) { return '<div><span class="od-grow"><b>' + esc(s[0]) + '</b><small>' + esc(s[1]) + '</small></span><small>' + esc(s[2]) + '</small></div>'; }).join('') + '</div>' + (at ? '<p class="od-note">Son okuma ' + date(at, 1) + '. Para tutarları ABD dolarıdır.</p>' : '') + '</details>';
+  }
+
+  /* ── Records the founder writes: goal, risks, campaigns, market size ── */
+  function entry(name, label, v, o) {
+    o = o || {};
+    var at = ' name="' + name + '" class="' + (o.pick ? 'exp2-select' : o.area ? 'exp2-textarea' : 'exp2-input') + '"' + (o.need ? ' required' : ''), has = v === null || v === undefined ? '' : esc(v);
+    return '<label class="od-field' + (o.area ? ' wide' : '') + '"><span>' + esc(label) + '</span>' + (o.pick ? '<select' + at + '>' + o.pick.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (String(p[0]) === String(v) ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select>'
+      : o.area ? '<textarea' + at + ' rows="2" maxlength="400">' + has + '</textarea>' : '<input' + at + ' type="' + (o.type || 'text') + '"' + (o.type === 'number' ? ' min="' + (o.min || 0) + '" step="' + (o.step || '0.01') + '" inputmode="decimal"' : '') + (o.max ? ' maxlength="' + o.max + '"' : '') + ' value="' + has + '" />') + '</label>';
+  }
+  function recordForm(kind, id, fields, save_) { return '<form class="hq-record" data-record="' + kind + '" data-id="' + esc(id || '') + '">' + fields.join('') + '<div class="wide od-btns"><button type="submit" class="exp2-btn exp2-btn-primary exp2-btn-sm">' + (save_ || 'Kaydet') + '</button></div><p class="wide od-note" role="status"></p></form>'; }
+  function fold(title, body) { return '<details><summary>' + esc(title) + '</summary>' + body + '</details>'; }
+  var GOAL = { reached: ['Hedefe ulaşıldı', 'live'], ahead: ['Hedefe uygun', 'live'], behind: ['Hedefin gerisinde', 'warning'], missed: ['Hedef tarihi geçti', 'critical'], unknown: ['Karşılaştırılamıyor', 'unavailable'] };
+  function goalPanel(P) {
+    var G = P.goal || { state: 'none' }, form = recordForm('goal', '', [entry('target_mrr_usd', 'Hedef aylık gelir, $', G.target_mrr_usd, { type: 'number', min: 1 }), entry('by', 'Hangi tarihe kadar', G.by, { type: 'date' })], 'Hedefi kaydet');
+    if (G.state === 'unreadable') return panel('Hedef ve gerçekleşen', empty(G.reason + '.'));
+    if (G.state === 'none') return panel('Hedef ve gerçekleşen', '<p class="hq-muted">Kayıtlı bir gelir hedefi yok. Tutarı ve tarihi yazınca bugünkü gelir, olması gereken gelir ve gereken aylık artış burada yan yana görünür.</p>' + form);
+    var top = Math.max(G.target_mrr_usd, G.actual_mrr_usd || 0, G.expected_today_usd || 0), bar = function (label, v, cls) { return num(v) === null ? '' : '<div class="hq-bar ' + (cls || '') + '" style="--w:' + Math.max(0, v / top * 100) + '%"><span>' + label + '</span><b>' + usd(v) + '</b><i></i></div>'; }, per = function (v) { return usd(v) + ' / ay'; };
+    return panel('Hedef ve gerçekleşen', '<p>' + pill(GOAL[G.state][0], GOAL[G.state][1]) + '</p><div class="hq-two even" style="margin-top:14px"><div class="hq-bars">' + bar('Bugünkü aylık gelir', G.actual_mrr_usd, 'top') + bar('Bugün olması gereken', G.expected_today_usd) + bar('Hedef, ' + date(G.by), G.target_mrr_usd) + '</div>' +
+      ledger([['Kalan süre', n(G.days_left) + ' gün'], ['Hedefe kalan', num(G.gap_usd) === null ? none() : usd(Math.max(0, G.gap_usd))], ['Gereken aylık artış', G.state === 'reached' || G.state === 'missed' ? 'Yok' : val(G.needed_per_month_usd, per)], ['Ölçülen aylık artış', val(G.pace_per_month_usd, per, 'En az 14 günlük gelir kaydı gerekiyor')]]) + '</div>' +
+      '<p class="od-note">' + (G.reason ? esc(G.reason) + '. ' : '') + 'Hedef ' + date(G.set_on) + ' tarihinde kondu' + (num(G.start_mrr_usd) === null ? '' : ', o gün gelir ' + usd(G.start_mrr_usd) + ' idi') + '. “Bugün olması gereken” eşit adımlarla ilerleme varsayar, tahmin değildir.</p>' +
+      fold('Hedefi değiştir', '<p class="hq-muted">Kaydedince ilerleme bugünden yeniden sayılır. İki alanı da boş bırakırsanız hedef kalkar.</p>' + form));
+  }
+  var RSTAT = { Active: ['Açık', 'warning'], Reduced: ['Önlem alındı', 'live'], Closed: ['Kapandı', 'unavailable'] }, RCAT = { Compliance: 'Uyum', Security: 'Güvenlik', Competition: 'Rekabet', Trust: 'Güven', Conversion: 'Dönüşüm', Finance: 'Finans', Operations: 'Operasyon' };
+  function pairs(map) { return Object.keys(map).map(function (k) { return [k, Array.isArray(map[k]) ? map[k][0] : map[k]]; }); }
+  function riskForm(r) {
+    var five = [1, 2, 3, 4, 5].map(function (i) { return [i, i]; }), own = !r || r.own; r = r || { probability: 3, impact: 3, status: 'Active' };
+    return recordForm('risks', r.id, (own ? [entry('description', 'Risk nedir', r.description, { area: 1, need: 1 }), entry('category', 'Alan', r.category, { pick: pairs(RCAT) })] : []).concat([entry('status', 'Durum', r.status, { pick: pairs(RSTAT) }), entry('probability', 'Olasılık, 1 ile 5', r.probability, { pick: five }), entry('impact', 'Etki, 1 ile 5', r.impact, { pick: five }), entry('review_on', 'Ne zaman yeniden bakılacak', r.review_on, { type: 'date' }), entry('next_step', 'Sıradaki adım', r.next_step, { area: 1 }), entry('note', 'Not', r.note, { area: 1 })]));
+  }
+  var CSTAT = { Planned: ['Planlandı', ''], Running: ['Sürüyor', 'live'], Finished: ['Bitti', 'info'], Stopped: ['Durduruldu', 'unavailable'] };
+  var CNAMES = { 'Your First AI COO': 'İlk yapay zekâ işletme müdürünüz', 'Hidden Profit Leaks': 'Gizli kâr kayıpları', 'Stop Guessing': 'Tahmin etmeyi bırakın' };
+  function campaignName(c) { return CNAMES[c.name] || c.name; }
+  function campaignForm(c) {
+    c = c || { status: 'Planned' };
+    return recordForm('campaigns', c.id, [entry('name', 'Ad', c.name, { need: 1, max: 120 }), entry('status', 'Durum', c.status, { pick: pairs(CSTAT) }), entry('audience', 'Hedef müşteri', c.audience, { area: 1 }), entry('channel', 'Kanal', c.channel, { max: 120 }), entry('budget_cap_usd', 'Bütçe üst sınırı, $', c.budget_cap_usd, { type: 'number' }), entry('hypothesis', 'Beklenti: ne olacağını düşünüyorsunuz', c.hypothesis, { area: 1 }), entry('measure', 'Hangi sayıyla ölçülecek', c.measure, { area: 1 }), entry('stop_rule', 'Hangi durumda durdurulacak', c.stop_rule, { area: 1 }), entry('spent_usd', 'Şimdiye kadar harcanan, $', c.spent_usd, { type: 'number' }), entry('result', 'Sonuç', c.result, { area: 1 })]);
   }
 
   /* ── Pages ── */
@@ -320,12 +361,19 @@
     var pts = Object.keys(pr).map(function (k, i) { return '<div class="hq-price ops" style="--x:' + pos(pr[k]) + '%;--h:' + (i % 2 ? 62 : 14) + 'px"><span><b>' + usd(pr[k]) + '</b>OPS ' + PLAN[k] + '</span></div>'; })
       .concat(priced.map(function (c, i) { return '<div class="hq-price" style="--x:' + pos(c.entry_price_usd) + '%;--h:' + (i % 2 ? 14 : 62) + 'px"><span><b>' + (c.entry_price_usd ? usd(c.entry_price_usd) : 'Dahil') + '</b>' + esc(c.name) + '</span></div>'; }));
     var below = priced.filter(function (c) { return c.entry_price_usd > 0 && c.entry_price_usd < pr.growth; }).map(function (c) { return c.name; });
+    var FS = { yes: ['Var', 'live'], partly: ['Kısmen', 'warning'], not_stated: ['Sayfasında yok', 'unavailable'] }, M = P.market_share || {}, src = P.feature_sources || [];
+    var matrix = panel('Özellik karşılaştırması', '<div class="hq-matrix">' + table([['Özellik'], ['OPS']].concat(src.map(function (v) { return [v.name]; })), (P.features || []).map(function (f) { return ['<b>' + esc(f.label) + '</b>', pill(FS[f.ops][0], FS[f.ops][1]) + (f.ops_note ? '<small>' + esc(f.ops_note) + '</small>' : '')].concat(src.map(function (v) { var s = FS[f.vendors[v.key]]; return pill(s[0], s[1]); })); }), 'Sunucu henüz bu tabloyu içeren sürümde değil.') + '</div>' +
+      '<p class="od-note">Rakip sütunları üreticinin kendi sayfasında yazana göredir. “Sayfasında yok”, özelliğin üründe bulunmadığını kanıtlamaz. OPS sütunu kendi değerlendirmemizdir. Kaynaklar: ' + src.map(function (v) { return v.urls.map(function (u, i) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(v.name) + (i ? ' ' + (i + 1) : '') + '</a>'; }).join(', ') + ' (' + date(v.checked_at) + ')'; }).join(', ') + '.</p>', 'hq-gap');
+    var share = panel('Pazar payı', '<div class="hq-big">' + (num(M.share_pct) === null ? none() : M.share_pct > 0 && M.share_pct < 0.01 ? '%0,01 altında' : '%' + n(M.share_pct, 2)) + '</div><p class="hq-muted">' + (M.reason ? esc(M.reason) + '. ' : n(M.paying) + ' ödeyen müşteri, ' + n(M.stores) + ' mağaza içinde. Kapsam: ' + esc(M.scope) + '. <a href="' + esc(M.source_url) + '" target="_blank" rel="noopener noreferrer">Kaynağı aç</a> (' + date(M.checked_on) + '). ') + 'Hesap: ödeyen müşteri sayısı bölü kapsamdaki mağaza sayısı.</p>' +
+      fold('Pazar büyüklüğünü yaz', recordForm('market', '', [entry('stores', 'Kapsamdaki mağaza sayısı', M.stores, { type: 'number', min: 1, step: 1 }), entry('checked_on', 'Kaynağın kontrol tarihi', M.checked_on, { type: 'date' }), entry('scope', 'Kapsam: hangi ülke, platform, büyüklük', M.scope, { area: 1 }), entry('source_url', 'Kaynak adresi, https://', M.source_url, { max: 300 })])), 'hq-gap');
+    var X = P.expansion, XN = { activation: ['Kayıt olanların en az yarısı ilk analizini gördü', pct], churn: ['Aylık müşteri kaybı en çok %5', pct], net: ['Aylık gelir gideri karşılıyor', usd], support: ['Yanıt bekleyen iade talebi yok', n] };
+    var gate_ = !X ? '' : panel('Shopify dışına açılmaya hazır mıyız', '<p>' + pill(X.open ? 'Koşullar tamam' : 'Henüz değil', X.open ? 'live' : 'warning') + '</p><div class="hq-rows">' + X.checks.map(function (c) { return '<div><span class="od-grow"><b>' + XN[c.key][0] + '</b><small>Bugün: ' + (num(c.value) === null ? 'Veri yok' : XN[c.key][1](c.value)) + '</small></span>' + pill(c.met === null ? 'Bilinmiyor' : c.met ? 'Tamam' : 'Eksik', c.met === null ? 'unavailable' : c.met ? 'live' : 'warning') + '</div>'; }).join('') + '</div><p class="od-note">Yarı ve %5 sınırları bir öneridir, sektör kuralı değildir. Bilinmeyen koşul tamam sayılmaz. Yeni platformdan önce bağlantının gerçek bir satıcı hesabıyla denenmesi de gerekir.</p>', 'hq-gap');
     return head('Pazar ve rakipler', 'Aylık başlangıç fiyatlarına göre konumunuz. Her satırın kaynağı ve kontrol tarihi var.') +
       panel('Başlangıç fiyatı, aylık', '<div class="hq-scale">' + pts.join('') + '</div><p class="od-note">Üstte OPS paketleri, altta rakipler. Aralıklar orana göredir, soldan sağa her adım fiyatı katlar.</p>') +
       '<div style="margin-top:20px">' + insight(panel('Karşılaştırma', table([['Ürün'], ['Başlangıç', 'num'], ['Shopify puanı', 'num'], ['Kaynak']], P.competitors.map(function (c) {
         return ['<b>' + esc(c.name) + '</b><small>' + esc(c.price_note) + '</small>', num(c.entry_price_usd) === null ? none() : c.entry_price_usd ? usd(c.entry_price_usd) : 'Dahil', num(c.rating) === null ? none() : n(c.rating) + '<small>' + n(c.reviews) + ' yorum</small>', '<a href="' + esc(c.source_url) + '" target="_blank" rel="noopener noreferrer">Kaynağı aç</a><small>' + date(c.checked_at) + (c.status === 'conflicting' ? ', kaynaklar çelişiyor' : '') + '</small>'];
       }), 'Rakip kaydı yok.')),
-        answers('Shopify kendi yapay zekâ yardımcısını plan ücretine dahil ediyor.', 'Temel raporlar ücretsizleşiyor. ' + (below.length ? below.join(', ') + ' Growth paketinizden daha düşük fiyatla başlıyor. ' : '') + 'Pazar payınız için veri yok, tahmini bir oran yazılmadı.', 'Satış anlatımını Shopify dışı pazaryerleri, vergi ve net kârı bir arada göstermeye dayandırın.', '<button type="button" class="exp2-btn exp2-btn-primary" data-go="notify">Kampanya planını aç</button>')) + '</div>';
+        answers('Shopify kendi yapay zekâ yardımcısını plan ücretine dahil ediyor.', 'Temel raporlar ücretsizleşiyor. ' + (below.length ? below.join(', ') + ' Growth paketinizden daha düşük fiyatla başlıyor. ' : '') + '' + (num(M.share_pct) === null ? 'Pazar payınız için veri yok, tahmini bir oran yazılmadı.' : ''), 'Satış anlatımını Shopify dışı pazaryerleri, vergi ve net kârı bir arada göstermeye dayandırın.', '<button type="button" class="exp2-btn exp2-btn-primary" data-go="notify">Kampanya planını aç</button>')) + '</div>' + matrix + gate_ + share;
   };
 
   /* 12-month what-if. Starts from what is measured; everything else is labelled as an assumption. */
@@ -351,13 +399,14 @@
     var net = num(U.monthly_net_usd), field = function (id, label, v) { return '<label class="od-field"><span>' + label + '</span><input class="exp2-input" id="' + id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + (num(v) === null ? '' : v) + '" /></label>'; };
     var mx = HQ && HQ.financial_scenarios && HQ.financial_scenarios.matrix || [];
     return head('Finansal senaryolar', 'Ölçülen tempo, sizin varsayımlarınız ve hedef gelir.') +
+      goalPanel(P) + '<div class="hq-gap"></div>' +
       panel('Önümüzdeki 90 gün', F.ready ? table([['Süre'], ['Yavaşlarsa', 'num'], ['Aynı tempoda', 'num'], ['Hızlanırsa', 'num']], F.horizons.map(function (h) { var c = function (x) { return '<b>' + usd(x.mrr_usd) + '</b><small>' + n(x.paying) + ' ödeyen</small>'; }; return [h.days + ' gün', c(h.slow), c(h.same), c(h.faster)]; }), '') + '<p class="od-note">' + F.assumptions.map(esc).join(' ') + '</p>'
         : '<p class="hq-muted">Beklenti üretmek için ölçüm yeterli değil. Uydurma bir oran kullanılmadı. Eksik olanlar:</p><ul>' + F.missing.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>') +
       '<div class="hq-two">' + panel('12 ayı deneyin', '<div id="simOut">' + simHtml() + '</div><p class="od-note">Bu bir hesaplama, tahmin değil. ' + (sim.base === null ? 'Ödeyen müşteri sayısı okunamadığı için sıfırdan başlar.' : 'Bugünkü ' + n(sim.base) + ' ödeyen müşteriden başlar.') + '</p>') +
       panel('Varsayımlar', slider('fresh', 'Aylık yeni kayıt', 200, 1, n) + slider('conv', 'Ödemeye geçen', 50, 0.5, pct) + slider('churn', 'Aylık müşteri kaybı', 30, 0.5, pct) + slider('arpa', 'Müşteri başına aylık gelir', 150, 1, usd) + slider('cost', 'Aylık gider', 5000, 10, usd) + btn('Ölçülen değerlere dön', 'sim-reset'), 'hq-tint') + '</div>' +
       '<div class="hq-two even">' + panel('Hedef gelir için kaç müşteri', '<label class="od-field"><span>Hedef aylık gelir, $</span><input id="targetMrr" class="exp2-input" type="number" min="1" step="100" value="5000" /></label><div id="targetOut" style="margin-top:14px"></div>' + (mx.length ? '<details><summary>Tüm müşteri ve fiyat kombinasyonları</summary>' + table([['Müşteri']].concat(Object.keys(mx[0].mrr).map(function (k) { return [k.replace('plan_', '') + ' $', 'num']; })), mx.map(function (m) { return [n(m.customers)].concat(Object.keys(m.mrr).map(function (k) { return usd(m.mrr[k]); })); }), '') + '</details>' : '')) +
-      panel('Şirketin kasası', ledger([['Aylık gelir', val(R.mrr_usd, usd)], ['Aylık gider', val(U.monthly_costs_usd, usd)], ['Aylık net sonuç', val(net, usd)], ['Kasanın yeteceği süre', num(U.runway_months) !== null ? n(U.runway_months) + ' ay' : net !== null && net >= 0 ? 'Gelir gideri karşılıyor' : none()], ['Bir müşteri kazanmanın maliyeti', val(U.cac_usd, usd)], ['Bir müşterinin değeri', P.lifetime ? val(P.lifetime.ltv_usd, usd) : none()]]) +
-        '<form id="inputsForm"><h3>Yalnızca sizin bildiğiniz tutarlar</h3><div class="hq-inputs">' + field('inMarketing', 'Aylık reklam, $', i.monthly_marketing_usd) + field('inFixed', 'Aylık sabit gider, $', i.monthly_fixed_cost_usd) + field('inCash', 'Kasadaki para, $', i.cash_usd) + '</div><div class="od-btns"><button class="exp2-btn exp2-btn-primary" type="submit">Tutarları kaydet</button></div><p class="od-note" id="inputsNote" role="status">' + (i.updated_at ? 'Son kayıt ' + date(i.updated_at) + '.' : 'Boş bırakılan alan bilinmiyor sayılır.') + (U.ai_cost_included ? ' Yapay zekâ maliyeti gidere eklenir.' : ' Yapay zekâ maliyeti ölçülmediği için gidere eklenmedi.') + '</p></form>') + '</div>';
+      panel('Şirketin kasası', ledger([['Aylık gelir', val(R.mrr_usd, usd)], ['Aylık gider', val(U.monthly_costs_usd, usd)], ['Aylık net sonuç', val(net, usd)], ['Kasanın yeteceği süre', num(U.runway_months) !== null ? n(U.runway_months) + ' ay' : net !== null && net >= 0 ? 'Gelir gideri karşılıyor' : none()], ['Bir müşteri kazanmanın maliyeti', val(U.cac_usd, usd)], ['Bir müşterinin değeri', P.lifetime ? val(P.lifetime.ltv_usd, usd) : none()], ['Brüt marj', P.gross_margin ? val(P.gross_margin.pct, pct, P.gross_margin.reason) : none()]]) + '<p class="od-note">Brüt marj, gelirden servis gideri ve ölçülen yapay zekâ maliyeti düşünce kalan orandır. Ödeme komisyonları ve Shopify payı ölçülmediği için düşülmedi.</p>' +
+        '<form id="inputsForm"><h3>Yalnızca sizin bildiğiniz tutarlar</h3><div class="hq-inputs">' + field('inMarketing', 'Aylık reklam, $', i.monthly_marketing_usd) + field('inFixed', 'Aylık sabit gider, $', i.monthly_fixed_cost_usd) + field('inService', 'Sabit giderin sunucu ve servis payı, $', i.monthly_service_cost_usd) + field('inCash', 'Kasadaki para, $', i.cash_usd) + '</div><div class="od-btns"><button class="exp2-btn exp2-btn-primary" type="submit">Tutarları kaydet</button></div><p class="od-note" id="inputsNote" role="status">' + (i.updated_at ? 'Son kayıt ' + date(i.updated_at) + '.' : 'Boş bırakılan alan bilinmiyor sayılır.') + (U.ai_cost_included ? ' Yapay zekâ maliyeti gidere eklenir.' : ' Yapay zekâ maliyeti ölçülmediği için gidere eklenmedi.') + '</p></form>') + '</div>';
   };
   function target() {
     var out = $('targetOut'), t = num($('targetMrr').value), pr = S.founder_pulse.plan_prices;
@@ -366,14 +415,18 @@
   }
 
   PAGES.risks = function () {
-    var att = attention(), rs = (HQ && HQ.risks || []).slice().sort(function (a, b) { return b.risk_score - a.risk_score; }), cat = { Compliance: 'Uyum', Security: 'Güvenlik', Competition: 'Rekabet', Trust: 'Güven', Conversion: 'Dönüşüm' };
+    var att = attention(), order = { Active: 0, Reduced: 1, Closed: 2 }, rs = (HQ && HQ.risks || []).slice().sort(function (a, b) { return order[a.status] - order[b.status] || b.risk_score - a.risk_score; }), live = rs.filter(function (r) { return r.status !== 'Closed'; });
     var no = {}; rs.forEach(function (r, i) { no[r.id] = i + 1; });
     var grid = '<span class="y">Olasılık arttıkça yukarı</span>';
-    for (var p = 5; p >= 1; p--) for (var im = 1; im <= 5; im++) grid += '<div class="hq-cell" style="--heat:' + Math.round(p * im * 2.1) + '%">' + rs.filter(function (r) { return r.probability === p && r.impact === im; }).map(function (r) { return '<button type="button" data-act="risk" data-id="' + esc(r.id) + '" aria-label="' + no[r.id] + '. risk: ' + esc(r.description) + '">' + no[r.id] + '</button>'; }).join('') + '</div>';
+    for (var p = 5; p >= 1; p--) for (var im = 1; im <= 5; im++) grid += '<div class="hq-cell" style="--heat:' + Math.round(p * im * 2.1) + '%">' + live.filter(function (r) { return r.probability === p && r.impact === im; }).map(function (r) { return '<button type="button" data-act="risk" data-id="' + esc(r.id) + '" aria-label="' + no[r.id] + '. risk: ' + esc(r.description) + '">' + no[r.id] + '</button>'; }).join('') + '</div>';
+    var row = function (r) {
+      return '<div class="' + (riskOn === r.id ? 'hit' : '') + '" id="risk-' + esc(r.id) + '"><span class="od-badge"><b>' + no[r.id] + '</b></span><span class="od-grow"><b>' + esc(r.description) + '</b><small>' + esc(word(RCAT, r.category)) + ', olasılık ' + r.probability + ', etki ' + r.impact + '</small>' +
+        '<small>' + (r.next_step ? 'Sıradaki adım: ' + esc(r.next_step) : 'Sıradaki adım yazılmadı') + (r.review_on ? '. Kontrol ' + date(r.review_on) : '') + '</small>' + (r.note ? '<small>Not: ' + esc(r.note) + '</small>' : '') + fold('Düzenle', riskForm(r)) + '</span>' + pill(RSTAT[r.status][0], RSTAT[r.status][1]) + '</div>';
+    };
     return head('Riskler', 'Bugün canlı verilerden gelen uyarılar ve şirketin kayıtlı riskleri.') +
       panel('Bugünkü uyarılar', attentionList(att)) +
       '<div class="hq-two even" style="margin-top:20px">' + panel('Olasılık ve etki', rs.length ? '<div class="hq-riskmap">' + grid + '<span class="x">Etki arttıkça sağa</span></div>' : empty(HQ && HQ.error || 'Yükleniyor')) +
-      panel('Kayıtlı riskler', rs.length ? '<div class="hq-rows">' + rs.map(function (r) { return '<div class="' + (riskOn === r.id ? 'hit' : '') + '" id="risk-' + esc(r.id) + '"><span class="od-badge"><b>' + no[r.id] + '</b></span><span class="od-grow"><b>' + esc(r.description) + '</b><small>' + esc(word(cat, r.category)) + ', olasılık ' + r.probability + ', etki ' + r.impact + '</small></span></div>'; }).join('') + '</div><p class="od-note">Bu puanlar ölçüm değil, ekibin 1 ile 5 arası değerlendirmesidir.</p>' : empty('Yükleniyor')) + '</div>';
+      panel('Kayıtlı riskler', rs.length ? '<div class="hq-rows">' + rs.map(row).join('') + '</div>' + fold('Yeni risk ekle', riskForm()) + '<p class="od-note">Bu puanlar ölçüm değil, ekibin 1 ile 5 arası değerlendirmesidir. Kapanan risk haritadan çıkar, kaydı kalır.</p>' : empty(HQ && HQ.error || 'Yükleniyor')) + '</div>';
   };
 
   PAGES.ai = function (P) {
@@ -433,8 +486,14 @@
     ['Ücretsiz sınır yaklaşıyor', 'Ücretsiz analiz hakkınız bitmek üzere', 'Merhaba,\n\nBu ayki ücretsiz analiz hakkınızın sonuna yaklaşıyorsunuz. Starter veya Growth paketine geçerek günlük sabah özeti, reklam getirisi ve vergi kasası özelliklerini açabilirsiniz.'],
   ];
   PAGES.notify = function () {
-    var names = { 'CAM-001': ['İlk yapay zekâ işletme müdürünüz', 'Your First AI COO'], 'CAM-002': ['Gizli kâr kayıpları', 'Hidden Profit Leaks'], 'CAM-003': ['Tahmin etmeyi bırakın', 'Stop Guessing'] };
-    $('campaignList').innerHTML = HQ && HQ.campaigns ? '<div class="hq-rows">' + HQ.campaigns.map(function (c) { var m = names[c.id] || [c.name, '']; return '<div><span class="od-grow"><b>' + esc(m[0]) + '</b><small lang="en">' + esc(m[1]) + '</small></span>' + pill(word(STATE, c.status)) + '</div>'; }).join('') + '</div><p class="od-note">Henüz yayınlanan kampanya yok, bu yüzden sonuç ölçümü de yok.</p>' : empty(HQ && HQ.error || 'Yükleniyor');
+    var cs = HQ && HQ.campaigns, run = (cs || []).filter(function (c) { return c.status !== 'Planned'; }).length;
+    $('campaignList').innerHTML = cs ? '<div class="hq-rows">' + cs.map(function (c) {
+      var facts = [c.channel && 'Kanal: ' + c.channel, c.measure && 'Ölçüm: ' + c.measure, c.stop_rule && 'Durdurma koşulu: ' + c.stop_rule, num(c.budget_cap_usd) !== null && 'Bütçe: ' + (num(c.spent_usd) === null ? 'harcama girilmedi' : usd(c.spent_usd) + ' harcandı') + ', üst sınır ' + usd(c.budget_cap_usd), c.started_on && 'Başlangıç ' + date(c.started_on) + (c.ended_on ? ', bitiş ' + date(c.ended_on) : ''), c.result && 'Sonuç: ' + c.result].filter(Boolean);
+      if (c.status !== 'Planned') { var w = c.visits; facts.push(w ? 'Bağlantıdan gelen: ' + n(w.visits) + ' ziyaret, ' + n(w.tried) + ' örnek mağaza denemesi, ' + n(w.registered) + ' kayıt' + (num(w.cost_per_registration_usd) === null ? '' : ', kayıt başına ' + usd(w.cost_per_registration_usd)) : 'Bağlantıdan gelen ziyaret şu an sayılamıyor'); }
+      facts.push('Kampanya bağlantısı: https://opsintelligence.org/?k=' + c.id);
+      if (c.proposal) facts.unshift('Öneri: ' + c.hypothesis + '. Kaydedince planınız olur.');
+      return '<div id="camp-' + esc(c.id) + '"><span class="od-grow"><b>' + esc(campaignName(c)) + '</b>' + (CNAMES[c.name] ? '<small lang="en">' + esc(c.name) + '</small>' : '') + facts.map(function (f) { return '<small>' + esc(f) + '</small>'; }).join('') + (c.over_budget ? pill('Bütçe sınırı aşıldı', 'critical') : '') + fold('Düzenle', campaignForm(c)) + '</span>' + pill(CSTAT[c.status][0], CSTAT[c.status][1]) + '</div>';
+    }).join('') + '</div>' + fold('Yeni kampanya ekle', campaignForm()) + '<p class="od-note">' + (run ? 'Ziyaret ve kayıtlar kampanya bağlantısından sayılır, kişi bilgisi tutulmaz. Harcama ve sonuç sizin yazdığınız kayıttır; ödeme yapan müşteriye kadar izlenmez.' : 'Henüz yayınlanan kampanya yok, bu yüzden sonuç ölçümü de yok. Reklamda ya da paylaşımda kampanyanın kendi bağlantısını kullanın.') + ' Bu kayıtlar reklam yayınlamaz ve para harcamaz.</p>' : empty(HQ && HQ.error || 'Yükleniyor');
     $('templateList').innerHTML = TEMPLATES.map(function (t, i) { return '<button type="button" data-act="template" data-i="' + i + '"><span class="od-grow"><b>' + esc(t[0]) + '</b><small>' + esc(t[1]) + '</small></span>' + ico('chevron') + '</button>'; }).join('');
   };
 
@@ -538,7 +597,7 @@
     $('navCustCount').textContent = real || ''; $('navStoreCount').textContent = stores().length || ''; var wait = circleWaiting();
     $('navFbCount').textContent = wait ? '' : feedback().length || ''; $('navModCount').hidden = !wait; $('navModCount').textContent = wait; $('navModCount').setAttribute('aria-label', wait + ' Circle kararı bekliyor');
     $('navRefundCount').hidden = !pend; $('navRefundCount').textContent = pend; $('navRefundCount').setAttribute('aria-label', pend + ' iade talebi bekliyor');
-    var html = { customers: 1, stores: 1, notify: 1, feedback: 1, system: 1 }[tab] ? PAGES[tab]() : (P || tab === 'opshq' || tab === 'risks') ? PAGES[tab](P) : head('OPS HQ', 'Kurucu yönetim merkezi') + empty(NOPULSE);
+    var html = STATIC[tab] ? PAGES[tab]() : (P || tab === 'opshq' || tab === 'risks') ? PAGES[tab](P) : head('OPS HQ', 'Kurucu yönetim merkezi') + empty(NOPULSE);
     if (html !== undefined) $('tab-' + tab).innerHTML = html + sources();
     if (tab === 'scenarios' && P) target();
   }
@@ -661,10 +720,19 @@
     if (e.target.id === 'targetMrr') target();
   });
   document.addEventListener('submit', function (e) {
+    var kind = e.target.dataset.record;
+    if (kind) {
+      e.preventDefault();
+      var f = e.target, box = f.querySelector('[role="status"]'), b = f.querySelector('[type="submit"]'), body = f.dataset.id ? { id: f.dataset.id } : {};
+      new FormData(f).forEach(function (v, k) { body[k] = v === '' ? null : v; });
+      b.disabled = true; box.textContent = '';
+      api('/ops-hq/records/' + kind, body).then(function (r) { return load().then(function () { notice('globalNotice', r.durable ? 'Kaydedildi.' : 'Yalnızca geçici olarak tutuluyor, veritabanına yazılamadı.', r.durable ? 'ok' : 'error'); }); }).catch(function (err) { box.textContent = err.message; b.disabled = false; });
+      return;
+    }
     if (e.target.id !== 'inputsForm') return;
     e.preventDefault();
     var v = function (id) { return $(id).value === '' ? null : Number($(id).value); };
-    api('/ops-hq/inputs', { monthly_marketing_usd: v('inMarketing'), monthly_fixed_cost_usd: v('inFixed'), cash_usd: v('inCash') }).then(function (r) { return load().then(function () { $('inputsNote').textContent = r.durable ? 'Tutarlar kaydedildi.' : 'Tutarlar yalnızca geçici olarak tutuluyor, veritabanına yazılamadı.'; }); }).catch(function (err) { $('inputsNote').textContent = err.message; });
+    api('/ops-hq/inputs', { monthly_marketing_usd: v('inMarketing'), monthly_fixed_cost_usd: v('inFixed'), monthly_service_cost_usd: v('inService'), cash_usd: v('inCash') }).then(function (r) { return load().then(function () { $('inputsNote').textContent = r.durable ? 'Tutarlar kaydedildi.' : 'Tutarlar yalnızca geçici olarak tutuluyor, veritabanına yazılamadı.'; }); }).catch(function (err) { $('inputsNote').textContent = err.message; });
   });
   ['searchInput', 'segmentFilter', 'planFilter', 'channelFilter', 'statusFilter'].forEach(function (id) { $(id).addEventListener('input', function () { shown = 50; PAGES.customers(); }); });
   $('globalSearchInput').addEventListener('input', function (e) {

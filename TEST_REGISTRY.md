@@ -13,7 +13,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | Any new route or tenant table | `test_audit_003_isolation.py`, `test_exp24_persistence.py`, `test_audit_002_durability.py` | `account_switch`, `two_devices` |
 | Memory, actions, goals | `test_experience_2_3_living.py`, `test_audit_002_action_goal_evidence.py` | `action_save_durability`, `ask_and_actions`, `progress_memory_journal` |
 | Circle, rewards | `test_ops_circle.py` | `ops_circle` |
-| OPS HQ | `test_ops_hq_founder.py` | `ops_hq` |
+| OPS HQ | `test_ops_hq_founder.py`, `test_ops_hq_records_08d.py` | `ops_hq` |
 | Demo | `test_exp24_demo.py` | `demo_experience`, `responsive_demo` |
 | Home page | none | `home_page` (`-g zones` for the opening, also in WebKit) |
 | My OPS: overview layout, name, logo, focus, brief sections; alerts in the bell and their topics | `test_exp24_persistence.py`, `test_alerts_and_logo.py` | `my_ops`, `two_devices` |
