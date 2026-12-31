@@ -10,6 +10,7 @@ os.environ.setdefault("JWT_SECRET", "local-test-secret-minimum-32-characters-lon
 
 import main
 import ops_credit
+import plan_rights
 from scripts.qa.sqlite_supabase_db import SQLiteSupabaseDB
 
 ME = "sahip@shop.test"
@@ -91,7 +92,8 @@ def test_viewing_and_refreshing_cost_nothing(acc, monkeypatch):
     assert acc.db.table("ops_usage_ledger").select("*").execute().data == [] and acc.paid == []
 
 
-def test_the_check_inside_shopify_goes_on_without_paid_ai_and_uncounted(acc, monkeypatch):
+def test_the_check_inside_shopify_goes_on_uncounted_for_an_account_that_paid_before_the_plan_rules(acc, monkeypatch):
+    plan_rights.begin(acc.db)
     main.app.dependency_overrides[main.verify_shopify_session_token] = lambda: {"shop": SHOP}
     try:
         check = lambda: acc.c.post("/shopify/app/analyze", json={"shop": SHOP, "app_token": main.create_shopify_embedded_token(ME, SHOP), "lang": "en"}).json()
@@ -100,6 +102,19 @@ def test_the_check_inside_shopify_goes_on_without_paid_ai_and_uncounted(acc, mon
         third = check()
         assert third["counted"] is False and "without AI" in third["warning"] and len(acc.paid) == 2
         assert acc.me()["bonus_analyses"] == 3 and acc.me()["analyses_this_month"] == 2
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_the_check_inside_shopify_stops_with_the_last_right_and_says_so(acc, monkeypatch):
+    main.app.dependency_overrides[main.verify_shopify_session_token] = lambda: {"shop": SHOP}
+    try:
+        check = lambda: acc.c.post("/shopify/app/analyze", json={"shop": SHOP, "app_token": main.create_shopify_embedded_token(ME, SHOP), "lang": "en"})
+        assert [check().json()["counted"] for _ in range(2)] == [True, True]
+        ops_credit.grant(acc.db, ME, 3, "award", "g", limited=False)
+        third = check()
+        assert third.status_code == 429 and "2 of 2" in third.json()["detail"] and "last result" in third.json()["detail"]
+        assert len(acc.paid) == 2 and acc.me()["bonus_analyses"] == 3 and acc.me()["analyses_this_month"] == 2
     finally:
         main.app.dependency_overrides.clear()
 

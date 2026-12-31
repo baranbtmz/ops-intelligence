@@ -76,6 +76,7 @@ def test_what_the_owner_refused_or_wrote_stays(db):
 
 
 def test_learning_switched_off_creates_nothing(db):
+    db.table("users").update({"plan": "starter"}).eq("email", ME).execute()
     hq.set_auto_learn_enabled(db, ME, False)
     assert learn(db, store()) is None
     api = TestClient(main.app).post("/v2/coo/memory/sync", headers={"Authorization": f"Bearer {main.create_token(ME, 'free')}"}, json={})

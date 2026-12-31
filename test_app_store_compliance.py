@@ -1008,9 +1008,9 @@ def test_five_mturk_self_service_mechanisms_end_to_end(monkeypatch, tmp_path):
 
     tables = {
         "users": {
-            "author@example.com": {"email": "author@example.com", "name": "Author", "plan": "growth", "bonus_analyses": 0},
-            "peer1@example.com": {"email": "peer1@example.com", "name": "Peer One", "plan": "starter", "bonus_analyses": 0},
-            "peer2@example.com": {"email": "peer2@example.com", "name": "Peer Two", "plan": "starter", "bonus_analyses": 0},
+            "author@example.com": {"email": "author@example.com", "name": "Author", "plan": "scale", "bonus_analyses": 0},
+            "peer1@example.com": {"email": "peer1@example.com", "name": "Peer One", "plan": "scale", "bonus_analyses": 0},
+            "peer2@example.com": {"email": "peer2@example.com", "name": "Peer Two", "plan": "scale", "bonus_analyses": 0},
         },
         "feedback_submissions": [
             {
