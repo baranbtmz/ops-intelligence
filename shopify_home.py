@@ -131,7 +131,7 @@ TEXTS = {
     "billFoot": ("Güncel fiyatı onaylamadan önce Shopify’da görürsün.", "You see the current price in Shopify before you approve.", "Den aktuellen Preis sehen Sie in Shopify vor der Freigabe."),
     "billOpening": ("Shopify plan sayfası açılıyor", "Opening the Shopify plan page", "Shopify-Tarifseite wird geöffnet"),
     "billFailed": ("Plan sayfası açılamadı.", "The plan page could not be opened.", "Die Tarifseite konnte nicht geöffnet werden."),
-    "billDeclined": ("Plan onaylanmadı veya iptal edildi. Dilediğinde yeniden bir plan seçebilirsin.", "The plan was declined or cancelled in Shopify. You can choose a plan again whenever you want.", "Der Tarif wurde abgelehnt oder abgebrochen. Sie können jederzeit neu wählen."),
+    "billDeclined": ("Şu an ücretsiz Standard paketindesin. Dilediğinde başka bir plan seçebilirsin.", "You are on the free Standard plan now. You can choose another plan whenever you want.", "Sie nutzen jetzt den kostenlosen Standard-Tarif. Sie können jederzeit einen anderen Tarif wählen."),
     "billApproved": ("Planın Shopify üzerinden onaylandı ve aktif.", "Your plan is approved and active through Shopify.", "Ihr Tarif ist über Shopify freigegeben und aktiv."),
     "pathHead": ("Kâr hesabın ne kadar hazır", "How ready your profit figure is", "So weit ist Ihre Gewinnrechnung"),
     "pStore": ("Mağaza bağlı", "Store connected", "Shop verbunden"),
