@@ -131,8 +131,6 @@
     memoryCategoryFilter: 'all',
     insightGroup: 'finance',
     circleTab: 'feed',
-    hqPreviewOpen: false,
-    hqPreviewData: null,
     journalMode: 'month',
     journalSelectedDate: new Date().toISOString().slice(0, 10),
     journalCursorDate: new Date().toISOString().slice(0, 10),
@@ -2942,22 +2940,10 @@
             '<p>' + esc(t3('12 aylık sentetik veri.', '12 months of synthetic data.', '12 Monate synthetische Daten.')) + '<span class="od-more"> ' + esc(t3('Gerçek hesabına dokunmaz.', 'Nothing touches your real account.', 'Ihr echtes Konto bleibt unberührt.')) + '</span></p>' +
           '</div>' +
           '<div class="exp2-demo-actions">' +
-            (STATE.view === 'overview' ? '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-hq-btn">' + esc(t3('HQ önizlemesi', 'HQ preview', 'HQ-Vorschau')) + '</button>' : '') +
             '<button type="button" class="exp2-btn exp2-btn-sm" id="exp2-demo-reset-btn">' + OD.icon('refresh') + '<span class="od-more">' + esc(t3('Baştan başlat', 'Start over', 'Neu starten')) + '</span></button>' +
             '<button type="button" class="exp2-btn exp2-btn-dark exp2-btn-sm" id="exp2-demo-exit-btn" aria-label="' + esc(t3('Kendi hesabıma dön', 'Back to my account', 'Zurück zu meinem Konto')) + '"><span class="od-more">' + esc(t3('Kendi hesabıma dön', 'Back to my account', 'Zurück zu meinem Konto')) + '</span><span class="od-less" aria-hidden="true">' + esc(t3('Hesabıma dön', 'My account', 'Zum Konto')) + '</span></button>' +
           '</div>' +
-        '</div>' +
-        (STATE.hqPreviewOpen && STATE.hqPreviewData
-          ? '<div class="exp2-card exp2-card-compact exp2-stack-sm">' +
-              '<div class="exp2-row"><strong>' + esc(t3('OPS HQ önizlemesi (sentetik veri, gerçek müşteri kaydı yok)', 'OPS HQ preview (synthetic data, no real customer records)', 'OPS HQ-Vorschau (synthetisch, keine echten Kundendaten)')) + '</strong><button type="button" class="exp2-btn exp2-btn-sm od-icon-btn" id="exp2-demo-hq-close" aria-label="' + esc(t3('Kapat', 'Close', 'Schließen')) + '">' + OD.icon('close') + '</button></div>' +
-              '<div class="exp2-grid-4">' +
-                '<div><span class="od-lbl">' + esc(t3('HQ modülü', 'HQ modules', 'HQ-Module')) + '</span><strong>' + esc(((STATE.hqPreviewData.ops_hq || {}).modules || []).length) + '</strong></div>' +
-                '<div><span class="od-lbl">' + esc(t3('Takip edilen görev', 'Tracked tasks', 'Aufgaben')) + '</span><strong>' + esc(((STATE.hqPreviewData.ops_hq || {}).tasks || []).length) + '</strong></div>' +
-                '<div><span class="od-lbl">' + esc(t3('Açık kalite bulgusu', 'Open quality findings', 'Offene Befunde')) + '</span><strong>' + esc((((STATE.hqPreviewData.ops_hq || {}).qa_summary || {}).open_defects) || 0) + '</strong></div>' +
-                '<div><span class="od-lbl">' + esc(t3('Veri yalıtımı', 'Data isolation', 'Isolation')) + '</span><strong>' + esc(t3('Etkin', 'On', 'Aktiv')) + '</strong></div>' +
-              '</div>' +
-            '</div>'
-          : '')
+        '</div>'
       : '';
   }
 
@@ -3735,19 +3721,6 @@
     if (extDemo) extDemo.onclick = function () {
       if (typeof window.opsExitDemo === 'function') window.opsExitDemo();
     };
-    var hqDemoBtn = document.getElementById('exp2-demo-hq-btn');
-    if (hqDemoBtn) hqDemoBtn.onclick = function () {
-      safeRun(async function () {
-        if (!STATE.hqPreviewData) STATE.hqPreviewData = await apiGet('/demo/hq-preview');
-        STATE.hqPreviewOpen = !STATE.hqPreviewOpen;
-        renderMain();
-      });
-    };
-    var hqDemoClose = document.getElementById('exp2-demo-hq-close');
-    if (hqDemoClose) hqDemoClose.onclick = function () {
-      STATE.hqPreviewOpen = false;
-      renderMain();
-    };
 
     var unitSel = document.getElementById('exp2-unit-sku');
     if (unitSel) unitSel.onchange = function () { STATE.unitSku = unitSel.value; renderMain(true); var again = document.getElementById('exp2-unit-sku'); if (again) again.focus(); };
@@ -3937,8 +3910,6 @@
       STATE.asking = false;
       STATE.askingText = '';
       STATE.notifOpen = false;
-      STATE.hqPreviewOpen = false;
-      STATE.hqPreviewData = null;
       window.OPS_CIRCLE.reset();
       if (token()) {
         refreshBundle();

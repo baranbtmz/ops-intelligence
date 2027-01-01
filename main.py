@@ -10357,11 +10357,7 @@ def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
 
 
 @app.get("/demo/hq-preview")
-def get_demo_hq_preview_endpoint(payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    is_admin = email in get_admin_emails()
-    if not ops_demo.is_demo_email(email) and not is_admin:
-        raise HTTPException(status_code=403, detail="HQ Demo preview is available in Demo or Admin sessions only.")
+def get_demo_hq_preview_endpoint(payload: dict = Depends(require_admin)):
     snap = ops_hq_v2.build_ops_hq_v2_snapshot({
         "real_merchants_count": 1,
         "connected_stores_count": 1,

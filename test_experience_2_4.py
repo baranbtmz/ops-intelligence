@@ -65,11 +65,9 @@ def test_live_demo_session_isolation_reset_and_engines(monkeypatch):
     assert c.post("/shopify/connect/start", headers=hdr, json={"shop": "real-store.myshopify.com"}).status_code == 403
     assert c.post("/digest/send-now", headers=hdr, json={}).status_code == 403
 
-    # 6. HQ Demo preview returns synthetic isolation only
-    hq = c.get("/demo/hq-preview", headers=hdr)
-    assert hq.status_code == 200
-    hqj = hq.json()
-    assert hqj["is_demo"] is True and hqj["ops_hq"]["real_metrics"]["demo_workspace_isolated"] is True
+    # 6. OPS HQ belongs to the founder alone: a sample store sees nothing of it, not even a preview (owner, 2027-01-01)
+    assert c.get("/demo/hq-preview", headers=hdr).status_code == 403
+    assert "hq-preview" not in open("ops-exp2.js", encoding="utf-8").read()
 
     # 7. Ledger write in Demo succeeds locally and Demo Reset restores initial state
     add_l = c.post("/ledger/items", headers=hdr, json={
