@@ -1892,6 +1892,8 @@ def ensure_store_slot_available(stores: list, plan_key: str, platform: str, doma
 
 def disconnect_shopify_store(shop: str) -> None:
     _invalidate_shopify_cache(shop_domain=shop)
+    for key in [k for k in list(_WEB_SHOP_OPEN) if k[1] == shop]:
+        _WEB_SHOP_OPEN.pop(key, None)  # sessions opened from this store end now
     db = get_supabase()
     result = db.table("users").select("email,stores").execute()
     for user in result.data or []:
@@ -2841,9 +2843,8 @@ def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: s
     db = get_supabase()
     user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
-    linked = any(store_link.is_open(s, shop_domain) and s.get("linked_at") for s in (user_result.data[0].get("stores") if user_result.data else None) or [])
-    # A linked store can be taken out again: what was opened from its admin must not stay open for a week after that.
-    ops_token = create_token(payload["sub"], plan_key, LINKED_SESSION_HOURS) if linked else create_token(payload["sub"], plan_key)
+    # Bound to this store: what was opened from its admin ends when OPS is uninstalled there or the store leaves the account.
+    ops_token = create_token(payload["sub"], plan_key, web_shop=shop_domain)
     launch_params = {
         "shopify_connected": "1",
         "shop": shop_domain,
@@ -3377,7 +3378,8 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
                 shop_domain,
                 connected["store"]["access_token"],
             )
-            if synced_plan in PAID_PLANS:
+            # This address is public: only a plan that has really changed is worth an e-mail, not every visit.
+            if synced_plan in PAID_PLANS and synced_plan != normalize_plan_key(connected["user"].get("plan", "free")):
                 await send_subscription_welcome_email(
                     connected["user"]["email"],
                     connected["user"].get("name", ""),
@@ -3408,8 +3410,14 @@ def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depen
     if not isinstance(stores, list):
         stores = []
     if not store_already_connected(stores, "shopify", shop):
+        # Shopify requirement 2.3.1: a store is installed from Shopify, never from an address typed here. This only renews a permission.
         _refuse_second_account(db, payload["sub"], shop, req.lang)
-    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop, db=db, email=payload["sub"])
+        raise HTTPException(status_code=409, detail=_in_language(
+            req.lang,
+            "Yeni bir mağaza Shopify üzerinden eklenir: OPS’u mağazanın Shopify yönetiminde aç, sonra Ayarlar > Mağaza Bağlantıları bölümündeki kodu oraya yaz.",
+            "A new store is added from Shopify: open OPS in that store's Shopify admin, then enter the code from Settings > Store Connections there.",
+            "Ein neuer Shop wird über Shopify hinzugefügt: Öffnen Sie OPS im Shopify-Admin des Shops und geben Sie dort den Code aus Einstellungen > Shop-Verbindungen ein.",
+        ), headers={"X-OPS-Reason": "install_from_shopify"})
 
     state = create_shopify_state(payload["sub"], shop)
     redirect_uri = f"{BACKEND_PUBLIC_URL}/shopify/callback"
@@ -3539,6 +3547,7 @@ def shopify_status(payload: dict = Depends(verify_token)):
         "marketplace_count": mp_count,
         "connected_count": connected_count,
         "can_add_store": connected_count < max_stores,
+        "listing_url": SHOPIFY_APP_LISTING_URL,
         "billing": billing_state,
     }
 

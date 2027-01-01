@@ -88,9 +88,9 @@ ANALYSIS_PROMPT = """Analyze the following e-commerce operations data:
 
 === INVENTORY ANALYSIS ===
 - Average inventory turnover: {avg_turnover}x
-- Number of critical stock products: {critical_items_count}
+- Number of critical stock variants: {critical_items_count}
 - Critical products: {critical_items}
-- Total products: {total_products}
+- Total product variants: {total_products}
 
 === REVENUE METRICS ===
 - Total revenue: {total_revenue} {currency}
@@ -98,7 +98,8 @@ ANALYSIS_PROMPT = """Analyze the following e-commerce operations data:
 - Valid orders: {valid_orders}
 - Average order value: {aov} {currency}
 - Cancellation rate: {cancellation_rate}%
-- Refund rate: {refund_rate}%
+- Fully refunded orders: {refund_rate}% of all orders
+- Orders with a partial refund, not in that share: {partly_refunded}
 - Average items per order: {avg_items}
 
 Base every statement on the data above. If data is missing, state the limitation explicitly in JSON."""
@@ -405,6 +406,7 @@ class AIAnalysisEngine:
             aov                   = f"{rev['aov']:.2f}",
             cancellation_rate     = rev["cancellation_rate"],
             refund_rate           = rev["refund_rate"],
+            partly_refunded       = rev.get("partly_refunded_orders", "not known"),
             avg_items             = rev["avg_items_per_order"],
         )
 

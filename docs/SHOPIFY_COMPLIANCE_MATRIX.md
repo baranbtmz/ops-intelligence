@@ -1,6 +1,6 @@
 # OPS Intelligence — Shopify Compliance Matrix
 
-**Checked:** 2026-12-30, against Shopify's App Store requirements, submission page, IP allowlist page and security deadlines as published that day.
+**Checked:** 2026-12-30, again on 2027-01-01 (2.3.1, 1.2, 3.1, 4.5), against Shopify's App Store requirements, submission page, IP allowlist page and security deadlines as published that day.
 **App:** `OPS Intelligence` / `ops-intelligence-aurellia`
 **App Store status:** not published. The last submission was rejected for 2.1.4 (customer sync). According to our own notes the pause ends on **2 January 2027**; the date shown in the Partner Dashboard decides.
 **Honesty rule:** App Store approval, protected customer data approval, `read_all_orders` and Built for Shopify are **not granted**. "In code" means covered by automated tests with synthetic data; it does not mean seen working in a real Shopify Admin.
@@ -9,7 +9,7 @@
 | # | What | Who | Rule |
 |---|---|---|---|
 | 1 | Done on the development store on 31 December 2026: `read_customers` approved, 3 customers and all orders read as in Shopify Admin. Left: a store that is not a development store, where Shopify's approval of protected customer data counts | After the data protection form is approved | 2.1.4 |
-| 2 | Compare a taxed, a discounted, a refunded and a gift card order with Shopify Admin | Founder adds test orders | 2.1.4 |
+| 2 | Discount, full and partial refund and gift card orders match the Admin (sales read again on 1 January 2027). Left: one taxed order | Founder adds the order | 2.1.4 |
 | 3 | Send the protected customer data form and wait for the answer | Founder | Protected customer data |
 | 4 | `shopify app deploy` with the right app, once | Founder approves | Webhook version and fields |
 | 5 | Listing pictures and texts of the present design, one screencast | Draft on `claude/project-thread-t70v7w`; screencast open | 4.3, 4.4, 4.5.3 |
@@ -23,14 +23,14 @@ Do not submit before all seven are closed. Two exchanges without solving the rev
 |---|---|---|---|
 | 1.1.1 | Works inside the Admin without third-party cookies or local storage | The page in the Admin signs in with Shopify's session token | In code; private window not tried in a real Admin |
 | 1.1.4, 4.3.3 | Facts only, no statistics or superlatives | Sample figures are labelled; missing data reads "unknown" | In code |
-| 1.2.1-1.2.3 | Charges through Shopify, plan changes without reinstalling | Shopify App Pricing; other checkout closed to Shopify stores (`test_shopify_review_billing.py`) | In code; approval in a real Admin open |
+| 1.2.1-1.2.3 | Charges through Shopify, plan changes without reinstalling | Shopify App Pricing; other checkout closed to Shopify stores (`test_shopify_review_billing.py`) | Installation, plan page and a $0 test approval seen in a real Admin on 31 December 2026; upgrade, downgrade, cancelling and reinstalling open. To ask Shopify: may customers without a Shopify store keep paying by card on the website, and may one subscription cover several linked stores |
 | 2.1.1, 2.1.2 | No errors or dead pages | Full test run before each release | In code |
 | 2.1.4 | Same figures as the Admin | Sales matched a test store on 2026-12-30; stock counts were wrong and were fixed; tax, discounts, refunds, gift cards and shipping covered by tests (`test_shopify_reconciliation.py`) | **Open**: items 1 and 2 |
 | 2.2.3 | Current App Bridge, loaded first | First script of the page | In code |
 | 2.2.4 | GraphQL Admin API only | GraphQL, version `2026-10` | In code |
-| 2.3.1 | Installation starts at Shopify, no typed store address | Never asked inside Shopify. The form on opsintelligence.org for existing customers still asks | **Open** until the listing address exists (`SHOPIFY_APP_LISTING_URL`) |
-| 2.3.2-2.3.4 | Permission right after (re)install, then the app | `/shopify/install`, `/shopify/callback`, `/shopify/app` | In code; reinstall in a real Admin open |
-| 3.1.2 | Expiring offline tokens; public apps without them are delisted from 1 January 2027 | Requested at install and exchange, refreshed before use | In code |
+| 2.3.1 | Installation starts at Shopify, no typed store address | Nobody is asked for a store address any more, on the website either: a store is added from Shopify and joined with a one-time code. The server refuses an installation started on the website; only the permission of a store that is already connected can be renewed there | In code (1 January 2027); the button opens the Admin until the listing address exists (`SHOPIFY_APP_LISTING_URL`) |
+| 2.3.2-2.3.4 | Permission right after (re)install, then the app | `/shopify/install`, `/shopify/callback`, `/shopify/app` | First installation seen in a real Admin on 31 December 2026; reinstall open. A session opened from the Admin ends with the uninstall (in code) |
+| 3.1.2 | Expiring offline tokens; public apps without them are delisted from 1 January 2027 | Requested at install and exchange, refreshed before use | In code. Stores connected before this change must be opened once from Shopify |
 | 3.1.3 | Enforced IP allowlist; public apps without one lose API access on 15 January 2027 | Set by the founder on 2026-12-30, queries work | Done; check again when hosting changes |
 | 3.2, 3.2.1 | Only needed permissions; `read_all_orders` must be justified | Six read permissions; `read_all_orders` requested on 2026-12-30, not used | Waiting for Shopify |
 | Protected customer data | Minimum data, deletion, transparency | No address, phone or country; no customer names to the AI; caches cleared within 45 s; privacy webhooks (`test_protected_customer_data.py`, `test_shopify_review_readiness.py`) | In code; form open |

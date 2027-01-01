@@ -6,7 +6,7 @@
       revenue:'Satış toplamı (mağaza para biriminde)',aov:'Ortalama sipariş tutarı',critical:'Kritik stok uyarısı',
       unavailable:'Bilgi yok',warning:'Veri uyarısı',headingDesc:'Shopify, Trendyol, Amazon, Etsy, Hepsiburada ve WooCommerce mağazalarınızı tek merkezden yönetin.',
       login:'Giriş yap',email:'E-posta',password:'Şifre',logout:'Çıkış yap',plan:'Plan',
-      shop:'Shopify mağaza adresi',connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
+      connect:'Shopify ile Bağlan',reconnect:'Shopify ile Yeniden Bağlan',
       loginFirst:'Bağlantı için önce giriş yapın.',
       invalid:'Lütfen geçerli bir myshopify.com adresi girin.',working:'Canlı mağaza verileri ve AI analizi çalışıyor…',
       reconnecting:'Shopify onay ekranı açılıyor…',
@@ -29,7 +29,8 @@
         ['Hepsiburada','Anahtarla','Siparişlerini, teslimatlarını, stok ve fiyatlarını okur.','active','hepsiburada'],
         ['WooCommerce','Anahtarla','WordPress mağazanın siparişlerini ve ürünlerini okur.','active','woocommerce']
       ],
-      shopSteps:['Mağaza adresini yaz ve devam et.','Shopify’ın kendi sayfasında OPS’un okuyacaklarını onayla.','Buraya dönersin; siparişlerin ve ürünlerin okunmaya başlar. OPS mağazanda hiçbir şeyi değiştirmez.'],
+      shopSteps:['OPS’u mağazanın Shopify yönetiminde aç ve okuyacaklarını onayla.','Burada bir bağlantı kodu oluştur.','Kodu Shopify’daki OPS sayfasında “Ortak çalışma alanı” bölümüne yaz. OPS mağazanda hiçbir şeyi değiştirmez.'],
+      shopInstall:'Shopify App Store’da aç',shopAdmin:'Shopify yönetimini aç',shopCode:'Bağlantı kodu oluştur',
       demoTitle:'Burası örnek mağaza',demoText:'Bu işlem gerçek bir mağaza ister, bu yüzden demoda yapılmadı. Hiçbir yere bilgi gönderilmedi.',demoSteps:['Kendi hesabına dön ya da ücretsiz hesap aç.','Ayarlar’da Mağaza Bağlantıları bölümünü aç.','Platformunu seç ve izni kendi mağazandan ver.'],demoLeave:'Kendi hesabıma dön',demoStay:'Demoda kal',
       scopeNames:{read_orders:'Siparişler',read_all_orders:'Tüm siparişler',read_products:'Ürünler',read_inventory:'Stok',read_fulfillments:'Kargolar',read_locations:'Konumlar',read_customers:'Müşteriler',read_analytics:'Analizler'},
       addStoreTitle:'Mağaza ekle',
@@ -54,7 +55,7 @@
       revenue:'Sales total (store currency)',aov:'Average order value',critical:'Critical inventory alerts',
       unavailable:'Unavailable',warning:'Data warning',headingDesc:'Manage Shopify, Trendyol, Amazon, Etsy, Hepsiburada, and WooCommerce stores from one hub.',
       login:'Sign in',email:'Email',password:'Password',logout:'Sign out',plan:'Plan',
-      shop:'Shopify store address',connect:'Connect with Shopify',reconnect:'Reconnect in Shopify',
+      connect:'Connect with Shopify',reconnect:'Reconnect in Shopify',
       loginFirst:'Sign in before connecting a store.',
       invalid:'Enter a valid myshopify.com address.',working:'Fetching live store data & running AI analysis…',
       reconnecting:'Opening Shopify authorization…',
@@ -77,7 +78,8 @@
         ['Hepsiburada','With a key','Reads orders, deliveries, stock and prices.','active','hepsiburada'],
         ['WooCommerce','With a key','Reads the orders and products of your WordPress store.','active','woocommerce']
       ],
-      shopSteps:['Type your store address and continue.','Approve what OPS may read on Shopify’s own page.','You come back here and your orders and products start loading. OPS changes nothing in your store.'],
+      shopSteps:['Open OPS in your store’s Shopify admin and approve what it may read.','Create a link code here.','Enter it on the OPS page in Shopify under “Shared workspace”. OPS changes nothing in your store.'],
+      shopInstall:'Open in the Shopify App Store',shopAdmin:'Open Shopify admin',shopCode:'Create a link code',
       demoTitle:'This is the sample store',demoText:'This needs a real store, so it was not done in the demo. Nothing was sent anywhere.',demoSteps:['Return to your account or open a free one.','Open Store Connections in Settings.','Pick your platform and give permission from your own store.'],demoLeave:'Back to my account',demoStay:'Stay in the demo',
       scopeNames:{read_orders:'Orders',read_all_orders:'All Orders',read_products:'Products',read_inventory:'Inventory',read_fulfillments:'Fulfillments',read_locations:'Locations',read_customers:'Customers',read_analytics:'Analytics'},
       addStoreTitle:'Add a store',
@@ -102,7 +104,7 @@
       revenue:'Umsatz (Shop-Währung)',aov:'Durchschnittlicher Bestellwert',critical:'Kritische Lagerhinweise',
       unavailable:'Nicht verfügbar',warning:'Datenhinweis',headingDesc:'Verwalten Sie Shopify, Trendyol, Amazon, Etsy, Hepsiburada und WooCommerce an einem Ort.',
       login:'Anmelden',email:'E-Mail',password:'Passwort',logout:'Abmelden',plan:'Tarif',
-      shop:'Shopify-Shop-Adresse',connect:'Mit Shopify verbinden',reconnect:'In Shopify neu verbinden',
+      connect:'Mit Shopify verbinden',reconnect:'In Shopify neu verbinden',
       loginFirst:'Bitte melden Sie sich zuerst an.',
       invalid:'Bitte geben Sie eine gültige myshopify.com-Adresse ein.',working:'Live-Shop-Daten & KI-Analyse werden geladen…',
       reconnecting:'Shopify-Autorisierung wird geöffnet…',
@@ -125,7 +127,8 @@
         ['Hepsiburada','Per Schlüssel','Liest Bestellungen, Lieferungen, Bestand und Preise.','active','hepsiburada'],
         ['WooCommerce','Per Schlüssel','Liest Bestellungen und Produkte Ihres WordPress-Shops.','active','woocommerce']
       ],
-      shopSteps:['Shop-Adresse eingeben und fortfahren.','Auf der Shopify-Seite bestätigen, was OPS lesen darf.','Sie kommen hierher zurück, Bestellungen und Produkte werden geladen. OPS ändert nichts in Ihrem Shop.'],
+      shopSteps:['Öffnen Sie OPS im Shopify-Admin Ihres Shops und bestätigen Sie, was es lesen darf.','Erstellen Sie hier einen Code.','Geben Sie ihn auf der OPS-Seite in Shopify unter „Gemeinsamer Arbeitsbereich“ ein. OPS ändert nichts in Ihrem Shop.'],
+      shopInstall:'Im Shopify App Store öffnen',shopAdmin:'Shopify-Admin öffnen',shopCode:'Code erstellen',
       demoTitle:'Das ist der Beispiel-Shop',demoText:'Dafür ist ein echter Shop nötig, deshalb wurde in der Demo nichts ausgeführt. Es wurden keine Daten gesendet.',demoSteps:['Zum eigenen Konto zurückkehren oder kostenlos eines eröffnen.','In den Einstellungen die Shop-Verbindungen öffnen.','Plattform wählen und die Freigabe im eigenen Shop erteilen.'],demoLeave:'Zurück zu meinem Konto',demoStay:'In der Demo bleiben',
       scopeNames:{read_orders:'Bestellungen',read_all_orders:'Alle Bestellungen',read_products:'Produkte',read_inventory:'Bestand',read_fulfillments:'Versand',read_locations:'Standorte',read_customers:'Kunden',read_analytics:'Analysen'},
       addStoreTitle:'Shop hinzufügen',
@@ -253,13 +256,13 @@
           <div class="ops-mp-form-pane">
             <strong style="font-size:17px;display:block;margin-bottom:4px" data-text="addStoreTitle"></strong>
             <p class="muted" style="font-size:13px;margin:0 0 12px;line-height:1.5" data-text="addStoreSub"></p>
-            <form class="ops-connect">
-              <label><span data-text="shop"></span><input type="text" name="shop" required placeholder="your-store.myshopify.com" autocomplete="off"></label>
-              <div class="ops-account-actions">
-                <button class="primary" type="submit" style="width:100%" data-text="connect"></button>
-              </div>
+            <div class="ops-connect">
               <ol class="ops-connect-steps"></ol>
-            </form>
+              <div class="ops-account-actions">
+                <a class="primary" data-shopify-open target="_blank" rel="noopener"></a>
+                <button class="secondary" type="button" data-shopify-code data-text="shopCode"></button>
+              </div>
+            </div>
             <form class="ops-mp-connect ops-mp-fields" hidden></form>
           </div>
         </div>
@@ -277,11 +280,13 @@
   host.insertBefore(box,oldNotice);
   if(oldNotice)oldNotice.style.display='none';
 
+  let listingUrl=''; // the app's page in the Shopify App Store, once it is published
   const login=box.querySelector('.ops-login'),
         active=box.querySelector('.ops-account-active'),
         status=box.querySelector('.ops-account-state'),
         loader=document.getElementById('ops-conn-loader'),
         connect=box.querySelector('.ops-connect'),
+        shopifyOpen=connect.querySelector('[data-shopify-open]'),
         result=box.querySelector('.ops-analysis-result');
 
   function analysisStorageKey(){return 'ops_last_analysis:'+(currentEmail||'anon');}
@@ -485,6 +490,8 @@
     }
     if(embNote)embNote.hidden=true;
     connect.hidden=!isShopify;
+    shopifyOpen.textContent=w()[listingUrl?'shopInstall':'shopAdmin'];
+    shopifyOpen.href=listingUrl||'https://admin.shopify.com';
     mpForm.hidden=isShopify;
     box.querySelectorAll('[data-mp-ch]').forEach(btn=>btn.classList.toggle('active',btn.dataset.mpCh===selectedChannel));
     if(isShopify){mpForm.replaceChildren();return;}
@@ -640,7 +647,7 @@
       if(demoGuide())return;
       setChannelTab('shopify');
       box.querySelector('.ops-connect-hub').scrollIntoView({block:'center',behavior:'smooth'});
-      if(!connect.hidden)connect.elements.shop.focus({preventScroll:true});
+      if(!connect.hidden)shopifyOpen.focus({preventScroll:true});
     },
     scopeNames:()=>w().scopeNames
   };
@@ -946,6 +953,7 @@
       mpUnread=Boolean(mp.failed);
       if(!mpUnread)marketplaces=Array.isArray(mp.stores)?mp.stores:[];
       connState='ready';
+      if(/^https:\/\/apps\.shopify\.com\//.test(shop.listing_url||'')){listingUrl=shop.listing_url;renderMpForm();}
       if(mp.quota){channelQuota=mp.quota;}else{channelQuota={used:Number(shop.connected_count||stores.length+marketplaces.length),max_stores:Number(shop.max_stores||1),plan:planKey,can_add_store:Boolean(shop.can_add_store)};}
       const cached=loadLastAnalysis();
       renderInsights(cached);
@@ -958,11 +966,13 @@
     document.dispatchEvent(new CustomEvent('ops-connections-updated'));
   }
 
-  connect.onsubmit=async e=>{
-    e.preventDefault();
-    if(busy)return;
+  // A store is installed from Shopify and joins with a code: no address is asked for here (Shopify requirement 2.3.1).
+  shopifyOpen.onclick=e=>{if(demoGuide())e.preventDefault();};
+  connect.querySelector('[data-shopify-code]').onclick=()=>{
+    if(demoGuide())return;
     if(!token){setStatus(w().loginFirst,true);return;}
-    await startOAuth(connect.elements.shop.value);
+    document.querySelector('.od-join [data-shop-act="link-code"]')?.click();
+    document.querySelector('.od-join')?.scrollIntoView({block:'center',behavior:'smooth'});
   };
   if(mpForm){
     mpForm.onsubmit=async e=>{
@@ -1003,7 +1013,7 @@
     stores=[];marketplaces=[];mpUnread=false;connState='idle';
     channelQuota={used:0,max_stores:1,plan:'free',can_add_store:true};
     result.textContent='';if(guideDlg&&guideDlg.open)guideDlg.close();setStatus('',false);
-    connect.reset();if(mpForm)mpForm.reset();
+    if(mpForm)mpForm.reset();
     insightCard.forEach(([el,html])=>{el.innerHTML=html;});
   }
   document.addEventListener('ops-auth-changed',e=>{

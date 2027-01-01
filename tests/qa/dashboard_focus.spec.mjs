@@ -131,13 +131,15 @@ test('late connection answers never cross accounts: real, demo, back, signed out
   await expect(all).not.toContainText(EMAIL);
   const demoShop = await page.evaluate(() => window.opsGetConnectionSnapshot().stores[0].domain);
 
-  await page.fill('.ops-connect input[name="shop"]', 'half-typed');
+  await page.click('[data-mp-ch="trendyol"]');
+  const typed = page.locator('.ops-mp-connect input').first();
+  await typed.fill('half-typed');
   await page.evaluate(() => window.opsExitDemo());
   await page.waitForFunction(() => window.OPS_EXP2.state.bundle?.is_demo === false, null, { timeout: 20_000 });
   await settled(page);
   await expect(all).toContainText(REAL_SHOP);
   await expect(all).not.toContainText(demoShop);
-  await expect(page.locator('.ops-connect input[name="shop"]')).toHaveValue('');
+  await expect(typed).toHaveValue('');
 
   await page.reload();
   await page.waitForFunction(() => window.OPS_EXP2?.state.bundle?.is_demo === false, null, { timeout: 20_000 });

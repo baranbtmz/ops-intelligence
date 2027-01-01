@@ -2,6 +2,7 @@
 import re
 
 import pytest
+from datetime import date
 from fastapi.testclient import TestClient
 
 import main
@@ -204,3 +205,15 @@ def test_every_sample_text_has_both_languages_and_a_real_account_is_never_rewrit
     assert ops_demo.in_reader_language(body, "en") == '{"a":"Güneş gözlüğü","b":"Sun Care","c":"Mineral Sunscreen SPF 50"}'
     assert ops_demo.in_reader_language(body, "tr") == body
     assert main._demo_email_from_scope({"headers": [(b"authorization", f"Bearer {main.create_token('merchant@example.test', 'growth')}".encode())]}) == ""
+
+
+@pytest.mark.parametrize("today,year", [("2026-12-31", 2026), ("2027-01-01", 2026), ("2027-01-29", 2026), ("2027-01-30", 2027), ("2027-06-15", 2027)])
+def test_the_sample_books_are_never_empty_at_the_turn_of_the_year(today, year):
+    assert ops_demo.tax_books_year(date.fromisoformat(today)) == year
+
+
+def test_the_sample_tax_screen_has_figures_on_any_day(env):
+    tables = ops_demo._seed_tables("x@ops-demo.local")
+    answers = next(r for r in tables["ops_user_state"] if r["state_key"] == "tax_answers")["value_json"]
+    assert answers["tax_year"] == ops_demo.tax_books_year(ops_demo._utc_today())
+    assert tables["tax_profiles"][0]["revenue_ytd"] > 1000 and tables["tax_profiles"][0]["reserve_saved"] > 0
