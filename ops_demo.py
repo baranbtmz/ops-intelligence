@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
+import tax_model
+
 DEMO_EMAIL_SUFFIX = "@ops-demo.local"
 DEMO_SHOP_DOMAIN = "aurellia-demo.example"
 DEMO_SHOP_NAME = "Aurellia Atelier (Örnek Mağaza)"
@@ -82,6 +84,11 @@ def _utc_today() -> date:
 def history_start(today: date) -> date:
     y, m = (today.year - 1, today.month + 1) if today.month < 12 else (today.year, 1)
     return date(y, m, 1)
+
+
+def tax_books_year(today: date) -> int:
+    """In the first weeks of January a sample store would owe no tax and plan nothing, so its books are still last year's, and say so."""
+    return today.year if (today - date(today.year, 1, 1)).days + 1 >= tax_model.MIN_SCENARIO_DAYS else today.year - 1
 
 
 def _orders_of_day(day: date, today: date) -> List[Dict[str, Any]]:
@@ -179,7 +186,8 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
     def ago(n: int) -> str:
         return (today - timedelta(days=n)).isoformat()
 
-    ytd = round(_revenue_between(max(date(today.year, 1, 1), history_start(today)), today), 2)
+    year = tax_books_year(today)
+    ytd = round(_revenue_between(max(date(year, 1, 1), history_start(today)), min(today, date(year, 12, 31))), 2)
     expenses = round(ytd * 0.72, 2)
     return {
         "users": [{
@@ -212,7 +220,7 @@ def _seed_tables(email: str) -> Dict[str, List[Dict[str, Any]]]:
                 ("Pop-up stant satışı", "income", 26800.0, 12), ("Muhasebe hizmeti", "expense", 4200.0, 18), ("Kurumsal hediye siparişi", "income", 31500.0, 24)], 1)
         ],
         # Sample suppliers, so the purchase plan can be tried at once.
-        "ops_user_state": [{"user_email": email, "state_key": "supply", "updated_at": ago(6) + "T10:00:00+00:00", "value_json": {
+        "ops_user_state": [{"user_email": email, "state_key": "tax_answers", "updated_at": ago(3) + "T10:00:00+00:00", "value_json": {"tax_year": year}}, {"user_email": email, "state_key": "supply", "updated_at": ago(6) + "T10:00:00+00:00", "value_json": {
             "suppliers": [
                 {"id": "sp_demo_lab", "name": "Örnek Kozmetik Üretim", "lead_days": 14, "default": True, "currency": "TRY", "min_amount": 15000},
                 {"id": "sp_demo_tools", "name": "Örnek Aksesuar Toptan", "lead_days": 21, "default": False, "currency": "TRY"}],

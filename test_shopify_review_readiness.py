@@ -150,3 +150,47 @@ def test_api_version_is_current_everywhere():
     assert main.SHOPIFY_API_VERSION >= "2026-10"
     assert data_layer.ShopifyConfig().api_version == "2026-10"
     assert 'api_version = "2026-10"' in open("shopify.app.toml", encoding="utf-8").read()
+
+
+# ── 2.3.1: installed from Shopify only; a store already held may renew its permission ──
+def test_only_a_held_store_can_renew_its_permission_from_the_website(db, monkeypatch):
+    monkeypatch.setattr(main, "SHOPIFY_API_KEY", "k")
+    monkeypatch.setattr(main, "SHOPIFY_API_SECRET", "s" * 32)
+    db.table("users").update({"stores": [_store(SHOP, status="connected", access_token="t")]}).eq("email", OWNER).execute()
+    hdr = {"Authorization": f"Bearer {main.create_token(OWNER, 'growth')}"}
+    client = TestClient(main.app)
+    held = client.post("/shopify/connect/start", json={"shop": SHOP}, headers=hdr)
+    assert held.status_code == 200 and held.json()["install_url"].startswith(f"https://{SHOP}/admin/oauth/authorize?")
+    new = client.post("/shopify/connect/start", json={"shop": "brand-new.myshopify.com", "lang": "en"}, headers=hdr)
+    assert new.status_code == 409 and "Shopify admin" in new.json()["detail"]
+    main.disconnect_shopify_store(SHOP)
+    assert client.post("/shopify/connect/start", json={"shop": SHOP}, headers=hdr).status_code == 409  # a reinstall starts at Shopify too
+    page = open("account-connect.js", encoding="utf-8").read()
+    assert 'name="shop"' not in page and "your-store.myshopify.com" not in page
+
+
+def test_a_session_opened_in_the_admin_ends_with_the_uninstall(db, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+    db.table("users").update({"stores": [_store(SHOP, status="connected", access_token="t")]}).eq("email", OWNER).execute()
+    monkeypatch.setattr(main, "sync_user_shopify_billing", lambda email, row=None, force=False: row)
+    main._WEB_SHOP_OPEN.clear()
+    client = TestClient(main.app)
+    went = client.get(f"/shopify/app/launch?shop={SHOP}&app_token={main.create_shopify_embedded_token(OWNER, SHOP)}", follow_redirects=False)
+    hdr = {"Authorization": "Bearer " + parse_qs(urlparse(went.headers["location"]).fragment)["token"][0]}
+    assert client.get("/shopify/status", headers=hdr).status_code == 200
+    main.disconnect_shopify_store(SHOP)
+    assert client.get("/shopify/status", headers=hdr).status_code == 401  # at once, not after the minute a check is kept for
+
+
+@pytest.mark.parametrize("before,mails", [("free", 1), ("growth", 0)])
+def test_the_public_return_address_mails_only_a_plan_that_changed(db, monkeypatch, before, mails):
+    sent = []
+
+    async def mail(*a):
+        sent.append(a)
+
+    db.table("users").update({"plan": before, "stores": [_store(SHOP, status="connected", access_token="t")]}).eq("email", OWNER).execute()
+    monkeypatch.setattr(main, "sync_shopify_active_subscription", lambda *a: "growth")
+    monkeypatch.setattr(main, "send_subscription_welcome_email", mail)
+    assert TestClient(main.app).get(f"/shopify/billing/return?shop={SHOP}", follow_redirects=False).status_code == 307
+    assert len(sent) == mails

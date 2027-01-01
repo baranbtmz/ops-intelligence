@@ -317,7 +317,7 @@ html body.exp2-active #exp2-root .od-answers h3 { margin: 0 0 5px; font-size: 14
 .od-tier-a.od-tile > span { background: color-mix(in srgb, var(--f-mid) 66%, var(--ops-surface)); color: color-mix(in srgb, var(--f-ink) 60%, var(--ops-ink)); } .od-tier-b.od-tile > span { background: color-mix(in srgb, var(--f-mid) 40%, var(--ops-surface)); }
 .od-tile:hover > span { background: var(--f-mid); color: #17130A; }
 .od-tile b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; line-height: 1.25; } .od-tile em { font-style: normal; font-size: 13.5px; margin-top: 2px; } .od-tile i { font-style: normal; font-size: clamp(16px, 2vw, 25px); font-weight: 600; letter-spacing: -.03em; margin-top: auto; }
-.od-tile.small > span { padding: 7px 9px; border-radius: 10px; } .od-tile.small em, .od-tile.small i { display: none; } .od-tile.small b { font-size: 12px; }
+.od-tile.small > span { padding: 7px 9px; border-radius: 10px; } .od-tile.small em, .od-tile.small i { display: none; } .od-tile.small b { font-size: 12.5px; }
 /* A tile only prints the words that fit it; the full reading stays in its title and label. */
 .od-tile { container-type: size; }
 @container (max-height: 92px) { .od-tile i { display: none; } }
@@ -784,6 +784,7 @@ html body.exp2-active #exp2-root .ops-p-goal-card { padding: 24px; border-radius
 .od-account { padding: 16px 14px 0; border-top: 1px solid var(--od-line); display: grid; gap: 4px; overflow-wrap: anywhere; } .od-account small { font-size: 13px; color: var(--ops-muted); } .od-account .exp2-btn { margin-top: 8px; justify-self: start; }
 html body.exp2-active #exp2-root :is(:is(.od-prefs, .od-mine), .od-shops, .od-setup-card) h2 { margin: 0; font: var(--od-weight-display) 25px/1.25 var(--od-font-display); letter-spacing: var(--od-track-display); }
 .od-pref { display: flex; align-items: center; gap: 14px 24px; padding: 18px 0; border-top: 1px solid var(--od-line); } :is(.od-prefs, .od-mine) > .od-pref:first-of-type { margin-top: 14px; } .od-pref b { display: block; font-size: 15.5px; font-weight: 600; } .od-pref small { display: block; font-size: 13.5px; line-height: 1.45; color: var(--ops-muted); max-width: 58ch; } .od-pref .exp2-btn { flex: none; }
+.od-pref { flex-wrap: wrap; } .od-pref > .od-grow { min-width: min(100%, 240px); } /* wide buttons go below the text instead of squeezing it */
 .od-seg { display: inline-flex; gap: 2px; padding: 4px; border-radius: 16px; background: var(--ops-surface-muted); flex: none; } .od-seg button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 12px; background: none; color: var(--ops-muted); font: 500 14.5px/1.2 var(--ops-font-sans); cursor: pointer; } .od-seg button:hover { color: var(--ops-ink); } .od-seg button[aria-pressed="true"] { background: var(--ops-surface); color: var(--ops-ink); font-weight: 600; box-shadow: var(--ops-shadow-sm); }
 .od-saved, .od-mine-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--ops-positive); min-height: 24px; } .od-saved .od-ico, .od-mine-saved .od-ico { width: 18px; height: 18px; }
 .od-shops-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px 28px; flex-wrap: wrap; } .od-shops-head > .od-grow { flex: 1 1 300px; } .od-shops-head p { margin: 6px 0 0; color: var(--ops-muted); max-width: 60ch; } .od-shops .od-shops-head .od-btns { margin: 0; }
@@ -902,7 +903,8 @@ html body.exp2-active #exp2-root .od-plan .exp2-btn { min-height: 44px; } .od-pl
 @media (max-width: 620px) { .od-stores-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 2px 2px 6px; } .od-stores button { flex: 0 0 auto; max-width: 78vw; } }
 
 /* Opening OPS in its own tab from inside Shopify (web-handover.js) */
-.ops-web-note { position: fixed; z-index: 1200; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 18px; border-radius: 20px; background: var(--ops-surface); color: var(--ops-ink); border: 1px solid var(--od-line); box-shadow: 0 12px 36px rgba(40, 32, 20, .16); }
+/* Shopify's own assistant bar floats over the last 80 pixels of an app, so the note stands above it. */
+.ops-web-note { position: fixed; z-index: 1200; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 18px; border-radius: 20px; background: var(--ops-surface); color: var(--ops-ink); border: 1px solid var(--od-line); box-shadow: 0 12px 36px rgba(40, 32, 20, .16); }
 .ops-web-note p { margin: 0; flex: 1 1 240px; font-size: 14.5px; line-height: 1.45; }
 html body.exp2-active header.top #exp2-web-link { white-space: nowrap; text-decoration: none; }
 @media (max-width: 1100px) { html body.exp2-active header.top button#exp2-web-link { display: none; } } /* narrower: Settings > store connections has it */
@@ -934,3 +936,11 @@ body[data-closed~="profit"] :is(#ops-insights-charts, #ops-v2-insights-workspace
 .od-door-box p { margin: 0 0 10px; line-height: 1.5; }
 .od-door-box .od-door-opens { font-weight: 600; }
 .od-door-box .od-btns { margin-top: 16px; }
+
+/* A long analysis: the step the server has reached. */
+.od-steps-run { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; } .od-steps-run li { display: flex; align-items: flex-start; gap: 10px; color: var(--ops-muted); font-size: 14.5px; line-height: 1.45; }
+.od-steps-run i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--od-well); box-shadow: inset 0 0 0 1px var(--od-line); font-style: normal; font-size: 12.5px; } .od-steps-run small { display: block; font-size: 13px; }
+.od-steps-run .done i { background: var(--ops-positive); color: #fff; box-shadow: none; } .od-steps-run .now { color: var(--ops-ink); font-weight: 600; } .od-steps-run .now small { font-weight: 400; color: var(--ops-muted); } .od-steps-run .now i { background: var(--ops-gold); color: var(--od-on-accent); box-shadow: none; animation: od-step-now 1.6s ease-in-out infinite; }
+.od-steps-time { margin: 10px 0 0; font-size: 13px; color: var(--ops-muted); font-variant-numeric: tabular-nums; }
+@keyframes od-step-now { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ops-gold) 24%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .od-steps-run .now i { animation: none; } }

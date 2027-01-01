@@ -206,6 +206,43 @@ test('The quick check shows its result, and a failed one says why', async ({ pag
   await expect(ops.locator('.sh-notes li')).toContainText('Order <b>40</b> units.'); // text, never markup
 });
 
+test('While the quick check runs the page shows the step the server has reached, and keeps the last one when it cannot ask', async ({ page }) => {
+  let release, step = 'read', asked = [];
+  const wait = new Promise((r) => { release = r; });
+  await page.route('**/shopify/app/analyze', async (r) => { asked.push(r.request().postDataJSON().request_id); await wait; await r.fulfill({ contentType: 'application/json', body: '{"analysis":{"overall_health_score":81}}' }).catch(() => {}); });
+  await page.route('**/shopify/app/analyze/step', (r) => { asked.push(r.request().postDataJSON().request_id); return step ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ step }) }) : r.fulfill({ status: 503, body: '{}' }); });
+  const ops = await open(page, { width: 390, locale: 'tr' });
+  await expect(ops.locator('#sh-kpis')).toHaveAttribute('aria-busy', 'false');
+  await ops.locator('#sh-check').click();
+  const now = ops.locator('#result .od-steps-run [aria-current="step"]');
+  await expect(now).toContainText('Mağaza verileri okunuyor');
+  step = 'write';
+  await expect(now).toContainText('Analiz yazılıyor');
+  await expect(ops.locator('.od-steps-run .done')).toHaveCount(1);
+  await expect(ops.locator('.od-steps-time')).toHaveText(/[1-9]\d* saniye geçti/);
+  await expect(ops.locator('#result')).not.toContainText('%');
+  step = null;
+  await page.waitForTimeout(3000);
+  await expect(now).toContainText('Analiz yazılıyor');
+  release();
+  await expect(ops.locator('#result')).toContainText('81/100');
+  expect(new Set(asked).size).toBe(1);
+  await expect(ops.locator('.od-steps-run')).toHaveCount(0);
+});
+
+test("OPS opens in the admin's language whatever language it opened in before, and keeps a language picked by hand", async ({ page }) => {
+  const langIs = async (locale, lang) => { const ops = await open(page, { locale }); await expect(ops.locator('html')).toHaveAttribute('lang', lang); await expect(ops.locator('#embLang')).toHaveValue(lang); return ops; };
+  await langIs('tr', 'tr');
+  await frameOf(page).evaluate(() => localStorage.setItem('ops-embedded-lang', 'tr')); // what earlier versions left behind
+  const ops = await langIs('en', 'en'); // opened in Turkish before, never picked
+  await expect(ops.locator('h1')).toHaveText('Your store today.');
+  await ops.locator('#embLang').selectOption('de');
+  await expect(ops.locator('h1')).toHaveText('Ihr Shop heute.');
+  await langIs('en', 'de');
+  await langIs('tr', 'tr');
+  await langIs('en-GB', 'de');
+});
+
 test('Opening outside Shopify says what to do, and an opening that keeps coming back stops', async ({ page }) => {
   const ops = await open(page, { locale: 'tr', bridge: false });
   await expect(ops.locator('#status')).toContainText('Shopify Admin', { timeout: 15000 });

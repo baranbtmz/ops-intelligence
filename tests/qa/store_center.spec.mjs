@@ -85,7 +85,12 @@ test('no store, missing permission, failed sync and loading each say their own t
   await expect(card.locator('.od-shop-list')).toHaveCount(0);
   await oneMain(card);
   await card.locator('.exp2-btn-primary').click();
-  await expect(page.locator('.ops-connect input[name="shop"]')).toBeFocused();
+  // Shopify requirement 2.3.1: the way in is Shopify's own admin and a code, never a typed address.
+  await expect(page.locator('.ops-connect [data-shopify-open]')).toBeFocused();
+  await expect(page.locator('.ops-connect [data-shopify-open]')).toHaveAttribute('href', 'https://admin.shopify.com');
+  await expect(page.locator('#connections input[name="shop"], .ops-connect input')).toHaveCount(0);
+  await page.click('.ops-connect [data-shopify-code]');
+  await expect(page.locator('.od-join output')).toHaveText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
   await expect(page.locator('#exp2-root')).not.toContainText(REAL_SHOP);
 
   const reopen = async (next) => {
@@ -147,8 +152,8 @@ for (const [width, lang] of [[1440, 'tr'], [390, 'de']]) {
     const before = writes.length, dialog = page.locator('#ops-mp-guide-dialog');
     const guided = async (press) => { await press(); await expect(dialog.locator('.ops-demo-guide')).toBeVisible(); await dialog.locator('[data-demo-stay]').click(); await expect(dialog).toBeHidden(); };
     for (const act of ['connect', 'analyze', 'reconnect', 'analyze-mp', 'ask-drop']) await guided(() => card.locator(`[data-shop-act="${act}"]`).first().click());
-    await page.fill('.ops-connect input[name="shop"]', 'someone.myshopify.com');
-    await guided(() => page.click('.ops-connect button[type="submit"]'));
+    await guided(() => page.click('.ops-connect [data-shopify-open]'));
+    await guided(() => page.click('.ops-connect [data-shopify-code]'));
     expect(writes.slice(before).filter((x) => /shopify|marketplaces|analysis|payments/.test(x))).toEqual([]);
     for (const [view, opts] of [['overview'], ['brief'], ['ask'], ['actions'], ['insights', { insightDomain: 'financial' }], ['progress'], ['memory'], ['journal'], ['community'], ['settings', { settingTab: 'billing' }]]) {
       await page.evaluate(([v, o]) => window.OPS_EXP2.navigate(v, o), [view, opts || {}]);

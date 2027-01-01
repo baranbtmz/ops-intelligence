@@ -73,6 +73,7 @@ import ops_hq_records
 import ops_demo
 import supply_plan
 import plan_rights
+import analysis_steps
 import store_link
 import web_handover
 import store_view
@@ -498,6 +499,7 @@ class ShopifyEmbeddedAnalyzeRequest(BaseModel):
     shop: str
     app_token: str
     lang: str = "en"
+    request_id: Optional[str] = None  # names this click when the page asks which step it has reached
 
 
 class ShopifyBillingRequest(BaseModel):
@@ -1890,6 +1892,8 @@ def ensure_store_slot_available(stores: list, plan_key: str, platform: str, doma
 
 def disconnect_shopify_store(shop: str) -> None:
     _invalidate_shopify_cache(shop_domain=shop)
+    for key in [k for k in list(_WEB_SHOP_OPEN) if k[1] == shop]:
+        _WEB_SHOP_OPEN.pop(key, None)  # sessions opened from this store end now
     db = get_supabase()
     result = db.table("users").select("email,stores").execute()
     for user in result.data or []:
@@ -2315,6 +2319,7 @@ def _ai_paused_text(lang: str) -> str:
 
 async def _timed(stage: str, work: Callable, *args: Any) -> Any:
     """Run slow work beside the event loop and log how long it took: the stage and the seconds, nothing about the store."""
+    analysis_steps.reached(stage)
     started = time.monotonic()
     try:
         return await run_in_threadpool(work, *args)
@@ -2340,7 +2345,8 @@ async def _with_analysis_right(db: Any, email: str, plan_key: str, plan: dict, k
     """Take the right, do the work, and give the right back when the work or the AI in it fails."""
     right = _reserve_analysis(db, email, plan_key, plan, kind, request_id)
     try:
-        result = await work()
+        with analysis_steps.run(email, request_id):
+            result = await work()
     except Exception:
         ops_credit.finish_analysis(db, email, right["id"], done=False)
         raise
@@ -2837,9 +2843,8 @@ def shopify_app_launch(shop: str, app_token: str, section: str = "", embedded: s
     db = get_supabase()
     user_result = db.table("users").select("plan,stores").eq("email", payload["sub"]).execute()
     plan_key = normalize_plan_key(user_result.data[0].get("plan", "free") if user_result.data else "free")
-    linked = any(store_link.is_open(s, shop_domain) and s.get("linked_at") for s in (user_result.data[0].get("stores") if user_result.data else None) or [])
-    # A linked store can be taken out again: what was opened from its admin must not stay open for a week after that.
-    ops_token = create_token(payload["sub"], plan_key, LINKED_SESSION_HOURS) if linked else create_token(payload["sub"], plan_key)
+    # Bound to this store: what was opened from its admin ends when OPS is uninstalled there or the store leaves the account.
+    ops_token = create_token(payload["sub"], plan_key, web_shop=shop_domain)
     launch_params = {
         "shopify_connected": "1",
         "shop": shop_domain,
@@ -2963,6 +2968,14 @@ def shopify_embedded_overview(
     }
 
 
+@app.post("/shopify/app/analyze/step")
+async def shopify_embedded_analysis_step(req: ShopifyEmbeddedAnalyzeRequest, shopify_session: dict = Depends(verify_shopify_session_token)):
+    shop = normalize_shop_domain(req.shop)
+    if shopify_session.get("shop") != shop:
+        raise HTTPException(status_code=401, detail="Shopify session token does not match this store.")
+    return analysis_steps.of(verify_shopify_embedded_token(req.app_token, shop)["sub"], req.request_id or "")
+
+
 @app.post("/shopify/app/analyze")
 async def shopify_embedded_analyze(
     req: ShopifyEmbeddedAnalyzeRequest,
@@ -2999,7 +3012,8 @@ async def shopify_embedded_analyze(
             f"Die Analysen Ihres Tarifs für diesen Monat sind genutzt ({limit} von {limit}). OPS hat diesen Check ohne KI mit eigenen Regeln erstellt und nicht gezählt.",
         )
     try:
-        result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
+        with analysis_steps.run(payload["sub"], req.request_id):
+            result = await _shopify_embedded_work(db, payload, shop, connected, plan, plan_key, usage_warning, shopify_home.pick_lang(req.lang))
     except Exception:
         ops_credit.finish_analysis(db, payload["sub"], right["id"], done=False)
         raise
@@ -3364,7 +3378,8 @@ async def shopify_billing_return(request: Request, shop: str = "", plan: str = "
                 shop_domain,
                 connected["store"]["access_token"],
             )
-            if synced_plan in PAID_PLANS:
+            # This address is public: only a plan that has really changed is worth an e-mail, not every visit.
+            if synced_plan in PAID_PLANS and synced_plan != normalize_plan_key(connected["user"].get("plan", "free")):
                 await send_subscription_welcome_email(
                     connected["user"]["email"],
                     connected["user"].get("name", ""),
@@ -3395,8 +3410,14 @@ def start_shopify_connect(req: ShopifyConnectStartRequest, payload: dict = Depen
     if not isinstance(stores, list):
         stores = []
     if not store_already_connected(stores, "shopify", shop):
+        # Shopify requirement 2.3.1: a store is installed from Shopify, never from an address typed here. This only renews a permission.
         _refuse_second_account(db, payload["sub"], shop, req.lang)
-    ensure_store_slot_available(stores, user_result.data[0].get("plan", "free"), "shopify", shop, db=db, email=payload["sub"])
+        raise HTTPException(status_code=409, detail=_in_language(
+            req.lang,
+            "Yeni bir mağaza Shopify üzerinden eklenir: OPS’u mağazanın Shopify yönetiminde aç, sonra Ayarlar > Mağaza Bağlantıları bölümündeki kodu oraya yaz.",
+            "A new store is added from Shopify: open OPS in that store's Shopify admin, then enter the code from Settings > Store Connections there.",
+            "Ein neuer Shop wird über Shopify hinzugefügt: Öffnen Sie OPS im Shopify-Admin des Shops und geben Sie dort den Code aus Einstellungen > Shop-Verbindungen ein.",
+        ), headers={"X-OPS-Reason": "install_from_shopify"})
 
     state = create_shopify_state(payload["sub"], shop)
     redirect_uri = f"{BACKEND_PUBLIC_URL}/shopify/callback"
@@ -3526,6 +3547,7 @@ def shopify_status(payload: dict = Depends(verify_token)):
         "marketplace_count": mp_count,
         "connected_count": connected_count,
         "can_add_store": connected_count < max_stores,
+        "listing_url": SHOPIFY_APP_LISTING_URL,
         "billing": billing_state,
     }
 
@@ -3630,6 +3652,12 @@ async def shopify_data_sync_webhook(request: Request):
 # ─────────────────────────────────────────────
 # ANALİZ ENDPOINTİ
 # ─────────────────────────────────────────────
+
+@app.get("/analysis/step")
+async def analysis_step(request_id: str, payload: dict = Depends(verify_token)):
+    """The step the caller's own running analysis has reached. Reads nothing from the store and costs nothing."""
+    return analysis_steps.of(payload["sub"], request_id)
+
 
 @app.post("/analysis/run")
 async def run_analysis(req: AnalysisRequest, payload: dict = Depends(verify_token)):
@@ -10329,11 +10357,7 @@ def reset_demo_session_endpoint(payload: dict = Depends(verify_token)):
 
 
 @app.get("/demo/hq-preview")
-def get_demo_hq_preview_endpoint(payload: dict = Depends(verify_token)):
-    email = payload["sub"].lower().strip()
-    is_admin = email in get_admin_emails()
-    if not ops_demo.is_demo_email(email) and not is_admin:
-        raise HTTPException(status_code=403, detail="HQ Demo preview is available in Demo or Admin sessions only.")
+def get_demo_hq_preview_endpoint(payload: dict = Depends(require_admin)):
     snap = ops_hq_v2.build_ops_hq_v2_snapshot({
         "real_merchants_count": 1,
         "connected_stores_count": 1,

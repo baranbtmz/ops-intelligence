@@ -73,6 +73,23 @@ test('an analysis starts only after its cost is shown and accepted', async ({ br
   await close(context);
 });
 
+test('the store page shows the step the running analysis has reached', async ({ browser }) => {
+  const { context, page, ask } = await open(browser, rights(), { tab: 'connections', width: 390 });
+  let release;
+  const wait = new Promise((r) => { release = r; }), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  await page.route('**/analysis/run', async (r) => { if (r.request().method() !== 'POST') return r.fallback(); await wait; await r.fulfill({ status: 502, json: { detail: 'QA: mağaza kapalı' }, headers: cors }).catch(() => {}); });
+  await page.route('**/analysis/step?**', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { step: 'write' }, headers: cors }) : r.fallback()));
+  await page.locator('[data-shop-act="analyze"]').first().click();
+  await ask.locator('[data-right="go"]').click();
+  const now = page.locator('.od-steps-run [aria-current="step"]');
+  await expect(now).toBeInViewport();
+  await expect(now).toContainText('Analiz yazılıyor');
+  await page.screenshot({ path: 'qa/reports/latest/analysis-steps-390.png' });
+  release();
+  await expect(page.locator('.od-steps-run')).toHaveCount(0);
+  await close(context);
+});
+
 test('with nothing left it offers the packages instead of an analysis', async ({ browser }) => {
   const { context, page, runs, ask, card } = await open(browser, rights({ plan_used: 50, plan_left: 0, bonus_left: 0, left: 0 }), { tab: 'connections' });
   await page.locator('[data-shop-act="analyze"]').first().click();

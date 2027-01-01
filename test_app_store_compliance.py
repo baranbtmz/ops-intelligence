@@ -202,8 +202,9 @@ def test_manual_shopify_connect_and_manual_token_analysis_are_disabled(monkeypat
     try:
         client = TestClient(main.app)
         connect_res = client.post("/shopify/connect/start", json={"shop": "test-shop.myshopify.com"})
-        assert connect_res.status_code == 200
-        assert connect_res.json()["install_url"].startswith("https://test-shop.myshopify.com/admin/oauth/authorize?")
+        # 2.3.1: a store this account does not hold is never installed from an address sent here.
+        assert connect_res.status_code == 409 and connect_res.headers["x-ops-reason"] == "install_from_shopify"
+        assert "install_url" not in connect_res.text
 
         analyze_res = client.post("/analysis/run", json={
             "use_mock": False,

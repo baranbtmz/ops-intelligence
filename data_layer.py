@@ -1421,6 +1421,7 @@ class MetricsEngine:
                 "valid_orders": 0,
                 "cancelled_orders": 0,
                 "refunded_orders": 0,
+                "partly_refunded_orders": 0,
                 "aov": 0,
                 "avg_items_per_order": 0,
                 "cancellation_rate": 0,
@@ -1436,6 +1437,7 @@ class MetricsEngine:
         gift, gift_back = amounts("gift_card_sales").fillna(0), amounts("gift_card_refunded").fillna(0)
         back = (amounts("refunded_amount").fillna(0) - (tax - amounts("current_tax").fillna(tax)) - gift_back).clip(lower=0)
         sales = (valid["total_price"] - tax - gift - back).clip(lower=0)
+        part_back = int((amounts("refunded_amount").fillna(0) > 0).sum())  # money given back on orders that are still sales
         daily_revenue = sales.groupby(valid["created_at"].dt.date).sum()
 
         return {
@@ -1445,6 +1447,7 @@ class MetricsEngine:
             "valid_orders":      len(valid),
             "cancelled_orders":  len(self.orders[self.orders["fulfillment_status"] == "cancelled"]),
             "refunded_orders":   len(self.orders[self.orders["fulfillment_status"] == "refunded"]),
+            "partly_refunded_orders": part_back,
             "aov":               round(sales.mean(), 2),  # Average Order Value
             "avg_items_per_order": round(valid["item_count"].mean(), 1),
             "cancellation_rate": round(len(self.orders[self.orders["fulfillment_status"] == "cancelled"]) / max(len(self.orders), 1) * 100, 1),
@@ -1500,7 +1503,7 @@ def run_pipeline(config: Optional[ShopifyConfig] = None) -> dict:
     report["source_mode"] = "demo" if config.use_mock else "live"
     report["record_counts"] = {
         "orders": int(len(orders_df)),
-        "products": int(len(products_df)),
+        "products": int(products_df["product_id"].nunique()),  # products as Shopify lists them, not their variants
     }
 
     return report
@@ -1589,7 +1592,7 @@ def run_shopify_live_pipeline(config: ShopifyConfig, allow_partial: bool = True)
     report["source_mode"] = "live"
     report["record_counts"] = {
         "orders": int(len(orders_df)),
-        "products": int(len(products_df)),
+        "products": int(products_df["product_id"].nunique()),  # products as Shopify lists them, not their variants
     }
     report["sync_status"] = {
         "mode": "partial" if warnings or client.cut_short else "complete",
@@ -1634,7 +1637,7 @@ def run_woocommerce_pipeline(config: WooCommerceConfig) -> dict:
     report["source_mode"] = "demo" if config.use_mock else "live"
     report["record_counts"] = {
         "orders": int(len(orders_df)),
-        "products": int(len(products_df)),
+        "products": int(products_df["product_id"].nunique()),  # products as Shopify lists them, not their variants
     }
     return report
 

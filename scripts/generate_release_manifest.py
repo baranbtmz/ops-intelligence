@@ -45,6 +45,7 @@ TRACKED_FILES = [
     "fx_rates.py",
     "ad_daily.py",
     "plan_rights.py",
+    "analysis_steps.py",
     "web_handover.py",
     "profit_digest.py",
     "ads-tax.js",

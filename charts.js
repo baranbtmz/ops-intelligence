@@ -475,7 +475,7 @@
           <div style="font-size:13px;color:var(--ops-ink,#4a443b);line-height:1.5;flex:1">
             <b>${w.margin}:</b> ${opsPct(Math.round(f.marginPct))}<br>
             <b>${w.finNet}:</b> ${f.fmt(f.profit)}<br>
-            <small style="color:var(--ops-muted,#7c7365)">${hasConnected ? 'Hesap: Baz 45 + (Net Marj × 0.85)' : 'Uyarı: Örnek veriler üzerinden tahmini gösterim'}</small>
+            <small style="color:var(--ops-muted,#7c7365)">${hasConnected ? word('Hesap: 45 + (katkı marjı × 0,85)', 'How: 45 + (contribution margin × 0.85)', 'Rechnung: 45 + (Deckungsmarge × 0,85)') : word('Örnek veriden tahmin, mağazanın ölçümü değil', 'An estimate from sample data, not measured in your store', 'Schätzung aus Beispieldaten, nicht aus Ihrem Shop')}</small>
           </div>
         </div>
       </div>

@@ -40,6 +40,7 @@ Server: `pytest -q <file>` with `JWT_SECRET` set to 32+ characters. Browser: sta
 | What each package opens, closed screens, package texts | `test_plan_rights.py`, `test_plan_catalog.py`, `test_quota_rules.py` | `plan_doors`, `plan_cards`, `analysis_rights` |
 | Opening OPS in its own tab from Shopify | `test_web_handover.py` | `web_handover` |
 | Downloads, whole-account export, evidence of a margin | `test_memory_evidence_and_export.py`, `test_refund_costs.py` | `downloads_and_memory` |
+| Steps of a running analysis | `test_analysis_rights.py` | `analysis_rights`, `shopify_home` |
 | Written analysis: currency, language, findings | `test_analysis_text.py` | `analysis_rights` |
 | Layout on every width, place of quick note and assistant | none | `responsive_demo`, `dashboard_focus`, `shopify_home` |
 | Release | `test_release_traceability.py` | none |
@@ -51,6 +52,11 @@ One line per root cause. "Open" after two attempts means it is waiting for the i
 
 | Date | Test | Kind | Root cause and evidence | Attempts | State |
 |---|---|---|---|---|---|
+| 2027-01-01 | Nightly run 53117483962 on `main`: `order_report` tax reserve (2), `progress_memory_journal` (3), `shopify_home` (5), `tax_answers` (1) | Product defect of the sample store | The tax screens count from 1 January, so on that day the sample store had no income this year, no tax and fewer steps: also what a reviewer would have seen | 1: the sample books stay in the old year until 30 days of the new one have passed (`ops_demo.tax_books_year`); two tests try the turn of the year | Solved locally |
+| 2027-01-01 | The same run: `several_stores` (3) | Wrong test scenario | The fixed 528 orders, solved in PR 69 | see below | Solved |
+| 2027-01-01 | `shopify_home` "Opening a module before the figures arrive", failed once of two runs | Unstable test, not proven | Waited 180 s for `requestfailed` while eight browsers shared four cores; the page itself showed the right text. Alone it passes in 2 s. Likely the held request ended with the page before the listener heard it | 0: no change | Watch on Actions |
+| 2026-12-31 | `readability` 1440 px tr, passed on retry in PR 69 | Product defect | Job 164046110554: names on the small tiles of "Products that carry your revenue" were 12 px, the limit is 12.5. Mostly unseen, because the tiles are drawn up to two seconds after the screen opens and the test looks after half a second | 1: 12.5 px, no name is cut off | Solved locally |
+| 2026-12-31 | `several_stores`, three sizes | Wrong test scenario | Job 164040623302: a fixed 528 orders, while the sample store takes orders during the day (529 from about 14:10 UTC; the same on main) | 1: reads the store's own count and checks it against the first store | Solved locally |
 | 2026-12-31 | `customer_insights` 1440 px, passed on retry in PR 68 | Wrong test scenario | Job 163979527358: the box of the opened line was null, as in `ops_circle` and `my_ops` before: a redraw after late figures replaced it. The page itself keeps the line open (`ops-exp2.js`, `typed.open`) | 1: measure until it is on the page, also in `journal_effect` | Solved locally |
 | 2026-12-31 | `downloads_and_memory` switch not covered (1024 px), passed on retry in PR 68 | Wrong test scenario | Job 163971955736: all nine points met an element without a class. Reproduced: a redraw between finding and measuring leaves the removed button at 0,0, where the side panel lies | 1: find it again when it was removed; a covered button still fails | Solved locally |
 | 2026-12-31 | `dashboard_focus` side panel folds (1440, 1280 px) | Product defect, before release | The two new helper buttons used the class of a destination: at 1440 px they were hidden and measured 0, at 1280 px they led nowhere | 1: a class of their own | Solved locally |

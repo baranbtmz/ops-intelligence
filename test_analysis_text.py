@@ -6,6 +6,7 @@ import time
 import pytest
 
 import ai_engine
+import data_layer
 import main
 import pdf_report
 
@@ -44,6 +45,18 @@ def test_the_ai_is_told_the_currency_and_the_language(monkeypatch, lang, name):
     assert engine.analyze(report("TRY"))["success"] is False
     assert f"Language: {name}" in sent["system"]
     assert "1,657.68 TRY" in sent["user"] and "414.42 TRY" in sent["user"] and "€" not in sent["user"] and "EU" not in sent["user"]
+
+
+def test_the_ai_is_told_what_the_refund_share_covers_and_products_are_counted_like_shopify(monkeypatch):
+    """Seen on the development store on 1 January 2027: one full and one partial refund in five orders were told as "refund rate 20%", and 17 products as 26."""
+    order = lambda n, status, back: {"id": n, "name": f"#{n}", "created_at": "2026-12-30T10:00:00Z", "financial_status": status, "fulfillment_status": None, "total_price": "100.00", "currency": "USD",
+                                     "refunded_amount": back, "total_tax": "0", "line_items": [{"product_id": 1, "variant_id": 1, "title": "Board", "quantity": 1, "price": "100.00"}]}
+    monkeypatch.setattr(data_layer.ShopifyClient, "fetch_orders", lambda self, *a, **k: [order(n, *s) for n, s in enumerate([("refunded", "100"), ("partially_refunded", "40"), ("paid", "0"), ("paid", "0"), ("paid", "0")], 1)])
+    monkeypatch.setattr(data_layer.ShopifyClient, "fetch_products", lambda self, *a, **k: [{"id": 1, "title": "Board", "platform": "shopify", "variants": [{"id": v, "title": str(v), "price": "100.00", "inventory_quantity": 5, "inventory_tracked": True} for v in (1, 2, 3)]}])
+    r = main.run_pipeline(main.ShopifyConfig(shop_domain="a", access_token="", use_mock=True, mock_order_count=5))
+    assert r["record_counts"] == {"orders": 5, "products": 1}
+    text = ai_engine.AIAnalysisEngine(ai_engine.AIConfig(api_key="sk-test", use_mock_ai=False, language="en"))._build_prompt(r)
+    assert "Fully refunded orders: 20.0% of all orders" in text and "partial refund, not in that share: 1" in text and "variants: 3" in text
 
 
 def test_an_answer_without_ai_states_no_figure_it_does_not_have():

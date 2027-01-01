@@ -419,9 +419,35 @@
     return n.toLocaleString(loc) + ' ' + t3('sipariş', n === 1 ? 'order' : 'orders', n === 1 ? 'Bestellung' : 'Bestellungen') + (k !== null && k < n ? ' (' + k.toLocaleString(loc) + ' ' + t3('iade edilmemiş', 'not refunded', 'nicht erstattet') + ')' : '');
   }
 
+  // A long analysis: the steps the server says it has reached, and the seconds that have really passed. No percentage is guessed.
+  function steps(box, ask, since) {
+    var started = since || Date.now(), reached = null, stopped = false, timer = null, tick = null, names = ['read', 'write', 'finish'];
+    function draw() {
+      var at = names.indexOf(reached), label = {
+        read: t3('Mağaza verileri okunuyor', 'Reading the store data', 'Shop-Daten werden gelesen'),
+        write: t3('Analiz yazılıyor', 'Writing the analysis', 'Analyse wird geschrieben'),
+        finish: t3('Sonuç hazırlanıyor', 'Preparing the result', 'Ergebnis wird vorbereitet') };
+      box.innerHTML = '<ol class="od-steps-run">' + names.map(function (n, i) {
+        return '<li class="' + (i < at ? 'done' : (i === at ? 'now' : '')) + '"' + (i === at ? ' aria-current="step"' : '') + '><i aria-hidden="true">' + (i < at ? '✓' : i + 1) + '</i><span>' + label[n] +
+          (n === 'write' && i === at ? '<small>' + t3('En uzun adım bu, çoğunlukla yarım dakika sürer.', 'This is the longest step, usually half a minute.', 'Das ist der längste Schritt, meist eine halbe Minute.') + '</small>' : '') + '</span></li>';
+      }).join('') + '</ol><p class="od-steps-time" aria-hidden="true"></p>';
+      time();
+    }
+    function time() { var el = box.querySelector('.od-steps-time'), s = Math.round((Date.now() - started) / 1000); if (el) el.textContent = t3(s + ' saniye geçti', s + (s === 1 ? ' second' : ' seconds') + ' so far', s + (s === 1 ? ' Sekunde' : ' Sekunden') + ' bisher'); }
+    // A step that cannot be asked for leaves the last one that was heard of; the analysis itself goes on.
+    function next() {
+      if (stopped) return;
+      Promise.resolve().then(ask).then(function (d) {
+        if (!stopped && d && names.indexOf(d.step) > names.indexOf(reached)) { reached = d.step; draw(); }
+      }).catch(function () {}).then(function () { if (!stopped) timer = setTimeout(next, 2500); });
+    }
+    draw(); timer = setTimeout(next, 700); tick = setInterval(time, 1000);
+    return function () { stopped = true; clearTimeout(timer); clearInterval(tick); };
+  }
+
   window.OPS_DESIGN = {
     icon: icon, family: family, category: category, pct: pctText, num: num, monthLabel: monthLabel, prism: prism,
     spark: spark, flow: flow, mosaic: mosaic, shelves: shelves, constellation: constellation, towers: towers,
-    outlook: outlook, breakeven: breakeven, months: months, ring: ring, orders: orders,
+    outlook: outlook, breakeven: breakeven, months: months, ring: ring, orders: orders, steps: steps,
   };
 })();
